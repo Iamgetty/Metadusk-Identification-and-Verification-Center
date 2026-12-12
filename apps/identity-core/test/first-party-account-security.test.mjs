@@ -404,6 +404,16 @@ test('first-party PostgreSQL account-security service exposes the versioned prov
   ]) {
     assert.equal(typeof service[operation], 'function', operation);
   }
-  assert.equal('guarantees' in service, false);
+  assert.deepEqual(service.guarantees, {
+    durableState: true,
+    crossInstanceConsistency: true,
+    atomicSingleUse: true,
+    totpReplayProtection: true,
+    recoveryCodeVerifierOnly: true,
+    encryptedMfaSecretStorage: true,
+    sessionRevocation: true,
+    passwordResetInvalidatesSessions: true,
+  });
+  assert.equal(Object.isFrozen(service.guarantees), true);
 });
 
