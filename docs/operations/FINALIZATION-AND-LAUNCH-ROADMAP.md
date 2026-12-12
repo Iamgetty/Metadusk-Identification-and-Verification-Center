@@ -25,6 +25,10 @@
 - DII owner release authorization is already recorded (2026-12-04); DII remains technically gated because the only identified host is running staging configuration inside a non-production VPC, with no approved first-party production database/signer/runtime configuration evidenced. The Resend relay is deployed and its domain is verified, but the DII host still points to staging Mailpit. MTS has a separate production VPC foundation but no compute; its production verification route remains disabled pending separate written acceptance and activation approval. Current AWS read-only inspection succeeded; the earlier SCP-denial note is historical. No production deployment or activation is authorized by this roadmap.
 - TradeMate-specific deployment and customer-integration entries later in this roadmap are historical; they do not create an initial DII/MTS launch dependency.
 
+## 2026-12-12 — confirmed shared-gateway origin mismatch
+
+The live Cloudflare service directory and read-only AWS container inspection now identify the actual destinations: `MTS_BACKEND` points to `172.21.0.5:8080`, the staging API container on the non-production EC2 host; `DII_BACKEND` points to `172.22.0.10:8788`, an address not assigned to any container on the inspected DII Docker network. The shared Cloudflare tunnel connector itself runs on that same non-production host. The separate MTS production VPC still has no workload. This confirms neither service is connected to a production backend. Do not alter the live binding/tunnel or move workloads as an unreviewed repair; keep DII's production startup guard and MTS verification-disabled policy intact. The exact evidence and resource identifiers are recorded in the launch evidence document above.
+
 ## Product and architecture baseline
 
 Metadusk Identity is a headless Digital Identity Infrastructure (DII) service and Metadusk's first-party identity authority. It also supports a separate customer-delegated integration profile for customers that choose to retain their own identity authority. These profiles must remain explicit and must not be mixed implicitly.
