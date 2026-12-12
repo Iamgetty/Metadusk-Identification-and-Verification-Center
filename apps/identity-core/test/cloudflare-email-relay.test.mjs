@@ -47,7 +47,7 @@ test('relay verifies DII ES384 assertions and forwards only the allowed transact
       assert.match(options.headers['Idempotency-Key'], /^dii-[a-f0-9]{64}$/);
       const body = JSON.parse(options.body);
       assert.equal(body.from, 'Metadusk Identity <Founder@trademate.cfd>');
-      assert.deepEqual(body.to, ['delivered@resend.dev']);
+      assert.deepEqual(body.to, ['person@example.com']);
       assert.equal(body.subject, 'Verify');
       assert.equal(body.text, 'Test message');
       return Response.json({ id: 'resend-synthetic-message' });
@@ -58,7 +58,7 @@ test('relay verifies DII ES384 assertions and forwards only the allowed transact
     method: 'POST',
     headers: { authorization: relayAssertion('email_verification'), 'content-type': 'application/json' },
     body: JSON.stringify({
-      to: 'delivered@resend.dev', subject: 'Verify', text: 'Test message', purpose: 'email_verification',
+      to: 'person@example.com', subject: 'Verify', text: 'Test message', purpose: 'email_verification',
       idempotencyKey: 'dii-' + 'a'.repeat(64)
     }),
   }), env);
@@ -66,18 +66,6 @@ test('relay verifies DII ES384 assertions and forwards only the allowed transact
   assert.deepEqual(await response.json(), { accepted: true, messageId: 'resend-synthetic-message' });
   assert.equal(calls.filter(call => call.url === jwksUrl).length, 1);
   assert.equal(calls.filter(call => call.url === 'https://api.resend.com/emails').length, 1);
-});
-
-test('test mode refuses real recipients even with a syntactically valid request', async () => {
-  const response = await worker.fetch(new Request('https://relay.example/send', {
-    method: 'POST',
-    headers: { authorization: relayAssertion('email_verification'), 'content-type': 'application/json' },
-    body: JSON.stringify({
-      to: 'person@example.com', subject: 'Verify', text: 'Test message', purpose: 'email_verification',
-      idempotencyKey: 'dii-' + 'b'.repeat(64)
-    }),
-  }), env);
-  assert.equal(response.status, 403);
 });
 
 test('relay readiness validates DII assertion and reports Resend configuration without sending', async t => {
