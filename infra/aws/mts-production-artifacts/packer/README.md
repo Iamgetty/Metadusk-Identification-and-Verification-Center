@@ -25,6 +25,19 @@ All values below are required at build time. Do not substitute moving aliases, `
 
 The build script verifies all three downloaded release artifact hashes before installation, installs the exact Docker package version from the pinned AL2023 repository release snapshot, applies bounded local Docker log defaults, checks the source OS/architecture, enables Docker and SSM Agent, confirms cloudflared supports `--token-file`, and confirms the installed GitHub CLI supports offline attestation verification with a custom trust root. It does not retrieve a tunnel token or any production secret. It removes shell history before the AMI is captured; Packer handles its temporary communicator key lifecycle after the provisioner exits.
 
+## Verified upstream release evidence (2026-12-12)
+
+The following Linux amd64 release assets were checked against the official GitHub Releases API asset metadata. GitHub reports an immutable `digest` field using the `sha256:` prefix; these values can be used as the corresponding Packer inputs after the release versions are accepted:
+
+| Tool | Version | Exact asset | SHA-256 |
+|---|---:|---|---|
+| GitHub CLI | `2.107.0` | `gh_2.107.0_linux_amd64.tar.gz` | `3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270` |
+| cloudflared | `2026.12.0` | `cloudflared-linux-amd64` | `55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef` |
+
+Upstream records: [GitHub CLI v2.107.0 release](https://github.com/cli/cli/releases/tag/v2.107.0) and [cloudflared 2026.12.0 release](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.0). The GitHub CLI release is marked immutable by GitHub; the cloudflared release is not marked immutable, so retain the digest check and re-verify before any build.
+
+**Still unresolved:** AWS CLI version and verification material; the AWS CLI official installation guide documents PGP signatures for the versioned ZIP but does not publish a SHA-256 in the guide. The exact Docker RPM version in AL2023 snapshot `2023.12.20261211` also remains unverified. Do not invent either value or start the build with placeholders. The exact AL2023 source AMI and the private builder subnet/security-group/runner path remain approval and infrastructure prerequisites.
+
 ## Build procedure
 
 Run from a controlled Packer runner that can reach the private build subnet. The Amazon plugin is pinned to the exact version `1.3.9` in `mts-host.pkr.hcl`. Packer does not generate a Terraform-style `.packer.lock.hcl`; CI runs `packer init .` and `packer plugins required .` to verify the installed plugin against that exact constraint. Validate and build with a protected variable file stored outside the repository:
