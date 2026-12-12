@@ -1,0 +1,169 @@
+name: MTS production artifact release
+
+on:
+  pull_request:
+    paths:
+      - 'apps/verification/**'
+      - 'infra/aws/mts-production-artifacts/**'
+      - '.github/workflows/mts-production-artifact-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mts-production-artifact-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate MTS production artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/verification/package-lock.json
+      - name: Install synthetic-fixture system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends imagemagick fonts-dejavu-core
+      - name: Install locked dependencies
+        working-directory: apps/verification
+        run: npm ci --no-audit --no-fund
+      - name: Run MTS no-persistence, typecheck and tests
+        working-directory: apps/verification
+        run: |
+          npm run check:no-persistence
+          npm run typecheck
+          npm test
+      - name: Validate Packer HCL and exact plugin pin
+        env:
+          PACKER_GITHUB_API_TOKEN: ${{ github.token }}
+        run: |
+          docker run --rm --env PACKER_GITHUB_API_TOKEN --entrypoint /bin/sh -v "$GITHUB_WORKSPACE/infra/aws/mts-production-artifacts/packer:/workspace" -w /workspace hashicorp/packer:1.12.0 -euc '
+            packer fmt -check .
+            packer init .
+            echo "::group::Resolved, exactly pinned Packer plugins"
+            packer plugins required .
+            echo "::endgroup::"
+          '
+      - name: Validate CloudFormation template
+        run: |
+          python -m pip install --disable-pip-version-check cfn-lint==1.45.0
+          cfn-lint infra/aws/mts-production-artifacts/template.yaml --ignore-checks W2506
+          grep -Fq "s3:if-none-match: '*'" infra/aws/mts-production-artifacts/template.yaml || { echo "Bucket policy must require If-None-Match: * for every release upload" >&2; exit 1; }
+          bash -n infra/aws/mts-production-artifacts/bootstrap-mts-host.sh infra/aws/mts-production-artifacts/configure-cloudflare-tunnel.sh infra/aws/mts-production-artifacts/packer/install-mts-host-runtime.sh
+          # The embedded AWS CLI vendor public key is exact-allowlisted in .gitleaksignore; private keys and credentials remain prohibited.
+          PACKER_INSTALL=infra/aws/mts-production-artifacts/packer/install-mts-host-runtime.sh
+          grep -Fq 'execute_command = "chmod +x {{ .Path }}; {{ .Vars }} sudo -E bash' infra/aws/mts-production-artifacts/packer/mts-host.pkr.hcl || { echo "Packer host provisioner must elevate to root while preserving pinned inputs" >&2; exit 1; }
+          for required in 'FB5DB77FD5C118B80511ADA8A6310ACC4672475C' 'gpg --batch --status-fd 1 --verify' 'awscli-exe-linux-x86_64-' 'AWS_CLI_VERSION'; do
+            grep -Fq -- "$required" "$PACKER_INSTALL" || { echo "Missing AWS CLI signature verification control: $required" >&2; exit 1; }
+          done
+          for required in 'rpm -q --qf' 'gnupg2-2.3.7-1.amzn2023.0.9' 'docker info --format' 'systemctl is-active docker' 'systemctl is-active amazon-ssm-agent'; do
+            grep -Fq -- "$required" "$PACKER_INSTALL" || { echo "Missing exact host runtime validation: $required" >&2; exit 1; }
+          done
+          BOOTSTRAP=infra/aws/mts-production-artifacts/bootstrap-mts-host.sh
+          for required in 'mts-production-parser' '--network none' '--mount "type=volume' 'mode=0700' '--health-cmd' 'METADUSK_PARSER_SOCKET=/run/metadusk-evidence-parser/parser.sock' '--ip 172.21.0.5' '--memory-swap 512m' '--cap-drop ALL' '--log-driver none'; do
+            grep -Fq -- "$required" "$BOOTSTRAP" || { echo "Missing production parser/API isolation control: $required" >&2; exit 1; }
+          done
+      - name: Build production-forced MTS image
+        run: docker build --pull --target production --file apps/verification/Dockerfile --tag metadusk-verification:${{ github.sha }} .
+      - name: Scan production image for embedded secrets
+        run: bash apps/verification/scripts/scan-image-secrets.sh metadusk-verification:${{ github.sha }}
+      - name: Assert production image remains fail-closed
+        run: |
+          docker image inspect metadusk-verification:${{ github.sha }} | node --input-type=commonjs -e '
+            const assert = require("node:assert/strict");
+            let input = "";
+            process.stdin.setEncoding("utf8");
+            process.stdin.on("data", chunk => input += chunk);
+            process.stdin.on("end", () => {
+              const image = JSON.parse(input)[0];
+              assert.ok(image.Config.Env.includes("NODE_ENV=production"));
+              assert.deepEqual(image.Config.Cmd, ["dist/server.js"]);
+              console.log("PASS: production image uses production entrypoint and policy.");
+            });
+          '
+
+  publish:
+    name: Publish immutable MTS bundle to private S3
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: mts-production-release
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/verification/package-lock.json
+      - name: Install locked dependencies
+        working-directory: apps/verification
+        run: npm ci --no-audit --no-fund
+      - name: Build and scan exact production image
+        run: |
+          docker build --pull --target production --file apps/verification/Dockerfile --tag metadusk-verification:${{ github.sha }} .
+          bash apps/verification/scripts/scan-image-secrets.sh metadusk-verification:${{ github.sha }}
+      - name: Create content-addressed image bundle
+        id: bundle
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          docker save metadusk-verification:${{ github.sha }} | gzip -n -9 > release/mts-image.tar.gz
+          sha256sum release/mts-image.tar.gz | awk '{print $1}' > release/mts-image.tar.gz.sha256
+          printf 'source_commit=%s\nimage_tag=metadusk-verification:%s\n' "${GITHUB_SHA}" "${GITHUB_SHA}" > release/release.txt
+          printf 'bundle_sha256=%s\n' "$(cat release/mts-image.tar.gz.sha256)" >> release/release.txt
+          echo "bundle_sha256=$(cat release/mts-image.tar.gz.sha256)" >> "$GITHUB_OUTPUT"
+      - name: Attest release bundle provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: release/mts-image.tar.gz
+      - name: Download offline attestation and trusted root
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh attestation download release/mts-image.tar.gz --repo "$GITHUB_REPOSITORY"
+          DIGEST="$(cat release/mts-image.tar.gz.sha256)"
+          cp "sha256-$DIGEST.jsonl" release/attestation.bundle.jsonl
+          gh attestation trusted-root > release/trusted_root.jsonl
+          gh attestation verify release/mts-image.tar.gz \
+            --bundle release/attestation.bundle.jsonl \
+            --custom-trusted-root release/trusted_root.jsonl \
+            --repo "$GITHUB_REPOSITORY" \
+            --source-ref refs/heads/main \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/mts-production-artifact-release.yml"
+      - name: Configure AWS publisher role through GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df # v4.2.1
+        with:
+          role-to-assume: ${{ vars.MTS_ARTIFACT_PUBLISHER_ROLE_ARN }}
+          aws-region: eu-north-1
+          role-session-name: mts-release-${{ github.run_id }}
+      - name: Upload immutable release bundle
+        env:
+          BUCKET: ${{ vars.MTS_ARTIFACT_BUCKET }}
+          DIGEST: ${{ steps.bundle.outputs.bundle_sha256 }}
+        run: |
+          set -euo pipefail
+          test -n "$BUCKET"
+          test -n "$DIGEST"
+          PREFIX="releases/sha256/$DIGEST"
+          # Conditional PutObject makes every release object write-once. A rerun
+          # cannot replace a bundle, checksum, attestation or trust root.
+          aws s3api put-object --bucket "$BUCKET" --key "$PREFIX/mts-image.tar.gz" --body release/mts-image.tar.gz --if-none-match '*' --server-side-encryption AES256 --metadata "sha256=$DIGEST,source-commit=$GITHUB_SHA" >/dev/null
+          aws s3api put-object --bucket "$BUCKET" --key "$PREFIX/mts-image.tar.gz.sha256" --body release/mts-image.tar.gz.sha256 --if-none-match '*' --server-side-encryption AES256 >/dev/null
+          aws s3api put-object --bucket "$BUCKET" --key "$PREFIX/release.txt" --body release/release.txt --if-none-match '*' --server-side-encryption AES256 >/dev/null
+          aws s3api put-object --bucket "$BUCKET" --key "$PREFIX/attestation.bundle.jsonl" --body release/attestation.bundle.jsonl --if-none-match '*' --server-side-encryption AES256 >/dev/null
+          aws s3api put-object --bucket "$BUCKET" --key "$PREFIX/trusted_root.jsonl" --body release/trusted_root.jsonl --if-none-match '*' --server-side-encryption AES256 >/dev/null
