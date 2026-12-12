@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Configure the already-approved shared Cloudflare tunnel on the MTS host.
+# Run locally on the dedicated host after the loopback API passes readiness.
+set -Eeuo pipefail
+umask 077
+
+: "${CLOUDFLARE_TUNNEL_TOKEN_PARAMETER_ARN:?Exact SecureString parameter ARN is required}"
+: "${CLOUDFLARE_TUNNEL_ID:?Existing approved tunnel UUID is required}"
+: "${MTS_ORIGIN_URL:=http://127.0.0.1:8080}"
+
+[[ "$CLOUDFLARE_TUNNEL_TOKEN_PARAMETER_ARN" =~ ^arn:aws:ssm:eu-north-1:[0-9]{12}:parameter/[A-Za-z0-9_./-]+$ ]]
+[[ "$CLOUDFLARE_TUNNEL_ID" == "2223bd35-8b99-424b-961b-7c1e32d46ffb" ]]
+[[ "$MTS_ORIGIN_URL" == "http://127.0.0.1:8080" ]]
+command -v aws >/dev/null
+command -v cloudflared >/dev/null
+command -v systemctl >/dev/null
+cloudflared tunnel run --help 2>&1 | grep -q -- '--token-file'
+
+install -d -o root -g root -m 0700 /etc/cloudflared
+TOKEN_FILE="$(mktemp /etc/cloudflared/token.XXXXXX)"
+trap 'rm -f "$TOKEN_FILE"' EXIT
+aws ssm get-parameter \
+  --name "$CLOUDFLARE_TUNNEL_TOKEN_PARAMETER_ARN" \
+  --with-decryption \
+  --query 'Parameter.Value' \
+  --output text > "$TOKEN_FILE"
+test -s "$TOKEN_FILE"
+chmod 0600 "$TOKEN_FILE"
+chown root:root "$TOKEN_FILE"
+install -o root -g root -m 0600 "$TOKEN_FILE" /etc/cloudflared/tunnel-token
+rm -f "$TOKEN_FILE"
+trap - EXIT
+
+cat > /etc/systemd/system/cloudflared-mts.service <<'UNIT'
+[Unit]
+Description=Cloudflare Tunnel connector for Metadusk MTS production origin
+Wants=network-online.target
+After=network-online.target mts-production-api.service
+Requires=mts-production-api.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate run --token-file /etc/cloudflared/tunnel-token
+Restart=always
+RestartSec=5
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadOnlyPaths=/etc/cloudflared/tunnel-token
+CapabilityBoundingSet=
+LockPersonality=true
+MemoryDenyWriteExecute=true
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+
+systemctl daemon-reload
+systemctl enable cloudflared-mts.service
+# Deliberately do not start it here. Operator starts it only after checking
+# the existing shared tunnel's remotely-managed MTS origin configuration.
+echo "Cloudflare MTS connector unit installed; not started."
