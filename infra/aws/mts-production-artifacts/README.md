@@ -34,7 +34,7 @@ Do not reorder these steps or use the DII candidate VPC or TradeMate infrastruct
 - MTS container's private Docker bridge address fixed at `172.21.0.5:8080` to preserve the existing Cloudflare service-directory destination.
 - Connector setup that reads the existing tunnel token only from a specifically supplied SSM SecureString ARN, writes a root-only token file and installs (but deliberately does not start) a systemd unit.
 - Packer AMI definition and provisioner for pinned AL2023 x86_64, exact Docker package, checksum-verified AWS CLI/GitHub CLI/cloudflared, SSM Agent and Docker services, bounded Docker logs, and no baked credentials. Builder uses private IP only and requires a runner with private network reachability.
-- CloudFormation host and SSM interface endpoints are explicitly opt-in. Both parameters default to `false`; host creation requires endpoint creation and the exact tunnel-token SSM/KMS ARNs.
+- CloudFormation host and SSM interface endpoints are explicitly opt-in. Both creation parameters default to `false`; the artifact bucket, S3 gateway endpoint and IAM roles can be deployed without an AMI. Host creation requires explicit endpoint creation, an accepted AMI ID and exact tunnel-token SSM/KMS ARNs; CloudFormation Rules reject incomplete host inputs.
 
 ## Current remaining implementation
 
