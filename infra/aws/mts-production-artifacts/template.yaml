@@ -50,7 +50,9 @@ Parameters:
     Description: Globally unique private S3 bucket name; storage and request charges may apply.
   CloudflareTunnelTokenParameterArn:
     Type: String
-    AllowedPattern: '^arn:aws:ssm:eu-north-1:[0-9]{12}:parameter/[A-Za-z0-9_.\-/]+Resources:
+    AllowedPattern: '^arn:aws:ssm:eu-north-1:[0-9]{12}:parameter/.+$'
+    Description: Exact existing SecureString parameter ARN for the approved shared Cloudflare tunnel token. The stack never reads the secret value.
+Resources:
   MtsArtifactBucket:
     Type: AWS::S3::Bucket
     DeletionPolicy: Retain
@@ -244,6 +246,9 @@ Parameters:
               - Effect: Allow
                 Action: s3:GetBucketLocation
                 Resource: !GetAtt MtsArtifactBucket.Arn
+              - Effect: Allow
+                Action: ssm:GetParameter
+                Resource: !Ref CloudflareTunnelTokenParameterArn
       Tags:
         - Key: Project
           Value: Metadusk Identity
