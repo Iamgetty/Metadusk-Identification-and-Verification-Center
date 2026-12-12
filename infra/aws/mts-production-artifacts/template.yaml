@@ -1,9 +1,15 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: MTS production artifact delivery foundation. Does not create compute or enable verification.
+Description: MTS production artifact delivery and private SSM management foundation. Does not create compute or enable verification.
 Parameters:
   VpcId:
     Type: AWS::EC2::VPC::Id
     Default: vpc-001e54d388e980760
+  PrivateSubnetA:
+    Type: AWS::EC2::Subnet::Id
+    Default: subnet-021937fc2abbf6746
+  PrivateSubnetB:
+    Type: AWS::EC2::Subnet::Id
+    Default: subnet-0f36b688f2be08ad7
   PrivateRouteTableA:
     Type: String
     Default: rtb-07ee6bef17666a3f1
@@ -79,20 +85,74 @@ Resources:
             Principal: '*'
             Action: s3:GetBucketLocation
             Resource: !GetAtt MtsArtifactBucket.Arn
-  AllowMtsS3ArtifactEgress:
+  MtsManagementEndpointSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: Permit HTTPS only from MTS production instances to private SSM interface endpoints.
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          SourceSecurityGroupId: !Ref MtsSecurityGroupId
+          Description: SSM control plane from MTS production host security group.
+      Tags:
+        - Key: Project
+          Value: Metadusk Identity
+        - Key: Workload
+          Value: MTS
+        - Key: Environment
+          Value: production
+  MtsSsmEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      VpcId: !Ref VpcId
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ssm
+      PrivateDnsEnabled: true
+      SubnetIds:
+        - !Ref PrivateSubnetA
+        - !Ref PrivateSubnetB
+      SecurityGroupIds:
+        - !Ref MtsManagementEndpointSecurityGroup
+  MtsSsmMessagesEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      VpcId: !Ref VpcId
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ssmmessages
+      PrivateDnsEnabled: true
+      SubnetIds:
+        - !Ref PrivateSubnetA
+        - !Ref PrivateSubnetB
+      SecurityGroupIds:
+        - !Ref MtsManagementEndpointSecurityGroup
+  MtsEc2MessagesEndpoint:
+    Type: AWS::EC2::VPCEndpoint
+    Properties:
+      VpcEndpointType: Interface
+      VpcId: !Ref VpcId
+      ServiceName: !Sub com.amazonaws.${AWS::Region}.ec2messages
+      PrivateDnsEnabled: true
+      SubnetIds:
+        - !Ref PrivateSubnetA
+        - !Ref PrivateSubnetB
+      SecurityGroupIds:
+        - !Ref MtsManagementEndpointSecurityGroup
+  AllowMtsPrivateSsmEgress:
     Type: AWS::EC2::SecurityGroupEgress
     Properties:
       GroupId: !Ref MtsSecurityGroupId
       IpProtocol: tcp
       FromPort: 443
       ToPort: 443
-      DestinationPrefixListId: pl-682cc901
-      Description: HTTPS only to AWS-managed eu-north-1 IPv6 S3 prefix list for MTS release artifacts.
+      DestinationSecurityGroupId: !Ref MtsManagementEndpointSecurityGroup
+      Description: HTTPS only to private SSM interface endpoint ENIs.
   MtsProductionArtifactReaderRole:
     Type: AWS::IAM::Role
     Properties:
       RoleName: MetaduskMTSProductionArtifactReader
-      Description: Read-only access to MTS release bundles.
+      Description: Read-only access to MTS release bundles and private SSM managed-instance control channel.
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -100,6 +160,8 @@ Resources:
             Principal:
               Service: ec2.amazonaws.com
             Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore
       Policies:
         - PolicyName: ReadMtsReleaseArtifactsOnly
           PolicyDocument:
@@ -196,5 +258,13 @@ Outputs:
     Value: !Ref MtsProductionArtifactReaderInstanceProfile
   ArtifactPublisherRoleArn:
     Value: !GetAtt MtsArtifactPublisherRole.Arn
+  MtsManagementEndpointSecurityGroup:
+    Value: !Ref MtsManagementEndpointSecurityGroup
+  MtsSsmEndpointId:
+    Value: !Ref MtsSsmEndpoint
+  MtsSsmMessagesEndpointId:
+    Value: !Ref MtsSsmMessagesEndpoint
+  MtsEc2MessagesEndpointId:
+    Value: !Ref MtsEc2MessagesEndpoint
   MtsSecurityGroupId:
     Value: !Ref MtsSecurityGroupId
