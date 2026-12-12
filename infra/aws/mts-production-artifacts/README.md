@@ -48,6 +48,12 @@ Do not reorder these steps or use the DII candidate VPC or TradeMate infrastruct
 
 A fresh `eu-north-1` EC2 inventory found no existing dedicated private build subnet or private Packer runner. The only private subnets are the two dedicated MTS production subnets and the existing MTS non-production subnet; the latter is not an approved builder network. The only running EC2 instances are the TradeMate staging host and the existing Metadusk DII/MTS host, both with public IPs; neither is suitable or approved as a private Packer runner. The default VPC subnets are public. Therefore, the private build subnet, runner reachability and runner-restricted security group remain genuine prerequisites; no existing host or production subnet will be repurposed. This was a read-only inventory; no network or compute resources were created or changed.
 
+## Upstream artifact digest verification (read-only, 2026-12-12)
+
+Verified exact Linux amd64 asset digests from the official GitHub Releases API metadata and recorded them in `packer/README.md` (commit `0e9360ec8327e090179aa957350f1fe424be6a1a`): GitHub CLI `2.107.0` archive SHA-256 `3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270`; cloudflared `2026.12.0` binary SHA-256 `55a73f40dfac9bee4a3bde83d8e8ff9364ba35816c4921adca949dc4fb9ba3ef`. The GitHub CLI release is marked immutable; cloudflared's release is not, so its digest must still be checked at build time. These are evidence-backed candidate pins, not yet approved Packer build inputs.
+
+AWS CLI remains unresolved: AWS's official installation guide documents PGP signature verification for versioned ZIPs, but the guide does not provide a vendor SHA-256. The exact Docker package version in AL2023 snapshot `2023.12.20261211` is also unresolved. Do not substitute guessed values. No builder network/runner was found in the read-only inventory, and no build or AWS resource creation was performed.
+
 ## Hard boundaries
 
 - Persona sandbox integration is complete; do not redo it.
