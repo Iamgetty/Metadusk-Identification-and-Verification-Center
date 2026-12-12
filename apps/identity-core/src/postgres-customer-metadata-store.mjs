@@ -125,6 +125,15 @@ export async function createPostgresCustomerMetadataStore({ tenantId, env = proc
     const a = Buffer.from(actual, 'hex'), b = Buffer.from(digest(supplied), 'hex');
     return a.length === b.length && timingSafeEqual(a, b);
   };
+  const lockConsentMutation = async (client, identityId, clientId) => {
+    if (!safe(identityId) || !safe(clientId)) throw fail('A valid identity and client are required.', 'INVALID_CONSENT');
+    // A transaction-scoped advisory lock also covers the no-row-yet case,
+    // where SELECT ... FOR UPDATE cannot serialize a first grant against revoke.
+    await client.query(
+      'SELECT pg_advisory_xact_lock(hashtextextended(jsonb_build_array($1::text,$2::text,$3::text)::text,0))',
+      [tenant, identityId, clientId],
+    );
+  };
   const app = {
     async create(input) {
       if (!input || typeof input.name !== 'string' || input.name.trim().length < 2 || input.name.trim().length > 100 ||
@@ -318,7 +327,39 @@ export async function createPostgresCustomerMetadataStore({ tenantId, env = proc
   const oauthState = {
     contractVersion: CUSTOMER_OAUTH_STATE_STORE_CONTRACT_VERSION,
     async getConsent(identityId, clientId) { const v = await get('consents', identityId + ':' + clientId); return v?.scopes ?? []; },
-    async saveConsent(identityId, clientId, scopes) { const key = identityId + ':' + clientId, old = await get('consents', key); const granted = [...new Set([...(old?.scopes ?? []), ...scopes])]; return put('consents', key, { identityId, clientId, scopes: granted, grantedAt: old?.grantedAt ?? new Date().toISOString() }); },
+    async saveConsent(identityId, clientId, scopes) {
+      if (!safe(identityId) || !safe(clientId)) throw fail('A valid identity and client are required.', 'INVALID_CONSENT');
+      const requested = validateScopes(scopes), client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenant]);
+        // Serialize both existing-row and first-grant cases against every other
+        // grant/revoke for this tenant, identity and client.
+        await lockConsentMutation(client, identityId, clientId);
+        const key = identityId + ':' + clientId;
+        const { rows } = await client.query(
+          "SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='consents' AND record_id=$2 FOR UPDATE",
+          [tenant, key],
+        );
+        const previous = rows[0]?.payload;
+        const payload = {
+          identityId,
+          clientId,
+          scopes: [...new Set([...(previous?.scopes ?? []), ...requested])],
+          grantedAt: previous?.grantedAt ?? new Date().toISOString(),
+        };
+        await client.query(
+          `INSERT INTO dii_customer_metadata(tenant_id,namespace,record_id,payload)
+           VALUES($1,'consents',$2,$3::jsonb)
+           ON CONFLICT(tenant_id,namespace,record_id) DO UPDATE
+             SET payload=EXCLUDED.payload,updated_at=now()`,
+          [tenant, key, JSON.stringify(payload)],
+        );
+        await client.query('COMMIT');
+        return payload;
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
+    },
     async createPending(key, record, expiresAt) { return put('pending', Buffer.from(key).toString('hex'), record, { ownerId: record.identityId, expiresAt }); },
     async consumePending(key, identityId) {
       const { rows } = await q("DELETE FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='pending' AND record_id=$2 AND owner_id=$3 AND expires_at>now() RETURNING payload", [tenant, Buffer.from(key).toString('hex'), identityId]);
@@ -344,6 +385,7 @@ export async function createPostgresCustomerMetadataStore({ tenantId, env = proc
       try {
         await client.query('BEGIN');
         await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenant]);
+        await lockConsentMutation(client, identityId, clientId);
         await client.query("DELETE FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='consents' AND record_id=$2", [tenant, identityId + ':' + clientId]);
         await client.query("DELETE FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace IN ('pending','authorizationCodes') AND payload->>'identityId'=$2 AND payload->>'clientId'=$3", [tenant, identityId, clientId]);
         await client.query("UPDATE dii_customer_metadata SET payload=jsonb_set(payload,'{revoked}','true'::jsonb),updated_at=now() WHERE tenant_id=$1 AND namespace='refreshTokens' AND payload->>'identityId'=$2 AND payload->>'clientId'=$3", [tenant, identityId, clientId]);
