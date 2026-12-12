@@ -23,7 +23,7 @@ All values below are required at build time. Do not substitute moving aliases, `
 - Exact GitHub CLI version and official SHA-256 of the Linux amd64 archive.
 - Exact cloudflared version and official SHA-256 of the Linux amd64 binary.
 
-The build script verifies all three downloaded release artifact hashes before installation, installs the exact Docker package version, applies bounded local Docker log defaults, checks the source OS/architecture, enables Docker and SSM Agent, and confirms cloudflared supports `--token-file`. It does not retrieve a tunnel token or any production secret. It removes shell history before the AMI is captured; Packer handles its temporary communicator key lifecycle after the provisioner exits.
+The build script verifies all three downloaded release artifact hashes before installation, installs the exact Docker package version, applies bounded local Docker log defaults, checks the source OS/architecture, enables Docker and SSM Agent, confirms cloudflared supports `--token-file`, and confirms the installed GitHub CLI supports offline attestation verification with a custom trust root. It does not retrieve a tunnel token or any production secret. It removes shell history before the AMI is captured; Packer handles its temporary communicator key lifecycle after the provisioner exits.
 
 ## Build procedure
 
