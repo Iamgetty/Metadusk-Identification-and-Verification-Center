@@ -1,3 +1,23 @@
+# MTS production VPC migration — sequencing and readiness check (2026-12-12)
+
+The owner explicitly directed that the existing MTS workload be moved into the already-provisioned MTS production VPC before DII candidate-VPC separation begins. This sequencing supersedes any plan to separate/relabel DII first.
+
+Focused read-only inspection of `vpc-001e54d388e980760` (`10.81.0.0/16`) confirmed:
+
+- The VPC is tagged `Environment=production`, `Workload=MTS`; two private subnets exist in eu-north-1a and eu-north-1b, each with no public IPv4 assignment.
+- No EC2 instances, NAT gateways, internet gateway, or VPC endpoints currently exist in this VPC.
+- Both private subnet route tables have only the VPC-local IPv4/IPv6 routes and an IPv6 egress-only internet gateway route.
+- The dedicated `metadusk-mts-production-deny-by-default` security group (`sg-08cb9539138a80869`) has no ingress rules and only narrowly scoped IPv6 TCP/UDP 7844 Cloudflare Tunnel egress.
+- No MTS ECR repository was found in the account's listed ECR repositories; the listed repositories are TradeMate-only. Do not use or repurpose them.
+- An existing IAM instance profile named `MetaduskDIIandMTSProductionInstanceProfile` exists, but its attached role permissions and suitability have not been validated here. No policy or secret values were read.
+
+**Migration consequence:** the existing VPC is a deliberately isolated production network foundation, not yet a deployable MTS runtime. Before moving the MTS API, the reviewed migration must provide a least-privilege way to provision/manage the host, retrieve the approved immutable MTS image, and establish its Cloudflare Tunnel connector path. The MTS service must remain database-free and verification execution disabled. Do not open inbound access, add broad internet egress, repurpose TradeMate ECR repositories, or modify the existing MTS deny-by-default group without a reviewed, minimal rule set.
+
+**Required order:** (1) prepare the approved MTS image/artifact and private deployment path; (2) provision the MTS runtime in the existing two-AZ MTS production VPC with reviewed least-privilege access; (3) join the existing shared Cloudflare gateway architecture through an MTS-side tunnel connector and verify the origin; (4) only then remove MTS staging workload from the DII candidate VPC; (5) after DII staging and shared tunnel dependencies are also separated, convert the candidate VPC for DII. Preserve the existing MTS production VPC and TradeMate resources.
+
+No MTS production instance, endpoint, repository, route, security-group rule, tunnel, Worker binding, secret, or workload was created or changed during this inspection.
+---
+
 # DII VPC conversion — authorized isolation follow-up (2026-12-12)
 
 The owner authorized converting the existing 10.80.0.0/16 candidate VPC for DII, conditional on not affecting TradeMate. The first isolation step has now been applied and verified on the DII side only:
