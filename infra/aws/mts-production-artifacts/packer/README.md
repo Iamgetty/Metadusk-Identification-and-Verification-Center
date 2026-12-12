@@ -62,6 +62,8 @@ Packer manifest run UUID: `b70af044-2d00-83d1-13dd-b7e5126dba7f`.
 
 A clean instance from the resulting AMI passed these checks: exact Docker and GnuPG RPM versions, Docker server version `25.0.16`, Docker service active, AWS CLI/GitHub CLI/cloudflared exact versions, SSM Agent enabled and active, and empty `/etc/cloudflared` (no tunnel token or production secret baked into the image).
 
+The exact Packer output manifest is retained in `mts-host-ami-manifest.json` alongside this definition. The temporary build VPC, NAT gateway, EIP, runner, validation instance, security groups, route tables, and temporary IAM roles/profiles were deleted after validation. Both temporary EC2 instances are terminated; only the encrypted AMI and its root snapshot remain.
+
 The AMI is an artifact only. It has **not** been deployed, added to the production CloudFormation parameter, or connected to the existing Cloudflare tunnel. MTS verification execution remains disabled pending separate acceptance.
 
 ## Build procedure
@@ -77,7 +79,7 @@ packer build -var-file="$MTS_AMI_VARS_FILE" mts-host.pkr.hcl
 
 The variable file must supply `source_ami_id`, `build_subnet_id`, `build_security_group_id`, `al2023_release_version`, `docker_package_version`, `aws_cli_version`, `gh_version`, `gh_sha256`, `cloudflared_version` and `cloudflared_sha256`. It contains no secrets. Do not commit it if it contains internal infrastructure identifiers.
 
-Packer writes `mts-host-ami-manifest.json` with the resulting AMI ID and exact source/tool versions. The approved build's manifest UUID and values are recorded above. Copy the exact resulting AMI ID into the protected deployment parameter `MtsHostAmiId` only after the image has been separately accepted.
+Packer writes `mts-host-ami-manifest.json` with the resulting AMI ID and exact source/tool versions; the approved build manifest is committed alongside this README. Copy the exact resulting AMI ID into the protected deployment parameter `MtsHostAmiId` only after the image has been separately accepted.
 
 ## Release gate
 
