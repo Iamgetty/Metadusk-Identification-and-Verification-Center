@@ -99,8 +99,8 @@ cloudflared tunnel run --help 2>&1 | grep -q -- '--token-file'
 
 install -d -o root -g root -m 0755 /opt/metadusk/mts
 install -d -o root -g root -m 0700 /etc/cloudflared
-# Do not carry temporary Packer SSH keys or shell history into the AMI.
-find /home/ec2-user/.ssh -type f -name 'authorized_keys' -delete 2>/dev/null || true
+# Do not bake shell history or credentials into the AMI. Packer manages its
+# ephemeral communicator key lifecycle after this provisioner completes.
 rm -f /home/ec2-user/.bash_history /root/.bash_history
 rm -rf "$work"
 trap - EXIT
