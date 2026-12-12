@@ -24,14 +24,15 @@ Do not substitute the DII candidate VPC or any TradeMate resource. Do not remove
 4. Private SSM, ssmmessages and ec2messages interface endpoints in the two existing private subnets.
 5. A dedicated endpoint security group accepting TCP/443 only from the MTS host security group, plus matching restricted host egress.
 6. Dedicated EC2 artifact-reader role/profile with `AmazonSSMManagedInstanceCore` and read-only `s3:GetObject` access limited to `releases/*`.
-7. Dedicated GitHub Actions OIDC publisher role limited to `s3:PutObject` on `releases/*`, trusting only the configured repository/environment subject.
+7. A reusable EC2 launch template restricted to the two existing private subnets, the existing MTS host security group and the dedicated instance profile. It requires IMDSv2, encrypted gp3 root storage, no public IPv4, termination protection and detailed monitoring; it does not launch an instance.
+8. Dedicated GitHub Actions OIDC publisher role limited to `s3:PutObject` on `releases/*`, trusting only the configured repository/environment subject.
 8. Bucket policy requiring TLS and the VPC endpoint for artifact reads.
 
-The SSM interface endpoints incur hourly and data-processing charges per endpoint/AZ. This is code only; no endpoint has been deployed and no cost has started.
+The SSM interface endpoints incur hourly and data-processing charges per endpoint/AZ. This is code only; no endpoint or EC2 instance has been deployed and no cost has started.
 
 The workflow builds the production-forced image, runs no-persistence checks, typechecks/tests, scans for embedded secrets, validates the CloudFormation template, creates a content-addressed image bundle, attests its build provenance, downloads the GitHub attestation bundle and trusted root, verifies them on the runner, and uploads all release artifacts through OIDC only from a manually dispatched `main` run in the protected `mts-production-release` environment.
 
-`bootstrap-mts-host.sh` retrieves the bundle through the S3 gateway endpoint, checks its SHA-256, verifies the GitHub provenance offline using the downloaded bundle and trusted root, and only then loads and runs the production image with a read-only filesystem, non-root UID, dropped capabilities, resource limits and verification execution explicitly disabled. The AMI must include Docker, AWS CLI v2, GitHub CLI and curl.
+`bootstrap-mts-host.sh` retrieves the bundle through the S3 gateway endpoint, checks its SHA-256, verifies the GitHub provenance offline using the downloaded bundle and trusted root, and only then loads and runs the production image with a read-only filesystem, non-root UID, dropped capabilities, resource limits and verification execution explicitly disabled. The AMI must include Docker, AWS CLI v2, GitHub CLI and curl. The launch template requires the AMI ID as an explicit parameter and pins launch networking to one of the two existing private MTS subnets.
 
 ## Required GitHub environment configuration
 
