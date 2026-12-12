@@ -3,6 +3,15 @@
 **Status: active close-out plan — production is not yet approved.**  
 **Scope:** finish and launch the existing Metadusk Identity product. This roadmap replaces feature expansion as the immediate development priority; it does not authorize a merge, deployment, provider activation or production route activation.
 
+## 2026-12-12 — authoritative launch-scope correction
+
+- Initial launch scope is DII and MTS. TradeMate customer onboarding and its infrastructure are post-launch, not launch prerequisites.
+- Persona sandbox integration is complete (user-confirmed); do not repeat it.
+- Smile ID is excluded from the current launch scope.
+- The dedicated Cloudflare DII signer Worker is already configured; do not reopen key provisioning.
+- The current evidence-backed route, Worker, CI and runtime status is recorded in [DII and MTS Launch Readiness Evidence — 2026-12-12](../release/CURRENT-LAUNCH-EVIDENCE-2026-12-12.md).
+- The current blockers are release/readiness items: the active email relay is stale and test-only, AWS runtime verification is blocked by the connected role's Organizations SCP, DII production startup remains fail-closed, and MTS production verification remains disabled pending its separate approval. No production deployment or activation is authorized by this roadmap.
+
 ## Product and architecture baseline
 
 Metadusk Identity is a headless Digital Identity Infrastructure (DII) service and Metadusk's first-party identity authority. It also supports a separate customer-delegated integration profile for customers that choose to retain their own identity authority. These profiles must remain explicit and must not be mixed implicitly.
@@ -56,7 +65,7 @@ Use one isolated, synthetic first-customer tenant. Do not use production custome
 
 ### Gate 3 — Qualify the actual deployment
 
-- [ ] Select and document the launch topology and accountable infrastructure owner. TradeMate is now the selected first DII customer, and its existing private staging RDS instance is the customer-owned PostgreSQL integration target. This does not authorize use of TradeMate production data or make that database a Metadusk-owned dependency.
+- [ ] Select and document the initial DII/MTS launch topology and accountable infrastructure owner. TradeMate onboarding and its customer-specific PostgreSQL, network, credentials, domains and infrastructure are post-launch work and are not prerequisites for initial DII/MTS launch.
 - [ ] Prepare a dedicated isolated backend with approved host/container, IAM, secrets, network ingress/egress, TLS, origin restrictions and patching controls.
 - [ ] Verify the shared non-production backend deployment and its Cloudflare connection. Confirm DII and MTS route isolation, authenticated forwarding, readiness and origin restrictions; do not split the services into separate infrastructure merely to satisfy an obsolete hostname assumption.
 - [ ] Verify Cloudflare WAF/DDoS/rate controls and origin protection for the actual zone and plan.
