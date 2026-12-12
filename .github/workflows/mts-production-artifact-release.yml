@@ -42,6 +42,9 @@ jobs:
           npm run check:no-persistence
           npm run typecheck
           npm test
+      - name: Validate Packer HCL formatting and syntax
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE/infra/aws/mts-production-artifacts/packer:/workspace" -w /workspace hashicorp/packer:1.12.0 fmt -check .
       - name: Validate CloudFormation template
         run: |
           python -m pip install --disable-pip-version-check cfn-lint==1.45.0
