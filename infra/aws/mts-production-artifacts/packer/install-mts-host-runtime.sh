@@ -91,7 +91,7 @@ AWS_CLI_PUBLIC_KEY
 chmod 0600 aws-cli-public-key.asc
 export GNUPGHOME="$work/gnupg"
 install -d -m 0700 "$GNUPGHOME"
-gpg --batch --import aws-cli-public-key.asc >/dev/null 2>&1
+gpg --batch --import aws-cli-public-key.asc
 key_fingerprint="$(gpg --batch --with-colons --fingerprint A6310ACC4672475C | awk -F: '$1 == "fpr" {print $10; exit}')"
 [[ "$key_fingerprint" == "FB5DB77FD5C118B80511ADA8A6310ACC4672475C" ]]
 aws_archive="awscli-exe-linux-x86_64-${AWS_CLI_VERSION}.zip"
