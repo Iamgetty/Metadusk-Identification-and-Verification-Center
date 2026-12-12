@@ -95,6 +95,8 @@ systemctl is-enabled amazon-ssm-agent
 docker --version
 aws --version
 gh --version
+gh attestation verify --help 2>&1 | grep -q -- '--custom-trusted-root'
+gh attestation download --help >/dev/null
 cloudflared tunnel run --help 2>&1 | grep -q -- '--token-file'
 
 install -d -o root -g root -m 0755 /opt/metadusk/mts
