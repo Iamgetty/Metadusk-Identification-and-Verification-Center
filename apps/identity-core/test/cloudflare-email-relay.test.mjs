@@ -46,7 +46,7 @@ test('relay verifies DII ES384 assertions and forwards only the allowed transact
       assert.equal(options.headers.authorization, 'Bearer ' + env.RESEND_API_KEY);
       assert.match(options.headers['Idempotency-Key'], /^dii-[a-f0-9]{64}$/);
       const body = JSON.parse(options.body);
-      assert.equal(body.from, 'Metadusk Identity <onboarding@resend.dev>');
+      assert.equal(body.from, 'Metadusk Identity <Founder@trademate.cfd>');
       assert.deepEqual(body.to, ['delivered@resend.dev']);
       assert.equal(body.subject, 'Verify');
       assert.equal(body.text, 'Test message');
