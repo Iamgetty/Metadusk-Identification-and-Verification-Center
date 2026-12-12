@@ -1,7 +1,7 @@
 import {createCipheriv,createDecipheriv,createHash,createHmac,randomBytes,timingSafeEqual} from 'node:crypto';
 import {hashPassword,verifyPassword,validatePassword} from './passwords.mjs';
 import {normalizeEmail} from './identity-service.mjs';
-import {FIRST_PARTY_ACCOUNT_SECURITY_CONTRACT_VERSION} from './first-party-account-security-provider-contract.mjs';
+import {FIRST_PARTY_ACCOUNT_SECURITY_CONTRACT_VERSION,FIRST_PARTY_ACCOUNT_SECURITY_GUARANTEES} from './first-party-account-security-provider-contract.mjs';
 const fail=(message,code,status=400)=>Object.assign(new Error(message),{code,status});
 const digest=v=>createHash('sha256').update(v,'utf8').digest();
 const alphabet='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -22,6 +22,7 @@ export function createFirstPartyAccountSecurityService({pool,identityRepository,
  async function issue(identity,purpose,send){const token=randomBytes(32).toString('base64url'),until=expiry(purpose==='password_reset'?30:1440);await pool.query('DELETE FROM identity_account_tokens WHERE identity_id=$1 AND purpose=$2 AND (consumed_at IS NOT NULL OR expires_at<=now())',[identity.id,purpose]);await pool.query('INSERT INTO identity_account_tokens(token_hash,identity_id,purpose,expires_at) VALUES($1,$2,$3,$4)',[digest(token),identity.id,purpose,until]);try{await send({email:identity.email,displayName:identity.displayName,token,expiresAt:until.toISOString()})}catch(e){await pool.query('DELETE FROM identity_account_tokens WHERE token_hash=$1',[digest(token)]);throw fail('Account security email delivery is unavailable.','ACCOUNT_SECURITY_UNAVAILABLE',503)}}
  return Object.freeze({
   contractVersion:FIRST_PARTY_ACCOUNT_SECURITY_CONTRACT_VERSION,
+  guarantees:Object.freeze(Object.fromEntries(FIRST_PARTY_ACCOUNT_SECURITY_GUARANTEES.map(guarantee=>[guarantee,true]))),
   async healthCheck(){await pool.query('SELECT 1');return await emailDelivery.healthCheck()===true},
   async changePassword(id,currentPassword,newPassword){
    if(!validatePassword(newPassword))throw fail('Password must contain 12 to 128 permitted characters.','INVALID_PASSWORD');

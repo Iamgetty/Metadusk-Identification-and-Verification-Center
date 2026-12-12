@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { randomBytes } from 'node:crypto';
+import { createFirstPartyAccountSecurityService } from '../src/first-party-account-security.mjs';
 import {
   assertFirstPartyAccountSecurityProvider,
   FIRST_PARTY_ACCOUNT_SECURITY_CONTRACT_VERSION,
@@ -77,4 +79,26 @@ test('contract validation does not invoke provider operations or health checks',
   }
   assertFirstPartyAccountSecurityProvider(candidate);
   assert.equal(calls, 0);
+});
+
+
+test('built-in PostgreSQL adapter declares the production guarantees required by the loader', () => {
+  const candidate = createFirstPartyAccountSecurityService({
+    pool: { async query() { return { rows: [], rowCount: 0 }; } },
+    identityRepository: {},
+    sessions: {},
+    encryptionKey: randomBytes(32),
+    emailDelivery: {
+      async sendPasswordReset() {},
+      async sendEmailVerification() {},
+      async healthCheck() { return true; },
+    },
+  });
+  assert.equal(assertFirstPartyAccountSecurityProvider(candidate, {
+    requireProductionGuarantees: true,
+  }), candidate);
+  assert.equal(Object.isFrozen(candidate.guarantees), true);
+  assert.deepEqual(candidate.guarantees, Object.fromEntries(
+    FIRST_PARTY_ACCOUNT_SECURITY_GUARANTEES.map(guarantee => [guarantee, true]),
+  ));
 });
