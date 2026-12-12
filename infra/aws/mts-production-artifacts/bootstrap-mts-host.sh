@@ -19,6 +19,14 @@ command -v gh >/dev/null
 command -v sha256sum >/dev/null
 command -v curl >/dev/null
 
+# Preserve the existing Cloudflare VPC service-directory origin address so the
+# connector can be moved without changing the shared gateway mapping.
+if docker network inspect mts-production-origin >/dev/null 2>&1; then
+  [[ "$(docker network inspect mts-production-origin --format '{{(index .IPAM.Config 0).Subnet}}')" == "172.21.0.0/16" ]]
+else
+  docker network create --driver bridge --subnet 172.21.0.0/16 --gateway 172.21.0.1 mts-production-origin >/dev/null
+fi
+
 WORKDIR="$(mktemp -d /var/tmp/mts-release.XXXXXX)"
 cleanup() { rm -rf "$WORKDIR"; }
 trap cleanup EXIT
@@ -60,7 +68,8 @@ docker rm -f mts-production-api >/dev/null 2>&1 || true
 docker run --detach \
   --name mts-production-api \
   --restart unless-stopped \
-  --network host \
+  --network mts-production-origin \
+  --ip 172.21.0.5 \
   --read-only \
   --tmpfs /tmp:rw,noexec,nosuid,nodev,size=32m \
   --memory 512m \
@@ -70,12 +79,12 @@ docker run --detach \
   --security-opt no-new-privileges:true \
   --user 65532:65532 \
   --env NODE_ENV=production \
-  --env HOST=127.0.0.1 \
+  --env HOST=0.0.0.0 \
   --env PORT="$MTS_SERVICE_PORT" \
   "$IMAGE"
 
 for attempt in $(seq 1 30); do
-  if curl --fail --silent http://127.0.0.1:8080/health/ready >/dev/null 2>&1; then
+  if curl --fail --silent http://172.21.0.5:8080/health/ready >/dev/null 2>&1; then
     exit 0
   fi
   sleep 2
