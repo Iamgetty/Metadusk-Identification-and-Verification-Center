@@ -135,7 +135,8 @@ build {
   sources = ["source.amazon-ebs.mts_host"]
 
   provisioner "shell" {
-    script = "install-mts-host-runtime.sh"
+    execute_command = "chmod +x {{ .Path }}; {{ .Vars }} sudo -E bash '{{ .Path }}'"
+    script          = "install-mts-host-runtime.sh"
     environment_vars = [
       "AL2023_RELEASE_VERSION=${var.al2023_release_version}",
       "DOCKER_PACKAGE_VERSION=${var.docker_package_version}",
