@@ -1,5 +1,5 @@
 AWSTemplateFormatVersion: '2010-09-09'
-Description: MTS production artifact delivery and private SSM management foundation. Does not create compute or enable verification.
+Description: MTS production artifact delivery, private SSM management and opt-in host foundation. Host creation is disabled by default; verification remains disabled.
 Parameters:
   MtsHostAmiId:
     Type: AWS::EC2::Image::Id
@@ -8,7 +8,12 @@ Parameters:
     Type: String
     Default: t3.small
     AllowedValues: [t3.small, t3.medium]
-    Description: Cost-controlled x86_64 MTS host size; no instance is launched by this template.
+    Description: Cost-controlled x86_64 MTS host size.
+  CreateMtsProductionHost:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: Must remain false until explicit compute-spend approval; true launches one private MTS host.
   VpcId:
     Type: AWS::EC2::VPC::Id
     Default: vpc-001e54d388e980760
@@ -52,6 +57,8 @@ Parameters:
     Type: String
     AllowedPattern: '^arn:aws:ssm:eu-north-1:[0-9]{12}:parameter/.+$'
     Description: Exact existing SecureString parameter ARN for the approved shared Cloudflare tunnel token. The stack never reads the secret value.
+Conditions:
+  ShouldCreateMtsProductionHost: !Equals [!Ref CreateMtsProductionHost, 'true']
 Resources:
   MtsArtifactBucket:
     Type: AWS::S3::Bucket
@@ -288,6 +295,27 @@ Resources:
           Enabled: true
         DisableApiTermination: true
         EbsOptimized: true
+  MtsProductionHost:
+    Type: AWS::EC2::Instance
+    Condition: ShouldCreateMtsProductionHost
+    DependsOn:
+      - MtsS3GatewayEndpoint
+      - MtsSsmEndpoint
+      - MtsSsmMessagesEndpoint
+      - MtsEc2MessagesEndpoint
+    Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref MtsProductionHostLaunchTemplate
+        Version: !GetAtt MtsProductionHostLaunchTemplate.LatestVersionNumber
+      Tags:
+        - Key: Name
+          Value: metadusk-mts-production-host
+        - Key: Project
+          Value: Metadusk Identity
+        - Key: Workload
+          Value: MTS
+        - Key: Environment
+          Value: production
   MtsArtifactBucketPolicy:
     Type: AWS::S3::BucketPolicy
     Properties:
@@ -346,6 +374,9 @@ Outputs:
     Value: !Ref MtsProductionHostLaunchTemplate
   MtsProductionHostLaunchTemplateVersion:
     Value: !GetAtt MtsProductionHostLaunchTemplate.LatestVersionNumber
+  MtsProductionHostInstanceId:
+    Condition: ShouldCreateMtsProductionHost
+    Value: !Ref MtsProductionHost
 
     Description: Exact existing SecureString parameter ARN for the already-approved shared Cloudflare tunnel token. No value is read by this stack.
 Resources:
