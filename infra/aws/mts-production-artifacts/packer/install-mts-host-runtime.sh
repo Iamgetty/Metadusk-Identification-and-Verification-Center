@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Packer provisioner for the MTS host golden image. All downloaded release
 # artifacts are checksum-pinned through required Packer variables.
-set -Eeuo pipefail
+set -Eeuxo pipefail
 umask 022
 
 : "${AL2023_RELEASE_VERSION:?Exact AL2023 repository release snapshot required}"
