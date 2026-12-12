@@ -1,3 +1,18 @@
+# DII VPC conversion — authorized isolation follow-up (2026-12-12)
+
+The owner authorized converting the existing 10.80.0.0/16 candidate VPC for DII, conditional on not affecting TradeMate. The first isolation step has now been applied and verified on the DII side only:
+
+- Removed the DII candidate route-table entry for TradeMate CIDR 172.31.0.0/16 from route table `rtb-01a9f024579c3c363`.
+- Revoked DII security-group egress rule `sgr-0ccbf6b165a28efb4` (TCP 5432 to 172.31.0.0/16) from `sg-0cd149c7d254fdb7f`.
+- Verified the DII route table retains only its local route and existing internet-gateway default route; the DII security group retains its Cloudflare Tunnel 7844 and HTTPS 443 egress, with no TradeMate database egress.
+- The TradeMate VPC route table, TradeMate RDS security group, TradeMate EC2/security groups, peering object and `trademate-db` were not modified. The peering object remains active; TradeMate's existing route and RDS ingress rule remain unchanged. RDS was still `available` at verification.
+
+This removes the DII-originated network path to TradeMate without changing TradeMate resources. It may intentionally interrupt the former DII-to-TradeMate customer adapter path; TradeMate onboarding is post-launch and is not a DII/MTS launch prerequisite.
+
+**Conversion is not complete.** Do not relabel the VPC or host as production yet: the VPC still contains DII and MTS staging containers and the shared Cloudflare tunnel connector; its default internet-gateway route also remains. A tag-only rename would falsely represent a staging/shared environment as production. The next reviewed change must separate staging workloads from the DII production runtime, harden the VPC and confirm the DII origin address/port before updating the existing Cloudflare service directory. Preserve the dedicated MTS production VPC unchanged. No TradeMate-side cleanup or peering deletion is authorized.
+
+---
+
 # DII and MTS Launch Readiness Evidence — 2026-12-12
 
 ## 2026-12-12 — exact Cloudflare VPC origin and AWS connector reconciliation
