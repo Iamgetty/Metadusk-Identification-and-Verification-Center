@@ -672,3 +672,49 @@ Remaining Gate 2 work: run metadata and signing commands against actual customer
 - Identified B03-012: the built-in OIDC ID-token verifier did not fully validate the shape of the `aud` claim or reject a mismatched `azp` when a single audience was present.
 - Opened implementation branch `security/dii-validate-oidc-audience-claims` from main `183d3e0a2f315a821e87051f7504f7514e8e2ea7`. Added strict audience/authorized-party validation and synthetic RSA/JWKS regression tests. Changes are not merged; exact-head CI/review remain pending.
 - No local test execution is claimed. No AWS/Cloudflare/production resources, secrets, TradeMate resources, MTS runtime, provider credentials or paid services were accessed or changed. Database-optional/customer-owned persistence architecture remains unchanged.
+
+
+## 2026-12-12 — complete DII/MTS route and deployment reconciliation
+
+### Scope and source baseline
+- Reconciled the authoritative user scope: Persona sandbox complete; Smile ID excluded; TradeMate first-customer integration is post-launch; dedicated Cloudflare DII signer already configured. No completed integration was repeated.
+- Read the canonical architecture, endpoint authority, service-boundary, finalization roadmap and service README records before making documentation changes.
+- Audited current `main` at `5335423811f296b81fc1cb4231e227623a027849`.
+- Reviewed DII route handling, shared Cloudflare gateway, MTS route handling and production gate, DII signing/email providers, first-party startup configuration, SDK route paths, deployment instructions, current open PRs and issue history.
+
+### Route findings
+- DII route families are registered for identity, sessions/MFA, account recovery/email verification/deletion, applications, organisations/memberships, service identities, authorization, OAuth2/OIDC discovery/JWKS/token/consent/revocation/introspection/userinfo, federation and workload OIDC.
+- MTS route families are registered for liveness/readiness/parser readiness/verification readiness, product catalogue/capabilities/versions, verification submission/status and configured callbacks.
+- The active shared `metadusk-identity` Worker has distinct `DII_BACKEND` and `MTS_BACKEND` VPC bindings. Gateway source routes root paths to DII and strips `/mts` before forwarding MTS paths. It removes DII cookies across the MTS boundary, preserves bearer authorization, has no cross-service fallback and checks both backends for aggregate readiness.
+- DII and MTS SDK paths are consistent with the gateway prefix. The DII SDK is a convenience subset, not a complete mirror of every DII HTTP route.
+- Static route wiring is internally consistent and current-main Verification Platform CI run `48981745927` passed 12/12 jobs. This does not prove live AWS backend reachability.
+
+### Cloudflare — all six Workers inventoried
+- `metadusk-identity`: active v18 (100%), separate DII/MTS VPC bindings; signer secrets removed from the shared gateway by design.
+- `metadusk-dii-signer`: active v2 (100%), configured secret binding names `MDI_SIGNING_KEYS_JSON`, `IDENTITY_SIGNING_PUBLIC_KEYS_JSON`, `MDI_SIGNER_SHARED_SECRET`; no secret values read.
+- `metadusk-dii-email-relay`: active v15 (100%). Version 16 uploaded 2026-12-09 with shared Metadusk OIDC issuer configuration is not deployed. Active v15 has no `DII_OIDC_ISSUER` binding. Current source and v16 remain restricted to Resend test sender/recipient; this is not production transactional email.
+- `persona-inspector`: active v3 (100%); inventory only, Persona sandbox integration remains user-confirmed complete.
+- `trademate`: active v10 (100%); separate TradeMate Worker, not a DII/MTS launch dependency.
+- `trademate-staging`: active v137 (100%); separate TradeMate staging Worker, post-launch.
+- Cloudflare settings returned no observability configuration for the inspected Workers. The shared DII/MTS entry point is workers.dev; a production custom domain was not verified.
+
+### Runtime and release blockers
+- The dedicated signer Worker is configured, but DII runtime `IDENTITY_SIGNER_URL`, `IDENTITY_SIGNER_SHARED_SECRET` mapping and public-key configuration could not be verified because AWS runtime configuration was inaccessible.
+- AWS STS identity lookup succeeded, but selected read-only resource inventory calls were denied by an AWS Organizations service-control policy. No live host/container, backend, database, VPC origin, environment or secret-value verification is claimed.
+- DII's current production entrypoint refuses to start with `NODE_ENV=production`; keep the guard intact until a reviewed release gate is approved.
+- MTS production policy keeps verification execution disabled under the current no-persistence gate. Catalogue and health routes are separate; no provider/country/product activation is implied.
+- No successful live HTTP probe was established for the private backends. Cloudflare bindings and CI are not runtime health evidence.
+
+### Pull requests and exact-head checks
+- PR #218 head `e9780e68deee6493aabafd98fe4988534c657186`: Verification Platform CI `48985688436`, signer Worker validation `48985688538`, and staging runtime smoke `48985688439` passed. The only approval is on old commit `1849b09f468b52666de2c3978d8f6709d0d5d5fe`; fresh exact-head independent approval remains required. PR remains draft/open/unmerged.
+- PR #187 head `f1f07fbe25174ba80254e6235f1b39195be92bed`: legal/privacy drafts only; Verification Platform CI `48833312853` passed; recorded review is dismissed. It remains intentionally untouched and draft.
+- Open issues #77 and #182 remain open; external assurance, legal/privacy and production acceptance are not satisfied by internal CI.
+
+### Changes made in this session
+- Documentation-only cleanup is being prepared on branch `docs/dii-mts-launch-readiness-2026-12-12` from main `5335423811f296b81fc1cb4231e227623a027849`: new dated launch-evidence record, authoritative scope correction in the launch roadmap, and this ledger entry.
+- No service code, route, Worker, AWS resource, secret, IAM, DNS, tunnel, database, provider activation, deployment, PR merge or production data was changed. AWS STS identity lookup succeeded; selected resource inventory calls were denied, and no secret values were retrieved.
+- This audit is not a production readiness attestation. Remaining launch blockers and their evidence are recorded in `docs/release/CURRENT-LAUNCH-EVIDENCE-2026-12-12.md`.
+
+
+### Documentation PR tracking
+- Draft documentation PR #219 was opened from `docs/dii-mts-launch-readiness-2026-12-12` at exact initial head `b8fa3ba3e4099bc3591553814c1b6e7fbf3d8e5a`, based on main `5335423811f296b81fc1cb4231e227623a027849`. It contains three documentation files only; no merge or production action is authorized. The live PR metadata is authoritative for the latest branch head and check state.
