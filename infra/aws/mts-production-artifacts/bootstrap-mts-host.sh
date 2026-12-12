@@ -103,7 +103,7 @@ docker run --detach \
   --user 65532:65532 \
   --env METADUSK_PARSER_SOCKET=/run/metadusk-evidence-parser/parser.sock \
   --env METADUSK_PARSER_LAUNCHER=/app/evidence-parser-launcher \
-  --health-cmd '/nodejs/bin/node -e "const fs=require(\\\"node:fs\\\");const p=\\\"/run/metadusk-evidence-parser/parser.sock\\\";try{const s=fs.lstatSync(p);process.exit(s.isSocket()&&s.uid===65532&&(s.mode&511)===384?0:1)}catch{process.exit(1)}"' \
+  --health-cmd "/nodejs/bin/node -e 'const fs=require(\"node:fs\");const p=\"/run/metadusk-evidence-parser/parser.sock\";try{const s=fs.lstatSync(p);process.exit(s.isSocket()&&s.uid===65532&&(s.mode&511)===384?0:1)}catch{process.exit(1)}'" \
   --health-interval 5s \
   --health-timeout 2s \
   --health-retries 12 \
@@ -150,7 +150,7 @@ docker run --detach \
   --env HOST=0.0.0.0 \
   --env PORT="$MTS_SERVICE_PORT" \
   --env METADUSK_PARSER_SOCKET=/run/metadusk-evidence-parser/parser.sock \
-  --health-cmd '/nodejs/bin/node -e "fetch(\\"http://127.0.0.1:8080/health/ready\\").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"' \
+  --health-cmd "/nodejs/bin/node -e 'fetch(\"http://127.0.0.1:8080/health/ready\").then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))'" \
   --health-interval 10s \
   --health-timeout 3s \
   --health-retries 6 \
