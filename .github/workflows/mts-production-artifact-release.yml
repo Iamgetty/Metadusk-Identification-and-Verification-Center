@@ -1,0 +1,119 @@
+name: MTS production artifact release
+
+on:
+  pull_request:
+    paths:
+      - 'apps/verification/**'
+      - 'infra/aws/mts-production-artifacts/**'
+      - '.github/workflows/mts-production-artifact-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mts-production-artifact-release-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate MTS production artifact
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/verification/package-lock.json
+      - name: Install locked dependencies
+        working-directory: apps/verification
+        run: npm ci --no-audit --no-fund
+      - name: Run MTS no-persistence, typecheck and tests
+        working-directory: apps/verification
+        run: |
+          npm run check:no-persistence
+          npm run typecheck
+          npm test
+      - name: Validate CloudFormation template
+        run: |
+          python -m pip install --disable-pip-version-check cfn-lint==1.45.0
+          cfn-lint infra/aws/mts-production-artifacts/template.yaml
+      - name: Build production-forced MTS image
+        run: docker build --pull --target production --file apps/verification/Dockerfile --tag metadusk-verification:${{ github.sha }} .
+      - name: Scan production image for embedded secrets
+        run: bash apps/verification/scripts/scan-image-secrets.sh metadusk-verification:${{ github.sha }}
+      - name: Assert production image remains fail-closed
+        run: |
+          docker image inspect metadusk-verification:${{ github.sha }} | node --input-type=commonjs -e '
+            const assert = require("node:assert/strict");
+            let input = "";
+            process.stdin.setEncoding("utf8");
+            process.stdin.on("data", chunk => input += chunk);
+            process.stdin.on("end", () => {
+              const image = JSON.parse(input)[0];
+              assert.ok(image.Config.Env.includes("NODE_ENV=production"));
+              assert.deepEqual(image.Config.Cmd, ["dist/server.js"]);
+              console.log("PASS: production image uses production entrypoint and policy.");
+            });
+          '
+
+  publish:
+    name: Publish immutable MTS bundle to private S3
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: mts-production-release
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/verification/package-lock.json
+      - name: Install locked dependencies
+        working-directory: apps/verification
+        run: npm ci --no-audit --no-fund
+      - name: Build and scan exact production image
+        run: |
+          docker build --pull --target production --file apps/verification/Dockerfile --tag metadusk-verification:${{ github.sha }} .
+          bash apps/verification/scripts/scan-image-secrets.sh metadusk-verification:${{ github.sha }}
+      - name: Create content-addressed image bundle
+        id: bundle
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          docker save metadusk-verification:${{ github.sha }} | gzip -n -9 > release/mts-image.tar.gz
+          sha256sum release/mts-image.tar.gz | awk '{print $1}' > release/mts-image.tar.gz.sha256
+          printf 'source_commit=%s\nimage_tag=metadusk-verification:%s\n' "${GITHUB_SHA}" "${GITHUB_SHA}" > release/release.txt
+          printf 'bundle_sha256=%s\n' "$(cat release/mts-image.tar.gz.sha256)" >> release/release.txt
+          echo "bundle_sha256=$(cat release/mts-image.tar.gz.sha256)" >> "$GITHUB_OUTPUT"
+      - name: Attest release bundle provenance
+        uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
+        with:
+          subject-path: release/mts-image.tar.gz
+      - name: Configure AWS publisher role through GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df # v4.2.1
+        with:
+          role-to-assume: ${{ vars.MTS_ARTIFACT_PUBLISHER_ROLE_ARN }}
+          aws-region: eu-north-1
+          role-session-name: mts-release-${{ github.run_id }}
+      - name: Upload immutable release bundle
+        env:
+          BUCKET: ${{ vars.MTS_ARTIFACT_BUCKET }}
+          DIGEST: ${{ steps.bundle.outputs.bundle_sha256 }}
+        run: |
+          set -euo pipefail
+          test -n "$BUCKET"
+          test -n "$DIGEST"
+          aws s3 cp release/mts-image.tar.gz "s3://$BUCKET/releases/sha256/$DIGEST/mts-image.tar.gz" --only-show-errors --sse AES256 --metadata "sha256=$DIGEST,source-commit=$GITHUB_SHA"
+          aws s3 cp release/mts-image.tar.gz.sha256 "s3://$BUCKET/releases/sha256/$DIGEST/mts-image.tar.gz.sha256" --only-show-errors --sse AES256
+          aws s3 cp release/release.txt "s3://$BUCKET/releases/sha256/$DIGEST/release.txt" --only-show-errors --sse AES256
