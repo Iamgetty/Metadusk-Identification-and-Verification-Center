@@ -119,7 +119,7 @@ install -o root -g root -m 0755 "gh_${GH_VERSION}_linux_amd64/bin/gh" /usr/local
 
 # cloudflared: require the exact binary digest and token-file-capable release.
 cloudflared_tag="$CLOUDFLARED_VERSION"
-[[ "$cloudflared_tag" == v* ]] || cloudflared_tag="v${cloudflared_tag}"
+# Cloudflare release tags are unprefixed (for example, 2026.12.0).
 curl --fail --silent --show-error --location \
   "https://github.com/cloudflare/cloudflared/releases/download/${cloudflared_tag}/cloudflared-linux-amd64" \
   --output cloudflared-linux-amd64
