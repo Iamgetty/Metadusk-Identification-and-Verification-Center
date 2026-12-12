@@ -42,7 +42,7 @@ After=network-online.target
 Type=simple
 User=root
 Group=root
-ExecStart=${CLOUDFLARED_BIN} tunnel --no-autoupdate run --token-file /etc/cloudflared/tunnel-token
+ExecStart=@CLOUDFLARED_BIN@ tunnel --no-autoupdate run --token-file /etc/cloudflared/tunnel-token
 Restart=always
 RestartSec=5
 TimeoutStopSec=30
@@ -59,6 +59,7 @@ MemoryDenyWriteExecute=true
 [Install]
 WantedBy=multi-user.target
 UNIT
+sed -i "s|@CLOUDFLARED_BIN@|$CLOUDFLARED_BIN|" /etc/systemd/system/cloudflared-mts.service
 
 systemctl daemon-reload
 systemctl enable cloudflared-mts.service
