@@ -104,6 +104,21 @@ jobs:
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
         with:
           subject-path: release/mts-image.tar.gz
+      - name: Download offline attestation and trusted root
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh attestation download release/mts-image.tar.gz --repo "$GITHUB_REPOSITORY"
+          DIGEST="$(cat release/mts-image.tar.gz.sha256)"
+          cp "sha256-$DIGEST.jsonl" release/attestation.bundle.jsonl
+          gh attestation trusted-root > release/trusted_root.jsonl
+          gh attestation verify release/mts-image.tar.gz \
+            --bundle release/attestation.bundle.jsonl \
+            --custom-trusted-root release/trusted_root.jsonl \
+            --repo "$GITHUB_REPOSITORY" \
+            --source-ref refs/heads/main \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/mts-production-artifact-release.yml"
       - name: Configure AWS publisher role through GitHub OIDC
         uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df # v4.2.1
         with:
@@ -121,3 +136,5 @@ jobs:
           aws s3 cp release/mts-image.tar.gz "s3://$BUCKET/releases/sha256/$DIGEST/mts-image.tar.gz" --only-show-errors --sse AES256 --metadata "sha256=$DIGEST,source-commit=$GITHUB_SHA"
           aws s3 cp release/mts-image.tar.gz.sha256 "s3://$BUCKET/releases/sha256/$DIGEST/mts-image.tar.gz.sha256" --only-show-errors --sse AES256
           aws s3 cp release/release.txt "s3://$BUCKET/releases/sha256/$DIGEST/release.txt" --only-show-errors --sse AES256
+          aws s3 cp release/attestation.bundle.jsonl "s3://$BUCKET/releases/sha256/$DIGEST/attestation.bundle.jsonl" --only-show-errors --sse AES256
+          aws s3 cp release/trusted_root.jsonl "s3://$BUCKET/releases/sha256/$DIGEST/trusted_root.jsonl" --only-show-errors --sse AES256
