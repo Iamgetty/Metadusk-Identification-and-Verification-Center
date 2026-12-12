@@ -22,6 +22,7 @@ Parameters:
   VpcId:
     Type: AWS::EC2::VPC::Id
     Default: vpc-001e54d388e980760
+    AllowedValues: [vpc-001e54d388e980760]
   MtsHostSubnet:
     Type: AWS::EC2::Subnet::Id
     Default: subnet-021937fc2abbf6746
@@ -32,18 +33,23 @@ Parameters:
   PrivateSubnetA:
     Type: AWS::EC2::Subnet::Id
     Default: subnet-021937fc2abbf6746
+    AllowedValues: [subnet-021937fc2abbf6746]
   PrivateSubnetB:
     Type: AWS::EC2::Subnet::Id
     Default: subnet-0f36b688f2be08ad7
+    AllowedValues: [subnet-0f36b688f2be08ad7]
   PrivateRouteTableA:
     Type: String
     Default: rtb-07ee6bef17666a3f1
+    AllowedValues: [rtb-07ee6bef17666a3f1]
   PrivateRouteTableB:
     Type: String
     Default: rtb-01ef8bf5ed54953b0
+    AllowedValues: [rtb-01ef8bf5ed54953b0]
   MtsSecurityGroupId:
     Type: AWS::EC2::SecurityGroup::Id
     Default: sg-08cb9539138a80869
+    AllowedValues: [sg-08cb9539138a80869]
   GitHubOidcProviderArn:
     Type: String
     Default: arn:aws:iam::661406600284:oidc-provider/token.actions.githubusercontent.com
