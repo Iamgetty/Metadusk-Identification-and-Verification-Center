@@ -42,9 +42,16 @@ jobs:
           npm run check:no-persistence
           npm run typecheck
           npm test
-      - name: Validate Packer HCL formatting and syntax
+      - name: Validate Packer HCL and resolve plugin lock
         run: |
-          docker run --rm -v "$GITHUB_WORKSPACE/infra/aws/mts-production-artifacts/packer:/workspace" -w /workspace hashicorp/packer:1.12.0 fmt -check .
+          docker run --rm --entrypoint /bin/sh -v "$GITHUB_WORKSPACE/infra/aws/mts-production-artifacts/packer:/workspace" -w /workspace hashicorp/packer:1.12.0 -euc '
+            packer fmt -check .
+            packer init .
+            test -s .packer.lock.hcl
+            echo "::group::Generated Packer plugin lock file"
+            cat .packer.lock.hcl
+            echo "::endgroup::"
+          '
       - name: Validate CloudFormation template
         run: |
           python -m pip install --disable-pip-version-check cfn-lint==1.45.0
@@ -101,8 +108,8 @@ jobs:
           mkdir -p release
           docker save metadusk-verification:${{ github.sha }} | gzip -n -9 > release/mts-image.tar.gz
           sha256sum release/mts-image.tar.gz | awk '{print $1}' > release/mts-image.tar.gz.sha256
-          printf 'source_commit=%s\nimage_tag=metadusk-verification:%s\n' "${GITHUB_SHA}" "${GITHUB_SHA}" > release/release.txt
-          printf 'bundle_sha256=%s\n' "$(cat release/mts-image.tar.gz.sha256)" >> release/release.txt
+          printf 'source_commit=%s\\nimage_tag=metadusk-verification:%s\\n' "${GITHUB_SHA}" "${GITHUB_SHA}" > release/release.txt
+          printf 'bundle_sha256=%s\\n' "$(cat release/mts-image.tar.gz.sha256)" >> release/release.txt
           echo "bundle_sha256=$(cat release/mts-image.tar.gz.sha256)" >> "$GITHUB_OUTPUT"
       - name: Attest release bundle provenance
         uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2.4.0
@@ -117,11 +124,11 @@ jobs:
           DIGEST="$(cat release/mts-image.tar.gz.sha256)"
           cp "sha256-$DIGEST.jsonl" release/attestation.bundle.jsonl
           gh attestation trusted-root > release/trusted_root.jsonl
-          gh attestation verify release/mts-image.tar.gz \
-            --bundle release/attestation.bundle.jsonl \
-            --custom-trusted-root release/trusted_root.jsonl \
-            --repo "$GITHUB_REPOSITORY" \
-            --source-ref refs/heads/main \
+          gh attestation verify release/mts-image.tar.gz \\
+            --bundle release/attestation.bundle.jsonl \\
+            --custom-trusted-root release/trusted_root.jsonl \\
+            --repo "$GITHUB_REPOSITORY" \\
+            --source-ref refs/heads/main \\
             --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/mts-production-artifact-release.yml"
       - name: Configure AWS publisher role through GitHub OIDC
         uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df # v4.2.1
