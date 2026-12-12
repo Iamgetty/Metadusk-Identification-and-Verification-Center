@@ -30,7 +30,7 @@ Use one dedicated EC2 host in a customer-approved private subnet, with no public
 2. **Existing shared Cloudflare Worker gateway**
    - Keep the existing `metadusk-identity` Worker as the single public gateway for DII and MTS.
    - MTS requests use the existing `/mts/` prefix and the distinct `MTS_BACKEND` VPC service binding; DII continues through `DII_BACKEND`.
-   - Verify the exact production destination configured for `MTS_BACKEND` through read-only Cloudflare configuration inspection before any change. Do not add a new hostname, DNS record, tunnel, Worker or public ingress route.
+   - The live Cloudflare Worker diagram confirms the `MTS_BACKEND` VPC service binding exists, but exposes only an opaque service ID; it does not establish which AWS VPC/service is behind that ID. Verify the binding target using the supported Cloudflare configuration surface before claiming production-origin connectivity. Do not add a new hostname, DNS record, tunnel, Worker or public ingress route.
    - Preserve the gateway's existing path isolation, cookie/header boundary, no-cache behavior and no cross-service fallback. Keep the AWS origin private and reachable only through the approved VPC service path.
 
 3. **Isolated evidence parser**
