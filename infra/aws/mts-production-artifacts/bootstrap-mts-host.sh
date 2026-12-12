@@ -72,7 +72,6 @@ docker run --detach \
   --env NODE_ENV=production \
   --env HOST=127.0.0.1 \
   --env PORT="$MTS_SERVICE_PORT" \
-  --env METADUSK_VERIFICATION_EXECUTION_ENABLED=false \
   "$IMAGE"
 
 for attempt in $(seq 1 30); do
