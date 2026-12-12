@@ -148,6 +148,15 @@ Resources:
       ToPort: 443
       DestinationSecurityGroupId: !Ref MtsManagementEndpointSecurityGroup
       Description: HTTPS only to private SSM interface endpoint ENIs.
+  AllowMtsS3ArtifactEgress:
+    Type: AWS::EC2::SecurityGroupEgress
+    Properties:
+      GroupId: !Ref MtsSecurityGroupId
+      IpProtocol: tcp
+      FromPort: 443
+      ToPort: 443
+      DestinationPrefixListId: pl-c3aa4faa
+      Description: HTTPS only to AWS-managed eu-north-1 IPv4 S3 prefix list via the S3 gateway endpoint.
   MtsProductionArtifactReaderRole:
     Type: AWS::IAM::Role
     Properties:
