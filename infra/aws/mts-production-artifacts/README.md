@@ -59,11 +59,13 @@ Do not reorder these steps or use the DII candidate VPC or TradeMate infrastruct
 
 ## Progress checkpoint
 
-Reconciled against PR #224 branch `implementation/mts-production-vpc-artifact-path`, commit `5f7ce7d8432adea57466077511c5253694a9e8fc`.
+Reconciled against PR #224 branch `implementation/mts-production-vpc-artifact-path`.
 
-- The artifact workflow's exact-head run #74 passed all validation steps before Packer initialization was added. Platform CI run #5814 passed all 13 jobs on that earlier implementation checkpoint.
-- Follow-up run #77 confirmed MTS no-persistence checks, typecheck and all tests passed (222 + 43 tests). It failed only because the workflow incorrectly expected Packer to create a Terraform-style `.packer.lock.hcl`; Packer's documented plugin workflow is `packer init`, not a generated lock file.
-- The Packer Amazon plugin is now pinned to exact version `1.3.9`. The workflow initializes it and lists the required installed plugin versions using `packer plugins required`, without expecting a nonexistent lock file. Exact-head run #78 is in progress; its result is not yet claimed.
+- Exact-head artifact validation run #79 on commit `166b9bbbe76d29f43ca9496ee8729326df075c5b` passed all 11 validation steps, including no-persistence/typecheck/tests, Packer 1.3.9 initialization/plugin resolution, CloudFormation lint, production image build, secret scan and fail-closed assertions. Its S3 publication job was skipped as designed.
+- Platform CI run #5827 on the same commit passed all reported jobs, including service/SDK/identity tests, PostgreSQL integration, parser seccomp qualification on x86_64 and ARM64, dependency/security/SBOM checks and the release gate.
+- Review of the first production bootstrap uncovered a missing deployment step: the API's production readiness contract requires the isolated AF_UNIX evidence-parser sidecar, but the initial bootstrap launched only the API. This has now been corrected in the branch.
+- The bootstrap now creates/validates a 16 MiB tmpfs-only Docker volume, launches the parser with `--network none`, no capabilities, read-only image, bounded CPU/memory/PIDs/file descriptors, zero swap and a socket healthcheck, then starts the API with the same IPC volume and the fixed `172.21.0.5:8080` origin. It refuses an incorrectly configured existing IPC volume and does not start the API until the parser socket is healthy.
+- The artifact validation workflow now asserts the parser isolation, tmpfs IPC, socket path, healthcheck, fixed API address and runtime limits are present in the bootstrap script. The latest changes are on commit `6eaa7622f26dfeecede70dd170c4c28f6a4048ae`; their exact-head CI runs have not yet been verified.
 - No Packer AMI build has been run. No source AMI, temporary private build subnet, builder security group, pinned OS/package inputs or release checksums have been approved/provided.
 - No AWS stack, artifact bucket, SSM endpoint, AMI, host, production connector, production secret, Cloudflare Worker/tunnel/route or DNS state has been changed. No production deployment or paid resource creation has occurred.
 - The host and SSM endpoints remain opt-in, with explicit cost and deployment approval required. MTS verification execution remains disabled pending separate acceptance.
