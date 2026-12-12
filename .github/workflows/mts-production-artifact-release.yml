@@ -137,7 +137,7 @@ jobs:
           set -euo pipefail
           gh attestation download release/mts-image.tar.gz --repo "$GITHUB_REPOSITORY"
           DIGEST="$(cat release/mts-image.tar.gz.sha256)"
-          cp "sha256-$DIGEST.jsonl" release/attestation.bundle.jsonl
+          cp "sha256:$DIGEST.jsonl" release/attestation.bundle.jsonl
           gh attestation trusted-root > release/trusted_root.jsonl
           gh attestation verify release/mts-image.tar.gz \
             --bundle release/attestation.bundle.jsonl \
