@@ -242,6 +242,9 @@ Resources:
                 - Effect: Allow
                   Action: kms:Decrypt
                   Resource: !Ref CloudflareTunnelTokenKmsKeyArn
+                  Condition:
+                    StringEquals:
+                      kms:EncryptionContext:PARAMETER_ARN: !Ref CloudflareTunnelTokenParameterArn
                 - !Ref AWS::NoValue
       Tags:
         - Key: Project
