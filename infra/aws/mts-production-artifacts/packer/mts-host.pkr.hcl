@@ -39,6 +39,15 @@ variable "build_security_group_id" {
   }
 }
 
+variable "al2023_release_version" {
+  type        = string
+  description = "Exact AL2023 repository release snapshot, e.g. 2023.9.YYYYMMDD."
+  validation {
+    condition     = can(regex("^2023\\.[0-9]+\\.[0-9]{8}$", var.al2023_release_version))
+    error_message = "al2023_release_version must be an exact AL2023 release snapshot."
+  }
+}
+
 variable "docker_package_version" {
   type        = string
   description = "Exact Docker package version available in the pinned AL2023 repository snapshot."
@@ -137,6 +146,7 @@ build {
   provisioner "shell" {
     script = "install-mts-host-runtime.sh"
     environment_vars = [
+      "AL2023_RELEASE_VERSION=${var.al2023_release_version}",
       "DOCKER_PACKAGE_VERSION=${var.docker_package_version}",
       "AWS_CLI_VERSION=${var.aws_cli_version}",
       "AWS_CLI_SHA256=${var.aws_cli_sha256}",
