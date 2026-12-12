@@ -62,6 +62,10 @@ AWS CLI remains unresolved: AWS's official installation guide documents PGP sign
 - Code commits: `39a5fbc000d354d56252aae7005cb1a933180950` (Packer input cleanup), `2857b861d54aeaf926dd8456da89add9083a2a97` (AWS PGP verification), and `8d8cef5c3d89af8aab31a155500ce155714bbe99` (documented exact candidate pins).
 - Remaining blocker is now chiefly the private builder network/runner path and its cost/approval boundary. No runner/subnet/security group or AMI has been created. No Packer build or production change has occurred. CI has not yet been run on these new code commits; the earlier green CI evidence remains scoped to commit `1067e3a709e5110011018e267cf272eed0c72275`.
 
+## CI finding and exact false-positive handling (2026-12-12)
+
+The first full validation attempt on the AWS-signature implementation exposed a Gitleaks `generic-api-key` false positive on line 96 of `packer/install-mts-host-runtime.sh`. The value is the public AWS CLI Team PGP verification key copied from AWS's official install guide; it is not a credential or private key. Added one exact commit/file/rule/line fingerprint to `.gitleaksignore` with an explanatory comment. This is a narrowly scoped allowlist entry; all other secret scanning remains enabled. The failing job was run #5869, job ID `150762351985`; it stopped at Gitleaks before dependency/SBOM checks. The artifact validation workflow and other platform jobs were still running at the last inspection. A fresh run is required to verify the exact allowlist entry.
+
 ## Hard boundaries
 
 - Persona sandbox integration is complete; do not redo it.
