@@ -58,15 +58,6 @@ variable "aws_cli_version" {
   description = "Pinned AWS CLI v2 release version."
 }
 
-variable "aws_cli_sha256" {
-  type        = string
-  description = "Official SHA-256 for awscli-exe-linux-x86_64.zip."
-  validation {
-    condition     = can(regex("^[a-f0-9]{64}$", var.aws_cli_sha256))
-    error_message = "AWS CLI SHA-256 must contain exactly 64 lowercase hexadecimal characters."
-  }
-}
-
 variable "gh_version" {
   type        = string
   description = "Pinned GitHub CLI release version, without v prefix."
@@ -149,7 +140,6 @@ build {
       "AL2023_RELEASE_VERSION=${var.al2023_release_version}",
       "DOCKER_PACKAGE_VERSION=${var.docker_package_version}",
       "AWS_CLI_VERSION=${var.aws_cli_version}",
-      "AWS_CLI_SHA256=${var.aws_cli_sha256}",
       "GH_VERSION=${var.gh_version}",
       "GH_SHA256=${var.gh_sha256}",
       "CLOUDFLARED_VERSION=${var.cloudflared_version}",
