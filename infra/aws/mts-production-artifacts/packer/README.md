@@ -27,7 +27,7 @@ The build script verifies all three downloaded release artifact hashes before in
 
 ## Build procedure
 
-Run from a controlled Packer runner that can reach the private build subnet. Run `packer init .` once, then commit the generated `.packer.lock.hcl` so the Amazon plugin version and checksums are fixed for subsequent builds. Validate and build with a protected variable file stored outside the repository:
+Run from a controlled Packer runner that can reach the private build subnet. The Amazon plugin is pinned to the exact version `1.3.9` in `mts-host.pkr.hcl`. Packer does not generate a Terraform-style `.packer.lock.hcl`; CI runs `packer init .` and `packer plugins required .` to verify the installed plugin against that exact constraint. Validate and build with a protected variable file stored outside the repository:
 
 ```bash
 cd infra/aws/mts-production-artifacts/packer
