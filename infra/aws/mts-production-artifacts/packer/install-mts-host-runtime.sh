@@ -31,6 +31,19 @@ source /etc/os-release
 }
 
 dnf install -y --setopt=install_weak_deps=False "docker-${DOCKER_PACKAGE_VERSION}" curl unzip tar gzip
+install -d -o root -g root -m 0755 /etc/docker
+cat > /etc/docker/daemon.json <<'DOCKER_CONFIG'
+{
+  "live-restore": true,
+  "userland-proxy": false,
+  "log-driver": "local",
+  "log-opts": {
+    "max-size": "10m",
+    "max-file": "3"
+  }
+}
+DOCKER_CONFIG
+chmod 0644 /etc/docker/daemon.json
 systemctl enable docker
 systemctl enable amazon-ssm-agent
 systemctl start docker
