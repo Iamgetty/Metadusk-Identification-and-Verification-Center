@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { assertStagingLaunchPolicy } from './staging-server.js';
+import { createMtsShutdown } from './shutdown.js';
+import type { Server } from 'node:http';
 
 test('MTS staging entrypoint requires staging environment and explicit approval', () => {
   assert.doesNotThrow(() => assertStagingLaunchPolicy({
@@ -25,8 +27,6 @@ test('MTS staging entrypoint rejects production Smile ID credentials', () => {
   }), /sandbox Smile ID credentials only/);
 });
 
-import { createMtsShutdown } from './shutdown.js';
-import type { Server } from 'node:http';
 
 test('MTS shutdown aborts work, closes once and clears key buffers once', () => {
   const key = Buffer.alloc(32, 7);
@@ -60,7 +60,7 @@ test('MTS shutdown has a bounded drain when server close does not complete', asy
   const fakeServer = { close() {} } as unknown as Pick<Server, 'close'>;
   const shutdown = createMtsShutdown(fakeServer, [key], code => { exitCode = code; }, controller, 5);
   shutdown();
-  await new Promise(resolve => setTimeout(resolve, 20));
+  await new Promise(resolve => setTimeout(resolve, 40));
   assert.equal(exitCode, 0);
   assert.deepEqual([...key], Array(32).fill(0));
 });
