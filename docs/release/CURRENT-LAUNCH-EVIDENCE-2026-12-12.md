@@ -1,5 +1,20 @@
 # DII and MTS Launch Readiness Evidence — 2026-12-12
 
+## 2026-12-12 — exact Cloudflare VPC origin and AWS connector reconciliation
+
+A second read-only inspection resolved the Cloudflare service-directory mapping and inspected the Docker networks on the AWS host. No secret values were read and no infrastructure or runtime configuration was changed.
+
+- The live Cloudflare service directory resolves `DII_BACKEND` to `metadusk-dii-identity-api`, HTTP port `8788`, target `172.22.0.10`; it resolves `MTS_BACKEND` to `metadusk-mts-verification-api`, HTTP port `8080`, target `172.21.0.5`. Both service records reference Cloudflare Tunnel `2223bd35-8b99-424b-961b-7c1e32d46ffb`.
+- The connector container `metadusk-identity-vpc-cloudflared` is running on EC2 `i-0ecdbd413082e2c08` in the non-production VPC `vpc-07d8cf9f4f9a6ea1f` (10.80.0.0/16). It is attached to Docker networks `metadusk-dii-private` and `mts-parser-api-debian13-test`. The EC2 host is SSM Online, but its VPC and subnet are explicitly tagged non-production.
+- The MTS service target `172.21.0.5:8080` maps to running container `mts-staging-api-release-b0aab80`, using image `metadusk-verification:staging-5c5a0dd`. It is not the isolated `mts-production-qualification` container (172.21.0.2), and it is not a production MTS runtime.
+- The DII service target `172.22.0.10:8788` is not assigned to any container currently attached to `metadusk-dii-private`. That network instead contains staging DII containers, including `metadusk-dii-identity-main-33bcd72` (172.22.0.11) and `metadusk-dii-identity-launch-candidate` (172.22.0.12), both using `metadusk-identity-first-party:staging-main-33bcd72`. The configured DII target is therefore stale/unmatched on the inspected host.
+- The dedicated `metadusk-mts-production-vpc` (10.81.0.0/16) still has no EC2 workload. The Cloudflare tunnel connector and both service targets are not connected to that production VPC.
+- This confirms the existing Worker bindings are wired to a shared tunnel on a non-production host, with MTS pointing at a staging API and DII pointing at an unmatched address. The current public gateway must not be described as connected to production DII or MTS origins.
+- No route, service binding, tunnel, DNS, Worker, AWS resource, container, secret, or production runtime setting was changed. Do not repair these targets by editing the live service directory or moving containers as an unreviewed operation. Corrective deployment must use a reviewed release/infrastructure change, the existing approved architecture, and explicit change authorization.
+
+**Disposition:** DII and MTS production launch remain blocked by origin/runtime placement. The next work is to design and review the exact origin correction using existing approved resources and the shared gateway; do not create another environment or enable MTS verification.
+
+
 ## 2026-12-12 — superseding close-out update
 
 - Current `main`: `dbe241713fe7ef6db5669cfdc328f6d51b40e99a`.
