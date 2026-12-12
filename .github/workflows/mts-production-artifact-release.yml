@@ -46,6 +46,7 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check cfn-lint==1.45.0
           cfn-lint infra/aws/mts-production-artifacts/template.yaml
+          bash -n infra/aws/mts-production-artifacts/bootstrap-mts-host.sh
       - name: Build production-forced MTS image
         run: docker build --pull --target production --file apps/verification/Dockerfile --tag metadusk-verification:${{ github.sha }} .
       - name: Scan production image for embedded secrets
