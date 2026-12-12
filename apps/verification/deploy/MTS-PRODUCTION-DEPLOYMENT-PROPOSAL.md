@@ -2,6 +2,18 @@
 
 Status: **proposal only — not approved for provisioning or traffic**
 
+## 1A. Live Cloudflare origin mapping — not production-qualified
+
+A read-only Cloudflare service-directory lookup and AWS host/container inspection on 2026-12-12 resolved the existing `MTS_BACKEND` binding:
+
+- Cloudflare service: `metadusk-mts-verification-api`, HTTP port `8080`, target `172.21.0.5`, using tunnel `2223bd35-8b99-424b-961b-7c1e32d46ffb`.
+- The same tunnel connector container, `metadusk-identity-vpc-cloudflared`, is running on EC2 `i-0ecdbd413082e2c08` in the non-production VPC `vpc-07d8cf9f4f9a6ea1f`.
+- Target `172.21.0.5:8080` maps to `mts-staging-api-release-b0aab80`, image `metadusk-verification:staging-5c5a0dd`. It is not the isolated MTS production-image qualification container and is not a production API.
+- The separate production MTS VPC `vpc-001e54d388e980760` remains without a running EC2 workload.
+
+Therefore the current shared gateway's MTS binding is configured, but its actual origin is a staging API on a non-production host. This is a confirmed launch blocker. The proposal does not authorize changing the binding, tunnel, host or service directory. Any correction must be a separate reviewed change using the existing shared `metadusk-identity` gateway and `/mts/` path; do not create a new hostname, tunnel or public ingress. Keep verification execution disabled.
+
+
 This document defines the deployment shape for a dedicated Metadusk Trust Services (MTS) production-host candidate. The zero-hourly-cost production VPC foundation has now been created in `eu-north-1`; it has isolated subnets, an egress-only IPv6 gateway and narrowly scoped Cloudflare Tunnel egress rules. It has no compute, no public IPv4, no inbound rules, no NAT gateway and no VPC endpoints. This does not yet provide a running production service. Remaining inputs include approved compute cost, AMI, image registry, an approved origin for the existing shared Cloudflare Worker VPC service binding, restricted operator access, approved provider destinations and operational budget.
 
 ## 1. Current verified baseline
