@@ -33,11 +33,12 @@ Do not reorder these steps or use the DII candidate VPC or TradeMate infrastruct
 - Host bootstrap that verifies the image digest and offline provenance before loading/running the container; non-root UID, read-only filesystem, dropped capabilities and resource limits.
 - MTS container's private Docker bridge address fixed at `172.21.0.5:8080` to preserve the existing Cloudflare service-directory destination.
 - Connector setup that reads the existing tunnel token only from a specifically supplied SSM SecureString ARN, writes a root-only token file and installs (but deliberately does not start) a systemd unit.
+- Packer AMI definition and provisioner for pinned AL2023 x86_64, exact Docker package, checksum-verified AWS CLI/GitHub CLI/cloudflared, SSM Agent and Docker services, bounded Docker logs, and no baked credentials. Builder uses private IP only and requires a runner with private network reachability.
 - CloudFormation host and SSM interface endpoints are explicitly opt-in. Both parameters default to `false`; host creation requires endpoint creation and the exact tunnel-token SSM/KMS ARNs.
 
 ## Current remaining implementation
 
-1. Build and pin a hardened AL2023 AMI containing SSM Agent, Docker, AWS CLI v2, GitHub CLI, curl, checksum utilities and a pinned cloudflared release with token-file support. Do not install mutable packages from the public internet at host boot.
+1. Run the new private-network Packer build to produce and pin a hardened AL2023 AMI. The build uses an exact source AMI ID, exact Docker package version and required SHA-256 inputs for AWS CLI, GitHub CLI and cloudflared. It builds outside the MTS production VPC, with no builder public IP or production IAM role. Do not install mutable packages from the public internet at host boot.
 2. Validate the CloudFormation template and scripts, including conditional resource/output behavior, policy scoping, subnet/SG selection and launch-template configuration.
 3. Complete protected GitHub environment configuration and release evidence.
 4. Only with explicit authorization for recurring endpoint and compute/storage costs, deploy the artifact foundation, enable SSM endpoints, and launch the private host.
@@ -58,4 +59,4 @@ Do not reorder these steps or use the DII candidate VPC or TradeMate infrastruct
 
 ## Progress checkpoint
 
-Last reconciled against the implementation branch: PR #224, `implementation/mts-production-vpc-artifact-path`. The artifact workflow, CloudFormation foundation, host bootstrap and connector setup are present in code. No workflow run was reported for the latest template commit at the time of this checkpoint; do not mark CI green without exact-head evidence. No AWS stack, AMI, host, SSM endpoint or production connector has been deployed. The next coding task is the pinned hardened AMI build definition, followed by exact validation of the deployment template and scripts.
+Last reconciled against the implementation branch: PR #224, `implementation/mts-production-vpc-artifact-path`. The artifact workflow, CloudFormation foundation, host bootstrap, connector setup and Packer AMI build definition/provisioner are present in code. The Packer build has not been run; no source AMI, build subnet, runner security group or release checksums have been supplied. No AWS stack, AMI, host, SSM endpoint or production connector has been deployed. Next: validate the Packer HCL and CloudFormation template on the exact PR head, pin the Packer plugin lock file, then continue host/origin handoff only after the required cost and deployment approvals.
