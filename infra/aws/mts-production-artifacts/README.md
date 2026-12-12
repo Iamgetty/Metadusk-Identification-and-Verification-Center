@@ -5,8 +5,8 @@ This section supersedes older progress checkpoints below wherever they conflict.
 - The Packer build is complete. The approved, clean-instance-validated AMI is `ami-04cf3425331776865` in `eu-north-1`; its exact source/tool inputs and run UUID are recorded in `packer/mts-host-ami-manifest.json` and `packer/README.md`.
 - The temporary private build VPC, runner, NAT gateway, EIP, validation instance, temporary security groups, route tables and temporary IAM roles/profiles were deleted after validation. Only the AMI and encrypted root snapshot remain.
 - The MTS production artifact CloudFormation template, release workflow, bootstrap and Cloudflare connector setup are implemented in PR #224.
-- Latest PR head at this checkpoint: `81d8b0f9fdef99a4e7956b9fd0db218904356066`.
-- Verification Platform CI run `49023708795` and MTS production artifact validation run `49023708875` both passed on that exact head. The artifact publication job was skipped as intended for PR validation.
+- Latest PR head at this checkpoint: `7c7c8c4d7ee090672c3886f2ec34039962dd0126`.
+- Verification Platform CI run `49024751463` (#5909) passed all 11 jobs and MTS production artifact validation run `49024751451` (#119) passed on that exact head. The artifact publication job was skipped as intended for PR validation.
 - PR #224 remains open and unmerged. There are no submitted reviews, review comments, or review threads. Independent review and any required branch-protection approval remain outstanding.
 - No production CloudFormation stack, artifact bucket, SSM endpoint or MTS host has been deployed. No production secret has been created/read/changed, and no Cloudflare Worker, tunnel, route, hostname or DNS configuration has been changed.
 - The MTS production host and private SSM interface endpoints remain opt-in. Production deployment, recurring paid infrastructure, tunnel-token provisioning, traffic cutover and verification enablement still require their separate approvals. Keep MTS verification execution disabled.
