@@ -712,5 +712,5 @@ Remaining Gate 2 work: run metadata and signing commands against actual customer
 
 ### Changes made in this session
 - Documentation-only cleanup is being prepared on branch `docs/dii-mts-launch-readiness-2026-12-12` from main `5335423811f296b81fc1cb4231e227623a027849`: new dated launch-evidence record, authoritative scope correction in the launch roadmap, and this ledger entry.
-- No service code, route, Worker, AWS resource, secret, IAM, DNS, tunnel, database, provider activation, deployment, PR merge or production data was changed or accessed.
+- No service code, route, Worker, AWS resource, secret, IAM, DNS, tunnel, database, provider activation, deployment, PR merge or production data was changed. AWS STS identity lookup succeeded; selected resource inventory calls were denied, and no secret values were retrieved.
 - This audit is not a production readiness attestation. Remaining launch blockers and their evidence are recorded in `docs/release/CURRENT-LAUNCH-EVIDENCE-2026-12-12.md`.
