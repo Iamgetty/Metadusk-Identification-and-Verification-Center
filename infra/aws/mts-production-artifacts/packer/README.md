@@ -10,7 +10,7 @@ This Packer definition produces the immutable x86_64 Amazon Linux 2023 host AMI 
 - The build subnet needs controlled outbound access to the official AWS CLI, GitHub CLI and Cloudflare release artifact endpoints, plus the pinned AL2023 package repository.
 - The build security group must allow SSH/22 only from the dedicated runner's security group or fixed private runner address. Do not open SSH to the internet.
 - The builder profile is intentionally omitted; do not attach production roles, read production secrets or reuse the MTS production instance profile.
-- Temporary EC2 and EBS build resources, AMI snapshots and retained AMIs incur charges when the build is actually run. No build has been run by this change.
+- Temporary EC2 and EBS build resources, NAT gateway and AMI snapshots incur charges. CI does not run a paid Packer build; the 2026-12-12 AMI build was executed only after explicit user authorization.
 
 ## Immutable inputs
 
@@ -37,7 +37,32 @@ The following Linux amd64 release assets were checked against the official GitHu
 
 Upstream records: [GitHub CLI v2.107.0 release](https://github.com/cli/cli/releases/tag/v2.107.0) and [cloudflared 2026.12.0 release](https://github.com/cloudflare/cloudflared/releases/tag/2026.12.0). The GitHub CLI release is marked immutable by GitHub; the cloudflared release is not marked immutable, so retain the digest check and re-verify before any build.
 
-**Pinned build inputs now identified:** AWS CLI `2.43.7` is the latest version in the official AWS CLI changelog as of 2026-12-12; its versioned installer is verified with AWS's detached PGP signature and embedded primary-key fingerprint `FB5DB77FD5C118B80511ADA8A6310ACC4672475C`. Docker is pinned to `25.0.16-1.amzn2023.0.5`, listed in AWS's official AL2023 package inventory for release `2023.12.20261021`; the newer `2023.12.20261211` release notes do not list Docker among its core updated packages. The Packer build's exact-snapshot `dnf` install remains the definitive compatibility check and must fail closed if that package is unavailable. Do not substitute another version silently. The exact AL2023 source AMI and private builder subnet/security-group/runner path remain approval and infrastructure prerequisites.
+**Pinned build inputs:** AWS CLI `2.43.7` is verified with AWS's detached PGP signature and embedded primary-key fingerprint `FB5DB77FD5C118B80511ADA8A6310ACC4672475C`. Docker is pinned to `25.0.16-1.amzn2023.0.5`; the exact-snapshot `dnf` install and post-install RPM/server-version checks are the definitive compatibility checks. The full GnuPG package `2.3.7-1.amzn2023.0.9` is pinned for detached-signature verification. The approved build used source AMI `ami-0f53bc3455039192a` and AL2023 repository snapshot `2023.12.20261211`.
+
+## Approved build result (2026-12-12)
+
+The first approved production-host AMI build completed successfully and was validated by launching a separate, temporary instance from the resulting AMI.
+
+| Field | Verified value |
+|---|---|
+| Region | `eu-north-1` |
+| Source AMI | `ami-0f53bc3455039192a` |
+| Result AMI | `ami-04cf3425331776865` |
+| AMI name | `metadusk-mts-host-20261212-195626` |
+| Packer Amazon plugin | `1.3.9` |
+| AL2023 repository snapshot | `2023.12.20261211` |
+| Docker RPM | `25.0.16-1.amzn2023.0.5` |
+| GnuPG RPM | `2.3.7-1.amzn2023.0.9` |
+| AWS CLI | `2.43.7` |
+| GitHub CLI | `2.107.0` |
+| cloudflared | `2026.12.0` |
+| Root volume | 20 GiB gp3, encrypted |
+
+Packer manifest run UUID: `b70af044-2d00-83d1-13dd-b7e5126dba7f`.
+
+A clean instance from the resulting AMI passed these checks: exact Docker and GnuPG RPM versions, Docker server version `25.0.16`, Docker service active, AWS CLI/GitHub CLI/cloudflared exact versions, SSM Agent enabled and active, and empty `/etc/cloudflared` (no tunnel token or production secret baked into the image).
+
+The AMI is an artifact only. It has **not** been deployed, added to the production CloudFormation parameter, or connected to the existing Cloudflare tunnel. MTS verification execution remains disabled pending separate acceptance.
 
 ## Build procedure
 
@@ -52,8 +77,8 @@ packer build -var-file="$MTS_AMI_VARS_FILE" mts-host.pkr.hcl
 
 The variable file must supply `source_ami_id`, `build_subnet_id`, `build_security_group_id`, `al2023_release_version`, `docker_package_version`, `aws_cli_version`, `gh_version`, `gh_sha256`, `cloudflared_version` and `cloudflared_sha256`. It contains no secrets. Do not commit it if it contains internal infrastructure identifiers.
 
-Packer writes `mts-host-ami-manifest.json` with the resulting AMI ID and the exact source/tool versions. Review and retain this manifest as build evidence. Copy the exact resulting AMI ID into the protected deployment parameter `MtsHostAmiId` only after the image has been accepted.
+Packer writes `mts-host-ami-manifest.json` with the resulting AMI ID and exact source/tool versions. The approved build's manifest UUID and values are recorded above. Copy the exact resulting AMI ID into the protected deployment parameter `MtsHostAmiId` only after the image has been separately accepted.
 
 ## Release gate
 
-Building an AMI is a separate cost-bearing action and has not been authorized or executed by this code change. Do not run Packer, create a builder instance, register an AMI, or deploy the CloudFormation stack until the user explicitly approves the build spend and provides the controlled build runner/network inputs. The production host remains in the existing dedicated MTS production VPC and receives no public IP.
+The approved AMI build is complete. This authorization does **not** authorize production deployment. Do not set `MtsHostAmiId`, launch the MTS production host, retrieve a Cloudflare tunnel token, change Worker/tunnel/DNS routing, or enable verification execution until separate acceptance. The eventual production host remains in the existing dedicated MTS production VPC and receives no public IP.
