@@ -59,8 +59,8 @@ Parameters:
     AllowedValues: [arn:aws:iam::661406600284:oidc-provider/token.actions.githubusercontent.com]
   GitHubRepository:
     Type: String
-    Default: Iamgetty/metadusk-identity
-    AllowedValues: [Iamgetty/metadusk-identity]
+    Default: Iamgetty@157662827/metadusk-identity@1478458729
+    AllowedValues: [Iamgetty@157662827/metadusk-identity@1478458729]
   GitHubEnvironment:
     Type: String
     Default: mts-production-release
