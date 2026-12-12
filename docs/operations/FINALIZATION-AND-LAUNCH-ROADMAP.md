@@ -8,7 +8,7 @@
 - The Resend domain dashboard supplied by the owner shows the sending domain as **Verified** and Resend Forge as **Ready**. The deployed `metadusk-dii-email-relay` now uses `Founder@trademate.cfd`, retains the existing secret/configuration bindings and receives 100% traffic. This confirms deployment/configuration, not an end-to-end real mailbox delivery test.
 - The DII production startup guard remains intentionally closed. The MTS production verification route remains disabled under the current no-persistence release policy. Neither gate is to be weakened to make CI green.
 - Persona sandbox integration remains complete; Smile ID remains out of scope; TradeMate onboarding and customer infrastructure remain post-launch.
-- Issues #77 and #182 remain open. Remaining acceptance is evidence-based: real provider qualification, read-only deployment/runtime verification, independent security assessment, privacy/legal approval, named operational ownership/recovery evidence, and separate written DII/MTS production acceptance and deployment/activation authorization.
+- Issues #77 and #182 remain open. DII owner production-release authorization was already granted on 2026-12-04; the remaining DII gates are a valid production runtime/configuration, exact-artifact technical qualification, independent security assessment, privacy/legal approval, and named operational/recovery acceptance. MTS requires a separate written production acceptance and activation authorization; its verification route remains disabled.
 - Historical status tables and dated checkpoints below are retained as history; this section supersedes their main/PR/email-relay status where they conflict.
 
 
@@ -22,7 +22,7 @@
 - Smile ID is excluded from the current launch scope.
 - The dedicated Cloudflare DII signer Worker is already configured; do not reopen key provisioning.
 - The current evidence-backed route, Worker, CI and runtime status is recorded in [DII and MTS Launch Readiness Evidence — 2026-12-12](../release/CURRENT-LAUNCH-EVIDENCE-2026-12-12.md).
-- The current blockers are release/readiness items: the active email relay is stale and test-only, AWS runtime verification is blocked by the connected role's Organizations SCP, DII production startup remains fail-closed, and MTS production verification remains disabled pending its separate approval. No production deployment or activation is authorized by this roadmap.
+- DII owner release authorization is already recorded (2026-12-04); DII remains technically gated because the only identified host is running staging configuration inside a non-production VPC, with no approved first-party production database/signer/runtime configuration evidenced. The Resend relay is deployed and its domain is verified, but the DII host still points to staging Mailpit. MTS has a separate production VPC foundation but no compute; its production verification route remains disabled pending separate written acceptance and activation approval. Current AWS read-only inspection succeeded; the earlier SCP-denial note is historical. No production deployment or activation is authorized by this roadmap.
 - TradeMate-specific deployment and customer-integration entries later in this roadmap are historical; they do not create an initial DII/MTS launch dependency.
 
 ## Product and architecture baseline
