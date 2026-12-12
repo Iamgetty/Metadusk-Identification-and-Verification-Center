@@ -31,7 +31,7 @@ source /etc/os-release
   exit 2
 }
 
-dnf --releasever="$AL2023_RELEASE_VERSION" install -y --setopt=install_weak_deps=False "docker-${DOCKER_PACKAGE_VERSION}" curl unzip tar gzip gnupg2
+dnf --releasever="$AL2023_RELEASE_VERSION" install -y --setopt=install_weak_deps=False "docker-${DOCKER_PACKAGE_VERSION}" unzip tar gzip gnupg2
 install -d -o root -g root -m 0755 /etc/docker
 cat > /etc/docker/daemon.json <<'DOCKER_CONFIG'
 {
