@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Packer provisioner for the MTS host golden image. All downloaded release
 # artifacts are checksum-pinned through required Packer variables.
-set -Eeuxo pipefail
+set -Eeuo pipefail
 umask 022
 
 : "${AL2023_RELEASE_VERSION:?Exact AL2023 repository release snapshot required}"
@@ -135,9 +135,14 @@ command -v gh >/dev/null
 command -v cloudflared >/dev/null
 command -v curl >/dev/null
 command -v sha256sum >/dev/null
+rpm -q --qf '%{VERSION}-%{RELEASE}\\n' docker | grep -Fx "$DOCKER_PACKAGE_VERSION"
+rpm -q --qf '%{VERSION}-%{RELEASE}\\n' gnupg2 | grep -Fx '2.3.7-1.amzn2023.0.9'
 systemctl is-enabled docker
+systemctl is-active docker
 systemctl is-enabled amazon-ssm-agent
+systemctl is-active amazon-ssm-agent
 docker --version
+docker info --format '{{.ServerVersion}}' | grep -Fx "${DOCKER_PACKAGE_VERSION%%-*}"
 aws --version
 gh --version
 gh attestation verify --help 2>&1 | grep -q -- '--custom-trusted-root'
