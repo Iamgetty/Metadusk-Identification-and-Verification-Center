@@ -29,6 +29,10 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: apps/verification/package-lock.json
+      - name: Install synthetic-fixture system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends imagemagick fonts-dejavu-core
       - name: Install locked dependencies
         working-directory: apps/verification
         run: npm ci --no-audit --no-fund
