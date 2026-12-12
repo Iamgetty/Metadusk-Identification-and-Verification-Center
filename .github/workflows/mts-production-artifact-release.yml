@@ -64,6 +64,9 @@ jobs:
           for required in 'FB5DB77FD5C118B80511ADA8A6310ACC4672475C' 'gpg --batch --status-fd 1 --verify' 'awscli-exe-linux-x86_64-' 'AWS_CLI_VERSION'; do
             grep -Fq -- "$required" "$PACKER_INSTALL" || { echo "Missing AWS CLI signature verification control: $required" >&2; exit 1; }
           done
+          for required in 'rpm -q --qf' 'gnupg2-2.3.7-1.amzn2023.0.9' 'docker info --format' 'systemctl is-active docker' 'systemctl is-active amazon-ssm-agent'; do
+            grep -Fq -- "$required" "$PACKER_INSTALL" || { echo "Missing exact host runtime validation: $required" >&2; exit 1; }
+          done
           BOOTSTRAP=infra/aws/mts-production-artifacts/bootstrap-mts-host.sh
           for required in 'mts-production-parser' '--network none' '--mount "type=volume' 'mode=0700' '--health-cmd' 'METADUSK_PARSER_SOCKET=/run/metadusk-evidence-parser/parser.sock' '--ip 172.21.0.5' '--memory-swap 512m' '--cap-drop ALL' '--log-driver none'; do
             grep -Fq -- "$required" "$BOOTSTRAP" || { echo "Missing production parser/API isolation control: $required" >&2; exit 1; }
