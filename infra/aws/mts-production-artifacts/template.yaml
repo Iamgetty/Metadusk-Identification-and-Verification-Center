@@ -6,7 +6,7 @@ Parameters:
     # W2506 is narrowly suppressed in CI for this optional, conditionally consumed value.
     Type: String
     Default: ''
-    AllowedPattern: '^$|^ami-[0-9a-f]{8,17}
+    AllowedPattern: '^$|^ami-[0-9a-f]{8,17}$'
   MtsHostInstanceType:
     Type: String
     Default: t3.small
