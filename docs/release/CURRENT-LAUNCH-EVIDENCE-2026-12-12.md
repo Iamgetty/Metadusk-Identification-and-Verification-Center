@@ -1,5 +1,17 @@
 # DII and MTS Launch Readiness Evidence — 2026-12-12
 
+## 2026-12-12 — superseding close-out update
+
+- Current `main`: `dbe241713fe7ef6db5669cfdc328f6d51b40e99a`.
+- Post-merge Verification Platform CI: [run 48999817526](https://github.com/Iamgetty/metadusk-identity/actions/runs/48999817526), completed success, 12/12 jobs.
+- PRs #218–#222 are merged. PR #222 removes the temporary Resend test-recipient restriction; DII ES384 assertion validation, the `email_verification`/`password_reset` purpose allowlist, bounded payload validation and idempotency remain enforced.
+- Owner-provided Resend dashboard evidence shows the sending domain as **Verified** and Resend Forge as **Ready**. Cloudflare deployment of `metadusk-dii-email-relay` is confirmed at 100% traffic with existing bindings preserved. No end-to-end real mailbox delivery test is recorded here.
+- DII production startup remains guarded. MTS production verification remains disabled under the current no-persistence release policy. No production launch or verification-route activation is approved by CI or this evidence refresh.
+- Persona sandbox integration is complete; Smile ID is excluded; TradeMate customer onboarding/infrastructure is post-launch.
+- External security assessment, real-provider qualification, privacy/legal acceptance, operational/recovery acceptance and separate written DII/MTS production acceptance remain outstanding.
+- This addendum supersedes older PR, main-SHA and email-relay deployment rows below where they conflict. Historical records remain for provenance.
+
+
 **Status:** Read-only engineering and deployment reconciliation. This document is not production approval, a security assessment, or authorization to deploy or activate routes.
 
 ## 1. Scope and authoritative decisions
