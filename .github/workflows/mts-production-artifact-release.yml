@@ -60,6 +60,7 @@ jobs:
           bash -n infra/aws/mts-production-artifacts/bootstrap-mts-host.sh infra/aws/mts-production-artifacts/configure-cloudflare-tunnel.sh infra/aws/mts-production-artifacts/packer/install-mts-host-runtime.sh
           # The embedded AWS CLI vendor public key is exact-allowlisted in .gitleaksignore; private keys and credentials remain prohibited.
           PACKER_INSTALL=infra/aws/mts-production-artifacts/packer/install-mts-host-runtime.sh
+          grep -Fq 'execute_command = "chmod +x {{ .Path }}; {{ .Vars }} sudo -E bash' infra/aws/mts-production-artifacts/packer/mts-host.pkr.hcl || { echo "Packer host provisioner must elevate to root while preserving pinned inputs" >&2; exit 1; }
           for required in 'FB5DB77FD5C118B80511ADA8A6310ACC4672475C' 'gpg --batch --status-fd 1 --verify' 'awscli-exe-linux-x86_64-' 'AWS_CLI_VERSION'; do
             grep -Fq -- "$required" "$PACKER_INSTALL" || { echo "Missing AWS CLI signature verification control: $required" >&2; exit 1; }
           done
