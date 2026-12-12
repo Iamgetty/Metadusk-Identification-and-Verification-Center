@@ -57,6 +57,7 @@ jobs:
         run: |
           python -m pip install --disable-pip-version-check cfn-lint==1.45.0
           cfn-lint infra/aws/mts-production-artifacts/template.yaml --ignore-checks W2506
+          grep -Fq "s3:if-none-match: '*'" infra/aws/mts-production-artifacts/template.yaml || { echo "Bucket policy must require If-None-Match: * for every release upload" >&2; exit 1; }
           bash -n infra/aws/mts-production-artifacts/bootstrap-mts-host.sh infra/aws/mts-production-artifacts/configure-cloudflare-tunnel.sh infra/aws/mts-production-artifacts/packer/install-mts-host-runtime.sh
           # The embedded AWS CLI vendor public key is exact-allowlisted in .gitleaksignore; private keys and credentials remain prohibited.
           PACKER_INSTALL=infra/aws/mts-production-artifacts/packer/install-mts-host-runtime.sh
