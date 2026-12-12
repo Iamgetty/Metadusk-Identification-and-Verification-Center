@@ -303,6 +303,14 @@ Resources:
             Condition:
               StringNotEquals:
                 aws:sourceVpce: !Ref MtsS3GatewayEndpoint
+          - Sid: RequireWriteOnceConditionalUploads
+            Effect: Deny
+            Principal: '*'
+            Action: s3:PutObject
+            Resource: !Sub ${MtsArtifactBucket.Arn}/releases/*
+            Condition:
+              Null:
+                s3:if-none-match: 'true'
 Outputs:
   ArtifactBucketName:
     Value: !Ref MtsArtifactBucket
