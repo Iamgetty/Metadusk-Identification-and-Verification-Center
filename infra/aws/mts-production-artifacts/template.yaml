@@ -120,6 +120,7 @@ Resources:
             Action: s3:GetBucketLocation
             Resource: !GetAtt MtsArtifactBucket.Arn
   MtsManagementEndpointSecurityGroup:
+    Condition: ShouldCreateMtsManagementEndpoints
     Type: AWS::EC2::SecurityGroup
     Condition: ShouldCreateMtsManagementEndpoints
     Properties:
@@ -376,10 +377,13 @@ Outputs:
   MtsManagementEndpointSecurityGroup:
     Value: !Ref MtsManagementEndpointSecurityGroup
   MtsSsmEndpointId:
+    Condition: ShouldCreateMtsManagementEndpoints
     Value: !Ref MtsSsmEndpoint
   MtsSsmMessagesEndpointId:
+    Condition: ShouldCreateMtsManagementEndpoints
     Value: !Ref MtsSsmMessagesEndpoint
   MtsEc2MessagesEndpointId:
+    Condition: ShouldCreateMtsManagementEndpoints
     Value: !Ref MtsEc2MessagesEndpoint
   MtsSecurityGroupId:
     Value: !Ref MtsSecurityGroupId
