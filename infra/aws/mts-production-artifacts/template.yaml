@@ -1,6 +1,14 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Description: MTS production artifact delivery and private SSM management foundation. Does not create compute or enable verification.
 Parameters:
+  MtsHostAmiId:
+    Type: AWS::EC2::Image::Id
+    Description: Pinned hardened Amazon Linux 2023 AMI with SSM Agent, Docker, AWS CLI v2, GitHub CLI and curl preinstalled.
+  MtsHostInstanceType:
+    Type: String
+    Default: t3.small
+    AllowedValues: [t3.small, t3.medium]
+    Description: Cost-controlled x86_64 MTS host size; no instance is launched by this template.
   VpcId:
     Type: AWS::EC2::VPC::Id
     Default: vpc-001e54d388e980760
@@ -231,6 +239,37 @@ Resources:
           Value: MTS
         - Key: Environment
           Value: production
+  MtsProductionHostLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Properties:
+      LaunchTemplateName: metadusk-mts-production-host
+      LaunchTemplateData:
+        ImageId: !Ref MtsHostAmiId
+        InstanceType: !Ref MtsHostInstanceType
+        IamInstanceProfile:
+          Name: !Ref MtsProductionArtifactReaderInstanceProfile
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            AssociatePublicIpAddress: false
+            DeleteOnTermination: true
+            Groups:
+              - !Ref MtsSecurityGroupId
+        MetadataOptions:
+          HttpEndpoint: enabled
+          HttpTokens: required
+          HttpPutResponseHopLimit: 1
+          InstanceMetadataTags: disabled
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              Encrypted: true
+              VolumeType: gp3
+              VolumeSize: 20
+              DeleteOnTermination: true
+        Monitoring:
+          Enabled: true
+        DisableApiTermination: true
+        EbsOptimized: true
   MtsArtifactBucketPolicy:
     Type: AWS::S3::BucketPolicy
     Properties:
@@ -277,3 +316,7 @@ Outputs:
     Value: !Ref MtsEc2MessagesEndpoint
   MtsSecurityGroupId:
     Value: !Ref MtsSecurityGroupId
+  MtsProductionHostLaunchTemplateId:
+    Value: !Ref MtsProductionHostLaunchTemplate
+  MtsProductionHostLaunchTemplateVersion:
+    Value: !GetAtt MtsProductionHostLaunchTemplate.LatestVersionNumber
