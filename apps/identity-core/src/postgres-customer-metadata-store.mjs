@@ -186,42 +186,139 @@ export async function createPostgresCustomerMetadataStore({ tenantId, env = proc
   };
   const organisations = {
     async create(input) {
-      if (typeof input?.name !== 'string' || input.name.trim().length < 2 || input.name.trim().length > 100) throw fail('Organisation name must contain 2 to 100 characters.', 'INVALID_ORGANISATION_NAME');
+      if (typeof input?.name !== 'string' || input.name.trim().length < 2 || input.name.trim().length > 100 ||
+          !safe(input.ownerIdentityId)) throw fail('Organisation name and owner identity are required.', 'INVALID_ORGANISATION_NAME');
       const orgId = id('mdi_org_');
       const record = { id: orgId, name: input.name.trim(), ownerIdentityId: input.ownerIdentityId, status: 'active', createdAt: new Date().toISOString() };
-      await put('organisations', orgId, record, { ownerId: input.ownerIdentityId });
-      await put('memberships', orgId + ':' + input.ownerIdentityId, { organisationId: orgId, identityId: input.ownerIdentityId, role: 'owner', status: 'active' }, { ownerId: input.ownerIdentityId });
-      return record;
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenant]);
+        await client.query(
+          "INSERT INTO dii_customer_metadata(tenant_id,namespace,record_id,owner_id,payload) VALUES($1,'organisations',$2,$3,$4::jsonb)",
+          [tenant, orgId, input.ownerIdentityId, JSON.stringify(record)],
+        );
+        await client.query(
+          "INSERT INTO dii_customer_metadata(tenant_id,namespace,record_id,owner_id,payload) VALUES($1,'memberships',$2,$3,$4::jsonb)",
+          [tenant, orgId + ':' + input.ownerIdentityId, input.ownerIdentityId,
+            JSON.stringify({ organisationId: orgId, identityId: input.ownerIdentityId, role: 'owner', status: 'active' })],
+        );
+        await client.query('COMMIT');
+        return record;
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
     },
     async find(orgId) { return get('organisations', orgId); },
     async listForIdentity(identity) {
-      const { rows } = await q("SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='memberships' AND record_id LIKE '%' || $2 AND payload->>'status'='active'", [tenant, ':' + identity]);
+      const { rows } = await q("SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='memberships' AND payload->>'identityId'=$2 AND payload->>'status'='active'", [tenant, identity]);
       const records = [];
       for (const row of rows) { const org = await get('organisations', row.payload.organisationId); if (org) records.push(org); }
       return records;
     },
     async membership(orgId, identity) { return get('memberships', orgId + ':' + identity); },
     async members(orgId) {
-      const { rows } = await q("SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='memberships' AND record_id LIKE $2 AND payload->>'status'='active'", [tenant, orgId + ':%']);
+      const { rows } = await q("SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='memberships' AND payload->>'organisationId'=$2 AND payload->>'status'='active'", [tenant, orgId]);
       return rows.map(row => row.payload);
     },
     async addMember(orgId, identity, role) {
+      if (!safe(orgId) || !safe(identity)) throw fail('A valid organisation and identity are required.', 'INVALID_MEMBERSHIP');
       if (!['member','admin'].includes(role)) throw fail('Invalid membership role.', 'INVALID_MEMBER_ROLE');
-      const org = await get('organisations', orgId); if (!org || org.status !== 'active') return null;
-      const key = orgId + ':' + identity;
-      const prior = await get('memberships', key); if (prior?.status === 'active') throw fail('Membership already exists.', 'MEMBERSHIP_EXISTS');
-      const record = { organisationId: orgId, identityId: identity, role, status: 'active' };
-      await put('memberships', key, record, { ownerId: org.ownerIdentityId }); return record;
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenant]);
+        await client.query(
+          'SELECT pg_advisory_xact_lock(hashtextextended(jsonb_build_array($1::text,$2::text,$3::text)::text,0))',
+          [tenant, orgId, identity],
+        );
+        const orgResult = await client.query(
+          "SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='organisations' AND record_id=$2 FOR SHARE",
+          [tenant, orgId],
+        );
+        const org = orgResult.rows[0]?.payload;
+        if (!org || org.status !== 'active') { await client.query('COMMIT'); return null; }
+        const key = orgId + ':' + identity;
+        const priorResult = await client.query(
+          "SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='memberships' AND record_id=$2 FOR UPDATE",
+          [tenant, key],
+        );
+        if (priorResult.rows[0]?.payload?.status === 'active') throw fail('Membership already exists.', 'MEMBERSHIP_EXISTS');
+        const record = { organisationId: orgId, identityId: identity, role, status: 'active' };
+        await client.query(
+          "INSERT INTO dii_customer_metadata(tenant_id,namespace,record_id,owner_id,payload) VALUES($1,'memberships',$2,$3,$4::jsonb) ON CONFLICT(tenant_id,namespace,record_id) DO UPDATE SET owner_id=EXCLUDED.owner_id,payload=EXCLUDED.payload,updated_at=now()",
+          [tenant, key, org.ownerIdentityId, JSON.stringify(record)],
+        );
+        await client.query('COMMIT');
+        return record;
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
     },
     async updateRole(orgId, identity, role) {
+      if (!safe(orgId) || !safe(identity)) throw fail('A valid organisation and identity are required.', 'INVALID_MEMBERSHIP');
       if (!['member','admin'].includes(role)) throw fail('Invalid membership role.', 'INVALID_MEMBER_ROLE');
-      const key = orgId + ':' + identity, prior = await get('memberships', key); if (!prior || prior.role === 'owner') return null;
-      const record = { ...prior, role }; await put('memberships', key, record, { ownerId: orgId }); return record;
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenant]);
+        await client.query(
+          'SELECT pg_advisory_xact_lock(hashtextextended(jsonb_build_array($1::text,$2::text,$3::text)::text,0))',
+          [tenant, orgId, identity],
+        );
+        const orgResult = await client.query(
+          "SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='organisations' AND record_id=$2 FOR SHARE",
+          [tenant, orgId],
+        );
+        const org = orgResult.rows[0]?.payload;
+        if (!org || org.status !== 'active') { await client.query('COMMIT'); return null; }
+        const key = orgId + ':' + identity;
+        const memberResult = await client.query(
+          "SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='memberships' AND record_id=$2 FOR UPDATE",
+          [tenant, key],
+        );
+        const prior = memberResult.rows[0]?.payload;
+        if (!prior || prior.status !== 'active' || prior.role === 'owner') { await client.query('COMMIT'); return null; }
+        const record = { ...prior, role };
+        await client.query(
+          "UPDATE dii_customer_metadata SET owner_id=$3,payload=$4::jsonb,updated_at=now() WHERE tenant_id=$1 AND namespace='memberships' AND record_id=$2",
+          [tenant, key, org.ownerIdentityId, JSON.stringify(record)],
+        );
+        await client.query('COMMIT');
+        return record;
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
     },
     async removeMember(orgId, identity) {
-      const key = orgId + ':' + identity, prior = await get('memberships', key);
-      if (!prior) return false; if (prior.role === 'owner') throw fail('Owner membership cannot be removed.', 'OWNER_ROLE_PROTECTED');
-      return remove('memberships', key);
+      if (!safe(orgId) || !safe(identity)) throw fail('A valid organisation and identity are required.', 'INVALID_MEMBERSHIP');
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenant]);
+        await client.query(
+          'SELECT pg_advisory_xact_lock(hashtextextended(jsonb_build_array($1::text,$2::text,$3::text)::text,0))',
+          [tenant, orgId, identity],
+        );
+        const orgResult = await client.query(
+          "SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='organisations' AND record_id=$2 FOR SHARE",
+          [tenant, orgId],
+        );
+        const org = orgResult.rows[0]?.payload;
+        if (!org) { await client.query('COMMIT'); return false; }
+        const key = orgId + ':' + identity;
+        const memberResult = await client.query(
+          "SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='memberships' AND record_id=$2 FOR UPDATE",
+          [tenant, key],
+        );
+        const prior = memberResult.rows[0]?.payload;
+        if (!prior || prior.status !== 'active') { await client.query('COMMIT'); return false; }
+        if (prior.role === 'owner') throw fail('Owner membership cannot be removed.', 'OWNER_ROLE_PROTECTED');
+        const result = await client.query(
+          "DELETE FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='memberships' AND record_id=$2 AND payload->>'organisationId'=$3 AND payload->>'identityId'=$4",
+          [tenant, key, orgId, identity],
+        );
+        await client.query('COMMIT');
+        return result.rowCount === 1;
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
     },
   };
   const services = {
