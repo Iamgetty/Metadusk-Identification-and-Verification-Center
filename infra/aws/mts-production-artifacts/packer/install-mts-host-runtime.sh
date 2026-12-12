@@ -31,6 +31,7 @@ source /etc/os-release
   exit 2
 }
 
+# Replace AL2023 gnupg2-minimal with the exact full package so gpg-agent can verify the AWS CLI detached signature.
 dnf --releasever="$AL2023_RELEASE_VERSION" install -y --allowerasing --setopt=install_weak_deps=False "docker-${DOCKER_PACKAGE_VERSION}" "gnupg2-2.3.7-1.amzn2023.0.9"
 install -d -o root -g root -m 0755 /etc/docker
 cat > /etc/docker/daemon.json <<'DOCKER_CONFIG'
