@@ -32,14 +32,14 @@ The SSM interface endpoints incur hourly and data-processing charges per endpoin
 
 The workflow builds the production-forced image, runs no-persistence checks, typechecks/tests, scans for embedded secrets, validates the CloudFormation template, creates a content-addressed image bundle, attests its build provenance, downloads the GitHub attestation bundle and trusted root, verifies them on the runner, and uploads all release artifacts through OIDC only from a manually dispatched `main` run in the protected `mts-production-release` environment.
 
-`bootstrap-mts-host.sh` retrieves the bundle through the S3 gateway endpoint, checks its SHA-256, verifies the GitHub provenance offline using the downloaded bundle and trusted root, and only then loads and runs the production image with a read-only filesystem, non-root UID, dropped capabilities, resource limits and verification execution explicitly disabled. The AMI must include Docker, AWS CLI v2, GitHub CLI and curl. The launch template requires the AMI ID as an explicit parameter and pins launch networking to one of the two existing private MTS subnets.
+`bootstrap-mts-host.sh` retrieves the bundle through the S3 gateway endpoint, checks its SHA-256, verifies the GitHub provenance offline using the downloaded bundle and trusted root, and only then loads and runs the production image with a read-only filesystem, non-root UID, dropped capabilities and resource limits. The existing MTS application policy continues to keep verification execution disabled. `configure-cloudflare-tunnel.sh` retrieves the existing tunnel token from the one SSM SecureString ARN supplied at stack deployment, writes it to a root-only token file, and installs (but does not start) a systemd connector unit using Cloudflare's `--token-file` support. It hard-checks the already-approved shared tunnel UUID and loopback origin; it does not create or alter tunnel configuration, hostname, DNS or Worker service bindings. The AMI must include Docker, AWS CLI v2, GitHub CLI, cloudflared (2025.4.0 or later for token-file support), curl and SSM Agent. The launch template requires the AMI ID as an explicit parameter and pins launch networking to one of the two existing private MTS subnets.
 
 ## Required GitHub environment configuration
 
 Before a release can publish, configure GitHub environment `mts-production-release` with required reviewers and no self-approval. After the artifact stack is deployed, set:
 
 - `MTS_ARTIFACT_PUBLISHER_ROLE_ARN`: stack output `ArtifactPublisherRoleArn`
-- `MTS_ARTIFACT_BUCKET`: stack output `ArtifactBucketName`
+- `MTS_ARTIFACT_BUCKET`: stack output `ArtifactBucketName`\n- `CloudflareTunnelTokenParameterArn`: supply the exact ARN of the existing approved shared-tunnel SecureString parameter as a CloudFormation parameter; the value is never displayed or read during stack deployment
 
 The workflow deliberately has no AWS access from pull-request jobs.
 
@@ -58,7 +58,7 @@ The workflow deliberately has no AWS access from pull-request jobs.
 
 1. Build and pin a hardened MTS host AMI containing the required runtime tools and SSM Agent. Do not install packages from public internet at boot.
 2. Add the EC2 host resource to the deployment template with IMDSv2 required, encrypted gp3 root volume, no public IP, the existing MTS host security group, and the dedicated instance profile.
-3. Deploy the Cloudflare connector on the same host network namespace as the loopback-only MTS API, using the existing approved tunnel and a secret source that does not expose token values. Do not create a new hostname or tunnel.
+3. Build and pin the host AMI and verify the Cloudflare connector binary version supports token-file operation.\n4. Deploy the Cloudflare connector on the same host network namespace as the loopback-only MTS API, using the existing approved tunnel and the exact scoped SSM secret ARN. Do not create a new hostname or tunnel.
 4. Verify the host's readiness and shared-gateway origin before changing the existing `MTS_BACKEND` service target.
 5. Only then remove the old MTS staging origin. Keep DII VPC conversion after MTS is live in its dedicated VPC.
 
