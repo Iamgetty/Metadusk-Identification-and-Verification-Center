@@ -48,7 +48,7 @@ jobs:
       - name: Validate CloudFormation template
         run: |
           python -m pip install --disable-pip-version-check cfn-lint==1.45.0
-          cfn-lint --ignore-checks W2506 infra/aws/mts-production-artifacts/template.yaml
+          cfn-lint infra/aws/mts-production-artifacts/template.yaml --ignore-checks W2506
           bash -n infra/aws/mts-production-artifacts/bootstrap-mts-host.sh infra/aws/mts-production-artifacts/configure-cloudflare-tunnel.sh infra/aws/mts-production-artifacts/packer/install-mts-host-runtime.sh
       - name: Build production-forced MTS image
         run: docker build --pull --target production --file apps/verification/Dockerfile --tag metadusk-verification:${{ github.sha }} .
