@@ -143,10 +143,10 @@ build {
     output     = "mts-host-ami-manifest.json"
     strip_path = true
     custom_data = {
-      source_ami_id        = var.source_ami_id
-      docker_package      = var.docker_package_version
-      aws_cli_version     = var.aws_cli_version
-      gh_version          = var.gh_version
+      source_ami_id      = var.source_ami_id
+      docker_package     = var.docker_package_version
+      aws_cli_version    = var.aws_cli_version
+      gh_version         = var.gh_version
       cloudflared_version = var.cloudflared_version
     }
   }
