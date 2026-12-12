@@ -24,11 +24,19 @@ variable "source_ami_id" {
 variable "build_subnet_id" {
   type        = string
   description = "Temporary image-build subnet with controlled outbound access; not an MTS production subnet."
+  validation {
+    condition     = can(regex("^subnet-[0-9a-f]{8,17}$", var.build_subnet_id))
+    error_message = "build_subnet_id must be an exact subnet ID."
+  }
 }
 
 variable "build_security_group_id" {
   type        = string
   description = "Temporary image-builder security group allowing only the required Packer management path."
+  validation {
+    condition     = can(regex("^sg-[0-9a-f]{8,17}$", var.build_security_group_id))
+    error_message = "build_security_group_id must be an exact security group ID."
+  }
 }
 
 variable "docker_package_version" {
