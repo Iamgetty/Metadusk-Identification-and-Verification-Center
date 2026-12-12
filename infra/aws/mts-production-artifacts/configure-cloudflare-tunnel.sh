@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Configure the already-approved shared Cloudflare tunnel on the MTS host.
-# Run locally on the dedicated host after the loopback API passes readiness.
+# Run locally on the dedicated host after the preserved service-directory origin IP passes readiness.
 set -Eeuo pipefail
 umask 077
 
@@ -12,6 +12,8 @@ umask 077
 command -v aws >/dev/null
 command -v cloudflared >/dev/null
 command -v systemctl >/dev/null
+command -v curl >/dev/null
+curl --fail --silent http://172.21.0.5:8080/health/ready >/dev/null
 cloudflared tunnel run --help 2>&1 | grep -q -- '--token-file'
 CLOUDFLARED_BIN="$(command -v cloudflared)"
 
@@ -32,7 +34,7 @@ trap - EXIT
 
 cat > /etc/systemd/system/cloudflared-mts.service <<'UNIT'
 [Unit]
-Description=Cloudflare Tunnel connector for Metadusk MTS production origin
+Description=Cloudflare Tunnel connector for Metadusk MTS production origin 172.21.0.5:8080
 Wants=network-online.target
 After=network-online.target
 
