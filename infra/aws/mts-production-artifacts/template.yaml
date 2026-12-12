@@ -406,8 +406,8 @@ Resources:
             Action: s3:PutObject
             Resource: !Sub ${MtsArtifactBucket.Arn}/releases/*
             Condition:
-              'Null':
-                s3:if-none-match: 'true'
+              StringNotEquals:
+                s3:if-none-match: '*'
 Outputs:
   ArtifactBucketName:
     Value: !Ref MtsArtifactBucket
