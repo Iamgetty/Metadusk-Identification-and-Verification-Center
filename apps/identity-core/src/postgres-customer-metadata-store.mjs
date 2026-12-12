@@ -110,6 +110,19 @@ export async function createPostgresCustomerMetadataStore({ tenantId, env = proc
     [tenant, namespace, recordId, ownerId, secretHash, JSON.stringify(payload), expiresAt ? new Date(Number(expiresAt) * 1000) : null]);
     return payload;
   };
+  const lockConsent = async (client, identityId, clientId, scopes = undefined) => {
+    if (!safe(identityId) || !safe(clientId)) throw fail('A valid identity and client are required.', 'INVALID_CONSENT');
+    const { rows } = await client.query(
+      "SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='consents' AND record_id=$2 FOR UPDATE",
+      [tenant, identityId + ':' + clientId],
+    );
+    const granted = rows[0]?.payload?.scopes;
+    if (!Array.isArray(granted) || granted.length === 0 ||
+        (Array.isArray(scopes) && scopes.some(scope => !granted.includes(scope)))) {
+      throw fail('The client consent is missing or no longer grants the requested scopes.', 'INVALID_CONSENT');
+    }
+    return granted;
+  };
   const list = async (namespace, ownerId) => {
     const { rows } = await q('SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace=$2 AND owner_id=$3 AND (expires_at IS NULL OR expires_at>now()) ORDER BY created_at DESC', [tenant, namespace, ownerId]);
     return rows.map(row => row.payload);
@@ -462,18 +475,81 @@ export async function createPostgresCustomerMetadataStore({ tenantId, env = proc
       const { rows } = await q("DELETE FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='pending' AND record_id=$2 AND owner_id=$3 AND expires_at>now() RETURNING payload", [tenant, Buffer.from(key).toString('hex'), identityId]);
       return rows[0]?.payload ?? null;
     },
-    async createAuthorizationCode(key, record) { return put('authorizationCodes', Buffer.from(key).toString('hex'), record, { ownerId: record.identityId, expiresAt: record.expiresAt }); },
+    async createAuthorizationCode(key, record) {
+      if (!record || typeof record !== 'object' || !safe(record.identityId) || !safe(record.clientId) ||
+          !Array.isArray(record.scopes) || !Number.isSafeInteger(record.expiresAt) || record.expiresAt <= 0) {
+        throw fail('Authorization-code metadata is invalid.', 'INVALID_AUTHORIZATION_CODE');
+      }
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenant]);
+        await lockConsent(client, record.identityId, record.clientId, record.scopes);
+        await client.query(
+          "INSERT INTO dii_customer_metadata(tenant_id,namespace,record_id,owner_id,payload,expires_at) VALUES($1,'authorizationCodes',$2,$3,$4::jsonb,to_timestamp($5))",
+          [tenant, Buffer.from(key).toString('hex'), record.identityId, JSON.stringify(record), record.expiresAt],
+        );
+        await client.query('COMMIT');
+        return record;
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
+    },
     async getAuthorizationCodeChallenge(key, clientId, redirectUri) {
       const { rows } = await q("SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='authorizationCodes' AND record_id=$2 AND payload->>'clientId'=$3 AND payload->>'redirectUri'=$4 AND expires_at>now()", [tenant, Buffer.from(key).toString('hex'), clientId, redirectUri]);
       return rows[0]?.payload?.codeChallenge ?? null;
     },
     async redeemAuthorizationCode(key, clientId, redirectUri, expectedChallenge) {
-      const { rows } = await q("DELETE FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='authorizationCodes' AND record_id=$2 AND payload->>'clientId'=$3 AND payload->>'redirectUri'=$4 AND payload->>'codeChallenge'=$5 AND expires_at>now() RETURNING payload", [tenant, Buffer.from(key).toString('hex'), clientId, redirectUri, expectedChallenge]);
-      return rows[0]?.payload ?? null;
+      const recordId = Buffer.from(key).toString('hex');
+      const candidate = await q(
+        "SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='authorizationCodes' AND record_id=$2 AND payload->>'clientId'=$3 AND payload->>'redirectUri'=$4 AND payload->>'codeChallenge'=$5 AND expires_at>now()",
+        [tenant, recordId, clientId, redirectUri, expectedChallenge],
+      );
+      const record = candidate.rows[0]?.payload;
+      if (!record) return null;
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenant]);
+        try {
+          await lockConsent(client, record.identityId, record.clientId, record.scopes);
+        } catch (error) {
+          if (error?.code === 'INVALID_CONSENT') {
+            await client.query("DELETE FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='authorizationCodes' AND record_id=$2", [tenant, recordId]);
+            await client.query('COMMIT');
+            return null;
+          }
+          throw error;
+        }
+        const { rows } = await client.query(
+          "DELETE FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='authorizationCodes' AND record_id=$2 AND payload->>'clientId'=$3 AND payload->>'redirectUri'=$4 AND payload->>'codeChallenge'=$5 AND expires_at>now() RETURNING payload",
+          [tenant, recordId, clientId, redirectUri, expectedChallenge],
+        );
+        await client.query('COMMIT');
+        return rows[0]?.payload ?? null;
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
     },
-    async recordIssuedToken(jti, identityId, clientId, expiresAt, familyIdOrContext = null) {
+    async recordIssuedToken(jti, identityId, clientId, expiresAt, familyIdOrContext = null, scopes = undefined) {
       const familyId = familyIdOrContext && typeof familyIdOrContext === 'object' ? null : familyIdOrContext;
-      return put('issuedTokens', jti, { jti, identityId, clientId, familyId }, { ownerId: identityId, expiresAt });
+      if (!safe(jti) || !safe(identityId) || !safe(clientId) ||
+          !Number.isSafeInteger(expiresAt) || expiresAt <= 0 ||
+          (scopes !== undefined && (!Array.isArray(scopes) || scopes.some(scope => typeof scope !== 'string')))) {
+        throw fail('Issued-token metadata is invalid.', 'INVALID_ISSUED_TOKEN');
+      }
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenant]);
+        await lockConsent(client, identityId, clientId, scopes);
+        const payload = { jti, identityId, clientId, familyId };
+        await client.query(
+          "INSERT INTO dii_customer_metadata(tenant_id,namespace,record_id,owner_id,payload,expires_at) VALUES($1,'issuedTokens',$2,$3,$4::jsonb,to_timestamp($5))",
+          [tenant, jti, identityId, JSON.stringify(payload), expiresAt],
+        );
+        await client.query('COMMIT');
+        return payload;
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
     },
     async isTokenRevoked(jti) { return (await get('revokedTokens', jti)) !== null; },
     async revokeToken(jti, clientId, tokenUse, expiresAt) { return put('revokedTokens', jti, { jti, clientId, tokenUse }, { expiresAt }); },
@@ -491,14 +567,59 @@ export async function createPostgresCustomerMetadataStore({ tenantId, env = proc
         await client.query('COMMIT'); return true;
       } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
     },
-    async createRefreshToken(record) { return put('refreshTokens', digest(record.tokenHash), { ...record, consumed: false, revoked: false }, { ownerId: record.identityId, expiresAt: record.expiresAt }); },
+    async createRefreshToken(record) {
+      if (!record || typeof record !== 'object' || !Buffer.isBuffer(record.tokenHash) ||
+          record.tokenHash.length !== 32 || !safe(record.familyId) || !safe(record.identityId) ||
+          !safe(record.clientId) || !Array.isArray(record.scopes) ||
+          !Number.isSafeInteger(record.expiresAt) || record.expiresAt <= 0) {
+        throw fail('Refresh-token metadata is invalid.', 'INVALID_REFRESH_TOKEN');
+      }
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenant]);
+        await lockConsent(client, record.identityId, record.clientId, record.scopes);
+        const payload = { ...record, consumed: false, revoked: false };
+        await client.query(
+          "INSERT INTO dii_customer_metadata(tenant_id,namespace,record_id,owner_id,payload,expires_at) VALUES($1,'refreshTokens',$2,$3,$4::jsonb,to_timestamp($5))",
+          [tenant, digest(record.tokenHash), record.identityId, JSON.stringify(payload), record.expiresAt],
+        );
+        await client.query('COMMIT');
+        return payload;
+      } catch (error) { await client.query('ROLLBACK'); throw error; }
+      finally { client.release(); }
+    },
     async rotateRefreshToken({ tokenHash, newTokenHash, expiresAt, now, expectedClientId, expectedClientVersion = 1, requestedScopes }) {
       const client = await pool.connect();
       try {
         await client.query('BEGIN');
         await client.query("SELECT set_config('app.tenant_id',$1,true)", [tenant]);
         const key = digest(tokenHash), nextKey = digest(newTokenHash);
-        const { rows } = await client.query("SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='refreshTokens' AND record_id=$2 FOR UPDATE", [tenant, key]);
+        const candidate = await client.query(
+          "SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='refreshTokens' AND record_id=$2",
+          [tenant, key],
+        );
+        const candidateRecord = candidate.rows[0]?.payload;
+        if (!candidateRecord || candidateRecord.clientId !== expectedClientId) {
+          await client.query('COMMIT');
+          return { status: 'invalid' };
+        }
+        try {
+          // Acquire the consent lock before the refresh-token row lock. Consent
+          // revocation uses the same lock order, preventing issuance/revocation
+          // deadlocks and ensuring a rotated family cannot outlive revoked consent.
+          await lockConsent(client, candidateRecord.identityId, candidateRecord.clientId, candidateRecord.scopes);
+        } catch (error) {
+          if (error?.code === 'INVALID_CONSENT') {
+            await client.query('COMMIT');
+            return { status: 'consent_revoked' };
+          }
+          throw error;
+        }
+        const { rows } = await client.query(
+          "SELECT payload FROM dii_customer_metadata WHERE tenant_id=$1 AND namespace='refreshTokens' AND record_id=$2 FOR UPDATE",
+          [tenant, key],
+        );
         const prior = rows[0]?.payload;
         if (!prior || prior.clientId !== expectedClientId) { await client.query('COMMIT'); return { status: 'invalid' }; }
         if ((prior.clientVersion ?? 1) !== expectedClientVersion) {

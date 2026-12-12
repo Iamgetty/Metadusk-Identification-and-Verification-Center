@@ -119,7 +119,7 @@ export class OpenIdConnectServer {
       if(this.stateStore)await this.stateStore.createRefreshToken({tokenHash:Buffer.from(digest(refreshToken),'hex'),familyId,identityId:record.identityId,clientId,scopes:record.scopes,authTime:record.authTime,expiresAt:refreshExpiresAt,jti,accessExpiresAt:access.exp,clientVersion:app.tokenVersion??1});
       else this.#refreshTokens.set(digest(refreshToken),{familyId,identityId:record.identityId,clientId,scopes:[...record.scopes],authTime:record.authTime,clientVersion:app.tokenVersion??1,expiresAt:refreshExpiresAt,consumed:false,revoked:false});
     }
-    if(this.stateStore&&!offlineAccess)await this.stateStore.recordIssuedToken(jti,record.identityId,clientId,access.exp);
+    if(this.stateStore&&!offlineAccess)await this.stateStore.recordIssuedToken(jti,record.identityId,clientId,access.exp,null,record.scopes);
     else if(!this.stateStore)this.#issued.set(jti,{identityId:record.identityId,clientId,exp:access.exp,familyId});
     const idToken=await this.keys.signClaims({iss:this.issuer,sub:record.identityId,aud:clientId,iat:now,exp:now+this.accessTtl,nonce:record.nonce,auth_time:record.authTime,client_version:app.tokenVersion??1});
     return{access_token:accessToken,token_type:'Bearer',expires_in:this.accessTtl,scope:access.scope,id_token:idToken,...(refreshToken?{refresh_token:refreshToken}: {})};
@@ -184,7 +184,7 @@ export class OpenIdConnectServer {
     if(!identity||identity.status!=='active')throw fail('Identity is unavailable.','INVALID_IDENTITY');
     const jti=randomBytes(24).toString('base64url'),access={iss:this.issuer,sub:rotated.identityId,aud:clientId,iat:now,exp:now+this.accessTtl,jti,client_id:clientId,client_version:app.tokenVersion??1,scope:scopes.join(' '),token_use:'oidc_access'};
     const accessToken=await this.keys.signClaims(access);
-    if(this.stateStore)await this.stateStore.recordIssuedToken(jti,rotated.identityId,clientId,access.exp,rotated.familyId);
+    if(this.stateStore)await this.stateStore.recordIssuedToken(jti,rotated.identityId,clientId,access.exp,rotated.familyId,scopes);
     else this.#issued.set(jti,{identityId:rotated.identityId,clientId,exp:access.exp,familyId:rotated.familyId});
     return{access_token:accessToken,token_type:'Bearer',expires_in:this.accessTtl,scope:access.scope,refresh_token:replacement};
   }

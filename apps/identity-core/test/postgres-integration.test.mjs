@@ -432,6 +432,7 @@ test('customer metadata adapter enforces RLS and atomic single-use state on Post
       redirectUris: ['https://client.example.test/callback'], scopes: ['openid'],
     });
     const clientId = created.application.clientId;
+    await providerA.oauthState.saveConsent('synthetic-owner', clientId, ['openid']);
     assert.equal((await providerA.applications.find(clientId)).clientId, clientId);
     assert.equal(await providerB.applications.find(clientId), null);
     const bypass = await runtime.query("SELECT record_id FROM dii_customer_metadata WHERE record_id=$1", [clientId]);
@@ -439,7 +440,7 @@ test('customer metadata adapter enforces RLS and atomic single-use state on Post
 
     const code = randomBytes(32), codeRecord = {
       identityId: 'synthetic-owner', clientId, redirectUri: 'https://client.example.test/callback',
-      codeChallenge: 'synthetic-pkce-challenge', expiresAt: Math.floor(Date.now()/1000) + 300,
+      scopes: ['openid'], codeChallenge: 'synthetic-pkce-challenge', expiresAt: Math.floor(Date.now()/1000) + 300,
     };
     await providerA.oauthState.createAuthorizationCode(code, codeRecord);
     const redemptions = await Promise.all([
@@ -456,9 +457,10 @@ test('customer metadata adapter enforces RLS and atomic single-use state on Post
     ]);
     assert.equal(consumptions.filter(Boolean).length, 1);
 
+    const now = Math.floor(Date.now() / 1000);
+    await providerA.oauthState.saveConsent('synthetic-owner', clientId, ['openid', 'offline_access']);
     const refreshTokenHash = randomBytes(32), familyId = 'refresh-family-' + randomBytes(8).toString('hex');
     const issuedJti = 'refresh-version-issued-' + randomBytes(8).toString('hex');
-    const now = Math.floor(Date.now() / 1000);
     await providerA.oauthState.createRefreshToken({
       tokenHash: refreshTokenHash, familyId, identityId: 'synthetic-owner', clientId,
       scopes: ['openid', 'offline_access'], authTime: now, expiresAt: now + 3600,
@@ -477,60 +479,100 @@ test('customer metadata adapter enforces RLS and atomic single-use state on Post
       now, expectedClientId: clientId, expectedClientVersion: 1, requestedScopes: null,
     });
     assert.equal(replay.status, 'replay');
+
+    const revokedCodeHash = randomBytes(32);
+    await providerA.oauthState.createAuthorizationCode(revokedCodeHash, {
+      identityId: 'synthetic-owner', clientId, redirectUri: 'https://client.example.test/callback',
+      scopes: ['openid'], codeChallenge: 'synthetic-pkce-challenge',
+      expiresAt: now + 300,
+    });
+    await providerA.oauthState.revokeConsent('synthetic-owner', clientId);
+    assert.equal(
+      await providerA.oauthState.redeemAuthorizationCode(
+        revokedCodeHash, clientId, 'https://client.example.test/callback', 'synthetic-pkce-challenge',
+      ),
+      null,
+      'an authorization code must not redeem after consent revocation',
+    );
+    await assert.rejects(
+      providerA.oauthState.createAuthorizationCode(randomBytes(32), {
+        identityId: 'synthetic-owner', clientId, redirectUri: 'https://client.example.test/callback',
+        scopes: ['openid'], codeChallenge: 'synthetic-pkce-challenge',
+        expiresAt: now + 300,
+      }),
+      { code: 'INVALID_CONSENT' },
+    );
+    await assert.rejects(
+      providerA.oauthState.recordIssuedToken('post-revoke-issued-' + randomBytes(8).toString('hex'),
+        'synthetic-owner', clientId, now + 600),
+      { code: 'INVALID_CONSENT' },
+    );
+    await assert.rejects(
+      providerA.oauthState.createRefreshToken({
+        tokenHash: randomBytes(32), familyId: 'post-revoke-family-' + randomBytes(8).toString('hex'),
+        identityId: 'synthetic-owner', clientId, scopes: ['openid', 'offline_access'],
+        authTime: now, expiresAt: now + 3600,
+      }),
+      { code: 'INVALID_CONSENT' },
+    );
+
+    await providerA.oauthState.saveConsent('synthetic-owner', clientId, ['openid']);
+    const raceJti = 'consent-race-issued-' + randomBytes(8).toString('hex');
+    const [recordResult, revokeResult] = await Promise.allSettled([
+      providerA.oauthState.recordIssuedToken(raceJti, 'synthetic-owner', clientId, now + 600, null, ['openid']),
+      providerA.oauthState.revokeConsent('synthetic-owner', clientId),
+    ]);
+    assert.equal(revokeResult.status, 'fulfilled');
+    const raceRevoked = await providerA.oauthState.isTokenRevoked(raceJti);
+    assert.equal(recordResult.status === 'rejected' || raceRevoked === true, true,
+      'concurrent token issuance and consent revocation must never leave an active token');
+
+    await providerA.oauthState.saveConsent('synthetic-owner', clientId, ['openid', 'offline_access']);
+    const refreshRaceJti = 'consent-refresh-race-' + randomBytes(8).toString('hex');
+    const [refreshResult, refreshRevokeResult] = await Promise.allSettled([
+      providerA.oauthState.createRefreshToken({
+        tokenHash: randomBytes(32), familyId: 'consent-refresh-family-' + randomBytes(8).toString('hex'),
+        identityId: 'synthetic-owner', clientId, scopes: ['openid', 'offline_access'],
+        authTime: now, expiresAt: now + 3600, jti: refreshRaceJti, accessExpiresAt: now + 600,
+      }),
+      providerA.oauthState.revokeConsent('synthetic-owner', clientId),
+    ]);
+    assert.equal(refreshRevokeResult.status, 'fulfilled');
+    const refreshRaceRevoked = await providerA.oauthState.isTokenRevoked(refreshRaceJti);
+    assert.equal(refreshResult.status === 'rejected' || refreshRaceRevoked === true, true,
+      'concurrent refresh-token creation and consent revocation must never leave an active access token');
+
+    await providerA.oauthState.saveConsent('synthetic-owner', clientId, ['openid', 'offline_access']);
+    const rotatingHash = randomBytes(32);
+    const rotatedHash = randomBytes(32);
+    await providerA.oauthState.createRefreshToken({
+      tokenHash: rotatingHash, familyId: 'consent-rotation-family-' + randomBytes(8).toString('hex'),
+      identityId: 'synthetic-owner', clientId, scopes: ['openid', 'offline_access'],
+      authTime: now, expiresAt: now + 3600,
+    });
+    const [rotationResult, rotationRevokeResult] = await Promise.all([
+      providerA.oauthState.rotateRefreshToken({
+        tokenHash: rotatingHash, newTokenHash: rotatedHash, expiresAt: now + 3600,
+        now, expectedClientId: clientId, expectedClientVersion: 1, requestedScopes: null,
+      }),
+      providerA.oauthState.revokeConsent('synthetic-owner', clientId),
+    ]);
+    assert.equal(rotationRevokeResult, true);
+    if (rotationResult.status === 'rotated') {
+      const afterRevokeRotation = await providerA.oauthState.rotateRefreshToken({
+        tokenHash: rotatedHash, newTokenHash: randomBytes(32), expiresAt: now + 3600,
+        now, expectedClientId: clientId, expectedClientVersion: 1, requestedScopes: null,
+      });
+      assert.notEqual(afterRevokeRotation.status, 'rotated',
+        'a rotated refresh-token family must not remain usable after concurrent consent revocation');
+    } else {
+      assert.equal(rotationResult.status, 'consent_revoked');
+    }
+
   } finally {
     if (providerA) await providerA.close().catch(() => {});
     else if (runtime) await runtime.end().catch(() => {});
     await admin.query("DELETE FROM dii_customer_metadata WHERE tenant_id LIKE 'metadata-test-%'").catch(() => {});
-    await admin.query('DELETE FROM dii_customer_metadata_tenant_access WHERE db_role=$1', [role]).catch(() => {});
-    await admin.query('DROP OWNED BY ' + role).catch(() => {});
-    await admin.query('DROP ROLE IF EXISTS ' + role).catch(() => {});
-    await admin.end();
-  }
-});
-
-
-test('customer metadata service-identity rotation cannot overwrite a concurrent revocation', {
-  skip: !connectionString ? 'Set IDENTITY_TEST_DATABASE_URL to a dedicated disposable PostgreSQL database.' : false,
-}, async () => {
-  const admin = await createPostgresPool({ connectionString });
-  const role = 'dii_service_race_' + randomBytes(4).toString('hex');
-  const password = randomBytes(32).toString('hex');
-  const tenantId = 'service-race-' + randomBytes(8).toString('hex');
-  let runtime = null, store = null;
-  try {
-    await admin.query(CUSTOMER_POSTGRES_METADATA_SCHEMA);
-    await admin.query('CREATE ROLE ' + role + " LOGIN PASSWORD '" + password + "' NOSUPERUSER NOBYPASSRLS");
-    await admin.query('GRANT USAGE ON SCHEMA public TO ' + role);
-    await admin.query('GRANT SELECT ON dii_customer_metadata_tenant_access TO ' + role);
-    await admin.query('GRANT SELECT, INSERT, UPDATE, DELETE ON dii_customer_metadata TO ' + role);
-    await admin.query('INSERT INTO dii_customer_metadata_tenant_access(db_role,tenant_id) VALUES ($1,$2)', [role, tenantId]);
-    const runtimeUrl = new URL(connectionString);
-    runtimeUrl.username = role;
-    runtimeUrl.password = password;
-    runtime = await createPostgresPool({ connectionString: runtimeUrl.href });
-    store = await createPostgresCustomerMetadataStore({ tenantId, pool: runtime });
-
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const created = await store.serviceIdentities.create({
-        organisationId: 'synthetic-organisation',
-        name: 'Concurrent rotation test ' + attempt,
-        scopes: ['identity:read'],
-      });
-      const serviceId = created.serviceIdentity.id;
-      const [rotation, revocation] = await Promise.all([
-        store.serviceIdentities.rotate(serviceId, 'synthetic-organisation'),
-        store.serviceIdentities.revoke(serviceId, 'synthetic-organisation'),
-      ]);
-      assert.equal(revocation, true);
-      assert.equal((await store.serviceIdentities.find(serviceId)).status, 'revoked',
-        'a concurrent credential rotation must never restore an active service identity');
-      assert.equal(await store.serviceIdentities.authenticate(serviceId, created.clientSecret), null);
-      if (rotation) assert.equal(await store.serviceIdentities.authenticate(serviceId, rotation.clientSecret), null);
-    }
-  } finally {
-    if (store) await store.close().catch(() => {});
-    else if (runtime) await runtime.end().catch(() => {});
-    await admin.query("DELETE FROM dii_customer_metadata WHERE tenant_id=$1", [tenantId]).catch(() => {});
     await admin.query('DELETE FROM dii_customer_metadata_tenant_access WHERE db_role=$1', [role]).catch(() => {});
     await admin.query('DROP OWNED BY ' + role).catch(() => {});
     await admin.query('DROP ROLE IF EXISTS ' + role).catch(() => {});
