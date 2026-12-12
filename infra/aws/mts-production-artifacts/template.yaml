@@ -12,6 +12,13 @@ Parameters:
   VpcId:
     Type: AWS::EC2::VPC::Id
     Default: vpc-001e54d388e980760
+  MtsHostSubnet:
+    Type: AWS::EC2::Subnet::Id
+    Default: subnet-021937fc2abbf6746
+    AllowedValues:
+      - subnet-021937fc2abbf6746
+      - subnet-0f36b688f2be08ad7
+    Description: Select only one of the two existing private MTS production subnets.
   PrivateSubnetA:
     Type: AWS::EC2::Subnet::Id
     Default: subnet-021937fc2abbf6746
@@ -250,6 +257,7 @@ Resources:
           Name: !Ref MtsProductionArtifactReaderInstanceProfile
         NetworkInterfaces:
           - DeviceIndex: 0
+            SubnetId: !Ref MtsHostSubnet
             AssociatePublicIpAddress: false
             DeleteOnTermination: true
             Groups:
