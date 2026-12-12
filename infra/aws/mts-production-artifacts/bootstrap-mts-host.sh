@@ -62,8 +62,8 @@ docker image inspect "$IMAGE" >/dev/null
 docker image inspect "$IMAGE" --format '{{json .Config.Env}}' | grep -q '"NODE_ENV=production"'
 docker image inspect "$IMAGE" --format '{{json .Config.Cmd}}' | grep -q '"dist/server.js"'
 
-# Bind the API to loopback. The production cloudflared connector must use host
-# networking so it can reach this origin without publishing an inbound port.
+# Bind the API inside a private Docker bridge at the exact IP already used by
+# Cloudflare's VPC service directory. No host port or inbound SG rule is opened.
 docker rm -f mts-production-api >/dev/null 2>&1 || true
 docker run --detach \
   --name mts-production-api \
