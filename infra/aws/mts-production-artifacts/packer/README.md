@@ -23,7 +23,7 @@ All values below are required at build time. Do not substitute moving aliases, `
 - Exact GitHub CLI version and official SHA-256 of the Linux amd64 archive.
 - Exact cloudflared version and official SHA-256 of the Linux amd64 binary.
 
-The build script verifies all three downloaded release artifact hashes before installation, installs the exact Docker package version, applies bounded local Docker log defaults, checks the source OS/architecture, enables Docker and SSM Agent, confirms cloudflared supports `--token-file`, and confirms the installed GitHub CLI supports offline attestation verification with a custom trust root. It does not retrieve a tunnel token or any production secret. It removes shell history before the AMI is captured; Packer handles its temporary communicator key lifecycle after the provisioner exits.
+The build script verifies all three downloaded release artifact hashes before installation, installs the exact Docker package version from the pinned AL2023 repository release snapshot, applies bounded local Docker log defaults, checks the source OS/architecture, enables Docker and SSM Agent, confirms cloudflared supports `--token-file`, and confirms the installed GitHub CLI supports offline attestation verification with a custom trust root. It does not retrieve a tunnel token or any production secret. It removes shell history before the AMI is captured; Packer handles its temporary communicator key lifecycle after the provisioner exits.
 
 ## Build procedure
 
@@ -36,7 +36,7 @@ packer validate -var-file="$MTS_AMI_VARS_FILE" mts-host.pkr.hcl
 packer build -var-file="$MTS_AMI_VARS_FILE" mts-host.pkr.hcl
 ```
 
-The variable file must supply `source_ami_id`, `build_subnet_id`, `build_security_group_id`, `docker_package_version`, `aws_cli_version`, `aws_cli_sha256`, `gh_version`, `gh_sha256`, `cloudflared_version` and `cloudflared_sha256`. It contains no secrets. Do not commit it if it contains internal infrastructure identifiers.
+The variable file must supply `source_ami_id`, `build_subnet_id`, `build_security_group_id`, `al2023_release_version`, `docker_package_version`, `aws_cli_version`, `aws_cli_sha256`, `gh_version`, `gh_sha256`, `cloudflared_version` and `cloudflared_sha256`. It contains no secrets. Do not commit it if it contains internal infrastructure identifiers.
 
 Packer writes `mts-host-ami-manifest.json` with the resulting AMI ID and the exact source/tool versions. Review and retain this manifest as build evidence. Copy the exact resulting AMI ID into the protected deployment parameter `MtsHostAmiId` only after the image has been accepted.
 
