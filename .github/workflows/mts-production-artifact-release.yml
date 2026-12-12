@@ -43,8 +43,10 @@ jobs:
           npm run typecheck
           npm test
       - name: Validate Packer HCL and exact plugin pin
+        env:
+          PACKER_GITHUB_API_TOKEN: ${{ github.token }}
         run: |
-          docker run --rm --entrypoint /bin/sh -v "$GITHUB_WORKSPACE/infra/aws/mts-production-artifacts/packer:/workspace" -w /workspace hashicorp/packer:1.12.0 -euc '
+          docker run --rm --env PACKER_GITHUB_API_TOKEN --entrypoint /bin/sh -v "$GITHUB_WORKSPACE/infra/aws/mts-production-artifacts/packer:/workspace" -w /workspace hashicorp/packer:1.12.0 -euc '
             packer fmt -check .
             packer init .
             echo "::group::Resolved, exactly pinned Packer plugins"
