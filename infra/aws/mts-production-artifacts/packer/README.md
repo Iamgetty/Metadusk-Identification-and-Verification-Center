@@ -27,11 +27,10 @@ The build script verifies all three downloaded release artifact hashes before in
 
 ## Build procedure
 
-Run from a controlled Packer runner that can reach the private build subnet. First pin the Amazon plugin in the Packer lock file and commit that lock file. Then validate and build with a protected variable file stored outside the repository:
+Run from a controlled Packer runner that can reach the private build subnet. Run `packer init .` once, then commit the generated `.packer.lock.hcl` so the Amazon plugin version and checksums are fixed for subsequent builds. Validate and build with a protected variable file stored outside the repository:
 
 ```bash
 cd infra/aws/mts-production-artifacts/packer
-packer init .
 packer fmt -check .
 packer validate -var-file="$MTS_AMI_VARS_FILE" mts-host.pkr.hcl
 packer build -var-file="$MTS_AMI_VARS_FILE" mts-host.pkr.hcl
