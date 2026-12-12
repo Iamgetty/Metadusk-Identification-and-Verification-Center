@@ -42,7 +42,7 @@ jobs:
           npm run check:no-persistence
           npm run typecheck
           npm test
-      - name: Validate Packer HCL and resolve plugin lock
+      - name: Validate Packer HCL and exact plugin pin
         run: |
           docker run --rm --entrypoint /bin/sh -v "$GITHUB_WORKSPACE/infra/aws/mts-production-artifacts/packer:/workspace" -w /workspace hashicorp/packer:1.12.0 -euc '
             packer fmt -check .
