@@ -30,6 +30,7 @@ import { loadSmileIdIdTypeRegistry } from './smile-id-id-types.js';
 import { loadCustomerSourceResolverRuntimeFromEnv } from './customer-source-resolver-config.js';
 import { PinnedHttpsResolverTransport } from './pinned-https-resolver-transport.js';
 import { createSmileIdBasicKycAdapter } from './smile-id-basic-kyc-adapter.js';
+import { createMtsShutdown } from './shutdown.js';
 
 const API_VERSION = 'v1';
 // Bounded headroom for base64 passport SOD/data groups plus ordinary document evidence.
@@ -250,6 +251,7 @@ async function createVerification(
   productionNoPersistence: boolean,
   callbackRelay?: ProviderCallbackRelayRuntime,
   verificationIdEncryptionKey?: Uint8Array,
+  shutdownSignal?: AbortSignal,
 ): Promise<void> {
   // Strict no-persistence decision: production verification stays disabled,
   // whether or not runtime configuration or a test-only shared-control object exists.
@@ -328,6 +330,7 @@ async function createVerification(
   }
 
   const abortController = new AbortController();
+  const operationSignal = shutdownSignal ? AbortSignal.any([abortController.signal, shutdownSignal]) : abortController.signal;
   const abortOnRequest = () => abortController.abort();
   const abortOnResponseClose = () => { if (!response.writableEnded) abortController.abort(); };
   request.once('aborted', abortOnRequest);
@@ -374,7 +377,7 @@ async function createVerification(
           expiresAt: Date.now() + 24 * 60 * 60 * 1000,
         },
       } : {}),
-      signal: abortController.signal,
+      signal: operationSignal,
     });
     sendJson(response, result.status === 'accepted' ? 202 : 200,
       { apiVersion: API_VERSION, verification: result, requestId: id });
@@ -427,8 +430,14 @@ async function route(
   productionNoPersistence: boolean,
   callbackRelay?: ProviderCallbackRelayRuntime,
   verificationIdEncryptionKey?: Uint8Array,
+  shutdownSignal?: AbortSignal,
 ): Promise<void> {
   const id = requestId();
+  if (shutdownSignal?.aborted) {
+    closeRejectedRequest(request, response);
+    sendError(response, 503, 'service_shutting_down', 'The service is shutting down.', id);
+    return;
+  }
   const method = request.method ?? 'GET';
   const url = new URL(request.url ?? '/', 'http://localhost');
 
@@ -464,6 +473,7 @@ async function route(
         return;
       }
       const abortController = new AbortController();
+      const callbackSignal = shutdownSignal ? AbortSignal.any([abortController.signal, shutdownSignal]) : abortController.signal;
       const abortOnRequest = () => abortController.abort();
       const abortOnResponseClose = () => { if (!response.writableEnded) abortController.abort(); };
       request.once('aborted', abortOnRequest);
@@ -474,7 +484,7 @@ async function route(
           callbackRelay.encryptionKey,
           providerCallbackMatch[1]!,
           body,
-          { signal: abortController.signal, ...(callbackRelay.fetcher ? { fetcher: callbackRelay.fetcher } : {}) },
+          { signal: callbackSignal, ...(callbackRelay.fetcher ? { fetcher: callbackRelay.fetcher } : {}) },
         );
         if (!response.destroyed) sendJson(response, 200, { status: 'accepted', requestId: id });
       } catch (error) {
@@ -500,7 +510,7 @@ async function route(
   const verificationMatch = /^\/v1\/products\/([a-z][a-z0-9-]{1,63})\/verifications$/.exec(url.pathname);
   if (verificationMatch) {
     if (method === 'POST') {
-      await createVerification(request, response, runtime, verificationMatch[1]!, id, rateLimiter, concurrencyLimiter, productionNoPersistence, callbackRelay, verificationIdEncryptionKey);
+      await createVerification(request, response, runtime, verificationMatch[1]!, id, rateLimiter, concurrencyLimiter, productionNoPersistence, callbackRelay, verificationIdEncryptionKey, shutdownSignal);
       return;
     }
     closeRejectedRequest(request, response);
@@ -564,12 +574,13 @@ async function route(
       const adapter = runtime.providerAdapters.find(candidate => candidate.adapterKey === state.adapterKey);
       if (!adapter || typeof adapter.pollAsync !== 'function') throw new Error('poll unavailable');
       const controller = new AbortController();
+      const pollingSignal = shutdownSignal ? AbortSignal.any([controller.signal, shutdownSignal]) : controller.signal;
       const abortOnRequest = () => controller.abort();
       const abortOnResponseClose = () => { if (!response.writableEnded) controller.abort(); };
       request.once('aborted', abortOnRequest);
       response.once('close', abortOnResponseClose);
       try {
-        const result = await adapter.pollAsync(state.workflowRunId, controller.signal, state.inquiryReferenceId);
+        const result = await adapter.pollAsync(state.workflowRunId, pollingSignal, state.inquiryReferenceId);
         const verification = {
           id: personaVerificationMatch[1]!,
           status: result.status,
@@ -713,7 +724,7 @@ export function enforceProductionLaunchPolicy(env: NodeJS.ProcessEnv = process.e
 }
 
 
-export function createVerificationServer(runtime?: VerificationServerRuntime, callbackRelay?: ProviderCallbackRelayRuntime, verificationIdEncryptionKey?: Uint8Array): Server {
+export function createVerificationServer(runtime?: VerificationServerRuntime, callbackRelay?: ProviderCallbackRelayRuntime, verificationIdEncryptionKey?: Uint8Array, shutdownSignal?: AbortSignal): Server {
   // Process-local controls are defense-in-depth only and make no fleet-wide
   // quota, cross-instance concurrency or durable replay-prevention guarantee.
   if (runtime?.abuseControlMode !== undefined && runtime.abuseControlMode !== 'process-local-single-instance') {
@@ -745,7 +756,12 @@ export function createVerificationServer(runtime?: VerificationServerRuntime, ca
   const rateLimiter = new StatelessTenantRateLimiter();
   const concurrencyLimiter = effectiveRuntime?.concurrencyLimiter ?? new StatelessTenantConcurrencyLimiter();
   const server = createNodeServer((request, response) => {
-    void route(request, response, effectiveRuntime, rateLimiter, concurrencyLimiter, productionNoPersistence, callbackRelay, verificationIdEncryptionKey).catch(() => {
+    if (shutdownSignal?.aborted) {
+      closeRejectedRequest(request, response);
+      sendError(response, 503, 'service_shutting_down', 'The service is shutting down.', requestId());
+      return;
+    }
+    void route(request, response, effectiveRuntime, rateLimiter, concurrencyLimiter, productionNoPersistence, callbackRelay, verificationIdEncryptionKey, shutdownSignal).catch(() => {
       if (request.aborted || response.destroyed) return;
       closeRejectedRequest(request, response);
       if (!response.headersSent) {
@@ -845,13 +861,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const port = Number.parseInt(process.env.PORT ?? '8080', 10);
   const host = process.env.HOST ?? '0.0.0.0';
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be an integer between 1 and 65535.');
-  const server = createVerificationServer(runtime, callbackRelay, verificationIdKey);
+  const shutdownController = new AbortController();
+  const server = createVerificationServer(runtime, callbackRelay, verificationIdKey, shutdownController.signal);
   server.listen(port, host, () => process.stdout.write(`Metadusk Identity service listening on ${host}:${port}\\n`));
-  const shutdown = () => server.close(() => {
-    callbackKey?.fill(0);
-    if (verificationIdKey && verificationIdKey !== callbackKey) verificationIdKey.fill(0);
-    process.exit(0);
-  });
+  const shutdown = createMtsShutdown(server, [callbackKey, verificationIdKey], (code) => process.exit(code), shutdownController, 5_000);
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 }

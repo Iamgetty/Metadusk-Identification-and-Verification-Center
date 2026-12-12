@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { createVerificationServer, loadConfiguredVerificationRuntime } from './server.js';
+import { createMtsShutdown } from './shutdown.js';
 
 /**
  * Explicit non-production entrypoint. Unlike server.ts, this path never forces
@@ -28,13 +29,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error('PORT must be an integer between 1 and 65535.');
   }
-  const server = createVerificationServer(runtime, callbackRelay, verificationIdKey);
+  const shutdownController = new AbortController();
+  const server = createVerificationServer(runtime, callbackRelay, verificationIdKey, shutdownController.signal);
   server.listen(port, host, () => process.stdout.write(`Metadusk Trust Services staging API listening on ${host}:${port}\\n`));
-  const shutdown = () => server.close(() => {
-    callbackKey?.fill(0);
-    if (verificationIdKey && verificationIdKey !== callbackKey) verificationIdKey.fill(0);
-    process.exit(0);
-  });
+  const shutdown = createMtsShutdown(server, [callbackKey, verificationIdKey], (code) => process.exit(code), shutdownController, 5_000);
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
 }
