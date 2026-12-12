@@ -11,6 +11,7 @@
 - The dedicated Cloudflare DII signer Worker is already configured; do not reopen key provisioning.
 - The current evidence-backed route, Worker, CI and runtime status is recorded in [DII and MTS Launch Readiness Evidence — 2026-12-12](../release/CURRENT-LAUNCH-EVIDENCE-2026-12-12.md).
 - The current blockers are release/readiness items: the active email relay is stale and test-only, AWS runtime verification is blocked by the connected role's Organizations SCP, DII production startup remains fail-closed, and MTS production verification remains disabled pending its separate approval. No production deployment or activation is authorized by this roadmap.
+- TradeMate-specific deployment and customer-integration entries later in this roadmap are historical; they do not create an initial DII/MTS launch dependency.
 
 ## Product and architecture baseline
 
