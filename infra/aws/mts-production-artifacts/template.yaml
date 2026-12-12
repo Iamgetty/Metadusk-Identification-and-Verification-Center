@@ -62,6 +62,10 @@ Parameters:
     Type: String
     AllowedPattern: '^arn:aws:ssm:eu-north-1:[0-9]{12}:parameter/.+$'
     Description: Exact existing SecureString parameter ARN for the approved shared Cloudflare tunnel token. The stack never reads the secret value.
+  CloudflareTunnelTokenKmsKeyArn:
+    Type: String
+    AllowedPattern: '^arn:aws:kms:eu-north-1:[0-9]{12}:key/[a-f0-9-]{36}$'
+    Description: Exact KMS key ARN encrypting the shared tunnel token SecureString.
 Conditions:
   ShouldCreateMtsManagementEndpoints: !Equals [!Ref CreateMtsManagementEndpoints, 'true']
   ShouldCreateMtsProductionHost: !And
@@ -224,6 +228,9 @@ Resources:
               - Effect: Allow
                 Action: ssm:GetParameter
                 Resource: !Ref CloudflareTunnelTokenParameterArn
+              - Effect: Allow
+                Action: kms:Decrypt
+                Resource: !Ref CloudflareTunnelTokenKmsKeyArn
       Tags:
         - Key: Project
           Value: Metadusk Identity
