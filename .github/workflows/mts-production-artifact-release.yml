@@ -133,8 +133,11 @@ jobs:
           set -euo pipefail
           test -n "$BUCKET"
           test -n "$DIGEST"
-          aws s3 cp release/mts-image.tar.gz "s3://$BUCKET/releases/sha256/$DIGEST/mts-image.tar.gz" --only-show-errors --sse AES256 --metadata "sha256=$DIGEST,source-commit=$GITHUB_SHA"
-          aws s3 cp release/mts-image.tar.gz.sha256 "s3://$BUCKET/releases/sha256/$DIGEST/mts-image.tar.gz.sha256" --only-show-errors --sse AES256
-          aws s3 cp release/release.txt "s3://$BUCKET/releases/sha256/$DIGEST/release.txt" --only-show-errors --sse AES256
-          aws s3 cp release/attestation.bundle.jsonl "s3://$BUCKET/releases/sha256/$DIGEST/attestation.bundle.jsonl" --only-show-errors --sse AES256
-          aws s3 cp release/trusted_root.jsonl "s3://$BUCKET/releases/sha256/$DIGEST/trusted_root.jsonl" --only-show-errors --sse AES256
+          PREFIX="releases/sha256/$DIGEST"
+          # Conditional PutObject makes every release object write-once. A rerun
+          # cannot replace a bundle, checksum, attestation or trust root.
+          aws s3api put-object --bucket "$BUCKET" --key "$PREFIX/mts-image.tar.gz" --body release/mts-image.tar.gz --if-none-match '*' --server-side-encryption AES256 --metadata "sha256=$DIGEST,source-commit=$GITHUB_SHA" >/dev/null
+          aws s3api put-object --bucket "$BUCKET" --key "$PREFIX/mts-image.tar.gz.sha256" --body release/mts-image.tar.gz.sha256 --if-none-match '*' --server-side-encryption AES256 >/dev/null
+          aws s3api put-object --bucket "$BUCKET" --key "$PREFIX/release.txt" --body release/release.txt --if-none-match '*' --server-side-encryption AES256 >/dev/null
+          aws s3api put-object --bucket "$BUCKET" --key "$PREFIX/attestation.bundle.jsonl" --body release/attestation.bundle.jsonl --if-none-match '*' --server-side-encryption AES256 >/dev/null
+          aws s3api put-object --bucket "$BUCKET" --key "$PREFIX/trusted_root.jsonl" --body release/trusted_root.jsonl --if-none-match '*' --server-side-encryption AES256 >/dev/null
