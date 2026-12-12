@@ -23,10 +23,10 @@ Do not substitute the DII candidate VPC or any TradeMate resource. Do not remove
 3. TCP/443 egress only to the AWS-managed IPv4 S3 prefix list `pl-c3aa4faa`, matching the S3 gateway endpoint's IPv4 route. No general internet egress is added.
 4. Private SSM, ssmmessages and ec2messages interface endpoints in the two existing private subnets.
 5. A dedicated endpoint security group accepting TCP/443 only from the MTS host security group, plus matching restricted host egress.
-6. Dedicated EC2 artifact-reader role/profile with `AmazonSSMManagedInstanceCore` and read-only `s3:GetObject` access limited to `releases/*`.
+6. Dedicated EC2 artifact-reader role/profile with `AmazonSSMManagedInstanceCore`, read-only `s3:GetObject` access limited to `releases/*`, and `ssm:GetParameter` limited to the single supplied Cloudflare token parameter ARN.
 7. A reusable EC2 launch template restricted to the two existing private subnets, the existing MTS host security group and the dedicated instance profile. It requires IMDSv2, encrypted gp3 root storage, no public IPv4, termination protection and detailed monitoring; it does not launch an instance.
-8. Dedicated GitHub Actions OIDC publisher role limited to `s3:PutObject` on `releases/*`, trusting only the configured repository/environment subject.
-8. Bucket policy requiring TLS and the VPC endpoint for artifact reads.
+9. Dedicated GitHub Actions OIDC publisher role limited to `s3:PutObject` on `releases/*`, trusting only the configured repository/environment subject.
+10. Bucket policy requiring TLS and the VPC endpoint for artifact reads.
 
 The SSM interface endpoints incur hourly and data-processing charges per endpoint/AZ. This is code only; no endpoint or EC2 instance has been deployed and no cost has started.
 
