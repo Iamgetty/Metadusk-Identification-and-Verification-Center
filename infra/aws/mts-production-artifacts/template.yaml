@@ -9,11 +9,16 @@ Parameters:
     Default: t3.small
     AllowedValues: [t3.small, t3.medium]
     Description: Cost-controlled x86_64 MTS host size.
+  CreateMtsManagementEndpoints:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: Must remain false until SSM interface-endpoint recurring charges are approved.
   CreateMtsProductionHost:
     Type: String
     Default: 'false'
     AllowedValues: ['true', 'false']
-    Description: Must remain false until explicit compute-spend approval; true launches one private MTS host.
+    Description: Must remain false until explicit compute-spend approval; true launches one private MTS host and requires management endpoints.
   VpcId:
     Type: AWS::EC2::VPC::Id
     Default: vpc-001e54d388e980760
@@ -58,7 +63,10 @@ Parameters:
     AllowedPattern: '^arn:aws:ssm:eu-north-1:[0-9]{12}:parameter/.+$'
     Description: Exact existing SecureString parameter ARN for the approved shared Cloudflare tunnel token. The stack never reads the secret value.
 Conditions:
-  ShouldCreateMtsProductionHost: !Equals [!Ref CreateMtsProductionHost, 'true']
+  ShouldCreateMtsManagementEndpoints: !Equals [!Ref CreateMtsManagementEndpoints, 'true']
+  ShouldCreateMtsProductionHost: !And
+    - !Equals [!Ref CreateMtsProductionHost, 'true']
+    - !Condition ShouldCreateMtsManagementEndpoints
 Resources:
   MtsArtifactBucket:
     Type: AWS::S3::Bucket
@@ -113,6 +121,7 @@ Resources:
             Resource: !GetAtt MtsArtifactBucket.Arn
   MtsManagementEndpointSecurityGroup:
     Type: AWS::EC2::SecurityGroup
+    Condition: ShouldCreateMtsManagementEndpoints
     Properties:
       GroupDescription: Permit HTTPS only from MTS production instances to private SSM interface endpoints.
       VpcId: !Ref VpcId
@@ -131,6 +140,7 @@ Resources:
           Value: production
   MtsSsmEndpoint:
     Type: AWS::EC2::VPCEndpoint
+    Condition: ShouldCreateMtsManagementEndpoints
     Properties:
       VpcEndpointType: Interface
       VpcId: !Ref VpcId
@@ -143,6 +153,7 @@ Resources:
         - !Ref MtsManagementEndpointSecurityGroup
   MtsSsmMessagesEndpoint:
     Type: AWS::EC2::VPCEndpoint
+    Condition: ShouldCreateMtsManagementEndpoints
     Properties:
       VpcEndpointType: Interface
       VpcId: !Ref VpcId
@@ -155,6 +166,7 @@ Resources:
         - !Ref MtsManagementEndpointSecurityGroup
   MtsEc2MessagesEndpoint:
     Type: AWS::EC2::VPCEndpoint
+    Condition: ShouldCreateMtsManagementEndpoints
     Properties:
       VpcEndpointType: Interface
       VpcId: !Ref VpcId
@@ -167,6 +179,7 @@ Resources:
         - !Ref MtsManagementEndpointSecurityGroup
   AllowMtsPrivateSsmEgress:
     Type: AWS::EC2::SecurityGroupEgress
+    Condition: ShouldCreateMtsManagementEndpoints
     Properties:
       GroupId: !Ref MtsSecurityGroupId
       IpProtocol: tcp
