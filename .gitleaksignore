@@ -27,3 +27,5 @@ b9a569a826e1e120b6638008e5cf354f84284cd0:docs/providers/PERSONA-SANDBOX-ADAPTER-
 
 # Exact reviewed false positive: public JWT audience identifier; it is only compared with the aud claim and is not signing or bearer secret material.
 e9d324ad63ccddadc7cfd5a4f677a6393d529044:apps/identity-core/deploy/bootstrap-trademate-customer-env.sh:generic-api-key:13
+# AWS CLI Team public verification key embedded for vendor signature verification; public key material only.
+2857b861d54aeaf926dd8456da89add9083a2a97:infra/aws/mts-production-artifacts/packer/install-mts-host-runtime.sh:generic-api-key:96
