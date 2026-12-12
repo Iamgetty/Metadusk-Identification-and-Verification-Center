@@ -44,6 +44,10 @@ Do not reorder these steps or use the DII candidate VPC or TradeMate infrastruct
 4. Only with explicit authorization for recurring endpoint and compute/storage costs, deploy the artifact foundation, enable SSM endpoints, and launch the private host.
 5. Publish and bootstrap the approved MTS image, configure the connector, and verify the existing gateway origin before touching staging.
 
+## Builder-network discovery (read-only, 2026-12-12)
+
+A fresh `eu-north-1` EC2 inventory found no existing dedicated private build subnet or private Packer runner. The only private subnets are the two dedicated MTS production subnets and the existing MTS non-production subnet; the latter is not an approved builder network. The only running EC2 instances are the TradeMate staging host and the existing Metadusk DII/MTS host, both with public IPs; neither is suitable or approved as a private Packer runner. The default VPC subnets are public. Therefore, the private build subnet, runner reachability and runner-restricted security group remain genuine prerequisites; no existing host or production subnet will be repurposed. This was a read-only inventory; no network or compute resources were created or changed.
+
 ## Hard boundaries
 
 - Persona sandbox integration is complete; do not redo it.
