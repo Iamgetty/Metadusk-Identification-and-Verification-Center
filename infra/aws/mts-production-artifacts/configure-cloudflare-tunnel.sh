@@ -15,6 +15,7 @@ command -v aws >/dev/null
 command -v cloudflared >/dev/null
 command -v systemctl >/dev/null
 cloudflared tunnel run --help 2>&1 | grep -q -- '--token-file'
+CLOUDFLARED_BIN="$(command -v cloudflared)"
 
 install -d -o root -g root -m 0700 /etc/cloudflared
 TOKEN_FILE="$(mktemp /etc/cloudflared/token.XXXXXX)"
@@ -35,14 +36,13 @@ cat > /etc/systemd/system/cloudflared-mts.service <<'UNIT'
 [Unit]
 Description=Cloudflare Tunnel connector for Metadusk MTS production origin
 Wants=network-online.target
-After=network-online.target mts-production-api.service
-Requires=mts-production-api.service
+After=network-online.target
 
 [Service]
 Type=simple
 User=root
 Group=root
-ExecStart=/usr/bin/cloudflared tunnel --no-autoupdate run --token-file /etc/cloudflared/tunnel-token
+ExecStart=${CLOUDFLARED_BIN} tunnel --no-autoupdate run --token-file /etc/cloudflared/tunnel-token
 Restart=always
 RestartSec=5
 TimeoutStopSec=30
