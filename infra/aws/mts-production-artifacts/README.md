@@ -54,6 +54,14 @@ Verified exact Linux amd64 asset digests from the official GitHub Releases API m
 
 AWS CLI remains unresolved: AWS's official installation guide documents PGP signature verification for versioned ZIPs, but the guide does not provide a vendor SHA-256. The exact Docker package version in AL2023 snapshot `2023.12.20261211` is also unresolved. Do not substitute guessed values. No builder network/runner was found in the read-only inventory, and no build or AWS resource creation was performed.
 
+## Build-input blockers reduced (2026-12-12)
+
+- AWS CLI is now pinned to `2.43.7`, the version at the head of the official AWS CLI v2 changelog as of this checkpoint. The Packer provisioner no longer asks for a nonexistent published ZIP SHA-256. Instead it imports the AWS CLI Team public key published in AWS's install guide, checks the exact primary fingerprint `FB5DB77FD5C118B80511ADA8A6310ACC4672475C`, downloads the versioned ZIP and detached signature, and rejects the installer unless GnuPG reports a valid signature from that exact key. The key's published expiry is 2027-07-01, so it is valid at this checkpoint.
+- Docker is pinned to `25.0.16-1.amzn2023.0.5`, present in AWS's official AL2023 package inventory for snapshot `2023.12.20261021`. The newer `2023.12.20261211` release notes do not list Docker among core updated packages. The pinned snapshot `dnf` install is the definitive compatibility test and must fail closed if the RPM is absent; no automatic version fallback is permitted.
+- The GitHub CLI and cloudflared Linux amd64 SHA-256 digests remain recorded in the Packer README.
+- Code commits: `39a5fbc000d354d56252aae7005cb1a933180950` (Packer input cleanup), `2857b861d54aeaf926dd8456da89add9083a2a97` (AWS PGP verification), and `8d8cef5c3d89af8aab31a155500ce155714bbe99` (documented exact candidate pins).
+- Remaining blocker is now chiefly the private builder network/runner path and its cost/approval boundary. No runner/subnet/security group or AMI has been created. No Packer build or production change has occurred. CI has not yet been run on these new code commits; the earlier green CI evidence remains scoped to commit `1067e3a709e5110011018e267cf272eed0c72275`.
+
 ## Hard boundaries
 
 - Persona sandbox integration is complete; do not redo it.
