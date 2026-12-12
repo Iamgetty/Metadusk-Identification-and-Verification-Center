@@ -4,6 +4,7 @@
 set -Eeuo pipefail
 umask 022
 
+: "${AL2023_RELEASE_VERSION:?Exact AL2023 repository release snapshot required}"
 : "${DOCKER_PACKAGE_VERSION:?Exact AL2023 Docker package version required}"
 : "${AWS_CLI_VERSION:?Pinned AWS CLI version required}"
 : "${AWS_CLI_SHA256:?AWS CLI checksum required}"
@@ -18,6 +19,7 @@ done
 [[ "$AWS_CLI_VERSION" =~ ^2\.[0-9]+\.[0-9]+$ ]]
 [[ "$GH_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
 [[ "$CLOUDFLARED_VERSION" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]
+[[ "$AL2023_RELEASE_VERSION" =~ ^2023\.[0-9]+\.[0-9]{8}$ ]]
 [[ "$DOCKER_PACKAGE_VERSION" =~ ^[0-9A-Za-z._+:-]+$ ]]
 
 if [[ "$(uname -m)" != "x86_64" ]]; then
@@ -30,7 +32,7 @@ source /etc/os-release
   exit 2
 }
 
-dnf install -y --setopt=install_weak_deps=False "docker-${DOCKER_PACKAGE_VERSION}" curl unzip tar gzip
+dnf --releasever="$AL2023_RELEASE_VERSION" install -y --setopt=install_weak_deps=False "docker-${DOCKER_PACKAGE_VERSION}" curl unzip tar gzip
 install -d -o root -g root -m 0755 /etc/docker
 cat > /etc/docker/daemon.json <<'DOCKER_CONFIG'
 {
