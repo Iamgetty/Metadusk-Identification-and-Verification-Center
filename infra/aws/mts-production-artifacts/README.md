@@ -21,14 +21,14 @@ Do not substitute the DII candidate VPC or any TradeMate resource. Do not remove
 1. Private S3 bucket with Block Public Access, bucket-owner-enforced ownership, SSE-S3 encryption and versioning.
 2. S3 gateway endpoint attached only to the two existing MTS production route tables.
 3. TCP/443 egress only to the AWS-managed IPv4 S3 prefix list `pl-c3aa4faa`, matching the S3 gateway endpoint's IPv4 route. No general internet egress is added.
-4. Private SSM, ssmmessages and ec2messages interface endpoints in the two existing private subnets.
+4. Optional private SSM, ssmmessages and ec2messages interface endpoints in the two existing private subnets; disabled by default because they incur recurring hourly and data-processing charges.
 5. A dedicated endpoint security group accepting TCP/443 only from the MTS host security group, plus matching restricted host egress.
 6. Dedicated EC2 artifact-reader role/profile with `AmazonSSMManagedInstanceCore`, read-only `s3:GetObject` access limited to `releases/*`, and `ssm:GetParameter` limited to the single supplied Cloudflare token parameter ARN.
 7. A reusable EC2 launch template restricted to the two existing private subnets, the existing MTS host security group and the dedicated instance profile. It requires IMDSv2, encrypted gp3 root storage, no public IPv4, termination protection and detailed monitoring; it does not launch an instance.
 8. Dedicated GitHub Actions OIDC publisher role limited to `s3:PutObject` on `releases/*`, trusting only the configured repository/environment subject.
 10. Bucket policy requiring TLS and the VPC endpoint for artifact reads.
 
-The SSM interface endpoints incur hourly and data-processing charges per endpoint/AZ. This is code only; no endpoint or EC2 instance has been deployed and no cost has started.
+The SSM interface endpoints incur hourly and data-processing charges per endpoint/AZ. Both `CreateMtsManagementEndpoints` and `CreateMtsProductionHost` default to `false`. The host condition also requires management endpoints to be explicitly enabled. A stack deployment with defaults does not create the SSM endpoints or compute; no production resources have been deployed and no cost has started.
 
 The workflow builds the production-forced image, runs no-persistence checks, typechecks/tests, scans for embedded secrets, validates the CloudFormation template, creates a content-addressed image bundle, attests its build provenance, downloads the GitHub attestation bundle and trusted root, verifies them on the runner, and uploads all release artifacts through OIDC only from a manually dispatched `main` run in the protected `mts-production-release` environment.
 
