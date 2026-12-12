@@ -1,67 +1,61 @@
-# MTS production VPC — artifact delivery implementation
+# MTS production VPC — implementation ledger
 
-Status: implementation branch; no production resources deployed.
+**Status:** implementation in PR #224. Code changes only; no production deployment or paid resource creation.
 
-## Scope and sequencing
+## Fixed migration path
 
-MTS moves first into the existing dedicated production VPC:
+1. Deliver a verified, immutable MTS production image through the private artifact path.
+2. Build and pin the hardened host AMI.
+3. Provision the MTS host in the existing dedicated MTS production VPC, using private subnets only and no inbound access.
+4. Run the API at the existing Cloudflare VPC service-directory destination, `172.21.0.5:8080`, and verify readiness.
+5. Install and start the connector for the already-approved shared Cloudflare tunnel; do not change the gateway Worker, tunnel ID, hostname, DNS or service-directory mapping unless separately approved.
+6. Verify the new MTS production origin end-to-end.
+7. Only after acceptance, retire the old MTS staging origin.
+8. Only after MTS is separated, continue the DII candidate-VPC conversion.
 
-- VPC: `vpc-001e54d388e980760` (`10.81.0.0/16`)
-- Private subnets: `subnet-021937fc2abbf6746`, `subnet-0f36b688f2be08ad7`
-- Route tables: `rtb-07ee6bef17666a3f1`, `rtb-01ef8bf5ed54953b0`
-- Existing deny-by-default MTS security group: `sg-08cb9539138a80869`
+Do not reorder these steps or use the DII candidate VPC or TradeMate infrastructure as the MTS destination.
+
+## Destination — existing MTS production VPC
+
 - Region: `eu-north-1`
+- VPC: `vpc-001e54d388e980760`, CIDR `10.81.0.0/16`
+- Private subnets: `subnet-021937fc2abbf6746` and `subnet-0f36b688f2be08ad7`
+- Existing route tables: `rtb-07ee6bef17666a3f1` and `rtb-01ef8bf5ed54953b0`
+- Existing deny-by-default security group: `sg-08cb9539138a80869`
+- No public IP, inbound rule, broad internet egress, new hostname or new tunnel.
 
-Do not substitute the DII candidate VPC or any TradeMate resource. Do not remove the existing MTS staging container until a production MTS origin is deployed, verified and accepted.
+## Implemented in PR #224
 
-## Implemented in code
+- Private versioned S3 artifact bucket, Block Public Access, bucket-owner-enforced ownership, SSE-S3 and conditional write-once release uploads.
+- S3 gateway endpoint on the existing MTS production route tables and restricted S3-prefix-list egress.
+- GitHub OIDC publisher role restricted to the approved repository/environment subject.
+- Release workflow for production-forced image build, no-persistence checks, tests/typecheck, secret scanning, content-addressed bundle, provenance attestation and protected manual publication.
+- Host bootstrap that verifies the image digest and offline provenance before loading/running the container; non-root UID, read-only filesystem, dropped capabilities and resource limits.
+- MTS container's private Docker bridge address fixed at `172.21.0.5:8080` to preserve the existing Cloudflare service-directory destination.
+- Connector setup that reads the existing tunnel token only from a specifically supplied SSM SecureString ARN, writes a root-only token file and installs (but deliberately does not start) a systemd unit.
+- CloudFormation host and SSM interface endpoints are explicitly opt-in. Both parameters default to `false`; host creation requires endpoint creation and the exact tunnel-token SSM/KMS ARNs.
 
-`template.yaml` now defines:
+## Current remaining implementation
 
-1. Private S3 bucket with Block Public Access, bucket-owner-enforced ownership, SSE-S3 encryption and versioning.
-2. S3 gateway endpoint attached only to the two existing MTS production route tables.
-3. TCP/443 egress only to the AWS-managed IPv4 S3 prefix list `pl-c3aa4faa`, matching the S3 gateway endpoint's IPv4 route. No general internet egress is added.
-4. Optional private SSM, ssmmessages and ec2messages interface endpoints in the two existing private subnets; disabled by default because they incur recurring hourly and data-processing charges.
-5. A dedicated endpoint security group accepting TCP/443 only from the MTS host security group, plus matching restricted host egress.
-6. Dedicated EC2 artifact-reader role/profile with `AmazonSSMManagedInstanceCore`, read-only `s3:GetObject` access limited to `releases/*`, and `ssm:GetParameter` limited to the single supplied Cloudflare token parameter ARN.
-7. A reusable EC2 launch template restricted to the two existing private subnets, the existing MTS host security group and the dedicated instance profile. It requires IMDSv2, encrypted gp3 root storage, no public IPv4, termination protection and detailed monitoring; it does not launch an instance.
-8. Dedicated GitHub Actions OIDC publisher role limited to `s3:PutObject` on `releases/*`, trusting only the configured repository/environment subject.
-10. Bucket policy requiring TLS and the VPC endpoint for artifact reads.
+1. Build and pin a hardened AL2023 AMI containing SSM Agent, Docker, AWS CLI v2, GitHub CLI, curl, checksum utilities and a pinned cloudflared release with token-file support. Do not install mutable packages from the public internet at host boot.
+2. Validate the CloudFormation template and scripts, including conditional resource/output behavior, policy scoping, subnet/SG selection and launch-template configuration.
+3. Complete protected GitHub environment configuration and release evidence.
+4. Only with explicit authorization for recurring endpoint and compute/storage costs, deploy the artifact foundation, enable SSM endpoints, and launch the private host.
+5. Publish and bootstrap the approved MTS image, configure the connector, and verify the existing gateway origin before touching staging.
 
-The SSM interface endpoints incur hourly and data-processing charges per endpoint/AZ. Both `CreateMtsManagementEndpoints` and `CreateMtsProductionHost` default to `false`. The host condition also requires management endpoints to be explicitly enabled. A stack deployment with defaults does not create the SSM endpoints or compute; no production resources have been deployed and no cost has started.
+## Hard boundaries
 
-The workflow builds the production-forced image, runs no-persistence checks, typechecks/tests, scans for embedded secrets, validates the CloudFormation template, creates a content-addressed image bundle, attests its build provenance, downloads the GitHub attestation bundle and trusted root, verifies them on the runner, and uploads all release artifacts through OIDC only from a manually dispatched `main` run in the protected `mts-production-release` environment.
+- Persona sandbox integration is complete; do not redo it.
+- Smile ID is excluded from this initial launch.
+- MTS remains stateless and database-free. Verification execution remains disabled.
+- Do not persist customer identities, credentials, evidence or screening results in MTS.
+- Do not touch PR #187.
+- Do not remove the old MTS staging workload before the new production origin is verified and accepted.
+- Do not change TradeMate infrastructure or make TradeMate a launch prerequisite.
+- Do not read, print, copy into logs or expose production secret values.
+- No production deploy, secret mutation, route/DNS/tunnel/Worker change, provider activation or paid infrastructure without the required explicit authorization.
+- No Render checks; current hosting verification is Cloudflare and AWS only.
 
-`bootstrap-mts-host.sh` retrieves the bundle through the S3 gateway endpoint, checks its SHA-256, verifies the GitHub provenance offline using the downloaded bundle and trusted root, and only then loads and runs the production image with a read-only filesystem, non-root UID, dropped capabilities and resource limits. The existing MTS application policy continues to keep verification execution disabled. `configure-cloudflare-tunnel.sh` retrieves the existing tunnel token from the one SSM SecureString ARN supplied at stack deployment, writes it to a root-only token file, and installs (but does not start) a systemd connector unit using Cloudflare's `--token-file` support. The MTS container receives static address `172.21.0.5` on a dedicated `172.21.0.0/16` Docker bridge, preserving the existing Cloudflare VPC service-directory destination so the shared gateway mapping does not need to change. The connector runs on the host and reaches that bridge IP. The setup hard-checks the already-approved shared tunnel UUID and origin health; it does not create or alter tunnel configuration, hostname, DNS or Worker service bindings. The AMI must include Docker, AWS CLI v2, GitHub CLI, cloudflared (2025.4.0 or later for token-file support), curl and SSM Agent. The launch template requires the AMI ID as an explicit parameter and pins launch networking to one of the two existing private MTS subnets.
+## Progress checkpoint
 
-## Required GitHub environment configuration
-
-Before a release can publish, configure GitHub environment `mts-production-release` with required reviewers and no self-approval. After the artifact stack is deployed, set:
-
-- `MTS_ARTIFACT_PUBLISHER_ROLE_ARN`: stack output `ArtifactPublisherRoleArn`
-- `MTS_ARTIFACT_BUCKET`: stack output `ArtifactBucketName`\n- `CloudflareTunnelTokenParameterArn`: supply the exact ARN of the existing approved shared-tunnel SecureString parameter as a CloudFormation parameter; the value is never displayed or read during stack deployment
-
-The workflow deliberately has no AWS access from pull-request jobs.
-
-## Deployment state
-
-- No CloudFormation stack has been deployed; no bucket, endpoint, role, instance, AMI or storage volume has been created or changed.
-- No SSM operator session has been opened.
-- No Cloudflare tunnel, service binding, DNS or route has been changed.
-- No customer data, provider credentials or verification request is used.
-- No database, queue, evidence store or customer identity persistence is introduced.
-- MTS verification remains disabled under the existing no-persistence release policy.
-- Smile ID is excluded from this initial launch scope.
-- DII candidate VPC conversion and TradeMate infrastructure remain untouched.
-
-## Remaining implementation
-
-1. Build and pin a hardened MTS host AMI containing the required runtime tools and SSM Agent. Do not install packages from public internet at boot.
-2. Add the EC2 host resource to the deployment template with IMDSv2 required, encrypted gp3 root volume, no public IP, the existing MTS host security group, and the dedicated instance profile.
-3. Build and pin the host AMI and verify the Cloudflare connector binary version supports token-file operation.\n4. Deploy the Cloudflare connector on the same host network namespace as the MTS API on the preserved `172.21.0.5:8080` Docker bridge origin, using the existing approved tunnel and the exact scoped SSM secret ARN. Do not create a new hostname or tunnel.
-4. Verify the host's readiness and shared-gateway origin before changing the existing `MTS_BACKEND` service target.
-5. Only then remove the old MTS staging origin. Keep DII VPC conversion after MTS is live in its dedicated VPC.
-
-## Cost and change guardrail
-
-The S3 gateway endpoint has no hourly endpoint fee; S3 storage and requests incur usage charges. Three SSM interface endpoints across two AZs have recurring hourly and data-processing charges. Compute and storage also incur charges. The code does not authorize deployment or paid resource creation. Keep verification execution disabled throughout the move.
+Last reconciled against the implementation branch: PR #224, `implementation/mts-production-vpc-artifact-path`. The artifact workflow, CloudFormation foundation, host bootstrap and connector setup are present in code. No workflow run was reported for the latest template commit at the time of this checkpoint; do not mark CI green without exact-head evidence. No AWS stack, AMI, host, SSM endpoint or production connector has been deployed. The next coding task is the pinned hardened AMI build definition, followed by exact validation of the deployment template and scripts.
