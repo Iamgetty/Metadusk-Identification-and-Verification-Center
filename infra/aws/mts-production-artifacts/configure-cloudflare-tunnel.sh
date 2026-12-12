@@ -6,11 +6,9 @@ umask 077
 
 : "${CLOUDFLARE_TUNNEL_TOKEN_PARAMETER_ARN:?Exact SecureString parameter ARN is required}"
 : "${CLOUDFLARE_TUNNEL_ID:?Existing approved tunnel UUID is required}"
-: "${MTS_ORIGIN_URL:=http://127.0.0.1:8080}"
 
 [[ "$CLOUDFLARE_TUNNEL_TOKEN_PARAMETER_ARN" =~ ^arn:aws:ssm:eu-north-1:[0-9]{12}:parameter/[A-Za-z0-9_./-]+$ ]]
 [[ "$CLOUDFLARE_TUNNEL_ID" == "2223bd35-8b99-424b-961b-7c1e32d46ffb" ]]
-[[ "$MTS_ORIGIN_URL" == "http://127.0.0.1:8080" ]]
 command -v aws >/dev/null
 command -v cloudflared >/dev/null
 command -v systemctl >/dev/null
