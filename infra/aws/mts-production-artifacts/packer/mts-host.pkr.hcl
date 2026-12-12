@@ -31,11 +31,6 @@ variable "build_security_group_id" {
   description = "Temporary image-builder security group allowing only the required Packer management path."
 }
 
-variable "build_instance_profile" {
-  type        = string
-  description = "Temporary least-privilege builder profile; no production credentials or MTS role."
-}
-
 variable "docker_package_version" {
   type        = string
   description = "Exact Docker package version available in the pinned AL2023 repository snapshot."
@@ -95,9 +90,8 @@ source "amazon-ebs" "mts_host" {
 
   subnet_id                   = var.build_subnet_id
   security_group_id           = var.build_security_group_id
-  iam_instance_profile        = var.build_instance_profile
-  associate_public_ip_address = true
-  ssh_interface               = "public_ip"
+  associate_public_ip_address = false
+  ssh_interface               = "private_ip"
   ssh_timeout                 = "10m"
 
   ami_name        = local.image_name
