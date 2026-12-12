@@ -47,9 +47,8 @@ jobs:
           docker run --rm --entrypoint /bin/sh -v "$GITHUB_WORKSPACE/infra/aws/mts-production-artifacts/packer:/workspace" -w /workspace hashicorp/packer:1.12.0 -euc '
             packer fmt -check .
             packer init .
-            test -s .packer.lock.hcl
-            echo "::group::Generated Packer plugin lock file"
-            cat .packer.lock.hcl
+            echo "::group::Resolved, exactly pinned Packer plugins"
+            packer plugins required .
             echo "::endgroup::"
           '
       - name: Validate CloudFormation template
