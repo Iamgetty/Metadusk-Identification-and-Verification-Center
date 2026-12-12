@@ -17,7 +17,7 @@ variable "source_ami_id" {
   description = "Exact pinned AL2023 x86_64 source AMI ID. Never use a moving SSM alias."
   validation {
     condition     = can(regex("^ami-[0-9a-f]{8,17}$", var.source_ami_id))
-    error_message = "source_ami_id must be an exact EC2 AMI ID."
+    error_message = "Source AMI ID must be an exact EC2 AMI ID."
   }
 }
 
@@ -26,7 +26,7 @@ variable "build_subnet_id" {
   description = "Temporary image-build subnet with controlled outbound access; not an MTS production subnet."
   validation {
     condition     = can(regex("^subnet-[0-9a-f]{8,17}$", var.build_subnet_id))
-    error_message = "build_subnet_id must be an exact subnet ID."
+    error_message = "Build subnet ID must be an exact subnet ID."
   }
 }
 
@@ -35,7 +35,7 @@ variable "build_security_group_id" {
   description = "Temporary image-builder security group allowing only the required Packer management path."
   validation {
     condition     = can(regex("^sg-[0-9a-f]{8,17}$", var.build_security_group_id))
-    error_message = "build_security_group_id must be an exact security group ID."
+    error_message = "Build security group ID must be an exact security group ID."
   }
 }
 
@@ -44,7 +44,7 @@ variable "al2023_release_version" {
   description = "Exact AL2023 repository release snapshot, e.g. 2023.9.YYYYMMDD."
   validation {
     condition     = can(regex("^2023\\.[0-9]+\\.[0-9]{8}$", var.al2023_release_version))
-    error_message = "al2023_release_version must be an exact AL2023 release snapshot."
+    error_message = "AL2023 release version must be an exact repository release snapshot."
   }
 }
 
@@ -63,7 +63,7 @@ variable "aws_cli_sha256" {
   description = "Official SHA-256 for awscli-exe-linux-x86_64.zip."
   validation {
     condition     = can(regex("^[a-f0-9]{64}$", var.aws_cli_sha256))
-    error_message = "aws_cli_sha256 must be a 64-character lowercase SHA-256."
+    error_message = "AWS CLI SHA-256 must contain exactly 64 lowercase hexadecimal characters."
   }
 }
 
@@ -77,7 +77,7 @@ variable "gh_sha256" {
   description = "Official SHA-256 for the Linux amd64 GitHub CLI archive."
   validation {
     condition     = can(regex("^[a-f0-9]{64}$", var.gh_sha256))
-    error_message = "gh_sha256 must be a 64-character lowercase SHA-256."
+    error_message = "GitHub CLI SHA-256 must contain exactly 64 lowercase hexadecimal characters."
   }
 }
 
@@ -91,7 +91,7 @@ variable "cloudflared_sha256" {
   description = "Official SHA-256 for the cloudflared-linux-amd64 binary."
   validation {
     condition     = can(regex("^[a-f0-9]{64}$", var.cloudflared_sha256))
-    error_message = "cloudflared_sha256 must be a 64-character lowercase SHA-256."
+    error_message = "Cloudflared SHA-256 must contain exactly 64 lowercase hexadecimal characters."
   }
 }
 
