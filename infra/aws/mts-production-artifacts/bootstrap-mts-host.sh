@@ -54,6 +54,7 @@ GH_NO_UPDATE_NOTIFIER=1 gh attestation verify "$WORKDIR/mts-image.tar.gz" \
 SOURCE_COMMIT="$(awk -F= '$1=="source_commit"{print $2}' "$WORKDIR/release.txt")"
 [[ "$SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
 grep -Fqx "bundle_sha256=$MTS_BUNDLE_SHA256" "$WORKDIR/release.txt"
+grep -Fqx "image_tag=metadusk-verification:$SOURCE_COMMIT" "$WORKDIR/release.txt"
 
 # Load only after digest and provenance checks have both succeeded.
 docker load --input "$WORKDIR/mts-image.tar.gz"
