@@ -66,6 +66,31 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
   if (env.IDENTITY_AUTO_MIGRATE === 'true') errors.push('Automatic migrations are forbidden in delegated production.');
   if (env.IDENTITY_STAGING_DURABLE === 'true' || env.IDENTITY_STAGING_EPHEMERAL_PREVIEW === 'true') errors.push('Staging runtime profiles cannot be enabled in delegated production.');
   if (env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE) errors.push('Delegated production requires the customer identity provider module, not the DII database-auth adapter.');
+  if (env.IDENTITY_CUSTOMER_PROVIDER_MODULE === 'builtin:oidc') {
+    for (const name of ['IDENTITY_OIDC_ISSUER', 'IDENTITY_OIDC_CLIENT_ID', 'IDENTITY_OIDC_CLIENT_SECRET', 'IDENTITY_OIDC_REDIRECT_URI', 'IDENTITY_OIDC_SESSION_ENCRYPTION_KEY']) {
+      if (typeof env[name] !== 'string' || !env[name].trim()) errors.push(name + ' is required by the delegated OIDC identity provider.');
+    }
+    try {
+      const oidcIssuer = new URL(env.IDENTITY_OIDC_ISSUER ?? '');
+      if (oidcIssuer.protocol !== 'https:' || oidcIssuer.username || oidcIssuer.password || oidcIssuer.search || oidcIssuer.hash) errors.push('IDENTITY_OIDC_ISSUER must be a canonical HTTPS URL.');
+    } catch { errors.push('IDENTITY_OIDC_ISSUER must be a valid HTTPS URL.'); }
+    try {
+      const redirect = new URL(env.IDENTITY_OIDC_REDIRECT_URI ?? '');
+      if (redirect.protocol !== 'https:' || redirect.username || redirect.password || redirect.hash) errors.push('IDENTITY_OIDC_REDIRECT_URI must be a valid HTTPS callback URL.');
+    } catch { errors.push('IDENTITY_OIDC_REDIRECT_URI must be a valid HTTPS callback URL.'); }
+    if (typeof env.IDENTITY_OIDC_SESSION_ENCRYPTION_KEY === 'string') {
+      const key = Buffer.from(env.IDENTITY_OIDC_SESSION_ENCRYPTION_KEY, 'base64url');
+      if (key.length !== 32 || key.toString('base64url') !== env.IDENTITY_OIDC_SESSION_ENCRYPTION_KEY) errors.push('IDENTITY_OIDC_SESSION_ENCRYPTION_KEY must be a canonical 32-byte base64url key.');
+    }
+  }
+  if (env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE === 'builtin:remote-http') {
+    try {
+      const metadataApi = new URL(env.IDENTITY_CUSTOMER_METADATA_API_URL ?? '');
+      if (metadataApi.protocol !== 'https:' || metadataApi.username || metadataApi.password || metadataApi.search || metadataApi.hash || metadataApi.pathname !== '/') errors.push('IDENTITY_CUSTOMER_METADATA_API_URL must be an HTTPS origin without credentials, path, query or fragment.');
+    } catch { errors.push('IDENTITY_CUSTOMER_METADATA_API_URL must be a valid HTTPS origin.'); }
+    const metadataToken = env.IDENTITY_CUSTOMER_METADATA_API_TOKEN;
+    if (typeof metadataToken !== 'string' || metadataToken.length < 32 || metadataToken.length > 4096 || /[\\r\\n]/.test(metadataToken)) errors.push('IDENTITY_CUSTOMER_METADATA_API_TOKEN must be a protected token of at least 32 characters.');
+  }
   if (!env.IDENTITY_CUSTOMER_TENANT_ID || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(env.IDENTITY_CUSTOMER_TENANT_ID)) {
     errors.push('A valid IDENTITY_CUSTOMER_TENANT_ID is required.');
   }
