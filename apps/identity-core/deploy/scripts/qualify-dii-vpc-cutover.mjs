@@ -44,6 +44,15 @@ export function isExpectedDiiTarget(service) {
     service?.host?.network?.tunnel_id === DII_VPC_CUTOVER.diiTunnelId;
 }
 
+export function isExpectedMtsService(service) {
+  return service?.service_id === DII_VPC_CUTOVER.mtsServiceId &&
+    service?.type === 'http' &&
+    service?.name === 'metadusk-mts-verification-api' &&
+    service?.http_port === 8080 &&
+    service?.host?.ipv4 === '172.21.0.5' &&
+    service?.host?.network?.tunnel_id === '2223bd35-8b99-424b-961b-7c1e32d46ffb';
+}
+
 async function cloudflareRequest(path, { method = 'GET', body, token, fetchImpl }) {
   const response = await fetchImpl(apiBase + path, {
     method,
@@ -105,6 +114,7 @@ export async function qualifyAndCutoverDiiVpc({
   const mtsPath = servicePath(DII_VPC_CUTOVER.mtsServiceId);
   const beforeDii = await cloudflareRequest(diiPath, { token, fetchImpl });
   const beforeMts = await cloudflareRequest(mtsPath, { token, fetchImpl });
+  if (!isExpectedMtsService(beforeMts)) throw new Error('MTS VPC service does not match its approved baseline; refusing DII cutover.');
   const beforeMtsFingerprint = serviceFingerprint(beforeMts);
 
   const tunnel = await cloudflareRequest(
