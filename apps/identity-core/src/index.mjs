@@ -264,14 +264,18 @@ async function main() {
     const oidcLoginMode = process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE === 'builtin:oidc';
     if (oidcLoginMode) customerMetadata = await loadCustomerMetadataRegistries(null);
     const delegatedCustomerServices = await loadCustomerIdentityServices(customerMetadata);
-    customerServices = delegatedCustomerServices;
-    if (process.env.NODE_ENV === 'staging' && !customerServices) {
-      throw new Error('Staging customer authority requires an explicit customer identity provider; process-local identity and session state are development-only.');
+    const databaseCustomerServices = delegatedProduction ? null : await loadCustomerDatabaseAuthenticationServices();
+    if (delegatedCustomerServices && databaseCustomerServices) {
+      throw new Error('Configure exactly one customer authentication mode: delegated customer provider or customer database authentication.');
     }
-    customerAuthMode = oidcLoginMode ? 'oidc-authorization-code' : delegatedCustomerServices ? 'delegated-provider' : 'development-local';
+    customerServices = delegatedCustomerServices ?? databaseCustomerServices;
+    if (process.env.NODE_ENV === 'staging' && !customerServices) {
+      throw new Error('Staging customer authority requires an explicit customer identity or database authentication provider; process-local identity and session state are development-only.');
+    }
+    customerAuthMode = oidcLoginMode ? 'oidc-authorization-code' : delegatedCustomerServices ? 'delegated-provider' : databaseCustomerServices ? 'customer-database' : 'development-local';
     if (!oidcLoginMode) customerMetadata = await loadCustomerMetadataRegistries(customerServices);
-    if (delegatedProduction && (!customerServices || !customerMetadata)) {
-      throw new Error('Delegated production cannot start without customer-owned identity and metadata/OAuth providers.');
+    if (delegatedProduction && (!delegatedCustomerServices || !customerMetadata)) {
+      throw new Error('Delegated production cannot start without customer-owned OIDC identity and metadata/OAuth providers.');
     }
     if (customerServices && mode === 'postgres') {
       throw new Error('Customer authentication mode cannot use the Metadusk PostgreSQL identity repository. Use customer-owned authentication and metadata adapters.');
