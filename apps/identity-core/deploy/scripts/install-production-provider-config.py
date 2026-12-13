@@ -98,6 +98,21 @@ def validate(bundle):
         require_https("IDENTITY_DISTRIBUTED_RATE_LIMITER_URL", bundle.get("IDENTITY_DISTRIBUTED_RATE_LIMITER_URL", ""))
         if len(bundle.get("IDENTITY_DISTRIBUTED_RATE_LIMITER_TOKEN", "")) < 32:
             raise ValueError("Distributed rate-limiter token is too short")
+    elif limiter_module == "builtin:redis":
+        redis_url = urlparse(bundle.get("IDENTITY_RATE_LIMIT_REDIS_URL", ""))
+        if redis_url.scheme not in ("redis", "rediss") or not redis_url.hostname:
+            raise ValueError("Rate-limit Redis URL must be valid")
+        if redis_url.scheme != "rediss" and redis_url.hostname not in ("localhost", "127.0.0.1", "::1"):
+            raise ValueError("Remote Redis rate limiting requires TLS")
+        if bundle.get("IDENTITY_RATE_LIMIT_TENANT_ID") != bundle["IDENTITY_CUSTOMER_TENANT_ID"]:
+            raise ValueError("Rate-limit tenant must match the customer tenant")
+        import base64
+        try:
+            hmac_key = base64.urlsafe_b64decode(bundle.get("IDENTITY_RATE_LIMIT_HMAC_KEY", "") + "=" * (-len(bundle.get("IDENTITY_RATE_LIMIT_HMAC_KEY", "")) % 4))
+        except Exception as exc:
+            raise ValueError("Rate-limit HMAC key is invalid") from exc
+        if len(hmac_key) != 32 or base64.urlsafe_b64encode(hmac_key).decode().rstrip("=") != bundle.get("IDENTITY_RATE_LIMIT_HMAC_KEY"):
+            raise ValueError("Rate-limit HMAC key must be canonical base64url for 32 bytes")
     elif limiter_module == "builtin:postgres":
         db_url = urlparse(bundle.get("IDENTITY_RATE_LIMIT_POSTGRES_URL", ""))
         if db_url.scheme not in ("postgres", "postgresql") or not db_url.hostname or db_url.path in ("", "/"):
@@ -172,6 +187,7 @@ def render_env(bundle):
         "IDENTITY_PRODUCTION_RELEASE_APPROVED=false\n"
         "IDENTITY_PRODUCTION_RELEASE_ID=qualification-only\n"
         + "".join(key + "=" + env_quote(bundle[key]) + "\n" for key in REQUIRED_KEYS)
+        + "".join(key + "=" + env_quote(bundle[key]) + "\n" for key in OPTIONAL_KEYS if key in bundle)
     )
 
 def main():
