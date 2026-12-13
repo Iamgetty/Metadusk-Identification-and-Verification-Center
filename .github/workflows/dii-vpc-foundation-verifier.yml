@@ -47,3 +47,7 @@ jobs:
           node-version: 24
       - name: Test delegated DII deployment profile
         run: node --test apps/identity-core/test/delegated-production-deployment.test.mjs
+      - name: Validate deployment shell and Compose YAML syntax
+        run: |
+          bash -n apps/identity-core/deploy/production/preflight-dii-delegated-production.sh
+          ruby -e 'require "yaml"; YAML.load_file("apps/identity-core/deploy/docker-compose.delegated-production.yml")'
