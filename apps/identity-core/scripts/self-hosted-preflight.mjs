@@ -167,6 +167,44 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
   }
   const audiences = String(env.IDENTITY_TOKEN_AUDIENCES ?? '').split(',').map(value => value.trim()).filter(Boolean);
   if (!audiences.length) errors.push('IDENTITY_TOKEN_AUDIENCES must contain at least one configured audience.');
+  const requireHttpsUrl = (name, value, originOnly = false) => {
+    try {
+      const url = new URL(value ?? '');
+      if (url.protocol !== 'https:' || url.username || url.password || url.hash ||
+          (originOnly && (url.pathname !== '/' || url.search))) errors.push(name + ' must be a valid HTTPS ' + (originOnly ? 'origin.' : 'URL.'));
+    } catch { errors.push(name + ' must be a valid HTTPS URL.'); }
+  };
+  const requireSecret = (name, value, minimum = 32) => {
+    if (typeof value !== 'string' || value.length < minimum || value.length > 4096) errors.push(name + ' must be injected from the approved secret manager.');
+  };
+  if (env.IDENTITY_CUSTOMER_PROVIDER_MODULE === 'builtin:oidc') {
+    requireHttpsUrl('IDENTITY_OIDC_ISSUER', env.IDENTITY_OIDC_ISSUER, true);
+    requireHttpsUrl('IDENTITY_OIDC_REDIRECT_URI', env.IDENTITY_OIDC_REDIRECT_URI);
+    if (typeof env.IDENTITY_OIDC_CLIENT_ID !== 'string' || !env.IDENTITY_OIDC_CLIENT_ID || env.IDENTITY_OIDC_CLIENT_ID.length > 256) errors.push('IDENTITY_OIDC_CLIENT_ID is required.');
+    requireSecret('IDENTITY_OIDC_CLIENT_SECRET', env.IDENTITY_OIDC_CLIENT_SECRET, 1);
+    const key = env.IDENTITY_OIDC_SESSION_ENCRYPTION_KEY;
+    const decoded = typeof key === 'string' ? Buffer.from(key, 'base64url') : Buffer.alloc(0);
+    if (decoded.length !== 32 || decoded.toString('base64url') !== key) errors.push('IDENTITY_OIDC_SESSION_ENCRYPTION_KEY must be a canonical 32-byte base64url key.');
+    decoded.fill(0);
+  }
+  if (env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE === '/app/adapters/http-customer-metadata-store.mjs') {
+    requireHttpsUrl('IDENTITY_CUSTOMER_METADATA_API_URL', env.IDENTITY_CUSTOMER_METADATA_API_URL, true);
+    requireSecret('IDENTITY_CUSTOMER_METADATA_API_TOKEN', env.IDENTITY_CUSTOMER_METADATA_API_TOKEN);
+  }
+  if (env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE === '/app/adapters/http-distributed-rate-limiter.mjs') {
+    requireHttpsUrl('IDENTITY_DISTRIBUTED_RATE_LIMITER_URL', env.IDENTITY_DISTRIBUTED_RATE_LIMITER_URL);
+    requireSecret('IDENTITY_DISTRIBUTED_RATE_LIMITER_TOKEN', env.IDENTITY_DISTRIBUTED_RATE_LIMITER_TOKEN);
+  }
+  if (env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE === 'builtin:cloudflare-remote') {
+    requireHttpsUrl('IDENTITY_SIGNER_URL', env.IDENTITY_SIGNER_URL, true);
+    requireSecret('IDENTITY_SIGNER_SHARED_SECRET', env.IDENTITY_SIGNER_SHARED_SECRET);
+    if (typeof env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON !== 'string' || env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON.length > 5000) {
+      errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain the bounded public signing-key set.');
+    } else {
+      try { JSON.parse(env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON); }
+      catch { errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain valid JSON.'); }
+    }
+  }
   const configuredAuthModules = AUTH_MODULE_ENV_VARS.filter(name => typeof env[name] === 'string' && env[name].trim());
   if (configuredAuthModules.length !== 1) {
     errors.push('Configure exactly one customer authentication module: IDENTITY_CUSTOMER_PROVIDER_MODULE or IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE.');
