@@ -128,7 +128,7 @@ function validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid) {
   return Object.freeze({ ok: errors.length === 0, errors: Object.freeze(errors) });
 }
 
-export function validateSelfHostedEnvironment(env = process.env, nodeVersion = process.versions.node, trustedOwnerUid = 0) {
+export function validateSelfHostedEnvironment(env = process.env, nodeVersion = process.versions.node, trustedOwnerUid = 0, options = {}) {
   if (env.IDENTITY_AUTHORITY === 'metadusk') {
     return validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid);
   }
@@ -138,9 +138,11 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
   const production = env.NODE_ENV === 'production';
   if (!production && env.NODE_ENV !== 'staging') errors.push('Set NODE_ENV=staging or production.');
   if (production) {
-    if (env.IDENTITY_PRODUCTION_RELEASE_APPROVED !== 'true') errors.push('Production requires IDENTITY_PRODUCTION_RELEASE_APPROVED=true.');
-    if (isPlaceholder(env.IDENTITY_PRODUCTION_RELEASE_ID)) errors.push('Production release ID must not be a placeholder.');
-    if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(env.IDENTITY_PRODUCTION_RELEASE_ID ?? '')) errors.push('Production requires a valid IDENTITY_PRODUCTION_RELEASE_ID.');
+    if (options.allowUnapprovedQualification !== true) {
+      if (env.IDENTITY_PRODUCTION_RELEASE_APPROVED !== 'true') errors.push('Production requires IDENTITY_PRODUCTION_RELEASE_APPROVED=true.');
+      if (isPlaceholder(env.IDENTITY_PRODUCTION_RELEASE_ID)) errors.push('Production release ID must not be a placeholder.');
+      if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(env.IDENTITY_PRODUCTION_RELEASE_ID ?? '')) errors.push('Production requires a valid IDENTITY_PRODUCTION_RELEASE_ID.');
+    }
     if (env.IDENTITY_AUTHORITY === 'metadusk') errors.push('Production delegated profile cannot use first-party Metadusk identity authority.');
     for (const name of ['DATABASE_URL','IDENTITY_DATABASE_URL','IDENTITY_CUSTOMER_DATABASE_URL','TRADEMATE_IDENTITY_DATABASE_URL']) {
       if (env[name]) errors.push('Database-free production must not configure ' + name + '.');
@@ -230,6 +232,7 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
       continue;
     }
     if (value === 'builtin:oidc' && name === 'IDENTITY_CUSTOMER_PROVIDER_MODULE') continue;
+    if (value === 'builtin:cloudflare-remote' && name === 'IDENTITY_SIGNING_KEY_PROVIDER_MODULE') continue;
     if (!isAbsolute(value)) {
       errors.push(name + ' must use an absolute path in the self-hosted profile, or builtin:oidc for customer OIDC.');
       continue;

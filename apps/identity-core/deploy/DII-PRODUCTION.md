@@ -11,28 +11,126 @@ process-local operational state. The rate limiter must be distributed.
    DII ECR repository. Deploy by immutable image digest, never a mutable tag.
 2. Run the full identity-core test suite and metadata, signing, rate-limiter,
    and identity-provider conformance suites against the exact image.
-3. Configure customer provider modules in /etc/metadusk-dii/providers. Files
-   and parent directories must be root-owned and not group/world writable.
-   Each adapter must expose healthCheck().
-4. Configure the Cloudflare remote signing provider and dedicated DII signer
-   Worker. Keep signer credentials in AWS Secrets Manager, not in this env
-   file or the image.
-5. Copy identity.production.env.example to
-   /etc/metadusk-dii/identity.env, replace every placeholder, set the approved
-   release ID, and restrict permissions to root.
-6. Create /etc/metadusk-dii/image.env from image.env.example. Set DII_IMAGE
-   to the immutable ECR digest and DII_BIND_ADDRESS to the dedicated DII
-   host's private ENI address (currently 10.82.7.98). Keep it root-owned,
-   mode 0600. The application must listen on this private address so the
-   Workers VPC tunnel can reach it; do not expose port 8788 publicly.
-7. Run the preflight and provider qualification against the exact image and
-   production configuration:
-   docker compose --env-file /etc/metadusk-dii/image.env -f deploy/docker-compose.production.yml run --rm --no-deps --entrypoint node identity scripts/self-hosted-preflight.mjs
-   docker compose --env-file /etc/metadusk-dii/image.env -f deploy/docker-compose.production.yml run --rm --no-deps --entrypoint node identity scripts/qualify-production-providers.mjs
-8. Start and verify:
-   docker compose --env-file /etc/metadusk-dii/image.env -f deploy/docker-compose.production.yml up -d
-   docker compose -f deploy/docker-compose.production.yml ps
-   curl --fail http://10.82.7.98:8788/health/ready
+3. Create the JSON secret `metadusk/dii/production/provider-config` in
+   AWS Secrets Manager. It must contain exactly the provider configuration
+   keys defined by `deploy/scripts/install-production-provider-config.py`.
+   Required groups are: production runtime profile; customer tenant and token
+   audience; customer-owned OIDC issuer/client credentials and callback;
+   customer-owned metadata API URL/token; customer-owned distributed
+   rate-limiter URL/token; dedicated signer Worker URL/shared secret/public
+   key set; and OIDC session encryption key. Never put these values in Git,
+   image layers, command-line arguments, or chat.
+4. Add the narrowly scoped read policy from
+   `deploy/iam/dii-production-provider-config-reader-policy.json` to
+   `MetaduskDIIProductionRuntimeRole` as a separate inline policy. It grants
+   only GetSecretValue/DescribeSecret for that one provider-config secret.
+   The role's existing ECR pull and tunnel-token permissions remain intact.
+5. From the deployed release directory, run
+   `sudo python3 deploy/scripts/install-production-provider-config.py`.
+   It validates the exact delegated profile, shared gateway issuer/callback,
+   dedicated signer hostname, customer HTTPS endpoints, public signing-key
+   metadata and key lengths. It writes `/etc/metadusk-dii/identity.env`
+   atomically as root:root 0600. It does not print secret values. It leaves
+   `IDENTITY_PRODUCTION_RELEASE_APPROVED=false` and a qualification-only
+   release ID so provider qualification cannot authorize a release.
+6. Create `/etc/metadusk-dii/image.env` from `deploy/image.env.example`.
+   Set `DII_IMAGE` to the immutable ECR digest and retain
+   `DII_BIND_ADDRESS=10.82.7.98`. Keep it root-owned, mode 0600. Port 8788
+   must bind only to this private ENI; do not expose it publicly.
+7. After an immutable image is published, run the live provider qualification:
+   `sudo bash deploy/scripts/qualify-dii-production-providers.sh`.
+   This runs against the selected digest without deploying it and does not
+   require release approval. It checks OIDC discovery/JWKS, metadata API,
+   distributed rate limiter, remote signer key agreement, and a synthetic
+   Ed25519 sign/verify round-trip.
+8. A production deployment requires a separately approved release ID and
+   explicit authorization. Set `IDENTITY_PRODUCTION_RELEASE_APPROVED=true`
+   and the approved `IDENTITY_PRODUCTION_RELEASE_ID` in the protected
+   `identity.env`, then run the dry-run helper first:
+   `sudo bash deploy/scripts/deploy-dii-production.sh --check`.
+   Only after explicit deployment approval, run
+   `sudo DII_PRODUCTION_DEPLOY_APPROVED=true bash deploy/scripts/deploy-dii-production.sh --apply`.
+   The helper runs static preflight and live provider qualification against
+   the candidate digest before replacing the running container; it verifies
+   readiness on the private ENI and rolls back only the DII container/image.
+9. Once DII is healthy, install the existing dedicated private-tunnel
+   credential without printing it:
+   `sudo bash deploy/scripts/install-cloudflare-tunnel-credential.sh`.
+   Install the hardened unit and start the connector:
+
+   ```bash
+   sudo install -o root -g root -m 0644 deploy/systemd/cloudflared-dii.service /etc/systemd/system/cloudflared-dii.service
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now cloudflared-dii.service
+   sudo systemctl status cloudflared-dii.service --no-pager
+   ```
+
+   Keep the tunnel's catch-all 404 ingress and WARP routing disabled; do not
+   add a customer-facing hostname or public ingress route.
+10. Confirm the dedicated tunnel is healthy and the origin returns HTTP 200.
+    Then run the DII-only VPC service qualification/cutover described below.
+    The MTS service must pass its baseline checks before and after.
+
+## Provider-config secret contract
+
+The provider-config secret is a JSON object with exactly these keys; do not
+add release-approval fields or database connection strings:
+
+```text
+NODE_ENV
+PORT
+HOST
+IDENTITY_SELF_HOSTED_NETWORK_MODE
+IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK
+IDENTITY_AUTHORITY
+IDENTITY_ISSUER
+IDENTITY_TOKEN_AUDIENCES
+IDENTITY_PERSISTENCE
+IDENTITY_AUTO_MIGRATE
+IDENTITY_CUSTOMER_TENANT_ID
+IDENTITY_CUSTOMER_PROVIDER_MODULE
+IDENTITY_CUSTOMER_METADATA_STORE_MODULE
+IDENTITY_SIGNING_KEY_PROVIDER_MODULE
+IDENTITY_SIGNER_URL
+IDENTITY_SIGNER_SHARED_SECRET
+IDENTITY_SIGNING_PUBLIC_KEYS_JSON
+IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE
+IDENTITY_CUSTOMER_METADATA_API_URL
+IDENTITY_CUSTOMER_METADATA_API_TOKEN
+IDENTITY_DISTRIBUTED_RATE_LIMITER_URL
+IDENTITY_DISTRIBUTED_RATE_LIMITER_TOKEN
+IDENTITY_OIDC_ISSUER
+IDENTITY_OIDC_CLIENT_ID
+IDENTITY_OIDC_CLIENT_SECRET
+IDENTITY_OIDC_REDIRECT_URI
+IDENTITY_OIDC_SESSION_ENCRYPTION_KEY
+IDENTITY_OIDC_SCOPES
+```
+
+The launch profile fixes `NODE_ENV=production`, `IDENTITY_AUTHORITY=customer`,
+`IDENTITY_PERSISTENCE=memory`, `IDENTITY_AUTO_MIGRATE=false`,
+`IDENTITY_CUSTOMER_PROVIDER_MODULE=builtin:oidc`,
+`IDENTITY_CUSTOMER_METADATA_STORE_MODULE=/app/adapters/http-customer-metadata-store.mjs`,
+`IDENTITY_SIGNING_KEY_PROVIDER_MODULE=builtin:cloudflare-remote`, and
+`IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE=/app/adapters/http-distributed-rate-limiter.mjs`.
+The issuer and callback must remain on the shared gateway hostname; the signer
+must use the dedicated `metadusk-dii-signer` Worker. Customer OIDC, metadata,
+and rate-limiter endpoints and credentials must be real customer-owned values.
+The installer rejects placeholders, extra keys, database settings, invalid
+key material, and wrong gateway/signer hostnames.
+
+Apply the separate runtime read policy only after the secret exists:
+
+```bash
+aws iam put-role-policy \
+  --role-name MetaduskDIIProductionRuntimeRole \
+  --policy-name DIIProductionProviderConfigReadOnly \
+  --policy-document file://deploy/iam/dii-production-provider-config-reader-policy.json
+```
+
+This policy grants read access only to the provider-config secret. The
+existing tunnel-token secret permission and ECR pull-only policy are separate
+and must be preserved.
 
 ## Cloudflare Workers VPC route
 

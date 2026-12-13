@@ -1,0 +1,70 @@
+name: DII production provider configuration validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/identity-core/deploy/scripts/install-production-provider-config.py"
+      - "apps/identity-core/deploy/scripts/qualify-dii-production-providers.sh"
+      - "apps/identity-core/deploy/scripts/deploy-dii-production.sh"
+      - "apps/identity-core/deploy/scripts/install-cloudflare-tunnel-credential.sh"
+      - "apps/identity-core/deploy/systemd/cloudflared-dii.service"
+      - "apps/identity-core/deploy/iam/**"
+      - "apps/identity-core/deploy/image.env.example"
+      - "apps/identity-core/scripts/self-hosted-preflight.mjs"
+      - "apps/identity-core/scripts/qualify-production-providers.mjs"
+      - "apps/identity-core/test/self-hosted-preflight.test.mjs"
+      - "apps/identity-core/test/test_install_production_provider_config.py"
+      - "apps/identity-core/deploy/DII-PRODUCTION.md"
+      - ".github/workflows/dii-production-provider-config-validation.yml"
+  push:
+    branches: ["feat/dii-production-provider-config-install"]
+    paths:
+      - "apps/identity-core/**"
+      - ".github/workflows/dii-production-provider-config-validation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dii-provider-config-validation-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/identity-core/package-lock.json
+      - name: Install locked dependencies
+        working-directory: apps/identity-core
+        run: npm ci --no-audit --no-fund
+      - name: Run Identity Core test suite
+        working-directory: apps/identity-core
+        run: npm test
+      - name: Validate secure provider bundle installer
+        working-directory: apps/identity-core
+        run: |
+          python3 -m py_compile deploy/scripts/install-production-provider-config.py
+          python3 -m unittest discover -s test -p 'test_install_production_provider_config.py'
+      - name: Validate deployment and tunnel shell scripts
+        working-directory: apps/identity-core
+        run: |
+          bash -n deploy/scripts/deploy-dii-production.sh
+          bash -n deploy/scripts/qualify-dii-production-providers.sh
+          bash -n deploy/scripts/install-cloudflare-tunnel-credential.sh
+          python3 -m json.tool deploy/iam/dii-production-provider-config-reader-policy.json >/dev/null
+      - name: Validate production Compose configuration
+        working-directory: apps/identity-core
+        env:
+          DII_IMAGE: 661406600284.dkr.ecr.eu-north-1.amazonaws.com/metadusk/dii-production@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          DII_BIND_ADDRESS: 10.82.7.98
+        run: |
+          sudo install -d -m 0750 /etc/metadusk-dii
+          sudo install -m 0600 /dev/null /etc/metadusk-dii/identity.env
+          sudo env DII_IMAGE="$DII_IMAGE" DII_BIND_ADDRESS="$DII_BIND_ADDRESS" docker compose -f deploy/docker-compose.production.yml config --quiet
