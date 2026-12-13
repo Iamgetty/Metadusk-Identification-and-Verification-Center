@@ -22,7 +22,9 @@
     "conformance:webauthn": "node scripts/run-customer-webauthn-conformance.mjs",
     "conformance:oidc-provider": "node scripts/run-oidc-authorization-code-conformance.mjs",
     "conformance:signing:cloudflare": "node scripts/run-cloudflare-remote-signing-qualification.mjs",
-    "conformance:customer-database-auth": "node scripts/run-customer-database-auth-conformance.mjs"
+    "conformance:customer-database-auth": "node scripts/run-customer-database-auth-conformance.mjs",
+    "qualify:production": "node scripts/qualify-production-providers.mjs",
+    "qualify:vpc-cutover": "node deploy/scripts/qualify-dii-vpc-cutover.mjs"
   },
   "optionalDependencies": {
     "pg": "8.23.1"
