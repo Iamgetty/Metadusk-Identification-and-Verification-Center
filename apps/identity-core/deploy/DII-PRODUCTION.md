@@ -40,3 +40,32 @@ process-local operational state. The rate limiter must be distributed.
 - Do not point this service at MTS resources or share the MTS host/profile.
 - Rollback means restoring the previous immutable image digest and its
   matching provider configuration.
+
+## Customer OIDC and remote API contracts
+
+The built-in OIDC adapter uses the customer's HTTPS discovery document and
+authorization-code flow with PKCE S256. Configure the issuer, client ID,
+client secret, HTTPS callback URI, and a dedicated 32-byte base64url session
+encryption key through the approved secret/configuration mechanism. The
+customer metadata API must durably implement the DII metadata contract.
+
+The bundled HTTP metadata adapter calls POST
+/v1/dii/metadata/{group}/{method} on the configured customer API. Requests
+carry a bearer token and JSON body { tenantId, args }. Successful responses
+must be JSON envelopes { ok: true, result: ... }. The health operation is
+/v1/dii/metadata/system/health and must return
+{ ok: true, result: { status: "ready" } }. Implement every required operation
+in the metadata-store contract, including atomic authorization-code
+redemption, one-time OIDC state consumption, refresh-token rotation, and
+revocation. The API must enforce tenant isolation server-side.
+
+The bundled distributed limiter sends POST requests to the configured HTTPS
+endpoint. A check body is { operation: "check", input: ... }; health uses
+{ operation: "health" }. Both responses must contain a boolean allowed field.
+The backend must provide shared, atomic counters across all DII replicas and
+fail closed when unavailable.
+
+The example environment file uses placeholders. Replace them with the actual
+customer endpoints and inject all tokens, OIDC secrets, encryption material,
+and signer credentials from AWS Secrets Manager. Do not use the placeholder
+values as production credentials.
