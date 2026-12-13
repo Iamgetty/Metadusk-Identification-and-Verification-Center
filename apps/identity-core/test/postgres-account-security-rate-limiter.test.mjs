@@ -94,3 +94,31 @@ test('PostgreSQL rate limiter has a policy for every account-security HTTP actio
     assert.equal(await limiter({ action, subject: 'synthetic-subject', requestContext: { ipAddress: '127.0.0.1' } }), true, action);
   }
 });
+
+
+test('PostgreSQL rate limiter can connect directly to an optional customer-owned database', async () => {
+  const pool = mockPool();
+  let supplied;
+  let ended = false;
+  pool.end = async () => { ended = true; };
+  const limiter = await createPostgresAccountSecurityRateLimiter({
+    env: {
+      ...limiterEnv,
+      IDENTITY_RATE_LIMIT_POSTGRES_URL: 'postgresql://customer-db.example.test/identity',
+    },
+    poolFactory: async options => { supplied = options; return pool; },
+  });
+  assert.equal(supplied.connectionString, 'postgresql://customer-db.example.test/identity');
+  assert.equal(await limiter.healthCheck(), true);
+  assert.equal(await limiter({ action: 'mfa_login', subject: 'synthetic-subject', requestContext: { ipAddress: '192.0.2.9' } }), true);
+  await limiter.close();
+  assert.equal(ended, true);
+});
+
+test('PostgreSQL rate limiter requires tenant namespace and a protected HMAC key', async () => {
+  await assert.rejects(createPostgresAccountSecurityRateLimiter({ pool: mockPool(), env: {} }), /TENANT_ID/);
+  await assert.rejects(createPostgresAccountSecurityRateLimiter({
+    pool: mockPool(),
+    env: { IDENTITY_RATE_LIMIT_TENANT_ID: 'tenant-a', IDENTITY_RATE_LIMIT_HMAC_KEY: 'not-a-key' },
+  }), /32-byte base64url key/);
+});
