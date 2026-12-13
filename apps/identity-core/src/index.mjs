@@ -367,13 +367,16 @@ async function main() {
   const readinessCheck = createRuntimeReadinessCheck({ checks: readinessChecks, databasePool: pool });
   const issuer = process.env.IDENTITY_ISSUER ?? 'http://localhost:8788';
   const audiences = (process.env.IDENTITY_TOKEN_AUDIENCES ?? 'metadusk-platform').split(',').map(value => value.trim()).filter(Boolean);
-  const oauthServer = new OAuthAuthorizationServer({ applicationRegistry, serviceIdentityRegistry, signingKeys, issuer, audiences, revocationStore: customerMetadata?.revocationStore ?? persistence?.revocationStore });
-  const oidcServer = new OpenIdConnectServer({ applicationRegistry, identityService, signingKeys, issuer, stateStore: customerMetadata?.oauthStateStore ?? persistence?.oauthStateStore });
-  if (!persistence && !customerServices && !customerMetadata) {
+  // Standalone memory mode deliberately exposes no OAuth/OIDC token issuance or
+  // federation: authorization codes, refresh tokens and revocation state need
+  // durable shared storage and must not be simulated with process memory.
+  const oauthServer = standaloneProduction ? null : new OAuthAuthorizationServer({ applicationRegistry, serviceIdentityRegistry, signingKeys, issuer, audiences, revocationStore: customerMetadata?.revocationStore ?? persistence?.revocationStore });
+  const oidcServer = standaloneProduction ? null : new OpenIdConnectServer({ applicationRegistry, identityService, signingKeys, issuer, stateStore: customerMetadata?.oauthStateStore ?? persistence?.oauthStateStore });
+  if (!standaloneProduction && !persistence && !customerServices && !customerMetadata) {
     identityLifecycle.revokeIdentityTokens = (identityId) => oidcServer.revokeIdentity(identityId);
   }
   const federationRegistry = customerMetadata?.federationRegistry ?? persistence?.federationRegistry ?? new InMemoryFederationRegistry();
-  const federationService = new ProductFederationService({
+  const federationService = standaloneProduction ? null : new ProductFederationService({
     registry: federationRegistry, applications: applicationRegistry, identities: identityService,
     oidcServer, signingKeys, issuer, revocationStore: customerMetadata?.revocationStore ?? persistence?.revocationStore,
   });
@@ -392,7 +395,7 @@ async function main() {
   const host = process.env.HOST ?? '127.0.0.1';
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be a valid TCP port.');
   if (typeof host !== 'string' || isIP(host) === 0) throw new Error('HOST must be a valid IPv4 or IPv6 address.');
-  if (standaloneProduction) process.stdout.write('DII standalone mode: single-instance and non-durable; process restart clears local identity, session, application and OAuth state.\n');
+  if (standaloneProduction) process.stdout.write('DII standalone mode: single-instance and non-durable; process restart clears local identity, session, application and organisation state. OAuth/OIDC token issuance and federation are disabled until durable shared persistence is configured.\n');
   const shutdown = createGracefulShutdown({ server, pool, closeDependencies: [customerServices?.close, customerMetadata?.close, accountSecurityRateLimiter?.close, typeof signingKeys.close === 'function' ? signingKeys.close.bind(signingKeys) : null].filter(close => typeof close === 'function') });
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => {
