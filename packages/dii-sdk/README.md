@@ -46,3 +46,31 @@ await dii.revokeFederationResource(resource.id);
 ```
 
 Federation resource creation is owner-bound by DII. Only active confidential applications owned by the authenticated identity can be granted access. Resource revocation is scoped to the owning identity. Keep this SDK on trusted server-side runtimes; never expose the session token or confidential client credentials in browser code.
+
+## Account security and session lifecycle
+
+The SDK also exposes the authenticated account-security endpoints:
+
+```ts
+const sessions = await dii.listSessions();
+await dii.revokeAllSessions();
+await dii.changePassword({ currentPassword, newPassword });
+
+const enrollment = await dii.beginMfaEnrollment('totp');
+await dii.confirmMfaEnrollment({
+  challengeId: enrollment.challengeId as string,
+  response: totpCode,
+});
+
+const disableChallenge = await dii.beginMfaDisable('totp');
+await dii.disableMfa({
+  method: 'totp',
+  challengeId: disableChallenge.challengeId as string,
+  response: totpCode,
+});
+
+// End the current DII session.
+await dii.logout();
+```
+
+MFA challenge payloads are provider-defined; pass the challenge identifier and proof returned by the configured provider. WebAuthn responses can be passed as structured objects. Password and MFA operations remain subject to the customer's configured identity-provider capabilities and DII account-security rate limits.
