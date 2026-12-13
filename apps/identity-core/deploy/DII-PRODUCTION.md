@@ -27,6 +27,27 @@ process-local operational state. The rate limiter must be distributed.
    docker compose -f deploy/docker-compose.production.yml ps
    docker compose -f deploy/docker-compose.production.yml logs --tail=100 identity
 
+## Automated deployment
+
+The dedicated-host deployment helper is
+`deploy/scripts/deploy-dii-production.sh`. It validates root-owned
+configuration, the explicit release ID, the production release gate, and an
+immutable image digest scoped to the DII ECR repository.
+
+Run it from the deployed identity-core release directory:
+
+- `sudo bash deploy/scripts/deploy-dii-production.sh --check` validates the
+  release configuration without pulling an image or changing containers.
+- A real deployment requires both `--apply` and the separately supplied
+  `DII_PRODUCTION_DEPLOY_APPROVED=true` environment variable.
+
+The apply path authenticates to the regional ECR registry, pulls the immutable
+image, runs production preflight, updates the image digest atomically, starts
+the service, and verifies container health plus the local readiness endpoint.
+If the replacement fails and a previous immutable image is running, it
+restores that image digest and attempts to restart it. The helper never
+activates Cloudflare Tunnel, changes DNS, or modifies IAM.
+
 ## Safety invariants
 
 - Production requires IDENTITY_PRODUCTION_RELEASE_APPROVED=true and a release ID.
@@ -36,7 +57,7 @@ process-local operational state. The rate limiter must be distributed.
 - IDENTITY_PERSISTENCE=memory; automatic migrations are disabled.
 - Database connection variables are forbidden in this profile.
 - The container binds only to host loopback. Cloudflare Tunnel is the only
-  public ingress and must route to 127.0.0.1:8788.
+   public ingress and must route to 127.0.0.1:8788.
 - Do not point this service at MTS resources or share the MTS host/profile.
 - Rollback means restoring the previous immutable image digest and its
   matching provider configuration.
