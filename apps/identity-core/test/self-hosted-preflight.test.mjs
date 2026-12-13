@@ -225,6 +225,9 @@ function validDelegatedProductionEnvironment(overrides = {}) {
     IDENTITY_OIDC_CLIENT_SECRET: 'synthetic-client-secret',
     IDENTITY_OIDC_REDIRECT_URI: 'https://identity.metadusk.com/v1/oidc/callback',
     IDENTITY_OIDC_SESSION_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString('base64url'),
+    IDENTITY_SIGNER_URL: 'https://dii-signer.example.workers.dev',
+    IDENTITY_SIGNER_SHARED_SECRET: 'synthetic-signer-secret-'.padEnd(40, 'x'),
+    IDENTITY_SIGNING_PUBLIC_KEYS_JSON: JSON.stringify({ activeKid: 'dii-test-key', keys: [{ kid: 'dii-test-key', publicJwk: { kty: 'OKP', crv: 'Ed25519', x: 'synthetic' } }] }),
     IDENTITY_CUSTOMER_METADATA_API_URL: 'https://metadata.customer.example',
     IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'synthetic-metadata-token-'.padEnd(40, 'x'),
     IDENTITY_RATE_LIMIT_REDIS_URL: 'rediss://rate-limit.customer.example:6380',
@@ -323,6 +326,26 @@ test('delegated production preflight rejects missing or unsafe OIDC and metadata
     IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'x'.repeat(32) + '\\n',
   }), '24.0.0');
   assert.ok(newlineToken.errors.some(error => error.includes('IDENTITY_CUSTOMER_METADATA_API_TOKEN')));
+});
+
+test('delegated production preflight rejects unsafe managed signer configuration', () => {
+  const insecureUrl = validate(validDelegatedProductionEnvironment({
+    IDENTITY_SIGNING_KEY_PROVIDER_MODULE: 'builtin:cloudflare-remote',
+    IDENTITY_SIGNER_URL: 'http://signer.customer.example',
+  }), '24.0.0');
+  assert.ok(insecureUrl.errors.some(error => error.includes('IDENTITY_SIGNER_URL')));
+
+  const shortSecret = validate(validDelegatedProductionEnvironment({
+    IDENTITY_SIGNING_KEY_PROVIDER_MODULE: 'builtin:cloudflare-remote',
+    IDENTITY_SIGNER_SHARED_SECRET: 'short',
+  }), '24.0.0');
+  assert.ok(shortSecret.errors.some(error => error.includes('IDENTITY_SIGNER_SHARED_SECRET')));
+
+  const malformedKeys = validate(validDelegatedProductionEnvironment({
+    IDENTITY_SIGNING_KEY_PROVIDER_MODULE: 'builtin:cloudflare-remote',
+    IDENTITY_SIGNING_PUBLIC_KEYS_JSON: '{',
+  }), '24.0.0');
+  assert.ok(malformedKeys.errors.some(error => error.includes('IDENTITY_SIGNING_PUBLIC_KEYS_JSON')));
 });
 
 test('delegated production preflight rejects unsafe or cross-tenant distributed rate-limit configuration', () => {
