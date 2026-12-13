@@ -354,8 +354,8 @@ async function main() {
       typeof accountSecurityRateLimiter?.healthCheck !== 'function')) {
     throw new Error('Delegated production requires health-checked customer identity, metadata/OAuth, managed signing and distributed rate-limit providers.');
   }
-  if (standaloneProduction && (typeof signingKeys.healthCheck !== 'function' || typeof accountSecurityRateLimiter?.healthCheck !== 'function')) {
-    throw new Error('Standalone production requires a healthy managed signer and bundled bounded rate limiter.');
+  if (standaloneProduction && typeof accountSecurityRateLimiter?.healthCheck !== 'function') {
+    throw new Error('Standalone production requires the bundled bounded rate limiter.');
   }
   const readinessChecks = [];
   if (customerServices?.healthCheck) readinessChecks.push(customerServices.healthCheck);
