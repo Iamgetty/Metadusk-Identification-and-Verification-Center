@@ -57,10 +57,10 @@ The application has no published Docker port. Cloudflare is the only intended in
 
 ## Prepare on a provisioned host
 
-1. Install Docker Engine and the Compose plugin from an approved, preloaded AMI or artifact source.
+1. Install Docker Engine and the Compose plugin from an approved, preloaded AMI or artifact source. The instance must be dedicated to DII.
 2. Ensure the immutable DII application image and pinned cloudflared image are already present locally. Do not rely on a public pull path: the current VPC has no NAT/Internet Gateway and its security group permits only Cloudflare tunnel egress.
 3. Install `/etc/metadusk-dii/compose.env` and `/etc/metadusk-dii/identity.env` with root ownership and mode `0600`. The latter must be populated from the delegated-production template using qualified customer endpoints and protected secrets.
-4. Publish the fixed SSM document in this directory and run it against the DII host using its instance profile. It reads only `metadusk/dii/production/cloudflare-tunnel-token`, whose read permission is already scoped in the DII runtime role. It writes the token to `/etc/metadusk-dii/secrets/cloudflare-tunnel-token` as root-only mode `0400`.
+4. The fixed SSM document is prepared, but cannot currently run: the DII VPC has no Systems Manager or Secrets Manager VPC endpoints and no general egress route. Execute it only after an approved private management/secret-retrieval path is available. It reads only `metadusk/dii/production/cloudflare-tunnel-token`, whose read permission is already scoped in the DII runtime role, and writes the token as root-only mode `0400` without printing it.
 5. Verify the Cloudflare tunnel connector is healthy and attached to the dedicated tunnel. Configure the VPC Service target as described above only after the host and provider qualification are approved.
 6. Run `docker compose --env-file /etc/metadusk-dii/compose.env -f docker-compose.delegated-production.yml config --quiet`, then inspect the rendered configuration locally to confirm no secret values are logged or exposed.
 7. Start the stack only after a separate production deployment approval. Verify local `/health/ready`, then the private Cloudflare VPC Service path, then the Worker path. Do not change customer DNS until all provider, restart, multi-instance, tenant-isolation and fail-closed tests pass.
