@@ -52,11 +52,11 @@ Post-launch work requires a separate implementation plan, security review and re
 ## Launch acceptance checklist
 
 - [ ] Delegated-only production mode is explicit and fail-closed.
-- [ ] Customer identity provider passes the real-provider conformance suite.
+- [ ] Customer identity provider passes the real-provider conformance suite, including customer-owned credential, MFA/recovery, session and account-lifecycle flows.
 - [ ] Customer metadata/OAuth provider passes atomicity, replay, revocation, restart and multi-instance conformance.
 - [ ] Ed25519 signing provider passes signature verification, rotation, outage and key-custody qualification.
 - [ ] Distributed rate limiter or approved edge control passes cross-instance and outage tests.
-- [ ] Production email delivery uses an approved sender/domain and has been end-to-end qualified.
+- [ ] Customer-owned authentication/recovery notifications are end-to-end qualified; DII first-party email delivery is not a launch dependency.
 - [ ] No database, local durable-state fallback or first-party account-security service is required by the DII production image.
 - [ ] Exact release artifact, configuration, independent security assessment, privacy/legal acceptance and operational readiness are approved.
 - [ ] Production deployment and any route/provider activation receive their separate explicit authorization.
