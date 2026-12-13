@@ -119,10 +119,10 @@ async function loadFirstPartyEmailDelivery() {
   return provider;
 }
 
-async function loadAccountSecurityRateLimiter(pool, { ephemeralPreview = false } = {}) {
+async function loadAccountSecurityRateLimiter(pool, { ephemeralPreview = false, standaloneProduction = false } = {}) {
   const modulePath = process.env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE;
   if (!modulePath) {
-    if (ephemeralPreview) return createEphemeralAccountSecurityRateLimiter();
+    if (ephemeralPreview || standaloneProduction) return createEphemeralAccountSecurityRateLimiter();
     if (process.env.IDENTITY_AUTHORITY === 'metadusk') throw new Error('Metadusk authority requires a distributed account-security rate limiter.');
     return undefined;
   }
@@ -177,13 +177,14 @@ async function main() {
     if (!preflight.ok) throw Object.assign(new Error('Self-hosted runtime preflight failed.'), { code: 'SELF_HOSTED_PREFLIGHT_FAILED' });
   }
   const delegatedProduction = process.env.IDENTITY_RUNTIME_PROFILE === 'delegated-production';
+  const standaloneProduction = process.env.IDENTITY_RUNTIME_PROFILE === 'standalone';
   if (process.env.NODE_ENV === 'production') {
-    if (!delegatedProduction) {
-      throw new Error('Production startup requires the explicit delegated-production runtime profile.');
+    if (!delegatedProduction && !standaloneProduction) {
+      throw new Error('Production startup requires an explicit supported runtime profile.');
     }
     const preflight = validateSelfHostedEnvironment(process.env, process.versions.node, process.getuid?.() ?? 0);
-    if (!preflight.ok) throw Object.assign(new Error('Delegated production runtime preflight failed.'), { code: 'DELEGATED_PRODUCTION_PREFLIGHT_FAILED' });
-  } else if (delegatedProduction) {
+    if (!preflight.ok) throw Object.assign(new Error('Production runtime preflight failed.'), { code: 'PRODUCTION_PREFLIGHT_FAILED' });
+  } else if (delegatedProduction || standaloneProduction) {
     throw new Error('IDENTITY_RUNTIME_PROFILE=delegated-production requires NODE_ENV=production.');
   }
 
@@ -337,7 +338,7 @@ async function main() {
   const signingKeys = await loadSigningKeyStore({ ephemeralPreview });
   const awsWorkloadOidc = process.env.IDENTITY_AWS_WORKLOAD_ISSUER
     ? createAwsWorkloadOidc({ env: process.env }) : null;
-  const accountSecurityRateLimiter = await loadAccountSecurityRateLimiter(pool, { ephemeralPreview });
+  const accountSecurityRateLimiter = await loadAccountSecurityRateLimiter(pool, { ephemeralPreview, standaloneProduction });
   if (delegatedProduction && (
       !customerServices?.identityService ||
       !customerMetadata?.applicationRegistry ||
@@ -351,6 +352,9 @@ async function main() {
       typeof signingKeys.healthCheck !== 'function' ||
       typeof accountSecurityRateLimiter?.healthCheck !== 'function')) {
     throw new Error('Delegated production requires health-checked customer identity, metadata/OAuth, managed signing and distributed rate-limit providers.');
+  }
+  if (standaloneProduction && (typeof signingKeys.healthCheck !== 'function' || typeof accountSecurityRateLimiter?.healthCheck !== 'function')) {
+    throw new Error('Standalone production requires a healthy managed signer and bundled bounded rate limiter.');
   }
   const readinessChecks = [];
   if (customerServices?.healthCheck) readinessChecks.push(customerServices.healthCheck);
@@ -387,6 +391,7 @@ async function main() {
   const host = process.env.HOST ?? '127.0.0.1';
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be a valid TCP port.');
   if (typeof host !== 'string' || isIP(host) === 0) throw new Error('HOST must be a valid IPv4 or IPv6 address.');
+  if (standaloneProduction) process.stdout.write('DII standalone mode: single-instance and non-durable; process restart clears local identity, session, application and OAuth state.\\n');
   const shutdown = createGracefulShutdown({ server, pool, closeDependencies: [customerServices?.close, customerMetadata?.close, accountSecurityRateLimiter?.close, typeof signingKeys.close === 'function' ? signingKeys.close.bind(signingKeys) : null].filter(close => typeof close === 'function') });
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => {
