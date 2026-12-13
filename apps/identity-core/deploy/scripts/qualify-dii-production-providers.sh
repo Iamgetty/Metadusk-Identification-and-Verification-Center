@@ -2,7 +2,8 @@
 set -euo pipefail
 
 CONFIG_DIR=/etc/metadusk-dii
-COMPOSE_FILE=/opt/metadusk-dii/deploy/docker-compose.production.yml
+ROOT="${DII_RELEASE_DIR:-/opt/metadusk-dii/release/apps/identity-core}"
+COMPOSE_FILE="$ROOT/deploy/docker-compose.production.yml"
 IDENTITY_ENV="$CONFIG_DIR/identity.env"
 IMAGE_ENV="$CONFIG_DIR/image.env"
 
@@ -15,7 +16,7 @@ for file in "$IDENTITY_ENV" "$IMAGE_ENV"; do
 done
 [[ -f "$COMPOSE_FILE" ]] || { echo "DII production Compose file is missing." >&2; exit 1; }
 
-cd /opt/metadusk-dii
+cd "$ROOT"
 docker compose --env-file "$IMAGE_ENV" -f "$COMPOSE_FILE" config --quiet
 echo "Running read-only production provider qualification; no service deployment or Worker change will occur."
 docker compose --env-file "$IMAGE_ENV" -f "$COMPOSE_FILE" run --rm --no-deps --entrypoint node identity scripts/qualify-production-providers.mjs
