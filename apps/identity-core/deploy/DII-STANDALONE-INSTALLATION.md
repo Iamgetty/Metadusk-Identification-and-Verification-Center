@@ -17,14 +17,14 @@ If a customer needs durable identity state, choose the customer-owned PostgreSQL
 
 ## Configure
 
-Copy `identity-standalone-production.env.example` to a protected runtime environment file. Set the issuer, token audiences, approved release ID, signer shared secret and public-only signing-key set. Keep the release approval flag false until the release has passed the normal review and the release owner has explicitly approved deployment.
+Copy `identity-standalone-production.env.example` to a protected runtime environment file. Set the issuer, token audiences and approved release ID. Do not configure a signing provider, signer shared secret or signing-key set for standalone mode: OAuth/OIDC token issuance, JWKS publication and federation are disabled. Keep the release approval flag false until the release has passed the normal review and the release owner has explicitly approved deployment.
 
 Required explicit acknowledgements:
 
 - `IDENTITY_STANDALONE_NON_DURABLE_ACKNOWLEDGE=true`
 - `IDENTITY_STANDALONE_SINGLE_INSTANCE=true`
 
-The production preflight rejects database URLs, customer identity/metadata providers, external rate-limiter providers, missing acknowledgement, multi-instance configuration and process-local signing. It also requires the normal production release approval gate and a healthy managed signer.
+The production preflight rejects database URLs, customer identity/metadata providers, external rate-limiter providers, missing acknowledgement and multi-instance configuration. It does not require a signer in standalone mode. It requires the normal production release approval gate and a healthy built-in bounded local limiter.
 
 ## Run and verify
 
@@ -36,7 +36,7 @@ npm test
 npm run smoke
 ```
 
-The runtime logs a clear non-durable warning at startup. A successful health check proves the configured signer and local limiter are healthy; it does not prove data durability or multi-instance safety.
+The runtime logs a clear non-durable warning at startup. A successful health check proves the local limiter and runtime health checks are healthy; it does not prove data durability or multi-instance safety.
 
 ## Switching modes
 
