@@ -14,13 +14,13 @@ const REQUIRED_MODULE_ENV_VARS = Object.freeze([
   'IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE',
 ]);
 
-function validateTrustedModulePath(errors, name, value, trustedOwnerUid, allowedBuiltins = []) {
+function validateTrustedModulePath(errors, name, value, trustedOwnerUid, allowedBuiltins = null) {
   if (typeof value !== 'string' || !value.trim()) {
     errors.push(name + ' must point to a trusted provider module.');
     return;
   }
   if (value.startsWith('builtin:')) {
-    if (!allowedBuiltins.includes(value)) errors.push(name + ' selects an unsupported built-in provider for delegated production.');
+    if (allowedBuiltins && !allowedBuiltins.includes(value)) errors.push(name + ' selects an unsupported built-in provider for delegated production.');
     return;
   }
   if (!isAbsolute(value)) {
