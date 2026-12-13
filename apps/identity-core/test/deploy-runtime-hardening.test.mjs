@@ -135,9 +135,9 @@ test('first-party DII staging image uses the fixed-destination Resend relay with
   assert.ok(compose.includes('container_name: metadusk-dii-postgres'));
   assert.ok(compose.includes('container_name: metadusk-dii-email-egress'));
   assert.ok(!compose.includes('container_name: metadusk-dii-mailpit'));
-  const identityService = compose.match(/  identity:\\n([\\s\\S]*?)(?=\\n  [a-z-]+:|\\nnetworks:)/)?.[1] ?? '';
+  const identityService = compose.match(/  identity:\n([\s\S]*?)(?=\n  [a-z-]+:|\nnetworks:)/)?.[1] ?? '';
   assert.ok(identityService.includes('IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE: builtin:cloudflare-relay'));
-  assert.match(identityService, /networks:\\n      - identity-private/);
+  assert.match(identityService, /networks:\n      - identity-private/);
   assert.doesNotMatch(identityService, /identity-egress/);
   assert.ok(compose.includes('internal: true'));
   assert.ok(compose.includes('IDENTITY_STAGING_SIGNING_PRIVATE_KEY_FILE'));
