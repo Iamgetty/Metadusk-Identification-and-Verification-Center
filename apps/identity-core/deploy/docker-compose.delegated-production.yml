@@ -89,7 +89,6 @@ networks:
   dii-private:
     name: metadusk-dii-production-private
     driver: bridge
-    internal: true
     ipam:
       config:
         - subnet: 172.30.0.0/24
