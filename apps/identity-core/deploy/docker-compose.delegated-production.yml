@@ -62,7 +62,6 @@ services:
       - /run/secrets/cloudflare-tunnel-token
     volumes:
       - /etc/metadusk-dii/secrets/cloudflare-tunnel-token:/run/secrets/cloudflare-tunnel-token:ro
-    network_mode: host
     depends_on:
       identity:
         condition: service_healthy
