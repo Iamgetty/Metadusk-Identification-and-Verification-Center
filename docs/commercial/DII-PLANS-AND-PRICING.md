@@ -95,3 +95,20 @@ MIS additionally requires a released and qualified MIS service and adapter befor
 - No customer database is provisioned by Metadusk through this commercial definition.
 - No MIS runtime dependency, endpoint, secret or deployment resource is introduced.
 - No production infrastructure or customer data is changed.
+
+## 8. Plan selector CLI
+
+The identity-core package exposes a read-only plan selector:
+
+```bash
+npm run plans -- --list
+npm run plans -- --list --json
+npm run plans -- --select dii_standalone
+npm run plans -- --select dii_standalone --json
+```
+
+The selector reads the versioned commercial catalogue and returns a machine-readable handoff containing the selected plan, installation mode, supported capabilities, exclusions and release-approval requirement. It deliberately does not generate runtime configuration, collect payment details, create subscriptions or enable checkout.
+
+Only plans whose catalogue availability is explicitly approved for selection can be selected. Customer Database and MIS remain visible in the catalogue but fail closed until their commercial release status is approved. MIS remains unavailable while its implementation and adapter qualification are incomplete.
+
+The selector's output is not a billing entitlement or proof of a paid subscription. A future installer must verify a server-issued entitlement separately before provisioning a commercial deployment.
