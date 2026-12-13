@@ -78,13 +78,15 @@ test('AWS workload OIDC publishes ES384 JWKS and issues narrowly scoped short-li
     assert.equal(verify('sha384', Buffer.from(kmsHeader + '.' + kmsPayload), {
       key: createPublicKey({ key: jwk, format: 'jwk' }), dsaEncoding: 'ieee-p1363',
     }, Buffer.from(kmsSignature, 'base64url')), true);
-    const relay = service.signRelayAssertion('email_verification');
+    const relay = service.signRelayAssertion('email_verification', 'a'.repeat(64));
     const [relayHeader, relayPayload, relaySignature] = relay.split('.');
     const relayClaims = JSON.parse(Buffer.from(relayPayload, 'base64url').toString('utf8'));
     assert.equal(relayClaims.iss, issuer);
     assert.equal(relayClaims.sub, 'metadusk-dii-identity');
     assert.equal(relayClaims.aud, 'metadusk-dii-email-relay');
     assert.equal(relayClaims.purpose, 'email_verification');
+    assert.equal(relayClaims.body_sha256, 'a'.repeat(64));
+    assert.throws(() => service.signRelayAssertion('email_verification'), /bind the exact request-body/);
     assert.equal(relayClaims.exp - relayClaims.iat, 60);
     assert.equal(verify('sha384', Buffer.from(relayHeader + '.' + relayPayload), {
       key: createPublicKey({ key: jwk, format: 'jwk' }), dsaEncoding: 'ieee-p1363',
