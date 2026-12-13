@@ -22,5 +22,21 @@
   "cloudflare_ipv6_ranges": [
     "2606:4700:a0::/124",
     "2606:4700:a8::/124"
-  ]
+  ],
+  "temporary_nat": {
+    "nat_gateway_id": "nat-086203c7d2c1471c6",
+    "internet_gateway_id": "igw-046391f6fbe5322b8",
+    "public_subnet_id": "subnet-0de3b0f9c2dd08ccd",
+    "public_subnet_cidr": "10.82.32.0/24",
+    "public_subnet_az": "eu-north-1a",
+    "public_route_table_id": "rtb-0212f3309bebdc3fe",
+    "private_route_tables": [
+      "rtb-0699b7a73aa3922f8",
+      "rtb-0bb1ea40d272ec6c6"
+    ],
+    "temporary_egress_security_group_id": "sg-0db0b299a5e447d64",
+    "temporary_egress_protocol": "tcp",
+    "temporary_egress_port": 443,
+    "temporary_egress_cidr": "0.0.0.0/0"
+  }
 }
