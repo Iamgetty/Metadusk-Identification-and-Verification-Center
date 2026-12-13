@@ -718,3 +718,15 @@ Remaining Gate 2 work: run metadata and signing commands against actual customer
 
 ### Documentation PR tracking
 - Draft documentation PR #219 was opened from `docs/dii-mts-launch-readiness-2026-12-12` at exact initial head `b8fa3ba3e4099bc3591553814c1b6e7fbf3d8e5a`, based on main `5335423811f296b81fc1cb4231e227623a027849`. It contains three documentation files only; no merge or production action is authorized. The live PR metadata is authoritative for the latest branch head and check state.
+
+
+## Owner launch decision — 2026-12-13
+
+- Decision: initial DII launch is database-free and customer-delegated. Metadusk first-party identity authority is post-launch and is not a launch blocker.
+- Decision record: docs/architecture/DII-INITIAL-LAUNCH-AUTHORITY-DECISION.md.
+- Roadmap: docs/operations/FINALIZATION-AND-LAUNCH-ROADMAP.md updated to require a delegated-only production profile and real-provider conformance for identity, metadata/OAuth, Ed25519 signing and distributed rate limiting.
+- Current main baseline inspected: 53aec2321eaa17d9c0c5831ceef5574c3e668c2a; repository instructions, database ownership contract, endpoint authority matrix, MIVC boundaries, launch roadmap, current launch evidence and DII runtime entrypoint were inspected.
+- Implementation finding: apps/identity-core/src/index.mjs currently blocks all NODE_ENV=production startup and contains a separate PostgreSQL-coupled IDENTITY_AUTHORITY=metadusk path. This guard must not be bypassed. The next code change must add and test an explicit delegated-only production profile, preserving fail-closed provider requirements and preventing first-party initialization.
+- Current provider qualification: repository contracts/conformance runners exist, but this decision does not claim that real customer providers or production configuration have passed.
+- Excluded from this launch: Metadusk first-party authority, TradeMate onboarding, and MTS live verification execution.
+- No production infrastructure, secrets, IAM, Cloudflare configuration or deployments were changed by this decision update.
