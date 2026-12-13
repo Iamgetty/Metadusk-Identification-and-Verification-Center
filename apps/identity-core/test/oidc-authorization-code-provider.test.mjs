@@ -85,6 +85,11 @@ test('OIDC ID token accepts a single string audience matching the client', async
   const f = fixture(clientId);
   const result = await runCallback(f);
   assert.equal(result.identity.subject, 'synthetic-subject');
+  const savedSession = f.calls.find(call => call[0] === 'session');
+  assert.ok(savedSession, 'OIDC session must be persisted');
+  assert.ok(Number.isFinite(savedSession[2].expiresAt));
+  assert.ok(savedSession[2].expiresAt > Date.now());
+  assert.equal(savedSession[2].expiresAt, savedSession[3] * 1000);
 });
 
 test('OIDC ID token rejects a multi-audience claim with a non-string member', async () => {
