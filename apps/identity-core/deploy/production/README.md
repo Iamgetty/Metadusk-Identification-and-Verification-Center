@@ -43,7 +43,9 @@ This deployment definition is for the separate DII production VPC only. It is de
 - `../docker-compose.delegated-production.yml`: isolated identity API and DII-only Cloudflare connector.
 - `identity.env.example`: application provider configuration template (customer-owned providers; no DII database).
 - `compose.env.example`: non-secret immutable image reference file.
-- `../ssm/Metadusk-DII-Install-Production-Tunnel-Token-Document.json`: fixed SSM document to install the existing DII tunnel token from the single Secrets Manager secret.\n- `bootstrap-dii-host.sh`: idempotent Amazon Linux 2023 bootstrap for Docker, pinned Docker Compose and SSM Agent; it does not retrieve secrets or start application containers.\n- `dii-runtime-launch-template-2026-12-13.json`: expected settings for the prepared, private DII launch template.
+- `../ssm/Metadusk-DII-Install-Production-Tunnel-Token-Document.json`: fixed SSM document to install the existing DII tunnel token from the single Secrets Manager secret.
+- `bootstrap-dii-host.sh`: idempotent Amazon Linux 2023 bootstrap for Docker, pinned Docker Compose and SSM Agent; it does not retrieve secrets or start application containers.
+- `dii-runtime-launch-template-2026-12-13.json`: expected settings for the prepared, private DII launch template.
 
 ## Network contract
 
@@ -70,7 +72,8 @@ The application has no published Docker port. Cloudflare is the only intended in
 
 ## Prepare on a provisioned host
 
-1. The approved host is already launched from launch template `lt-0af2760b000968cab` version `2`: Amazon Linux 2023 x86_64, `t3.small`, private subnet, no public IPv4, one IPv6 address, dedicated DII instance profile, IMDSv2 required, encrypted 30 GiB gp3 root volume.\n2. The committed bootstrap has already run successfully through SSM. It verified account identity, installed/started SSM Agent and Docker, installed Docker Compose v2.40.3 after SHA-256 verification, configured bounded Docker logs, and did not start application containers or retrieve secrets. The host must be dedicated to DII.
+1. The approved host is already launched from launch template `lt-0af2760b000968cab` version `2`: Amazon Linux 2023 x86_64, `t3.small`, private subnet, no public IPv4, one IPv6 address, dedicated DII instance profile, IMDSv2 required, encrypted 30 GiB gp3 root volume.
+2. The committed bootstrap has already run successfully through SSM. It verified account identity, installed/started SSM Agent and Docker, installed Docker Compose v2.40.3 after SHA-256 verification, configured bounded Docker logs, and did not start application containers or retrieve secrets. The host must be dedicated to DII.
 3. Ensure the immutable DII application image and pinned cloudflared image are available from the approved registry over the temporary HTTPS NAT path. Attach both the base DII SG and the separate temporary NAT SG to the DII host; do not attach the temporary SG to MTS or TradeMate.
 4. Install `/etc/metadusk-dii/compose.env` and `/etc/metadusk-dii/identity.env` with root ownership and mode `0600`. The latter must be populated from the delegated-production template using qualified customer endpoints and protected secrets.
 5. The fixed SSM document `Metadusk-DII-Install-Production-Tunnel-Token` is registered in `eu-north-1`; its execution is still pending because the secret-install action has not completed. It reads only `metadusk/dii/production/cloudflare-tunnel-token`, whose read permission is scoped in the DII runtime role, and writes the token as root-only mode `0400` without printing it.
