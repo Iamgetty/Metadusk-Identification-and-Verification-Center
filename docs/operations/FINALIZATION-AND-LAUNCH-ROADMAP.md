@@ -5,16 +5,16 @@
 
 ## 2026-12-13 — current production-readiness correction
 
-- Initial launch remains DII and MTS. Persona sandbox integration is complete; Smile ID is out of scope; TradeMate and MIS integrations are post-launch/optional, not launch prerequisites.
-- The owner has confirmed that provider integration and qualification work is already complete. **Gate 2 below is closed. Do not restart provider qualification or synthetic conformance as a new workstream.**
-- The dedicated Cloudflare DII signer Worker is already configured. DII email uses Resend through the Cloudflare relay; no AWS SES dependency.
-- The latest live infrastructure and runtime observations are recorded in [Production Readiness Recheck — 2026-12-13](../release/PRODUCTION-READINESS-RECHECK-2026-12-13.md). That recheck supersedes conflicting December 12 infrastructure observations.
-- Current recheck: PR #229 exact-head CI is green (12/12), staging smoke is green (2/2), and signer bundle validation passed. PR #218 is merged. PR #229 remains open, unreviewed and unmerged.
-- Current runtime recheck: the dedicated MTS production host is running and locally healthy, while its verification execution remains deliberately disabled. The dedicated DII production host is online but has no DII application container/service and its dedicated DII tunnel is inactive. DII is therefore not yet serving from its intended production origin.
-- Current Cloudflare recheck: the email relay is active but its live settings do not show the required `DII_EMAIL_FROM` binding; gateway invocation logs/traces are configured to persist; exact VPC-service-to-production-origin mapping still needs proof.
-- This is production-readiness work only. Do not reopen completed provider integration, Persona, signer provisioning, Smile ID or TradeMate onboarding. No merge, deployment, route activation or infrastructure mutation is authorized by this roadmap.
-- Initial DII launch remains delegated and database-free. Metadusk first-party identity authority/account lifecycle and its PostgreSQL-coupled account-security implementation remain deferred.
-- Historical TradeMate-specific deployment and customer-integration entries later in this roadmap do not create an initial DII/MTS launch dependency.
+- Initial launch remains delegated, database-free DII plus MTS infrastructure readiness. Persona sandbox integration is complete; Smile ID is out of scope; TradeMate and MIS integrations are post-launch/optional.
+- Provider integration and qualification are complete by owner confirmation. Gate 2 is closed; do not repeat provider qualification or synthetic conformance without concrete regression evidence.
+- Dedicated DII signer Worker provisioning is complete. DII email uses Resend through the Cloudflare relay; no SES dependency.
+- PR #229 is open, unmerged and GitHub reports it mergeable. Its feature branch is based on current main (0 commits behind; 241 commits ahead in the current compare result). Current head: `a604b6a5934d9cfdf196302e029a032bbb814e0f`.
+- Exact-head GitHub Actions: 6/6 workflows completed successfully (Verification platform CI, DII provider/VPC qualification, signer Worker configuration validation, production image publisher qualification, production provider configuration validation, and GitHub-hosted staging runtime smoke). This is CI evidence only; it is not production deployment or independent release approval.
+- Current release gate remains closed: no production image has been published to the DII ECR repository; the real customer provider-config secret is absent; DII runtime and dedicated tunnel are not active; and the runtime secret-read IAM policy and DII-only VPC route cutover remain unapplied/unverified.
+- The live production host, DII ECR, Secrets Manager, tunnel and Cloudflare routing observations are recorded in [Production Readiness Recheck — 2026-12-13](../release/PRODUCTION-READINESS-RECHECK-2026-12-13.md). Do not reuse earlier snapshots where superseded.
+- Do not mutate AWS/Cloudflare production, merge PR #229, publish or deploy an image, activate a route/provider, or process live identity data without the required explicit authorization.
+- Keep MTS infrastructure untouched and verification execution disabled. Metadusk first-party identity authority/account lifecycle remains deferred; DII launch is the delegated database-free profile only.
+- No new staging environment is required or authorized. Use only the already-approved host/runtime and existing shared gateway/tunnel topology; preserve the shared hostname, Worker and MTS binding.
 
 ## 2026-12-12 — historical launch-scope correction
 
