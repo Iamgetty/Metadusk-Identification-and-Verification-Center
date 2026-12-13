@@ -30,8 +30,8 @@ test('DII delegated production selects TradeMate-owned PostgreSQL adapters witho
   assert.doesNotMatch(source, /^IDENTITY_CUSTOMER_METADATA_API_URL=/m);
   assert.doesNotMatch(source, /^IDENTITY_RATE_LIMIT_REDIS_URL=/m);
   assert.match(source, /TRADEMATE_IDENTITY_DATABASE_URL=postgresql:\/\//);
-  assert.match(source, /TRADEMATE_IDENTITY_DATABASE_URL=postgresql:\/\/customer-postgres\\.invalid:5432\/trademate/);
-  assert.doesNotMatch(source, /postgresql:\/\/[^@\\s]+:[^@\\s]+@/);
+  assert.match(source, /TRADEMATE_IDENTITY_DATABASE_URL=postgresql:\/\/customer-postgres\.invalid:5432\/trademate/);
+  assert.doesNotMatch(source, /postgresql:\/\/[^@\s]+:[^@\s]+@/);
   assert.match(source, /PR #229/);
 });
 
