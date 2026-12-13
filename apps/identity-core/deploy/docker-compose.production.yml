@@ -1,0 +1,47 @@
+services:
+  identity:
+    image: ${DII_IMAGE:?Set DII_IMAGE to an immutable, approved ECR image digest}
+    container_name: metadusk-dii-production
+    env_file:
+      - /etc/metadusk-dii/identity.env
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: 8788
+      IDENTITY_SELF_HOSTED_NETWORK_MODE: container
+      IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: "true"
+      IDENTITY_PERSISTENCE: memory
+      IDENTITY_AUTO_MIGRATE: "false"
+    ports:
+      - "127.0.0.1:8788:8788"
+    volumes:
+      - /etc/metadusk-dii/providers:/etc/metadusk-dii/providers:ro
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: 1.5
+    ulimits:
+      nofile:
+        soft: 4096
+        hard: 4096
+      core: 0
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "node", "scripts/verify-self-hosted-health.mjs"]
+      interval: 20s
+      timeout: 6s
+      start_period: 30s
+      retries: 3
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
