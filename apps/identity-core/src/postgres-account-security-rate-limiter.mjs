@@ -103,7 +103,8 @@ export async function createPostgresAccountSecurityRateLimiter({
              window_started_at=EXCLUDED.window_started_at,
              attempts=CASE WHEN identity_account_security_rate_limits.window_started_at=EXCLUDED.window_started_at
                THEN identity_account_security_rate_limits.attempts+1 ELSE 1 END,
-             expires_at=EXCLUDED.expires_at
+             expires_at=EXCLUDED.expires_at,
+             updated_at=now()
            RETURNING attempts`,
           [bucketKey, windowStart, expiresAt],
         );
