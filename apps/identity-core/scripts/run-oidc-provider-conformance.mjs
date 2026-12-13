@@ -108,11 +108,10 @@ async function main() {
     if (typeof login?.authorizationUrl !== 'string' || !login.authorizationUrl.startsWith('https://')) {
       throw new Error('The OIDC provider did not produce a valid HTTPS authorization URL.');
     }
+    const callbackPromise = waitForCallback(server, callback.path);
     process.stdout.write('Open this URL and authenticate using the dedicated synthetic conformance account:\n');
     process.stdout.write(login.authorizationUrl + '\n');
     process.stdout.write('Waiting for the registered loopback callback (maximum five minutes)...\n');
-
-    const callbackPromise = waitForCallback(server, callback.path);
     const callbackResult = await callbackPromise;
     const result = await provider.completeLogin(callbackResult);
     sessionToken = result?.sessionToken;
