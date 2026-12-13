@@ -52,14 +52,14 @@ const serviceIdentity = await dii.createServiceIdentity({
 });
 await dii.updateServiceIdentityScopes({
   organisationId,
-  serviceIdentityId: serviceIdentity.id as string,
+  serviceIdentityId: serviceIdentity.serviceIdentity.id as string,
   scopes: ['organisation:read'],
 });
 await dii.rotateServiceIdentitySecret(organisationId, serviceIdentity.id as string);
 await dii.revokeServiceIdentity(organisationId, serviceIdentity.id as string);
 ```
 
-Secret-rotation responses contain newly issued credentials; capture them securely at creation/rotation time. The SDK does not persist secrets. Keep all calls on trusted server-side runtimes.
+Application and service-identity creation/rotation responses include newly issued credentials (`clientSecret`); capture them securely at creation/rotation time. The SDK does not persist secrets. Keep all calls on trusted server-side runtimes.
 
 ## Product federation
 
