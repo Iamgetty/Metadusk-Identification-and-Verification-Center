@@ -381,3 +381,31 @@ test('delegated production preflight rejects unsafe or cross-tenant distributed 
   }), '24.0.0');
   assert.ok(invalidKey.errors.some(error => error.includes('32-byte base64url')));
 });
+
+
+test('delegated production accepts DII-bundled PostgreSQL metadata and rate-limit adapters', () => {
+  const result = validate(validDelegatedProductionEnvironment({
+    IDENTITY_CUSTOMER_METADATA_STORE_MODULE: 'builtin:postgres',
+    IDENTITY_CUSTOMER_METADATA_DATABASE_URL: 'postgresql://dii_runtime:synthetic@customer-db.internal:5432/customer_identity',
+    IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: 'builtin:postgres',
+    IDENTITY_RATE_LIMIT_POSTGRES_URL: 'postgresql://dii_runtime:synthetic@customer-db.internal:5432/customer_identity',
+    IDENTITY_RATE_LIMIT_TENANT_ID: 'launch-tenant',
+    IDENTITY_RATE_LIMIT_HMAC_KEY: Buffer.alloc(32, 12).toString('base64url'),
+  }), '24.0.0');
+  assert.deepEqual(result, { ok: true, errors: [] });
+});
+
+test('delegated production rejects non-TLS remote Redis and malformed customer database URLs', () => {
+  const redis = validate(validDelegatedProductionEnvironment({
+    IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: 'builtin:redis',
+    IDENTITY_RATE_LIMIT_REDIS_URL: 'redis://rate-limit.customer.example:6379',
+    IDENTITY_RATE_LIMIT_TENANT_ID: 'launch-tenant',
+    IDENTITY_RATE_LIMIT_HMAC_KEY: Buffer.alloc(32, 13).toString('base64url'),
+  }), '24.0.0');
+  assert.ok(redis.errors.some(error => error.includes('rediss:// TLS')));
+  const postgres = validate(validDelegatedProductionEnvironment({
+    IDENTITY_CUSTOMER_METADATA_STORE_MODULE: 'builtin:postgres',
+    IDENTITY_CUSTOMER_METADATA_DATABASE_URL: 'https://not-postgres.example/db',
+  }), '24.0.0');
+  assert.ok(postgres.errors.some(error => error.includes('IDENTITY_CUSTOMER_METADATA_DATABASE_URL')));
+});
