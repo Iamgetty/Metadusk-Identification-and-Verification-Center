@@ -134,11 +134,12 @@ export async function qualifyDiiProviderEgress({
 
   const issuer = parseHttpsUrl(env.IDENTITY_OIDC_ISSUER, 'IDENTITY_OIDC_ISSUER');
   const issuerAddresses = await resolvePublicIpv6(issuer.hostname, resolver);
-  const discoveryUrl = new URL(issuer.href.replace(/\/$/, '') + '/.well-known/openid-configuration');
+  const issuerBase = issuer.href.endsWith('/') ? issuer.href.slice(0, -1) : issuer.href;
+  const discoveryUrl = new URL(issuerBase + '/.well-known/openid-configuration');
   let discovery;
   try { discovery = await discoveryFetcher(discoveryUrl, issuerAddresses[0]); }
   catch { fail('OIDC discovery failed over IPv6. No provider egress rules were produced.'); }
-  if (discovery?.issuer !== issuer.href.replace(/\/$/, '')) {
+  if (discovery?.issuer !== issuer.href) {
     fail('OIDC discovery issuer does not exactly match the configured issuer.');
   }
 
