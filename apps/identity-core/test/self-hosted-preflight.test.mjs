@@ -271,7 +271,6 @@ test('delegated production preflight rejects first-party authority, databases an
     { IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: databaseAuth },
     { IDENTITY_CUSTOMER_PROVIDER_MODULE: '' },
     { IDENTITY_CUSTOMER_METADATA_STORE_MODULE: '' },
-    { IDENTITY_SIGNING_KEY_PROVIDER_MODULE: '' },
     { IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: '' },
     { IDENTITY_STAGING_EPHEMERAL_PREVIEW: 'true' },
   ];
