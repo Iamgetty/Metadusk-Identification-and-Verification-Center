@@ -448,7 +448,7 @@ test('customer-delegated DII runtime starts without DII or customer metadata dat
 
 test('generic customer database authentication provider remains selectable outside the delegated launch profile', async t => {
   const port = await unusedPort();
-  const directory = await mkdtemp(join(tmpdir(), 'dii-customer-auth-provider-'));
+  const directory = await mkdtemp(join(process.cwd(), '.dii-customer-auth-provider-'));
   const providerPath = join(directory, 'provider.mjs');
   await writeFile(providerPath, `
 export async function createCustomerDatabaseAuthenticationProvider() {
