@@ -99,7 +99,7 @@ async function main() {
     } else {
       issued = await provider.createSession({
         subject: expectedSubject, expectedPasswordHash,
-        tokenHash: sessionTokenHash, expiresAt: requestedExpiresAt,
+        tokenHash: sessionTokenHash, expiresAt: requestedExpiresAt, authTime: new Date().toISOString(),
         request: { ipAddress: '192.0.2.42', userAgent: 'DII synthetic conformance' },
       }, context);
       expectedPasswordHash = '';
