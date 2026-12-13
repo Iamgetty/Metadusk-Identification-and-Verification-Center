@@ -439,6 +439,11 @@ test('standalone production preflight accepts explicit single-instance non-durab
   assert.deepEqual(validate(validStandaloneProductionEnvironment(), '24.0.0'), { ok: true, errors: [] });
 });
 
+test('standalone production works without any signing service when token issuance is disabled', () => {
+  const result = validate(validStandaloneProductionEnvironment({ IDENTITY_SIGNING_KEY_PROVIDER_MODULE: '' }), '24.0.0');
+  assert.deepEqual(result, { ok: true, errors: [] });
+});
+
 test('standalone production requires explicit non-durable acknowledgement and single-instance guard', () => {
   const result = validate(validStandaloneProductionEnvironment({
     IDENTITY_STANDALONE_NON_DURABLE_ACKNOWLEDGE: 'false',
