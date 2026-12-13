@@ -82,3 +82,13 @@ test('remote metadata provider rejects a response for another tenant', async () 
   });
   await assert.rejects(() => crossTenant.applications.find('application-id', { tenantId }));
 });
+
+test('remote metadata readiness rejects responses that omit tenant identity', async () => {
+  const missingTenant = createRemoteCustomerMetadataStore({
+    tenantId, env,
+    fetchImpl: async () => new Response(JSON.stringify({ ready: true }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    }),
+  });
+  assert.equal(await missingTenant.healthCheck({ tenantId }), false);
+});
