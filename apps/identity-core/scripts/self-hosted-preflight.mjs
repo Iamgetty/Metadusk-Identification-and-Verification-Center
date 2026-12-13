@@ -20,8 +20,9 @@ function validateTrustedModulePath(errors, name, value, trustedOwnerUid) {
     return;
   }
   if (value.startsWith('builtin:')) return;
+  if (value === 'builtin:oidc' && name === 'IDENTITY_CUSTOMER_PROVIDER_MODULE') return;
   if (!isAbsolute(value)) {
-    errors.push(name + ' must use an absolute path in the first-party staging profile.');
+    errors.push(name + ' must use an absolute path in the delegated self-hosted profile, or builtin:oidc for customer OIDC.');
     return;
   }
   try {
@@ -176,8 +177,9 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
       errors.push(name + ' must point to a trusted provider module.');
       continue;
     }
+    if (value === 'builtin:oidc' && name === 'IDENTITY_CUSTOMER_PROVIDER_MODULE') continue;
     if (!isAbsolute(value)) {
-      errors.push(name + ' must use an absolute path in the self-hosted profile.');
+      errors.push(name + ' must use an absolute path in the self-hosted profile, or builtin:oidc for customer OIDC.');
       continue;
     }
     try {
