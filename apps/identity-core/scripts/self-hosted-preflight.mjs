@@ -99,9 +99,6 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
   if (env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK !== 'true') errors.push('Set IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true for every production provider.');
   const databaseVariables = ['DATABASE_URL','IDENTITY_DATABASE_URL','IDENTITY_CUSTOMER_DATABASE_URL'];
   for (const name of databaseVariables) if (typeof env[name] === 'string' && env[name].trim()) errors.push(name + ' must not be configured in delegated production.');
-  if (typeof env.TRADEMATE_IDENTITY_DATABASE_URL === 'string' && env.TRADEMATE_IDENTITY_DATABASE_URL.trim()) {
-    errors.push('TradeMate configuration is not accepted in the DII launch runtime.');
-  }
   const port = Number(env.PORT ?? 8788);
   if (!Number.isInteger(port) || port < 1 || port > 65535) errors.push('PORT must be an integer between 1 and 65535.');
   const networkMode = env.IDENTITY_SELF_HOSTED_NETWORK_MODE ?? 'container';
