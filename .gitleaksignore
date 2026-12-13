@@ -31,3 +31,6 @@ e9d324ad63ccddadc7cfd5a4f677a6393d529044:apps/identity-core/deploy/bootstrap-tra
 2857b861d54aeaf926dd8456da89add9083a2a97:infra/aws/mts-production-artifacts/packer/install-mts-host-runtime.sh:generic-api-key:96
 # Same AWS CLI vendor public verification key; exact fingerprint for the MTS host installer revision.
 155ff902bb42c0569cdbddbbd48b2f7932f308a6:infra/aws/mts-production-artifacts/packer/install-mts-host-runtime.sh:generic-api-key:97
+
+# Exact false positive: non-secret placeholder URL in the TradeMate customer PostgreSQL environment template.
+4d89f58b0f8bf60ad02425ebb213cfbe45b30e9d:apps/identity-core/deploy/production/identity.env.example:generic-api-key:30
