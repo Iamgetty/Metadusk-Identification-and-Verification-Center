@@ -69,3 +69,26 @@ The example environment file uses placeholders. Replace them with the actual
 customer endpoints and inject all tokens, OIDC secrets, encryption material,
 and signer credentials from AWS Secrets Manager. Do not use the placeholder
 values as production credentials.
+
+## Cloudflare Tunnel activation
+
+The host's cloudflared package and hardened systemd unit are installed separately
+from the application container. Before starting the connector, install the
+credential from the existing AWS Secrets Manager secret without printing it:
+
+    sudo bash deploy/scripts/install-cloudflare-tunnel-credential.sh
+    sudo systemctl daemon-reload
+    sudo systemctl enable cloudflared-dii.service
+
+The current remote tunnel configuration intentionally returns HTTP 404 for
+all hostnames. After the DII issuer hostname is assigned in the correct
+Metadusk-owned DNS zone, update the remotely managed tunnel ingress to route
+that exact hostname to http://127.0.0.1:8788, retain a final http_status:404
+rule, create/verify its proxied CNAME to the tunnel, then start the connector:
+
+    sudo systemctl start cloudflared-dii.service
+    sudo systemctl status cloudflared-dii.service --no-pager
+
+Do not use a TradeMate hostname for the general Metadusk DII issuer. Keep the
+connector stopped until the DII container is healthy and the approved public
+hostname and DNS route are configured.
