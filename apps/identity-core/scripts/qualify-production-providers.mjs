@@ -2,7 +2,9 @@ import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { validateSelfHostedEnvironment } from './self-hosted-preflight.mjs';
 import { createCustomerMetadataStore } from '../adapters/http-customer-metadata-store.mjs';
-import { createAccountSecurityRateLimiter } from '../adapters/http-distributed-rate-limiter.mjs';
+import { createAccountSecurityRateLimiter as createHttpAccountSecurityRateLimiter } from '../adapters/http-distributed-rate-limiter.mjs';
+import { createPostgresAccountSecurityRateLimiter } from '../src/postgres-account-security-rate-limiter.mjs';
+import { createPostgresCustomerMetadataStore } from '../src/postgres-customer-metadata-store.mjs';
 import { createCustomerMetadataRegistries } from '../src/customer-metadata-store.mjs';
 import { createOidcAuthorizationCodeProvider } from '../src/oidc-authorization-code-provider.mjs';
 import { createCloudflareRemoteSigningKeyProvider } from '../src/cloudflare-remote-signing-provider.mjs';
@@ -45,7 +47,9 @@ export async function qualifyProductionProviders({ env = process.env, fetchImpl 
     await runCheck(checks, 'customer-metadata-api',
       'Customer metadata API health and DII metadata-store contract passed.',
       async () => {
-        metadataProvider = createCustomerMetadataStore({ env, fetchImpl });
+        metadataProvider = env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE === 'builtin:postgres'
+          ? await createPostgresCustomerMetadataStore({ tenantId, env })
+          : createCustomerMetadataStore({ env, fetchImpl });
         metadata = createCustomerMetadataRegistries({ provider: metadataProvider, tenantId });
         return metadata.healthCheck();
       });
@@ -63,7 +67,11 @@ export async function qualifyProductionProviders({ env = process.env, fetchImpl 
     await runCheck(checks, 'distributed-rate-limiter',
       'Distributed rate limiter health operation returned an affirmative response.',
       async () => {
-        limiter = createAccountSecurityRateLimiter({ env, fetchImpl });
+        limiter = env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE === 'builtin:postgres'
+          ? await createPostgresAccountSecurityRateLimiter({ env })
+          : env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE === 'builtin:redis'
+            ? await (await import('../src/redis-account-security-rate-limiter.mjs')).createRedisAccountSecurityRateLimiter({ env })
+            : createHttpAccountSecurityRateLimiter({ env, fetchImpl });
         return limiter.healthCheck();
       });
 
@@ -96,7 +104,7 @@ export async function qualifyProductionProviders({ env = process.env, fetchImpl 
           verified.aud === 'mdi-internal-qualification';
       });
   } finally {
-    for (const provider of [oidc, metadata, metadataProvider, signer]) {
+    for (const provider of [oidc, metadata, metadataProvider, limiter, signer]) {
       if (typeof provider?.close === 'function') {
         try { await provider.close(); } catch {}
       }
