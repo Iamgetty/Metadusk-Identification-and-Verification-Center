@@ -17,6 +17,16 @@ export interface DiiApplication {
 export interface DiiOrganisation {
   id: string; name: string; status: 'active' | 'suspended'; createdAt: string; updatedAt: string;
 }
+export interface DiiFederationResource {
+  id: string; ownerIdentityId: string; name: string; audience: string;
+  clientIds: string[]; scopes: string[]; status: 'active' | 'revoked';
+  createdAt: string; updatedAt: string;
+}
+export interface DiiAuthorizationCatalogue {
+  permissions: string[];
+  roles: Record<string, string[]>;
+  policyVersion: string;
+}
 export interface DiiPermissionDecision {
   allowed: boolean; reason: string; permission: string; organisationId: string; policyVersion: string;
 }
@@ -87,6 +97,24 @@ export class DiiClient {
   async listApplications():Promise<DiiApplication[]> { return (await this.request<{applications:DiiApplication[]}>('/v1/applications')).applications; }
   async createOrganisation(name:string):Promise<DiiOrganisation> { if(typeof name!=='string'||!name.trim()) throw new TypeError('Organisation name is required.'); return (await this.request<{organisation:DiiOrganisation}>('/v1/organisations','POST',{name})).organisation; }
   async listOrganisations():Promise<DiiOrganisation[]> { return (await this.request<{organisations:DiiOrganisation[]}>('/v1/organisations')).organisations; }
+  async updateCurrentIdentity(input:{displayName:string|null}):Promise<{identity:DiiIdentity}> {
+    if (input.displayName !== null && (typeof input.displayName !== 'string' || input.displayName.trim().length < 1 || input.displayName.length > 120)) throw new TypeError('displayName must be null or contain 1–120 characters.');
+    return this.request('/v1/identities/me','PATCH',input);
+  }
+  async getAuthorizationCatalogue():Promise<DiiAuthorizationCatalogue> {
+    return this.request('/v1/authorization/catalogue');
+  }
+  async createFederationResource(input:{name:string;audience:string;clientIds:string[];scopes:string[]}):Promise<DiiFederationResource> {
+    if (typeof input.name !== 'string' || input.name.trim().length < 2 || input.name.trim().length > 100) throw new TypeError('Resource name must contain 2–100 characters.');
+    let audience:URL; try { audience = new URL(input.audience); } catch { throw new TypeError('A canonical HTTPS audience origin is required.'); }
+    if (audience.protocol !== 'https:' || audience.username || audience.password || audience.pathname !== '/' || audience.search || audience.hash || audience.href !== input.audience) throw new TypeError('A canonical HTTPS audience origin is required.');
+    if (!Array.isArray(input.clientIds) || input.clientIds.length < 1 || input.clientIds.length > 20 || new Set(input.clientIds).size !== input.clientIds.length || input.clientIds.some(v => typeof v !== 'string' || !/^mdi_app_[a-f0-9]{32}$/.test(v))) throw new TypeError('One to 20 unique application client IDs are required.');
+    if (!Array.isArray(input.scopes) || input.scopes.length < 1 || input.scopes.length > 50 || new Set(input.scopes).size !== input.scopes.length || input.scopes.some(v => typeof v !== 'string' || !/^[a-z][a-z0-9:_-]{0,79}$/.test(v))) throw new TypeError('One to 50 unique valid resource scopes are required.');
+    return this.request('/v1/federation/resources','POST',input);
+  }
+  async listFederationResources():Promise<DiiFederationResource[]> {
+    return (await this.request<{resources:DiiFederationResource[]}>('/v1/federation/resources')).resources;
+  }
   async decidePermission(organisationId:string,permission:string):Promise<DiiPermissionDecision> {
     if(!ORG.test(organisationId)||typeof permission!=='string'||!permission.trim()) throw new TypeError('Valid organisation ID and permission are required.');
     return (await this.request<{decision:DiiPermissionDecision}>('/v1/authorization/decisions','POST',{organisationId,permission})).decision;
