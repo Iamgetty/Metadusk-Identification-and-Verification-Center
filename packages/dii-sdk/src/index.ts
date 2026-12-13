@@ -181,15 +181,15 @@ export class DiiClient {
     if (!/^mdi_app_[a-f0-9]{32}$/.test(applicationId)) throw new TypeError('A valid application ID is required.');
     await this.request(`/v1/applications/${applicationId}`,'DELETE');
   }
-  async listOrganisationMembers(organisationId:string):Promise<Array<Record<string,unknown>>> {
+  async listOrganisationMembers(organisationId:string):Promise<DiiOrganisationMember[]> {
     if (!ORG.test(organisationId)) throw new TypeError('A valid organisation ID is required.');
     return (await this.request<{members:DiiOrganisationMember[]}>(`/v1/organisations/${organisationId}/members`)).members;
   }
-  async addOrganisationMember(input:{organisationId:string;identityId:string;role:string}):Promise<Record<string,unknown>> {
+  async addOrganisationMember(input:{organisationId:string;identityId:string;role:'admin'|'developer'|'member'}):Promise<DiiOrganisationMember> {
     if (!ORG.test(input.organisationId) || typeof input.identityId!=='string' || !input.identityId.trim() || typeof input.role!=='string' || !input.role.trim()) throw new TypeError('Organisation, identity and role are required.');
     return (await this.request<{membership:DiiOrganisationMember}>(`/v1/organisations/${input.organisationId}/members`,'POST',{identityId:input.identityId,role:input.role})).membership;
   }
-  async updateOrganisationMemberRole(input:{organisationId:string;identityId:string;role:string}):Promise<Record<string,unknown>> {
+  async updateOrganisationMemberRole(input:{organisationId:string;identityId:string;role:'admin'|'developer'|'member'}):Promise<DiiOrganisationMember> {
     if (!ORG.test(input.organisationId) || typeof input.identityId!=='string' || !input.identityId.trim() || typeof input.role!=='string' || !input.role.trim() || input.identityId.includes('/')) throw new TypeError('Valid organisation, identity and role are required.');
     return (await this.request<{membership:DiiOrganisationMember}>(`/v1/organisations/${input.organisationId}/members/${encodeURIComponent(input.identityId)}`,'PATCH',{role:input.role})).membership;
   }
