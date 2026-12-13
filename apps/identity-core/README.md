@@ -27,7 +27,7 @@ These endpoints do not create an audit-log store. The `audit:read` permission is
 
 ## Optional customer-managed provider integrations
 
-DII includes opt-in adapters for customer OIDC identity (authorization code + PKCE), customer-owned PostgreSQL metadata, AWS KMS Ed25519 signing, and Redis/Valkey distributed rate limiting. Provider configuration, schema ownership, required key tags, runtime environment variables and failure semantics are documented in [DII customer provider adapters](../../docs/providers/DII-CUSTOMER-PROVIDER-ADAPTERS.md).
+DII includes opt-in adapters for customer OIDC identity (authorization code + PKCE), customer-owned PostgreSQL metadata, AWS KMS Ed25519 signing, and Redis/Valkey distributed rate limiting. Provider configuration, schema ownership, required key tags, runtime environment variables and failure semantics are documented in [DII customer provider adapters](../../docs/providers/DII-CUSTOMER-PROVIDER-ADAPTERS.md). For database-free delegated production, the built-in `builtin:remote-http` metadata transport calls a customer's own durable metadata API; see [the HTTP protocol contract](../../docs/providers/DII-REMOTE-METADATA-HTTP-PROTOCOL.md) and the [delegated production environment template](deploy/identity-delegated-production.env.example).
 
 OIDC login uses `POST /v1/oidc/authorize` followed by the configured provider callback at `GET /v1/oidc/callback`. In this mode password-based `POST /v1/sessions` is disabled. Durable OIDC state and encrypted upstream access-token sessions remain in the customer's configured metadata store; DII does not fall back to process memory.
 
