@@ -266,9 +266,9 @@ async function main() {
     const delegatedCustomerServices = await loadCustomerIdentityServices(customerMetadata);
     customerServices = delegatedCustomerServices;
     if (process.env.NODE_ENV === 'staging' && !customerServices) {
-      throw new Error('Staging customer authority requires an explicit customer identity or database authentication provider; process-local identity and session state are development-only.');
+      throw new Error('Staging customer authority requires an explicit customer identity provider; process-local identity and session state are development-only.');
     }
-    customerAuthMode = oidcLoginMode ? 'oidc-authorization-code' : delegatedCustomerServices ? 'delegated-provider' : databaseCustomerServices ? 'customer-database' : 'development-local';
+    customerAuthMode = oidcLoginMode ? 'oidc-authorization-code' : delegatedCustomerServices ? 'delegated-provider' : 'development-local';
     if (!oidcLoginMode) customerMetadata = await loadCustomerMetadataRegistries(customerServices);
     if (delegatedProduction && (!customerServices || !customerMetadata)) {
       throw new Error('Delegated production cannot start without customer-owned identity and metadata/OAuth providers.');
