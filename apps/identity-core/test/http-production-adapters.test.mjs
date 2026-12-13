@@ -36,7 +36,7 @@ test('HTTP metadata adapter rejects non-HTTPS endpoints and missing tenant conte
     IDENTITY_CUSTOMER_METADATA_API_URL: 'https://metadata.customer.test',
     IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'x'.repeat(48),
   }});
-  await assert.rejects(provider.applications.list(), /tenant context/);
+  assert.throws(() => provider.applications.list(), /tenant context/);
 });
 
 test('distributed rate limiter sends checks and requires an affirmative health response', async () => {
