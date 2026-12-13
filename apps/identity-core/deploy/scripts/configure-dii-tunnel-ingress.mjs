@@ -34,11 +34,18 @@ export function buildDiiTunnelConfig(hostname) {
   };
 }
 
-function assertDedicatedTunnelConfig(current, desired) {
+export function assertDedicatedTunnelConfig(current, desired) {
   const ingress = current?.config?.ingress;
-  if (!Array.isArray(ingress) || ingress.length !== 1 ||
-      ingress[0]?.service !== "http_status:404" ||
-      Object.hasOwn(ingress[0] ?? {}, "hostname")) {
+  const catchAll = ingress?.at(-1);
+  const isEmptyDedicatedConfig = Array.isArray(ingress) && ingress.length === 1 &&
+    catchAll?.service === "http_status:404" &&
+    !Object.hasOwn(catchAll, "hostname");
+  const isAlreadyConfigured = Array.isArray(ingress) && ingress.length === 2 &&
+    ingress[0]?.hostname === desired.config.ingress[0].hostname &&
+    ingress[0]?.service === "http://127.0.0.1:8788" &&
+    catchAll?.service === "http_status:404" &&
+    !Object.hasOwn(catchAll, "hostname");
+  if (!isEmptyDedicatedConfig && !isAlreadyConfigured) {
     throw new Error("Dedicated DII tunnel has unexpected ingress; refusing to overwrite it.");
   }
   if (current?.config?.["warp-routing"]?.enabled === true) {
