@@ -191,6 +191,29 @@ test('PostgreSQL metadata adapter remains opt-in, tenant-scoped and never runs c
   assert.equal(await provider.healthCheck(), false);
 });
 
+test('PostgreSQL metadata adapter uses shared verified TLS and proxy certificate hostname settings', async () => {
+  let supplied;
+  const pool = {
+    async query() { return { rows: [] }; },
+    async connect() { return { async query() { return { rows: [] }; }, release() {} }; },
+    async end() {},
+  };
+  const provider = await createPostgresCustomerMetadataStore({
+    tenantId: 'tenant-a',
+    env: {
+      IDENTITY_CUSTOMER_METADATA_DATABASE_URL: 'postgresql://customer-db.internal/identity',
+      IDENTITY_POSTGRES_SSL_CA: '-----BEGIN CERTIFICATE-----\\nZHVtbXk=\\n-----END CERTIFICATE-----',
+      IDENTITY_POSTGRES_SSL_SERVERNAME: 'customer-db.cluster.example.com',
+    },
+    poolFactory: async options => { supplied = options; return pool; },
+  });
+  assert.equal(supplied.ssl.rejectUnauthorized, true);
+  assert.equal(supplied.ssl.servername, 'customer-db.cluster.example.com');
+  assert.equal(typeof supplied.ssl.checkServerIdentity, 'function');
+  assert.match(supplied.ssl.ca, /BEGIN CERTIFICATE/);
+  await provider.close();
+});
+
 test('PostgreSQL metadata adapter refuses missing customer database configuration', async () => {
   await assert.rejects(createPostgresCustomerMetadataStore({ tenantId: 'tenant-a', env: {} }), /DATABASE_URL is required/);
 });
