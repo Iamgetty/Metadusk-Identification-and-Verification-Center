@@ -71,7 +71,7 @@ All checks below were read-only. SSM was used only for service status, local hea
   - `/health/verification-ready`: HTTP 503 with `releasePolicy=blocked_no_persistence` and zero approved live routes.
 - This is consistent with the deliberate separation between MTS platform readiness and permission to execute live verification. Do not enable verification as part of this recheck.
 - The cloudflared service is running and Cloudflare reports four active connections from the host, but its startup preflight emitted the transport warnings recorded above.
-- The root EBS volume is encrypted and EC2 detailed monitoring is enabled.
+- The root EBS volume is encrypted and EC2 detailed monitoring is enabled. No DII/MTS CloudWatch log group or alarm was returned; the only log group in the region was the unrelated TradeMate RDS PostgreSQL group.
 - **Disposition: MTS production host and platform runtime are provisioned and locally healthy; end-to-end gateway-to-origin routing and live verification remain separate gates.**
 
 ### Legacy shared host and artifacts
@@ -93,7 +93,7 @@ All checks below were read-only. SSM was used only for service status, local hea
 | DII signer | Dedicated Worker v2 active with required binding names | Worker configured; DII runtime connection cannot be verified until DII is deployed |
 | DII email | Relay v18 active with issuer and Resend key; no `DII_EMAIL_FROM` binding observed | Sender configuration and end-to-end delivery remain unqualified |
 | Cloudflare transport | MTS host has active tunnel connections; preflight also logged port 7844/API 443 failures | Confirm actual routed request path and stable transport |
-| Privacy observability | Gateway invocation logs and traces are configured to persist | Review what is captured, retention and access before production identity traffic |
+| Monitoring and alerting | MTS EC2 detailed monitoring enabled; DII disabled; no DII/MTS CloudWatch log group or alarm found | Establish service-level logs, metrics, alert thresholds and ownership before production traffic |\n| Privacy observability | Gateway invocation logs and traces are configured to persist | Review what is captured, retention and access before production identity traffic |
 | Environment separation | Legacy shared host has production tag but mixed staging/test services | Confirm production gateway does not target it; reconcile classification |
 | Release provenance | MTS local image is running; no DII/MTS ECR repository found | Verify immutable artifact digest, source SHA, SBOM and deployment record |
 | External security/legal/operational acceptance | Not re-evaluated in this infrastructure pass | Carry forward only current approved evidence; do not infer completion or reopen completed provider work |
