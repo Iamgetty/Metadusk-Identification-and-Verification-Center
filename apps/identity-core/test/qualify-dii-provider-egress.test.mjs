@@ -105,3 +105,16 @@ test('provider egress qualification rejects issuer substitution and production e
     /restricted to explicit staging or test mode/,
   );
 });
+
+test('provider egress qualification preserves an OIDC issuer without a trailing slash', async () => {
+  const rootIssuerEnv = { ...env, IDENTITY_OIDC_ISSUER: 'https://login.customer.test' };
+  const report = await qualifyDiiProviderEgress({
+    env: rootIssuerEnv,
+    resolver,
+    discoveryFetcher: async url => {
+      assert.equal(String(url), 'https://login.customer.test/.well-known/openid-configuration');
+      return { ...discovery, issuer: 'https://login.customer.test' };
+    },
+  });
+  assert.equal(report.discoveryIssuerMatched, true);
+});
