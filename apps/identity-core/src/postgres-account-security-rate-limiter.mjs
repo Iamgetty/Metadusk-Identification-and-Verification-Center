@@ -53,17 +53,22 @@ export async function createPostgresAccountSecurityRateLimiter({
       hmacKey.fill(0);
       throw new TypeError('IDENTITY_RATE_LIMIT_POSTGRES_URL or an injected PostgreSQL pool is required.');
     }
-    if (typeof poolFactory === 'function') {
-      pool = await poolFactory({ connectionString, env });
-    } else {
-      const { Pool } = await import('pg');
-      pool = new Pool({
-        connectionString, max: 4, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000,
-        ssl: postgresTlsConfiguration(connectionString, env),
-        application_name: 'metadusk-identity-rate-limiter',
-      });
+    try {
+      if (typeof poolFactory === 'function') {
+        pool = await poolFactory({ connectionString, env });
+      } else {
+        const { Pool } = await import('pg');
+        pool = new Pool({
+          connectionString, max: 4, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000,
+          ssl: postgresTlsConfiguration(connectionString, env),
+          application_name: 'metadusk-identity-rate-limiter',
+        });
+      }
+      ownsPool = true;
+    } catch (error) {
+      hmacKey.fill(0);
+      throw error;
     }
-    ownsPool = true;
   }
   if (!pool || typeof pool.query !== 'function' || typeof pool.connect !== 'function') {
     hmacKey.fill(0);
@@ -116,6 +121,24 @@ export async function createPostgresAccountSecurityRateLimiter({
   limiter.healthCheck = async () => {
     const result = await pool.query('SELECT 1 FROM identity_account_security_rate_limits LIMIT 0');
     return Array.isArray(result.rows);
+  };
+  limiter.cleanupExpired = async ({ batchSize = 1000 } = {}) => {
+    if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 5000) {
+      throw new TypeError('Rate-limit cleanup batch size must be between 1 and 5000.');
+    }
+    const result = await pool.query(
+      `WITH expired AS (
+         SELECT ctid FROM identity_account_security_rate_limits
+         WHERE expires_at <= now()
+         ORDER BY expires_at
+         FOR UPDATE SKIP LOCKED
+         LIMIT $1
+       )
+       DELETE FROM identity_account_security_rate_limits AS target
+       USING expired WHERE target.ctid = expired.ctid`,
+      [batchSize],
+    );
+    return result.rowCount ?? 0;
   };
   limiter.close = async () => {
     hmacKey.fill(0);
