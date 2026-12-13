@@ -186,7 +186,7 @@ def verify(config: dict[str, Any], ec2: Any) -> list[str]:
 
     sg = one(ec2.describe_security_groups(GroupIds=[sg_id])["SecurityGroups"], "base DII security group")
     if sg.get("VpcId") != vpc_id or sg.get("IpPermissions"):
-        fail("Base DII security group must belong to the VPC and have no ingress")
+        fail("Base DII security group must belong to the VPC and have no inbound rules")
     expected_egress = {
         (protocol, 7844, 7844, cidr)
         for protocol in ("tcp", "udp") for cidr in cloudflare_ranges
