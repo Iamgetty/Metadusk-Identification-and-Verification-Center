@@ -92,3 +92,13 @@ test('remote metadata readiness rejects responses that omit tenant identity', as
   });
   assert.equal(await missingTenant.healthCheck({ tenantId }), false);
 });
+
+test('remote metadata provider rejects oversized request payloads before network I/O', async () => {
+  let called = false;
+  const provider = createRemoteCustomerMetadataStore({
+    tenantId, env,
+    fetchImpl: async () => { called = true; return json({ result: null }); },
+  });
+  await assert.rejects(() => provider.applications.find('x'.repeat(1024 * 1024), { tenantId }));
+  assert.equal(called, false);
+});
