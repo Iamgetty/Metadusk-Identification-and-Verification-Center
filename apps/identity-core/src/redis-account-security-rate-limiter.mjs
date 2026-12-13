@@ -54,29 +54,57 @@ function respCommand(args) {
   }
   return Buffer.concat(parts);
 }
-function parseResp(buffer, offset = 0) {
+const MAX_RESP_BUFFER_BYTES = 64 * 1024;
+const MAX_RESP_BULK_BYTES = 16 * 1024;
+const MAX_RESP_ARRAY_ITEMS = 32;
+
+function parseResp(buffer, offset = 0, depth = 0) {
+  if (buffer.length > MAX_RESP_BUFFER_BYTES) throw new Error('Redis response exceeded the protocol buffer limit.');
   if (offset >= buffer.length) return null;
+  if (depth > 4) throw new Error('Redis response nesting is invalid.');
   const type = String.fromCharCode(buffer[offset]);
-  const lineEnd = buffer.indexOf('\r\n', offset);
-  if (lineEnd < 0) return null;
+  const lineEnd = buffer.indexOf('\\r\\n', offset);
+  if (lineEnd < 0) {
+    if (buffer.length - offset > 128) throw new Error('Redis response line is too long.');
+    return null;
+  }
+  if (lineEnd - offset > 128) throw new Error('Redis response line is too long.');
   const line = buffer.toString('utf8', offset + 1, lineEnd);
-  if (type === '+' || type === '-') return { value: line, error: type === '-', next: lineEnd + 2 };
-  if (type === ':') return { value: Number(line), next: lineEnd + 2 };
+  const nextLine = lineEnd + 2;
+  if (type === '+' || type === '-') return { value: line, error: type === '-', next: nextLine };
+  if (type === ':') {
+    if (!/^-?\\d+$/.test(line)) throw new Error('Redis integer response is invalid.');
+    const value = Number(line);
+    if (!Number.isSafeInteger(value)) throw new Error('Redis integer response is out of range.');
+    return { value, next: nextLine };
+  }
   if (type === '$') {
+    if (!/^-?\\d+$/.test(line)) throw new Error('Redis bulk length is invalid.');
     const length = Number(line);
-    if (length === -1) return { value: null, next: lineEnd + 2 };
-    const end = lineEnd + 2 + length;
+    if (length === -1) return { value: null, next: nextLine };
+    if (!Number.isSafeInteger(length) || length < 0 || length > MAX_RESP_BULK_BYTES) {
+      throw new Error('Redis bulk response length is out of range.');
+    }
+    const end = nextLine + length;
     if (end + 2 > buffer.length) return null;
-    return { value: buffer.toString('utf8', lineEnd + 2, end), next: end + 2 };
+    if (buffer[end] !== 13 || buffer[end + 1] !== 10) throw new Error('Redis bulk response terminator is invalid.');
+    return { value: buffer.toString('utf8', nextLine, end), next: end + 2 };
   }
   if (type === '*') {
-    const count = Number(line), values = [];
-    let cursor = lineEnd + 2;
+    if (!/^-?\\d+$/.test(line)) throw new Error('Redis array length is invalid.');
+    const count = Number(line);
+    if (count === -1) return { value: null, next: nextLine };
+    if (!Number.isSafeInteger(count) || count < 0 || count > MAX_RESP_ARRAY_ITEMS) {
+      throw new Error('Redis array length is out of range.');
+    }
+    const values = [];
+    let cursor = nextLine;
     for (let i = 0; i < count; i++) {
-      const parsed = parseResp(buffer, cursor);
+      const parsed = parseResp(buffer, cursor, depth + 1);
       if (!parsed) return null;
       if (parsed.error) throw new Error('Redis command failed.');
-      values.push(parsed.value); cursor = parsed.next;
+      values.push(parsed.value);
+      cursor = parsed.next;
     }
     return { value: values, next: cursor };
   }
