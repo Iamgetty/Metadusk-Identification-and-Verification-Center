@@ -105,8 +105,8 @@ test('DII SDK manages applications, organisation members and service identities'
   if(path.endsWith('/members')&&init.method==='POST')return new Response(JSON.stringify({membership:{identityId:'mdi_identity_2',role:'admin'}}),{status:201});
   if(path.includes('/members/')&&init.method==='PATCH')return new Response(JSON.stringify({membership:{identityId:'mdi_identity_2',role:'owner'}}),{status:200});
   if(path.endsWith('/service-identities')&&init.method==='GET')return new Response(JSON.stringify({serviceIdentities:[{id:'svc-1'}]}),{status:200});
-  if(path.endsWith('/service-identities')&&init.method==='POST')return new Response(JSON.stringify({id:'svc-2',clientSecret:'one-time-secret'}),{status:201});
-  if(path.includes('/secret/rotate'))return new Response(JSON.stringify({clientSecret:'rotated'}),{status:200});
+  if(path.endsWith('/service-identities')&&init.method==='POST')return new Response(JSON.stringify({serviceIdentity:{id:'mdi_svc_'+'c'.repeat(32)},clientSecret:'one-time-secret'}),{status:201});
+  if(path.includes('/service-identities/')&&path.endsWith('/secret/rotate'))return new Response(JSON.stringify({serviceIdentity:{id:'mdi_svc_'+'c'.repeat(32)},clientSecret:'rotated'}),{status:200});
   if(init.method==='DELETE')return new Response(null,{status:204});
   return new Response(JSON.stringify({revoked:true}),{status:200});
  }});
@@ -120,9 +120,9 @@ test('DII SDK manages applications, organisation members and service identities'
  await client.updateOrganisationMemberRole({organisationId:orgId,identityId:'mdi_identity_2',role:'owner'});
  await client.removeOrganisationMember(orgId,'mdi_identity_2');
  assert.equal((await client.listServiceIdentities(orgId)).length,1);
- await client.createServiceIdentity({organisationId:orgId,name:'Build agent',scopes:['organisation:read']});
+ const createdService=await client.createServiceIdentity({organisationId:orgId,name:'Build agent',scopes:['organisation:read']});\n assert.equal(createdService.clientSecret,'one-time-secret');
  await client.updateServiceIdentityScopes({organisationId:orgId,serviceIdentityId:'svc-1',scopes:['organisation:read']});
- await client.rotateServiceIdentitySecret(orgId,'svc-1');
+ const rotatedService=await client.rotateServiceIdentitySecret(orgId,'svc-1');\n assert.equal(rotatedService.clientSecret,'rotated');
  await client.revokeServiceIdentity(orgId,'svc-1');
  assert.equal(calls.length,11);
  assert.equal(calls[0].path,`/v1/applications/${appId}/scopes`);
