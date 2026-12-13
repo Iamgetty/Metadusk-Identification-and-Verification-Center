@@ -37,7 +37,7 @@ A PASS is only evidence that the network foundation matches this configuration a
 
 # DII delegated-production runtime preparation
 
-This deployment definition is for the separate DII production VPC only. It is deliberately database-free and does not include MTS, TradeMate, PostgreSQL, Mailpit, or a public host port.
+This deployment definition is for the separate DII production VPC only. It has no DII-owned database service or DII database URL. It connects only to the customer-owned TradeMate PostgreSQL authority through the reviewed customer adapters; it does not include MTS, a DII PostgreSQL service, Mailpit, or a public host port.
 
 ## Files
 
@@ -84,7 +84,7 @@ The application has no published Docker port. Cloudflare is the only intended in
 
 ## Current provisioning limitation
 
-A temporary public NAT Gateway is provisioned in a dedicated public subnet in eu-north-1a. Both DII private subnets have IPv4 default routes through this NAT; neither private subnet has a direct Internet Gateway route or public IPv4 auto-assignment. The NAT public subnet has no automatic public-IP assignment; only the NAT Gateway owns its allocated Elastic IP. A separate no-ingress security group permits outbound TCP 443 only and is intended for the DII runtime host during bootstrap/provider qualification. This NAT is temporary and incurs hourly and per-GB processing charges. The temporary SG currently permits TCP 443 only; Redis/Valkey on ports such as 6380 remains blocked until the real endpoint is qualified and a narrowly scoped rule is approved. Remove the NAT after provider, management and image paths are qualified over IPv6; do not allow it to become the permanent architecture.
+A temporary public NAT Gateway is provisioned in a dedicated public subnet in eu-north-1a. Both DII private subnets have IPv4 default routes through this NAT; neither private subnet has a direct Internet Gateway route or public IPv4 auto-assignment. The NAT public subnet has no automatic public-IP assignment; only the NAT Gateway owns its allocated Elastic IP. A separate no-ingress security group permits outbound TCP 443 only and is intended for the DII runtime host during bootstrap/provider qualification. This NAT is temporary and incurs hourly and per-GB processing charges. The temporary SG currently permits TCP 443 only; the TradeMate PostgreSQL endpoint (normally TCP 5432) is not reachable through this bridge. Do not expose the database publicly or open a broad database egress rule. A private route and narrowly scoped security-group path must be separately reviewed and approved before customer DB qualification. Remove the NAT after provider, management and image paths are qualified over IPv6; do not allow it to become the permanent architecture.
 
 ## Rollback
 
@@ -105,21 +105,22 @@ The preflight verifies root-only runtime files and customer CA mount, local avai
 The Compose file requires `DII_IMAGE` to be an immutable SHA-256 image reference. The example deliberately contains an invalid placeholder until a reviewed release artifact exists. Do not substitute a mutable tag.
 
 
-## Provider endpoint IPv6 qualification
+## TradeMate PostgreSQL and signer egress qualification
 
-After real staging provider URLs are approved, run the read-only endpoint qualification from an operator workstation with Node.js 24:
+After the actual customer-owned TradeMate database endpoint and signer URL are approved, run the read-only qualifier from an operator workstation with Node.js 24. Supply the database URL through the approved secret manager/environment injection; do not paste credentials into chat, source control or CI:
 
 ```sh
 cd apps/identity-core
-# Replace these example hostnames with the actual approved provider endpoints.
 NODE_ENV=staging \
-IDENTITY_OIDC_ISSUER=https://login.customer.example \
-IDENTITY_CUSTOMER_METADATA_API_URL=https://metadata.customer.example \
+TRADEMATE_IDENTITY_DATABASE_URL="$TRADEMATE_IDENTITY_DATABASE_URL" \
+TRADEMATE_IDENTITY_PGSSLMODE=verify-full \
+TRADEMATE_IDENTITY_PGSSLROOTCERT=/secure/path/trademate-postgres-ca.pem \
 IDENTITY_SIGNER_URL=https://signer.metadusk.example \
-IDENTITY_RATE_LIMIT_REDIS_URL=rediss://redis.customer.example:6380 \
 npm run qualify:provider-egress
 ```
 
-The command fetches the OIDC discovery document over a pinned IPv6 address, checks issuer equality, resolves every advertised OIDC endpoint plus metadata, signer and Redis hosts to public IPv6, and emits candidate TCP /128 security-group rules. It refuses IPv4-only, private, link-local, multicast and documentation addresses. It performs no AWS or Cloudflare mutations and does not print provider credentials. The output is a point-in-time proposal only; provider IP stability and egress ownership must be reviewed before any rule is approved.
+In TradeMate mode the command resolves only the customer PostgreSQL hostname and remote signer, requires TLS `verify-full`, and emits candidate TCP rules for the resolved IPv6 addresses and actual ports. It does not print the database URL, username, password or key material. It refuses IPv4-only, private, link-local, multicast and documentation addresses. It performs no AWS or Cloudflare mutations. The output is a point-in-time proposal only.
 
-This qualification is required because the existing DII egress-only Internet Gateway provides the IPv6 path, while the temporary NAT is a compatibility bridge for IPv4-only endpoints and bootstrap. The base DII security group remains Cloudflare-only; the separate temporary SG allows HTTPS over NAT until IPv6 provider qualification and cutover are complete.
+**Current network gate:** the dedicated DII VPC has no approved private route to the TradeMate RDS network. A private RDS endpoint will not pass this public-IPv6 qualifier, and must not be made public to satisfy it. The customer database adapter cannot be production-qualified until a separately approved private connectivity design and least-privilege database security-group path exist. No peering, route, security-group or database setting is changed by this work.
+
+The base DII security group remains Cloudflare-only. The temporary NAT security group remains HTTPS-only and is not a PostgreSQL path.
