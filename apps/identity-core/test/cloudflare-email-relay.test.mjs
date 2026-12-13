@@ -1,18 +1,19 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSign, generateKeyPairSync } from 'node:crypto';
+import { createHash, createSign, generateKeyPairSync } from 'node:crypto';
 import worker from '../cloudflare/metadusk-dii-email-relay.mjs';
 
 const issuer = 'https://metadusk-identity.metadusk.workers.dev/aws-email-oidc';
 const jwksUrl = issuer + '/jwks';
 const pair = generateKeyPairSync('ec', { namedCurve: 'secp384r1' });
 const publicJwk = { ...pair.publicKey.export({ format: 'jwk' }), use: 'sig', alg: 'ES384', kid: 'test-dii-key' };
-function relayAssertion(purpose, overrides = {}) {
+function relayAssertion(purpose, overrides = {}, bodySha256 = null) {
   const now = Math.floor(Date.now() / 1000);
   const header = Buffer.from(JSON.stringify({ alg: 'ES384', typ: 'JWT', kid: publicJwk.kid })).toString('base64url');
   const payload = Buffer.from(JSON.stringify({
     iss: issuer, sub: 'metadusk-dii-identity', aud: 'metadusk-dii-email-relay',
-    purpose, iat: now, exp: now + 60, jti: 'test-jti-01234567890123456789', ...overrides,
+    purpose, iat: now, exp: now + 60, jti: 'test-jti-01234567890123456789',
+    ...(bodySha256 ? { body_sha256: bodySha256 } : {}), ...overrides,
   })).toString('base64url');
   const input = header + '.' + payload;
   const signer = createSign('SHA384');
@@ -54,13 +55,15 @@ test('relay verifies DII ES384 assertions and forwards only the allowed transact
     }
     throw new Error('Unexpected outbound request');
   });
+  const requestBody = JSON.stringify({
+    to: 'person@example.com', subject: 'Verify', text: 'Test message', purpose: 'email_verification',
+    idempotencyKey: 'dii-' + 'a'.repeat(64)
+  });
+  const bodySha256 = createHash('sha256').update(requestBody).digest('hex');
   const response = await worker.fetch(new Request('https://relay.example/send', {
     method: 'POST',
-    headers: { authorization: relayAssertion('email_verification'), 'content-type': 'application/json' },
-    body: JSON.stringify({
-      to: 'person@example.com', subject: 'Verify', text: 'Test message', purpose: 'email_verification',
-      idempotencyKey: 'dii-' + 'a'.repeat(64)
-    }),
+    headers: { authorization: relayAssertion('email_verification', {}, bodySha256), 'content-type': 'application/json' },
+    body: requestBody,
   }), env);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { accepted: true, messageId: 'resend-synthetic-message' });
@@ -142,13 +145,33 @@ test('relay fails closed when a verified-domain Metadusk sender is not configure
 });
 
 test('relay rejects malformed sender configuration before attempting Resend delivery', async () => {
+  const requestBody = JSON.stringify({
+    to: 'person@example.com', subject: 'Verify', text: 'Test message',
+    purpose: 'email_verification', idempotencyKey: 'dii-' + 'c'.repeat(64),
+  });
+  const bodySha256 = createHash('sha256').update(requestBody).digest('hex');
   const response = await worker.fetch(new Request('https://relay.example/send', {
     method: 'POST',
-    headers: { authorization: relayAssertion('email_verification'), 'content-type': 'application/json' },
-    body: JSON.stringify({
-      to: 'person@example.com', subject: 'Verify', text: 'Test message',
-      purpose: 'email_verification', idempotencyKey: 'dii-' + 'c'.repeat(64),
-    }),
+    headers: { authorization: relayAssertion('email_verification', {}, bodySha256), 'content-type': 'application/json' },
+    body: requestBody,
   }), { ...env, DII_EMAIL_FROM: 'Founder@trademate.cfd' });
   assert.equal(response.status, 503);
+});
+
+test('relay rejects a modified recipient or message body under a valid assertion', async () => {
+  const signedBody = JSON.stringify({
+    to: 'approved@example.com', subject: 'Verify', text: 'Original message',
+    purpose: 'email_verification', idempotencyKey: 'dii-' + 'd'.repeat(64),
+  });
+  const bodySha256 = createHash('sha256').update(signedBody).digest('hex');
+  const modifiedBody = JSON.stringify({
+    to: 'different@example.com', subject: 'Verify', text: 'Modified message',
+    purpose: 'email_verification', idempotencyKey: 'dii-' + 'd'.repeat(64),
+  });
+  const response = await worker.fetch(new Request('https://relay.example/send', {
+    method: 'POST',
+    headers: { authorization: relayAssertion('email_verification', {}, bodySha256), 'content-type': 'application/json' },
+    body: modifiedBody,
+  }), env);
+  assert.equal(response.status, 401);
 });
