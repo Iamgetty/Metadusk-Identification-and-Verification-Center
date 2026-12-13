@@ -170,14 +170,15 @@ export default {
       const configured = Boolean(env.RESEND_API_KEY && env.RESEND_API_KEY.startsWith("re_") && configuredSender(env));
       try {
         const keys = await getJwks(env);
+        const ready = Boolean(keys.length && configured);
         return Response.json({
-          configured: Boolean(keys.length && configured),
+          configured: ready,
           issuerConfigured: true,
           jwksAvailable: true,
           resendConfigured: configured,
           keyCount: keys.length,
           jwksUrl: oidcIssuer(env) + "/jwks"
-        });
+        }, { status: ready ? 200 : 503 });
       } catch (error) {
         return Response.json({
           configured: false,
