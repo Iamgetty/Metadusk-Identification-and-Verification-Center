@@ -1,0 +1,52 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:net';
+import { createRedisAccountSecurityRateLimiter } from '../src/redis-account-security-rate-limiter.mjs';
+
+const key = Buffer.alloc(32, 7).toString('base64url');
+
+async function withRedisReply(reply, run) {
+  const server = createServer(socket => {
+    socket.on('data', () => socket.write(reply));
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  try {
+    await run('redis://127.0.0.1:' + address.port);
+  } finally {
+    await new Promise(resolve => server.close(resolve));
+  }
+}
+
+function env(url) {
+  return {
+    IDENTITY_RATE_LIMIT_REDIS_URL: url,
+    IDENTITY_RATE_LIMIT_TENANT_ID: 'tenant-a',
+    IDENTITY_RATE_LIMIT_HMAC_KEY: key,
+  };
+}
+
+test('Redis limiter fails closed on an oversized RESP array declaration', async () => {
+  await withRedisReply('*999999\\r\\n', async url => {
+    const limiter = await createRedisAccountSecurityRateLimiter({ env: env(url) });
+    try {
+      assert.equal(await limiter({ action: 'authentication_login', subject: 'user-1', requestContext: { ipAddress: '127.0.0.1' } }), false);
+    } finally {
+      await limiter.close();
+    }
+  });
+});
+
+test('Redis limiter fails closed on a malformed bulk response terminator', async () => {
+  await withRedisReply('$1\\r\\nx! ', async url => {
+    const limiter = await createRedisAccountSecurityRateLimiter({ env: env(url) });
+    try {
+      assert.equal(await limiter({ action: 'authentication_login', subject: 'user-1', requestContext: { ipAddress: '127.0.0.1' } }), false);
+    } finally {
+      await limiter.close();
+    }
+  });
+});
