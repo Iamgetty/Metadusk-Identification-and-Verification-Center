@@ -210,6 +210,8 @@ test('first-party durable Metadusk staging preflight delegates to the durable co
 function validDelegatedProductionEnvironment(overrides = {}) {
   return {
     NODE_ENV: 'production',
+    IDENTITY_PRODUCTION_RELEASE_APPROVED: 'true',
+    IDENTITY_PRODUCTION_RELEASE_ID: 'dii-prod-release-2026-12',
     IDENTITY_RUNTIME_PROFILE: 'delegated-production',
     IDENTITY_AUTHORITY: 'customer',
     IDENTITY_PERSISTENCE: 'memory',
@@ -244,6 +246,18 @@ function validDelegatedProductionEnvironment(overrides = {}) {
     ...overrides,
   };
 }
+
+test('delegated production preflight requires explicit release identity and approval', () => {
+  const missingApproval = validate(validDelegatedProductionEnvironment({
+    IDENTITY_PRODUCTION_RELEASE_APPROVED: 'false',
+  }), '24.0.0');
+  assert.ok(missingApproval.errors.some(error => error.includes('IDENTITY_PRODUCTION_RELEASE_APPROVED')));
+
+  const missingReleaseId = validate(validDelegatedProductionEnvironment({
+    IDENTITY_PRODUCTION_RELEASE_ID: 'placeholder',
+  }), '24.0.0');
+  assert.ok(missingReleaseId.errors.some(error => error.includes('IDENTITY_PRODUCTION_RELEASE_ID')));
+});
 
 test('delegated production preflight accepts the explicit database-free customer-provider profile', () => {
   assert.deepEqual(validate(validDelegatedProductionEnvironment(), '24.0.0'), { ok: true, errors: [] });
