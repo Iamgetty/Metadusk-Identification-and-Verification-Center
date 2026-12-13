@@ -227,6 +227,9 @@ function validDelegatedProductionEnvironment(overrides = {}) {
     IDENTITY_OIDC_SESSION_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString('base64url'),
     IDENTITY_CUSTOMER_METADATA_API_URL: 'https://metadata.customer.example',
     IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'synthetic-metadata-token-'.padEnd(40, 'x'),
+    IDENTITY_RATE_LIMIT_REDIS_URL: 'rediss://rate-limit.customer.example:6380',
+    IDENTITY_RATE_LIMIT_TENANT_ID: 'launch-tenant',
+    IDENTITY_RATE_LIMIT_HMAC_KEY: Buffer.alloc(32, 11).toString('base64url'),
     IDENTITY_CUSTOMER_PROVIDER_MODULE: provider,
     IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: '',
     IDENTITY_CUSTOMER_METADATA_STORE_MODULE: metadata,
@@ -314,4 +317,24 @@ test('delegated production preflight rejects missing or unsafe OIDC and metadata
   }), '24.0.0');
   assert.ok(insecureMetadata.errors.some(error => error.includes('HTTPS origin')));
   assert.ok(insecureMetadata.errors.some(error => error.includes('at least 32 characters')));
+});
+
+test('delegated production preflight rejects unsafe or cross-tenant distributed rate-limit configuration', () => {
+  const mismatchedTenant = validate(validDelegatedProductionEnvironment({
+    IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: 'builtin:redis',
+    IDENTITY_RATE_LIMIT_TENANT_ID: 'another-tenant',
+  }), '24.0.0');
+  assert.ok(mismatchedTenant.errors.some(error => error.includes('must exactly match')));
+
+  const insecureRemoteRedis = validate(validDelegatedProductionEnvironment({
+    IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: 'builtin:redis',
+    IDENTITY_RATE_LIMIT_REDIS_URL: 'redis://redis.customer.example:6379',
+  }), '24.0.0');
+  assert.ok(insecureRemoteRedis.errors.some(error => error.includes('must use rediss:// TLS')));
+
+  const invalidKey = validate(validDelegatedProductionEnvironment({
+    IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: 'builtin:redis',
+    IDENTITY_RATE_LIMIT_HMAC_KEY: 'weak',
+  }), '24.0.0');
+  assert.ok(invalidKey.errors.some(error => error.includes('32-byte base64url')));
 });
