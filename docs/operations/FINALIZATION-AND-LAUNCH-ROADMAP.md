@@ -3,17 +3,22 @@
 **Status: active close-out plan — production is not yet approved.**  
 **Scope:** finish and launch the existing Metadusk Identity product. This roadmap replaces feature expansion as the immediate development priority; it does not authorize a merge, deployment, provider activation or production route activation.
 
-## 2026-12-12 — authoritative launch-scope correction
+## 2026-12-13 — current production-readiness correction
 
-- Initial launch scope is DII and MTS. TradeMate customer onboarding and its infrastructure are post-launch, not launch prerequisites.
-- Persona sandbox integration is complete (user-confirmed); do not repeat it.
-- Smile ID is excluded from the current launch scope.
-- The dedicated Cloudflare DII signer Worker is already configured; do not reopen key provisioning.
-- DII transactional email uses Resend through the existing Cloudflare relay, not AWS SES. The Resend API key belongs only in the Cloudflare Worker secret; the DII process must not call Resend directly. Verify the sender domain and active Worker version before enabling first-party email delivery.
-- The current evidence-backed route, Worker, CI and runtime status is recorded in [DII and MTS Launch Readiness Evidence — 2026-12-12](../release/CURRENT-LAUNCH-EVIDENCE-2026-12-12.md).
-- The 2026-12-12 read-only snapshot found the active email relay stale and test-only, and AWS runtime verification was blocked by the connected role's Organizations SCP. PR #229 now hardens the Resend relay source, but this is not evidence of a deployed Worker. DII production startup remains fail-closed; MTS production verification remains separately disabled. No production deployment or activation is authorized by this roadmap.
-- Initial DII launch uses the delegated-production profile. Metadusk first-party identity authority/account lifecycle and its PostgreSQL-coupled account-security implementation are deferred; that separate profile gap is not a blocker to the delegated-only launch.
-- TradeMate-specific deployment and customer-integration entries later in this roadmap are historical; they do not create an initial DII/MTS launch dependency.
+- Initial launch remains DII and MTS. Persona sandbox integration is complete; Smile ID is out of scope; TradeMate and MIS integrations are post-launch/optional, not launch prerequisites.
+- The owner has confirmed that provider integration and qualification work is already complete. **Gate 2 below is closed. Do not restart provider qualification or synthetic conformance as a new workstream.**
+- The dedicated Cloudflare DII signer Worker is already configured. DII email uses Resend through the Cloudflare relay; no AWS SES dependency.
+- The latest live infrastructure and runtime observations are recorded in [Production Readiness Recheck — 2026-12-13](../release/PRODUCTION-READINESS-RECHECK-2026-12-13.md). That recheck supersedes conflicting December 12 infrastructure observations.
+- Current recheck: PR #229 exact-head CI is green (12/12), staging smoke is green (2/2), and signer bundle validation passed. PR #218 is merged. PR #229 remains open, unreviewed and unmerged.
+- Current runtime recheck: the dedicated MTS production host is running and locally healthy, while its verification execution remains deliberately disabled. The dedicated DII production host is online but has no DII application container/service and its dedicated DII tunnel is inactive. DII is therefore not yet serving from its intended production origin.
+- Current Cloudflare recheck: the email relay is active but its live settings do not show the required `DII_EMAIL_FROM` binding; gateway invocation logs/traces are configured to persist; exact VPC-service-to-production-origin mapping still needs proof.
+- This is production-readiness work only. Do not reopen completed provider integration, Persona, signer provisioning, Smile ID or TradeMate onboarding. No merge, deployment, route activation or infrastructure mutation is authorized by this roadmap.
+- Initial DII launch remains delegated and database-free. Metadusk first-party identity authority/account lifecycle and its PostgreSQL-coupled account-security implementation remain deferred.
+- Historical TradeMate-specific deployment and customer-integration entries later in this roadmap do not create an initial DII/MTS launch dependency.
+
+## 2026-12-12 — historical launch-scope correction
+
+The December 12 evidence register is retained as a historical snapshot. Where its deployment, email-relay or AWS-access statements conflict with the December 13 recheck above, use the newer recheck.
 
 ## Product and architecture baseline
 
@@ -53,18 +58,11 @@ Only the following work should receive roadmap priority until launch.
 
 **Exit evidence:** reviewed, integrated candidate; current independent approval; all required exact-head checks green; no unresolved merge conflicts or release-blocking findings.
 
-### Gate 2 — Qualify the four real production integrations
+### Gate 2 — Provider integration and qualification (closed)
 
-Use an isolated synthetic tenant against approved non-production provider endpoints or CI fixtures. Do not use production customer data or credentials, and do not make TradeMate a launch prerequisite.
+**Closed by project-owner confirmation:** provider integration, provider conformance and the associated qualification work have already been completed. Do not repeat this work or treat synthetic conformance as a new launch blocker. Preserve the existing evidence and reopen this gate only if a concrete production-readiness test demonstrates a regression or missing acceptance artifact.
 
-- [ ] Customer identity provider: authentication, session verification/expiry/revocation, account-security delegation, tenant isolation, failure behavior and provider-side health.
-- [ ] Customer metadata store: application/organisation/service-identity/federation registries, OAuth/OIDC state, atomic single-use operations, consent cascade, token revocation, restart durability and cross-instance concurrency.
-- [ ] Signing provider: Ed25519 signing and verification, non-exportable key custody, key rotation/overlap, emergency revocation, least privilege, outage behavior and recovery.
-- [ ] Distributed rate limiter: atomic limits across instances, abuse/recovery coverage, outage behavior and fail-closed semantics.
-- [ ] Run the repository's real-provider conformance commands against the supplied non-production implementations; retain redacted reports and independent review.
-- [ ] Verify all four integrations use the same tenant boundary where required and no credential, token, recovery secret or private key is persisted by Metadusk Identity.
-
-**Exit evidence:** named providers and owners; versioned configurations; successful isolated conformance reports; restart/multi-instance tests; failure-mode evidence; approved key custody and rate-limit design.
+**Exit status:** completed per the existing project record and owner confirmation. The remaining work is production deployment readiness, end-to-end origin/routing verification, release review and the applicable security/privacy/operational release acceptance.
 
 ### Gate 3 — Qualify the actual deployment
 
