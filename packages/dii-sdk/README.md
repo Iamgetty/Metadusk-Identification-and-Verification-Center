@@ -30,6 +30,37 @@ const organisations = await dii.listOrganisations();
 const catalogue = await dii.getAuthorizationCatalogue();
 ```
 
+## Application and organisation administration
+
+Application owners can update granted scopes, rotate a confidential application's secret, and revoke an application. Organisation administrators can manage memberships and organisation-scoped service identities. These operations are authorized by DII against the authenticated identity's organisation permissions.
+
+```ts
+await dii.updateApplicationScopes(applicationId, ['openid', 'profile']);
+const rotatedApplication = await dii.rotateApplicationSecret(applicationId);
+await dii.revokeApplication(applicationId);
+
+const members = await dii.listOrganisationMembers(organisationId);
+await dii.addOrganisationMember({ organisationId, identityId, role: 'member' });
+await dii.updateOrganisationMemberRole({ organisationId, identityId, role: 'admin' });
+await dii.removeOrganisationMember(organisationId, identityId);
+
+const serviceIdentities = await dii.listServiceIdentities(organisationId);
+const serviceIdentity = await dii.createServiceIdentity({
+  organisationId,
+  name: 'Build agent',
+  scopes: ['organisation:read'],
+});
+await dii.updateServiceIdentityScopes({
+  organisationId,
+  serviceIdentityId: serviceIdentity.id as string,
+  scopes: ['organisation:read'],
+});
+await dii.rotateServiceIdentitySecret(organisationId, serviceIdentity.id as string);
+await dii.revokeServiceIdentity(organisationId, serviceIdentity.id as string);
+```
+
+Secret-rotation responses contain newly issued credentials; capture them securely at creation/rotation time. The SDK does not persist secrets. Keep all calls on trusted server-side runtimes.
+
 ## Product federation
 
 Register a resource-server audience against confidential applications owned by the authenticated identity. The audience must be a canonical HTTPS origin, including its trailing slash.
