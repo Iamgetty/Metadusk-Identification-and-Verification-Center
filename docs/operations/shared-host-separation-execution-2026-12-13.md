@@ -11,10 +11,10 @@ The host and its data must remain intact until all dependencies are migrated and
 ## Current host and destination boundaries
 
 - Shared legacy host: `i-0ecdbd413082e2c08`, private address `10.80.1.64`, VPC `vpc-07d8cf9f4f9a6ea1f`.
-- DII destination foundation: separate VPC `vpc-0f70c1ea3d369e288` (`10.82.0.0/16)); two private subnets in `eu-north-1a` and `eu-north-1b`; no workload attached.
+- DII destination foundation: separate VPC `vpc-0f70c1ea3d369e288` (`10.82.0.0/16`); two private subnets in `eu-north-1a` and `eu-north-1b`; temporary NAT bridge in a dedicated public subnet; no workload attached.
 - MTS production remains in its own VPC `vpc-001e54d388e980760`. Do not move it into DII.
 - TradeMate remains in its own VPC. Its RDS security group currently permits the shared host address and its VPC has a peering route to the legacy VPC. Do not remove either until the customer adapter dependency is retired or migrated.
-- No new recurring infrastructure was provisioned.
+- A temporary NAT Gateway was provisioned after explicit user approval; it is tagged for retirement after IPv6 cutover.
 
 ## Observed workload classification
 
@@ -111,9 +111,9 @@ Added a repeatable read-only AWS verifier:
 - `apps/identity-core/deploy/production/dii-vpc-foundation-2026-12-13.json`
 - `apps/identity-core/deploy/production/README.md`
 
-A live AWS API run in `eu-north-1` completed successfully against the configured VPC. It verified the active VPC address space, both private subnets and distinct AZs, disabled public IPv4 assignment, egress-only Internet Gateway, explicit per-subnet route tables, absence of IPv4 default/NAT/IGW/peering routes, and the exact Cloudflare IPv6-only TCP/UDP 7844 egress security-group rules.
+A live AWS API run in `eu-north-1` completed successfully against the configured VPC. It verified the active VPC address space, both private subnets and distinct AZs, disabled public IPv4 assignment, egress-only Internet Gateway, explicit private route tables, temporary IPv4 default routes through the NAT Gateway, absence of direct IGW/peering routes from private subnets, and the exact Cloudflare IPv6-only TCP/UDP 7844 base security-group rules.
 
-The live check used only EC2 Describe operations and made zero mutations. It did not inspect Secrets Manager values or any identity data.
+The original foundation verification used only EC2 Describe operations. The temporary NAT bridge was provisioned separately after explicit user approval. No Secrets Manager values or identity data were inspected.
 
 This qualifies only the network foundation. It does not create or qualify an EC2 runtime, connector, application, customer provider, IAM attachment, Cloudflare VPC Service, DNS route, or production release. No runtime has been attached to the new VPC, and no additional AWS cost has been incurred by this verification.
 
@@ -134,21 +134,21 @@ The fixed SSM document reads only the existing DII production tunnel-token secre
 
 ### Current blocker: no zero-cost bootstrap path in the new VPC
 
-The new DII VPC intentionally has no NAT Gateway or Internet Gateway. It also has no Systems Manager, Secrets Manager or image-registry VPC endpoints. The current security group permits only Cloudflare tunnel egress. Therefore a newly created EC2 instance cannot currently:
+The new DII VPC now has a temporary NAT Gateway and Internet Gateway dedicated to DII. It also has no Systems Manager, Secrets Manager or image-registry VPC endpoints. The base security group permits only Cloudflare tunnel egress; a separate no-ingress temporary SG permits HTTPS-only IPv4 egress through NAT. Therefore a newly created EC2 instance can use the approved temporary path to:
 - register/manage through SSM;
 - retrieve the tunnel credential from Secrets Manager; or
 - pull its application and connector images from a registry.
 
-The image and token deployment assets are now prepared, but the host cannot be bootstrapped safely under the current network boundary without either pre-baking all required components and separately handling secret retrieval, or adding private AWS service endpoints / another approved egress mechanism. Paid endpoints or NAT are not created because recurring cost has not been approved. No EC2 instance, endpoint, image registry, tunnel route, Worker, DNS record or production workload was provisioned or changed.
+The image and token deployment assets are prepared. The NAT is available for bootstrap only after a dedicated DII host is approved and attached to the temporary egress SG. No EC2 instance, endpoint, image registry, tunnel route, Worker, DNS record or production workload was provisioned or changed.
 
 
 ## Provider egress gate discovered — 2026-12-13
 
 Added `docs/operations/DII-PRODUCTION-NETWORK-EGRESS-REQUIREMENTS.md`.
 
-The live DII security group is correctly restricted to Cloudflare tunnel TCP/UDP 7844, but this is not enough for the delegated DII process itself to reach its customer OIDC provider, metadata API, remote signer, Redis/Valkey rate limiter, or optional email API. It also cannot reach SSM, Secrets Manager, or a container registry through the current egress policy.
+The base live DII security group remains correctly restricted to Cloudflare tunnel TCP/UDP 7844. A separate temporary HTTPS-only IPv4 egress SG and NAT Gateway provide a short-lived bootstrap path for customer OIDC, metadata API, remote signer, Redis/Valkey, optional email API, SSM, Secrets Manager and the image registry. This temporary path is not the final design.
 
-No provider endpoints or stable destination CIDRs have been qualified yet. Do not broaden egress to all IPv4/IPv6 destinations. The deployment remains blocked until exact endpoint destinations and an approved management/image bootstrap path are available. Any approved egress expansion must be explicit and added to the VPC verifier's expected rules before rollout.
+No provider endpoints or stable destination CIDRs have been qualified yet. The temporary SG allows outbound TCP 443 only and is not attached to any host. Do not attach it to MTS or TradeMate. Replace it with exact IPv6 endpoint rules after qualification, then remove the NAT Gateway, EIP, public subnet, Internet Gateway, private IPv4 default routes and temporary SG.
 
 
 ## DII provider qualification and deployment hardening — 2026-12-13
