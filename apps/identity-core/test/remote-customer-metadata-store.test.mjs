@@ -8,7 +8,7 @@ const env = {
   IDENTITY_CUSTOMER_METADATA_API_URL: 'https://metadata.customer.example',
   IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'x'.repeat(48),
 };
-const json = value => new Response(JSON.stringify(value), {
+const json = value => new Response(JSON.stringify({ tenantId, ...value }), {
   status: 200,
   headers: { 'content-type': 'application/json' },
 });
