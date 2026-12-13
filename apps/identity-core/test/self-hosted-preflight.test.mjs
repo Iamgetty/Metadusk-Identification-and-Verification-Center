@@ -52,9 +52,28 @@ test('self-hosted preflight rejects configuring both or neither authentication m
   assert.ok(neither.errors.some(error => error.includes('exactly one customer authentication module')));
 });
 
-test('self-hosted preflight rejects production while the release gate is active', () => {
-  const result = validate(validEnvironment({ NODE_ENV: 'production' }), '24.0.0');
-  assert.ok(result.errors.some(error => error.includes('release-gated')));
+test('delegated production preflight requires explicit release identity and approval', () => {
+  const missing = validate(validEnvironment({ NODE_ENV: 'production' }), '24.0.0');
+  assert.ok(missing.errors.some(error => error.includes('IDENTITY_PRODUCTION_RELEASE_APPROVED')));
+  assert.ok(missing.errors.some(error => error.includes('IDENTITY_PRODUCTION_RELEASE_ID')));
+  const approved = validate(validEnvironment({
+    NODE_ENV: 'production',
+    IDENTITY_PRODUCTION_RELEASE_APPROVED: 'true',
+    IDENTITY_PRODUCTION_RELEASE_ID: 'dii-prod-release-2026-12',
+  }), '24.0.0');
+  assert.deepEqual(approved, { ok: true, errors: [] });
+});
+
+test('delegated production preflight rejects first-party authority and database configuration', () => {
+  const result = validate(validEnvironment({
+    NODE_ENV: 'production',
+    IDENTITY_PRODUCTION_RELEASE_APPROVED: 'true',
+    IDENTITY_PRODUCTION_RELEASE_ID: 'dii-prod-release-2026-12',
+    IDENTITY_AUTHORITY: 'metadusk',
+    DATABASE_URL: 'postgresql://invalid',
+  }), '24.0.0');
+  assert.ok(result.errors.some(error => error.includes('first-party Metadusk identity authority')));
+  assert.ok(result.errors.some(error => error.includes('DATABASE_URL')));
 });
 
 test('self-hosted preflight requires absolute provider paths and all delegated adapters', () => {
