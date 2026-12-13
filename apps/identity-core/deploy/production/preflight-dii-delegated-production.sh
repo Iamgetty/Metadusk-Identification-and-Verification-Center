@@ -56,7 +56,7 @@ for name in IDENTITY_ISSUER IDENTITY_TOKEN_AUDIENCES IDENTITY_CUSTOMER_TENANT_ID
   value="$(sed -n "s/^$name=//p" "$identity_env" | tail -n 1)"
   [[ -n "$value" ]] || fail "Required delegated-production setting is absent: $name"
   case "$value" in
-    *replace-with*|*inject-from-secret-manager*|*inject-32-byte*|*inject-public-only*|*example.com*|*example.workers.dev*|*your-customer-application*|*inject-from-customer-secret-manager*)
+    *replace-with*|*inject-from-secret-manager*|*inject-32-byte*|*inject-public-only*|*example.com*|*example.workers.dev*|*your-customer-application*|*inject-from-customer-secret-manager*|*customer-postgres.invalid*)
       fail "Delegated-production setting still contains a template placeholder: $name"
       ;;
   esac
