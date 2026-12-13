@@ -305,7 +305,7 @@ test('delegated production accepts only the reviewed TradeMate customer-owned Po
     IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: resolve(root, 'src/trademate-postgres-rate-limiter.mjs'),
     TRADEMATE_IDENTITY_DATABASE_URL: '',
   }), '24.0.0');
-  assert.ok(forbidden.errors.some(error => error.includes('TRADEMATE_IDENTITY_DATABASE_URL')));
+  assert.ok(forbidden.errors.some(error => error.includes('reviewed TradeMate customer adapter')));
 });
 
 test('delegated production preflight requires production HTTPS issuer, audiences and health checks', () => {
