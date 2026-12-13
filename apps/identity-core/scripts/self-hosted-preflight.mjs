@@ -206,8 +206,17 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
     if (typeof env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON !== 'string' || env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON.length > 5000) {
       errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain the bounded public signing-key set.');
     } else {
-      try { JSON.parse(env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON); }
-      catch { errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain valid JSON.'); }
+      try {
+        const publicKeys = JSON.parse(env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON);
+        if (!publicKeys || typeof publicKeys !== 'object' || isPlaceholder(publicKeys.activeKid) ||
+            !Array.isArray(publicKeys.keys) || publicKeys.keys.length < 1 || publicKeys.keys.length > 12 ||
+            !publicKeys.keys.some(key => key?.kid === publicKeys.activeKid) ||
+            publicKeys.keys.some(key => isPlaceholder(key?.kid) || isPlaceholder(key?.publicJwk?.x))) {
+          errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain a real active public signing key and a bounded key set.');
+        }
+      } catch {
+        errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain valid public-key JSON.');
+      }
     }
   }
   const configuredAuthModules = AUTH_MODULE_ENV_VARS.filter(name => typeof env[name] === 'string' && env[name].trim());
