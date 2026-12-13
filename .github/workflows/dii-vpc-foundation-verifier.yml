@@ -5,14 +5,14 @@ on:
     paths:
       - ".github/workflows/dii-vpc-foundation-verifier.yml"
       - "apps/identity-core/deploy/production/verify-dii-vpc-foundation.py"
-      - "apps/identity-core/test/verify-dii-vpc-foundation.test.py"
+      - "apps/identity-core/test/test_verify_dii_vpc_foundation.py"
   push:
     branches:
       - main
     paths:
       - ".github/workflows/dii-vpc-foundation-verifier.yml"
       - "apps/identity-core/deploy/production/verify-dii-vpc-foundation.py"
-      - "apps/identity-core/test/verify-dii-vpc-foundation.test.py"
+      - "apps/identity-core/test/test_verify_dii_vpc_foundation.py"
   workflow_dispatch:
 
 permissions:
@@ -35,5 +35,5 @@ jobs:
           python3 --version
           python3 -m unittest discover \
             --start-directory apps/identity-core/test \
-            --pattern 'verify-dii-vpc-foundation.test.py' \
+            --pattern 'test_verify_dii_vpc_foundation.py' \
             --verbose
