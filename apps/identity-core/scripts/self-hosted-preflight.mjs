@@ -53,7 +53,11 @@ function validateTrustedModulePath(errors, name, value, trustedOwnerUid) {
   }
 }
 
-function isPlaceholder(value) {\n  return typeof value !== 'string' || !value.trim() || /^(?:replace|inject|change[-_ ]?me|placeholder|todo)(?:[-_:]|$)/i.test(value.trim()) || /\\.example\\.(?:com|net|org|test)$/i.test(value.trim());\n}\n\nfunction validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid) {
+function isPlaceholder(value) {
+  return typeof value !== 'string' || !value.trim() || /^(?:replace|inject|change[-_ ]?me|placeholder|todo)(?:[-_:]|$)/i.test(value.trim()) || /\\.example\\.(?:com|net|org|test)$/i.test(value.trim());
+}
+
+function validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid) {
   const errors = [];
   const major = Number(String(nodeVersion).split('.')[0]);
   if (!Number.isInteger(major) || major < 24) errors.push('Node.js 24 or later is required.');
@@ -134,7 +138,8 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
   const production = env.NODE_ENV === 'production';
   if (!production && env.NODE_ENV !== 'staging') errors.push('Set NODE_ENV=staging or production.');
   if (production) {
-    if (env.IDENTITY_PRODUCTION_RELEASE_APPROVED !== 'true') errors.push('Production requires IDENTITY_PRODUCTION_RELEASE_APPROVED=true.');\n    if (isPlaceholder(env.IDENTITY_PRODUCTION_RELEASE_ID)) errors.push('Production release ID must not be a placeholder.');
+    if (env.IDENTITY_PRODUCTION_RELEASE_APPROVED !== 'true') errors.push('Production requires IDENTITY_PRODUCTION_RELEASE_APPROVED=true.');
+    if (isPlaceholder(env.IDENTITY_PRODUCTION_RELEASE_ID)) errors.push('Production release ID must not be a placeholder.');
     if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(env.IDENTITY_PRODUCTION_RELEASE_ID ?? '')) errors.push('Production requires a valid IDENTITY_PRODUCTION_RELEASE_ID.');
     if (env.IDENTITY_AUTHORITY === 'metadusk') errors.push('Production delegated profile cannot use first-party Metadusk identity authority.');
     for (const name of ['DATABASE_URL','IDENTITY_DATABASE_URL','IDENTITY_CUSTOMER_DATABASE_URL','TRADEMATE_IDENTITY_DATABASE_URL']) {
@@ -253,9 +258,13 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const result = validateSelfHostedEnvironment();
   if (!result.ok) {
-    process.stderr.write('Self-hosted preflight failed:\n' + result.errors.map(error => '- ' + error).join('\n') + '\n');
+    process.stderr.write('Self-hosted preflight failed:
+' + result.errors.map(error => '- ' + error).join('
+') + '
+');
     process.exitCode = 1;
   } else {
-    process.stdout.write('Self-hosted staging preflight passed. No provider modules were executed.\n');
+    process.stdout.write('Self-hosted staging preflight passed. No provider modules were executed.
+');
   }
 }
