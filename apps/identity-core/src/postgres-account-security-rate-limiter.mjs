@@ -54,13 +54,14 @@ export async function createPostgresAccountSecurityRateLimiter({
       throw new TypeError('IDENTITY_RATE_LIMIT_POSTGRES_URL or an injected PostgreSQL pool is required.');
     }
     try {
+      const ssl = postgresTlsConfiguration(connectionString, env);
       if (typeof poolFactory === 'function') {
-        pool = await poolFactory({ connectionString, env });
+        pool = await poolFactory({ connectionString, env, ssl });
       } else {
         const { Pool } = await import('pg');
         pool = new Pool({
           connectionString, max: 4, connectionTimeoutMillis: 5000, idleTimeoutMillis: 10000,
-          ssl: postgresTlsConfiguration(connectionString, env),
+          ssl,
           application_name: 'metadusk-identity-rate-limiter',
         });
       }
