@@ -89,7 +89,7 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
       if (metadataApi.protocol !== 'https:' || metadataApi.username || metadataApi.password || metadataApi.search || metadataApi.hash || metadataApi.pathname !== '/') errors.push('IDENTITY_CUSTOMER_METADATA_API_URL must be an HTTPS origin without credentials, path, query or fragment.');
     } catch { errors.push('IDENTITY_CUSTOMER_METADATA_API_URL must be a valid HTTPS origin.'); }
     const metadataToken = env.IDENTITY_CUSTOMER_METADATA_API_TOKEN;
-    if (typeof metadataToken !== 'string' || metadataToken.length < 32 || metadataToken.length > 4096 || /[\\r\\n]/.test(metadataToken)) errors.push('IDENTITY_CUSTOMER_METADATA_API_TOKEN must be a protected token of at least 32 characters.');
+    if (typeof metadataToken !== 'string' || metadataToken.length < 32 || metadataToken.length > 4096 || /[\r\n]/.test(metadataToken)) errors.push('IDENTITY_CUSTOMER_METADATA_API_TOKEN must be a protected token of at least 32 characters.');
   }
   if (!env.IDENTITY_CUSTOMER_TENANT_ID || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(env.IDENTITY_CUSTOMER_TENANT_ID)) {
     errors.push('A valid IDENTITY_CUSTOMER_TENANT_ID is required.');
