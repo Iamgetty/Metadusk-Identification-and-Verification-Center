@@ -93,6 +93,15 @@ async function smokeDiiGateway(fetchImpl) {
   const discovery = await readJson(DII_VPC_CUTOVER.gateway + '/.well-known/openid-configuration', fetchImpl);
   const expectedIssuer = DII_VPC_CUTOVER.gateway;
   if (discovery.issuer !== expectedIssuer) throw new Error('Shared gateway DII issuer discovery does not match the established hostname.');
+  const jwksUrl = new URL(discovery.jwks_uri ?? '');
+  if (jwksUrl.origin !== expectedIssuer || jwksUrl.pathname !== '/oauth2/jwks' ||
+      jwksUrl.search || jwksUrl.hash) throw new Error('Shared gateway DII discovery advertises an unexpected JWKS endpoint.');
+  const jwks = await readJson(jwksUrl.href, fetchImpl);
+  const privateFields = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k'];
+  if (!Array.isArray(jwks.keys) || jwks.keys.length < 1 || jwks.keys.length > 12 ||
+      jwks.keys.some(key => privateFields.some(field => Object.hasOwn(key, field)))) {
+    throw new Error('Shared gateway DII JWKS is empty, oversized or contains private key material.');
+  }
 }
 
 export async function qualifyAndCutoverDiiVpc({
