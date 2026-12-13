@@ -169,12 +169,9 @@ async function loadSigningKeyStore({ ephemeralPreview = false } = {}) {
 }
 
 async function main() {
-  if (process.env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK === 'true') {
+  if (process.env.NODE_ENV === 'production' || process.env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK === 'true') {
     const preflight = validateSelfHostedEnvironment();
     if (!preflight.ok) throw Object.assign(new Error('Self-hosted runtime preflight failed.'), { code: 'SELF_HOSTED_PREFLIGHT_FAILED' });
-  }
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('Production startup remains gated until approved signing-key, customer-provider, managed signing-key and production release controls are configured.');
   }
 
   const authority = process.env.IDENTITY_AUTHORITY ?? 'customer';
