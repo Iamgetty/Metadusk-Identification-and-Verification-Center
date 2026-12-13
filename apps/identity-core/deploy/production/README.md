@@ -9,7 +9,7 @@
 - IPv6 DNS resolution and TCP connectivity to `region1.v2.argotunnel.com:7844` succeeded.
 - The dedicated Cloudflare tunnel currently has no connector connections and its remote configuration is empty. No tunnel, Worker, DNS, or customer route has been changed. The tunnel token is not yet installed on the host.
 - A read-only SSM host check confirmed `/etc/metadusk-dii/secrets/cloudflare-tunnel-token` is absent and the DII connector systemd unit is not installed. The registered token-install SSM document is active, but has not completed an execution.
-- The identity API has not been deployed: the immutable DII application image and qualified customer-owned OIDC, metadata, and signer endpoints/secrets are not yet available. The current delegated deployment template still selects Redis for distributed rate limiting, but production-assurance issue #182 specifies the customer-owned PostgreSQL rate-limiter path for the first customer and explicitly rejects Redis/Valkey as a prerequisite. The runtime currently passes no PostgreSQL pool in delegated mode, so the adapter needs a separately owned customer PostgreSQL pool before the deployment template can be corrected. Do not start the Compose stack until this is implemented, tested, and the actual customer database endpoint/schema is qualified.
+- The identity API has not been deployed. The deployment template is being aligned with the already-reviewed TradeMate customer-owned PostgreSQL authentication, metadata and rate-limiter adapters; it must not select generic OIDC/remote-HTTP/Redis providers for TradeMate. The DII runtime remains memory-only and must not receive a DII database URL. The TradeMate database endpoint, CA, migration state, restricted roles and network path must be qualified from approved non-secret evidence before any provider activation. Do not start the Compose stack until PR #229 integration, exact provider configuration, restart/multi-instance behavior, tenant isolation and fail-closed checks are accepted.
 
 
 Run these read-only verifiers before attaching any workload to the dedicated DII production VPC.
@@ -42,7 +42,7 @@ This deployment definition is for the separate DII production VPC only. It is de
 ## Files
 
 - `../docker-compose.delegated-production.yml`: isolated identity API and DII-only Cloudflare connector.
-- `identity.env.example`: application provider configuration template (customer-owned providers; no DII database).
+- `identity.env.example`: TradeMate-specific customer provider configuration template (TradeMate-owned PostgreSQL adapters; no DII database).
 - `compose.env.example`: non-secret immutable image reference file.
 - `../ssm/Metadusk-DII-Install-Production-Tunnel-Token-Document.json`: fixed SSM document to install the existing DII tunnel token from the single Secrets Manager secret.
 - `bootstrap-dii-host.sh`: idempotent Amazon Linux 2023 bootstrap for Docker, pinned Docker Compose and SSM Agent; it does not retrieve secrets or start application containers.
@@ -67,7 +67,7 @@ The identity service is forced to:
 - `IDENTITY_AUTO_MIGRATE=false`;
 - `IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true`.
 
-The customer identity provider owns credentials, MFA/recovery and sessions. The customer metadata API owns durable registry/OAuth/OIDC state. The remote signer owns signing operations. The distributed rate limiter is only for rate-limit counters. No database URL is permitted. Provider secrets belong in the root-protected runtime environment file, never in this repository or image.
+TradeMate owns credentials, MFA/recovery, sessions, durable metadata/OAuth state and distributed rate-limit counters in its existing PostgreSQL database. DII uses the reviewed TradeMate authentication, metadata and rate-limiter adapters; the latter open bounded customer-owned pools with TLS verify-full. DII itself remains memory-only and has no DII database URL. The remote signer owns signing operations. Provider secrets belong in the root-protected runtime environment file, never in this repository or image.
 
 The application has no published Docker port. Cloudflare is the only intended ingress path. The connector starts only after the API passes its readiness health check.
 
@@ -100,7 +100,7 @@ Before starting any container, run:
 sudo bash apps/identity-core/deploy/production/preflight-dii-delegated-production.sh
 ```
 
-The preflight verifies root-only runtime files, local availability of both immutable images, the delegated-only provider profile, absence of DII database connection variables, and Compose syntax. It does not start, stop, restart, or modify containers.
+The preflight verifies root-only runtime files and customer CA mount, local availability of both immutable images, the delegated-only TradeMate adapter profile, TLS verify-full, key formats, absence of DII-owned database variables and Compose syntax. It does not start, stop, restart, or modify containers.
 
 The Compose file requires `DII_IMAGE` to be an immutable SHA-256 image reference. The example deliberately contains an invalid placeholder until a reviewed release artifact exists. Do not substitute a mutable tag.
 
