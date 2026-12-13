@@ -22,7 +22,8 @@
     "conformance:webauthn": "node scripts/run-customer-webauthn-conformance.mjs",
     "conformance:oidc-provider": "node scripts/run-oidc-authorization-code-conformance.mjs",
     "conformance:trademate-auth": "node scripts/run-trademate-customer-auth-conformance.mjs",
-    "conformance:signing:cloudflare": "node scripts/run-cloudflare-remote-signing-qualification.mjs"
+    "conformance:signing:cloudflare": "node scripts/run-cloudflare-remote-signing-qualification.mjs",
+    "qualify:provider-egress": "node scripts/qualify-dii-provider-egress.mjs"
   },
   "optionalDependencies": {
     "pg": "8.23.1"

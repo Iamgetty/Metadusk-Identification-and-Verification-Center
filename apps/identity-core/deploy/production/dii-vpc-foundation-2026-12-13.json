@@ -1,0 +1,42 @@
+{
+  "region": "eu-north-1",
+  "vpc_id": "vpc-0f70c1ea3d369e288",
+  "ipv4_cidr": "10.82.0.0/16",
+  "ipv6_cidr": "2a05:d016:990:7d00::/56",
+  "egress_only_igw_id": "eigw-0d1b0f9c50c12693f",
+  "subnets": [
+    {
+      "subnet_id": "subnet-07c038b441fa7ae4b",
+      "availability_zone": "eu-north-1a",
+      "ipv4_cidr": "10.82.0.0/20",
+      "ipv6_cidr": "2a05:d016:990:7d00::/64"
+    },
+    {
+      "subnet_id": "subnet-01156d5ea16f4b43c",
+      "availability_zone": "eu-north-1b",
+      "ipv4_cidr": "10.82.16.0/20",
+      "ipv6_cidr": "2a05:d016:990:7d01::/64"
+    }
+  ],
+  "security_group_id": "sg-0e7ad93007614e691",
+  "cloudflare_ipv6_ranges": [
+    "2606:4700:a0::/124",
+    "2606:4700:a8::/124"
+  ],
+  "temporary_nat": {
+    "nat_gateway_id": "nat-086203c7d2c1471c6",
+    "internet_gateway_id": "igw-046391f6fbe5322b8",
+    "public_subnet_id": "subnet-0de3b0f9c2dd08ccd",
+    "public_subnet_cidr": "10.82.32.0/24",
+    "public_subnet_az": "eu-north-1a",
+    "public_route_table_id": "rtb-0212f3309bebdc3fe",
+    "private_route_tables": [
+      "rtb-0699b7a73aa3922f8",
+      "rtb-0bb1ea40d272ec6c6"
+    ],
+    "temporary_egress_security_group_id": "sg-0db0b299a5e447d64",
+    "temporary_egress_protocol": "tcp",
+    "temporary_egress_port": 443,
+    "temporary_egress_cidr": "0.0.0.0/0"
+  }
+}

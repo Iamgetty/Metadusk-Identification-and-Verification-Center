@@ -1,0 +1,35 @@
+{
+  "schemaVersion": "2.2",
+  "description": "Install the dedicated DII Cloudflare Tunnel token from the one DII production Secrets Manager secret. Writes a root-only token file and never prints the token or starts/reconfigures services.",
+  "parameters": {},
+  "mainSteps": [
+    {
+      "action": "aws:runShellScript",
+      "name": "installDiiProductionTunnelToken",
+      "inputs": {
+        "runCommand": [
+          "set -euo pipefail",
+          "umask 077",
+          "readonly secret_id=metadusk/dii/production/cloudflare-tunnel-token",
+          "readonly secret_dir=/etc/metadusk-dii/secrets",
+          "readonly token_file=/etc/metadusk-dii/secrets/cloudflare-tunnel-token",
+          "install -d -o root -g root -m 0700 \"$secret_dir\"",
+          "tmp_file=\"${token_file}.tmp.$$\"",
+          "trap 'rm -f \"$tmp_file\"' EXIT",
+          "token_value=\"$(aws secretsmanager get-secret-value --secret-id \\\"$secret_id\\\" --query SecretString --output text)\"",
+          "printf '%s' \"$token_value\" > \"$tmp_file\"",
+          "unset token_value",
+          "token_bytes=$(wc -c < \"$tmp_file\")",
+          "if [ \"$token_bytes\" -lt 80 ] || [ \"$token_bytes\" -gt 4096 ]; then echo 'DII tunnel secret has an invalid length.' >&2; exit 42; fi",
+          "if grep -q 'PENDING_SET_CLOUDFLARE_TUNNEL_TOKEN' \"$tmp_file\"; then echo 'DII tunnel secret still contains its setup placeholder.' >&2; exit 43; fi",
+          "if grep -q '[[:cntrl:]]' \"$tmp_file\"; then echo 'DII tunnel secret contains invalid control characters.' >&2; exit 44; fi",
+          "chown root:root \"$tmp_file\"",
+          "chmod 0400 \"$tmp_file\"",
+          "mv -f \"$tmp_file\" \"$token_file\"",
+          "trap - EXIT",
+          "echo 'DII tunnel token installed with root-only permissions; value suppressed.'"
+        ]
+      }
+    }
+  ]
+}
