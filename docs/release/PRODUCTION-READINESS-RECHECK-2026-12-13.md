@@ -78,7 +78,7 @@ All checks below were read-only. SSM was used only for service status, local hea
 
 - The older shared DII/MTS host remains running and is connected to `metadusk-identity-vpc`. Its Docker inventory includes staging, preview, qualification, Persona sandbox, customer-specific test, local PostgreSQL and Mailpit containers; some containers report unhealthy.
 - That EC2 instance is tagged `Environment=production` despite hosting this mixed non-production/test inventory. Confirm it is not used as the production DII/MTS origin and reconcile the environment classification before accepting production isolation.
-- The AWS account's two ECR repositories are TradeMate repositories; no DII/MTS ECR repository or image was returned. MTS's running image is present locally on its production host. Its immutable artifact provenance and deployment-to-source attestation were not verified in this pass.
+- The AWS account's two ECR repositories are TradeMate repositories; no DII/MTS ECR repository or image was returned. MTS's running local image tag includes commit `53aec2321eaa17d9c0c5831ceef5574c3e668c2a`, which resolves to the repository commit that updates the MTS production artifact release template. The local image ID is `sha256:44c4bd9fd8cfc50a2868880a59d51c681467cb58ca4871dcc33c25de114ca9f7`, but it has no registry repo digest or OCI labels. The source commit is therefore identifiable, but a signed build/provenance attestation tying this exact image digest to that source and its SBOM was not verified in this pass.
 - The TradeMate RDS database is available but is not a DII/MTS launch dependency. No DII/MTS database requirement is introduced by this observation.
 
 ## 5. Current production-readiness disposition
