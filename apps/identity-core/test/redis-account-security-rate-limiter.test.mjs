@@ -30,7 +30,7 @@ function env(url) {
 }
 
 test('Redis limiter fails closed on an oversized RESP array declaration', async () => {
-  await withRedisReply('*999999\\r\\n', async url => {
+  await withRedisReply('*999999\r\n', async url => {
     const limiter = await createRedisAccountSecurityRateLimiter({ env: env(url) });
     try {
       assert.equal(await limiter({ action: 'authentication_login', subject: 'user-1', requestContext: { ipAddress: '127.0.0.1' } }), false);
@@ -41,10 +41,21 @@ test('Redis limiter fails closed on an oversized RESP array declaration', async 
 });
 
 test('Redis limiter fails closed on a malformed bulk response terminator', async () => {
-  await withRedisReply('$1\\r\\nx! ', async url => {
+  await withRedisReply('$1\r\nx! ', async url => {
     const limiter = await createRedisAccountSecurityRateLimiter({ env: env(url) });
     try {
       assert.equal(await limiter({ action: 'authentication_login', subject: 'user-1', requestContext: { ipAddress: '127.0.0.1' } }), false);
+    } finally {
+      await limiter.close();
+    }
+  });
+});
+
+test('Redis limiter accepts a valid integer response from Redis', async () => {
+  await withRedisReply(':1\r\n', async url => {
+    const limiter = await createRedisAccountSecurityRateLimiter({ env: env(url) });
+    try {
+      assert.equal(await limiter({ action: 'authentication_login', subject: 'user-1', requestContext: { ipAddress: '127.0.0.1' } }), true);
     } finally {
       await limiter.close();
     }
