@@ -15,6 +15,11 @@ async function readJsonResponse(response) {
     await response.body?.cancel().catch(() => undefined);
     throw new Error('OIDC provider response exceeds the permitted size.');
   }
+  const contentType = response.headers?.get('content-type') ?? '';
+  if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error('OIDC provider response must use application/json.');
+  }
   if (!response.body || typeof response.body.getReader !== 'function') {
     throw new Error('OIDC provider response body is unavailable.');
   }
