@@ -22,7 +22,7 @@ function fixture(audience, azp) {
     async saveOidcLoginState(key, record) { savedNonce = record.nonce; state.set(key, record); },
     async consumeOidcLoginState(key) { const value = state.get(key); state.delete(key); return value ?? null; },
     async saveOidcIdentity(subject, record) { calls.push(['identity', subject, record]); },
-    async saveOidcSession(key, record, expiresAt) { calls.push(['session', key, record, expiresAt]); sessions.set(key, { ...record, expiresAt }); },
+    async saveOidcSession(key, record, expiresAt) { calls.push(['session', key, record, expiresAt]); sessions.set(key, { ...record }); },
     async getOidcSession(key) { return sessions.get(key) ?? null; },
     async deleteOidcSession(key) { return sessions.delete(key); },
     async getOidcIdentity() { return null; },
