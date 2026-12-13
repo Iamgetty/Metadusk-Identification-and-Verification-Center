@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { createConnection } from 'node:net';
+import { createConnection, isIP } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
 
 export const REDIS_RATE_LIMITER_CONTRACT_VERSION = '1.0.0';
@@ -112,7 +112,7 @@ function parseResp(buffer, offset = 0, depth = 0) {
 }
 function createRedisRespClient(url) {
   const parsed = new URL(url);
-  const host = parsed.hostname, port = Number(parsed.port || (parsed.protocol === 'rediss:' ? 6380 : 6379));
+  const host = parsed.hostname.replace(/^\[|\]$/g, ''), port = Number(parsed.port || (parsed.protocol === 'rediss:' ? 6380 : 6379));
   const database = parsed.pathname.length > 1 ? Number(parsed.pathname.slice(1)) : 0;
   if (!Number.isInteger(port) || port < 1 || port > 65535 || !Number.isSafeInteger(database) || database < 0) throw new TypeError('Redis URL port or database is invalid.');
   const auth = parsed.password ? (parsed.username ? ['AUTH', decodeURIComponent(parsed.username), decodeURIComponent(parsed.password)] : ['AUTH', decodeURIComponent(parsed.password)]) : null;
@@ -125,7 +125,7 @@ function createRedisRespClient(url) {
     return new Promise((resolve, reject) => {
       let buffer = Buffer.alloc(0), completed = 0, finalValue;
       const socket = parsed.protocol === 'rediss:'
-        ? tlsConnect({ host, port, servername: host, rejectUnauthorized: true })
+        ? tlsConnect({ host, port, ...(isIP(host) === 0 ? { servername: host } : {}), rejectUnauthorized: true })
         : createConnection({ host, port });
       let settled = false;
       const finish = (error, value) => {
@@ -169,7 +169,9 @@ export async function createRedisAccountSecurityRateLimiter({ env = process.env,
   const url = env.IDENTITY_RATE_LIMIT_REDIS_URL;
   if (typeof url !== 'string' || !/^rediss?:\/\//.test(url)) throw new TypeError('IDENTITY_RATE_LIMIT_REDIS_URL must be a redis:// or rediss:// URL.');
   const parsedUrl = new URL(url);
-  if (parsedUrl.protocol === 'redis:' && !['localhost','127.0.0.1','::1'].includes(parsedUrl.hostname)) {
+  if (parsedUrl.search || parsedUrl.hash) throw new TypeError('Redis URL must not include query parameters or fragments.');
+  const redisHost = parsedUrl.hostname.replace(/^\[|\]$/g, '');
+  if (parsedUrl.protocol === 'redis:' && !['localhost','127.0.0.1','::1'].includes(redisHost)) {
     throw new TypeError('Remote Redis rate-limit endpoints must use rediss:// TLS.');
   }
   const tenantId = env.IDENTITY_RATE_LIMIT_TENANT_ID;
