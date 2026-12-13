@@ -155,6 +155,11 @@ Resources:
             Principal: '*'
             Action: s3:GetBucketLocation
             Resource: !GetAtt MtsArtifactBucket.Arn
+          - Sid: AllowRegionalSsmAgentUpdateDownloads
+            Effect: Allow
+            Principal: '*'
+            Action: s3:GetObject
+            Resource: arn:aws:s3:::amazon-ssm-eu-north-1/*
   MtsManagementEndpointSecurityGroup:
     Type: AWS::EC2::SecurityGroup
     Condition: ShouldCreateMtsManagementEndpoints

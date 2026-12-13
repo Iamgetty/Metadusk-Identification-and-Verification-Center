@@ -59,6 +59,26 @@ jobs:
           IDENTITY_SIGNING_KEY_PROVIDER_MODULE: /etc/metadusk-identity-github-staging/providers.mjs
           IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: /etc/metadusk-identity-github-staging/providers.mjs
         run: node scripts/self-hosted-preflight.mjs
+      - name: Validate explicitly approved database-free production profile with synthetic adapters
+        working-directory: apps/identity-core
+        env:
+          NODE_ENV: production
+          PORT: "8788"
+          HOST: 127.0.0.1
+          IDENTITY_SELF_HOSTED_NETWORK_MODE: systemd
+          IDENTITY_ISSUER: https://identity.production.invalid
+          IDENTITY_TOKEN_AUDIENCES: https://synthetic-api.production.invalid
+          IDENTITY_PERSISTENCE: memory
+          IDENTITY_AUTO_MIGRATE: "false"
+          IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: "true"
+          IDENTITY_PRODUCTION_RELEASE_APPROVED: "true"
+          IDENTITY_PRODUCTION_RELEASE_ID: github-actions-dii-prod-qualification
+          IDENTITY_CUSTOMER_TENANT_ID: github-actions-synthetic-tenant
+          IDENTITY_CUSTOMER_PROVIDER_MODULE: /etc/metadusk-identity-github-staging/providers.mjs
+          IDENTITY_CUSTOMER_METADATA_STORE_MODULE: /etc/metadusk-identity-github-staging/providers.mjs
+          IDENTITY_SIGNING_KEY_PROVIDER_MODULE: /etc/metadusk-identity-github-staging/providers.mjs
+          IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: /etc/metadusk-identity-github-staging/providers.mjs
+        run: node scripts/self-hosted-preflight.mjs
       - name: Start isolated Identity Core staging runtime and exercise HTTP endpoints
         working-directory: apps/identity-core
         env:
@@ -159,6 +179,58 @@ jobs:
           assert.equal(afterLogout.status, 401, 'revoked session must no longer authenticate');
           process.stdout.write('PASS: liveness, readiness, OIDC discovery, public-only JWKS, synthetic customer login, authenticated identity, unauthenticated denial, logout and revocation.\\n');
           NODE
+      - name: Start and smoke-test explicitly approved database-free production runtime
+        working-directory: apps/identity-core
+        env:
+          NODE_ENV: production
+          PORT: "8788"
+          HOST: 127.0.0.1
+          IDENTITY_SELF_HOSTED_NETWORK_MODE: systemd
+          IDENTITY_ISSUER: https://identity.production.invalid
+          IDENTITY_TOKEN_AUDIENCES: https://synthetic-api.production.invalid
+          IDENTITY_PERSISTENCE: memory
+          IDENTITY_AUTO_MIGRATE: "false"
+          IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: "true"
+          IDENTITY_PRODUCTION_RELEASE_APPROVED: "true"
+          IDENTITY_PRODUCTION_RELEASE_ID: github-actions-dii-prod-runtime-smoke
+          IDENTITY_CUSTOMER_TENANT_ID: github-actions-synthetic-tenant
+          IDENTITY_CUSTOMER_PROVIDER_MODULE: /etc/metadusk-identity-github-staging/providers.mjs
+          IDENTITY_CUSTOMER_METADATA_STORE_MODULE: /etc/metadusk-identity-github-staging/providers.mjs
+          IDENTITY_SIGNING_KEY_PROVIDER_MODULE: /etc/metadusk-identity-github-staging/providers.mjs
+          IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: /etc/metadusk-identity-github-staging/providers.mjs
+        run: |
+          set -euo pipefail
+          node src/index.mjs > /tmp/metadusk-identity-production.log 2>&1 &
+          server_pid=$!
+          cleanup() {
+            kill -TERM "$server_pid" 2>/dev/null || true
+            for _ in $(seq 1 20); do
+              if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+              sleep 1
+            done
+            kill -KILL "$server_pid" 2>/dev/null || true
+            wait "$server_pid" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          const origin = 'http://127.0.0.1:8788';
+          let ready = false;
+          for (let attempt = 0; attempt < 40; attempt++) {
+            try {
+              const response = await fetch(origin + '/health/ready', { signal: AbortSignal.timeout(1000) });
+              if (response.ok) { ready = true; break; }
+            } catch {}
+            await new Promise(resolve => setTimeout(resolve, 500));
+          }
+          assert.equal(ready, true, 'approved production runtime did not become ready');
+          const discovery = await (await fetch(origin + '/.well-known/openid-configuration')).json();
+          assert.equal(discovery.issuer, 'https://identity.production.invalid');
+          const jwks = await (await fetch(origin + '/oauth2/jwks')).json();
+          assert.equal(jwks.keys.length, 1);
+          assert.equal(jwks.keys[0].crv, 'Ed25519');
+          process.stdout.write('PASS: approved database-free production runtime starts, becomes ready, and serves OIDC discovery and public JWKS.\\n');
+          NODE
       - name: Show sanitized startup diagnostics on failure
         if: failure()
         run: |
@@ -201,3 +273,39 @@ jobs:
       - name: Run unit and real PostgreSQL integration tests
         working-directory: apps/identity-core
         run: npm test
+
+  delegated-production-image:
+    name: Build and inspect database-free DII production image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out reviewed candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build DII runtime image
+        working-directory: apps/identity-core
+        run: docker build --pull --file Dockerfile --tag metadusk-dii:ci .
+      - name: Verify runtime image security and required adapters
+        run: |
+          set -euo pipefail
+          docker image inspect metadusk-dii:ci | node --input-type=commonjs -e '
+            const assert = require("node:assert/strict");
+            let input = "";
+            process.stdin.setEncoding("utf8");
+            process.stdin.on("data", chunk => input += chunk);
+            process.stdin.on("end", () => {
+              const image = JSON.parse(input)[0];
+              assert.equal(image.Config.User, "node");
+              assert.ok(image.Config.ExposedPorts["8788/tcp"]);
+              assert.ok(image.Config.Entrypoint.includes("scripts/start-runtime.sh"));
+              assert.ok(image.Config.Healthcheck);
+              console.log("PASS: non-root DII image, expected listener, startup preflight and healthcheck.");
+            });
+          '
+          docker run --rm --entrypoint node metadusk-dii:ci -p 'process.versions.node.split(".")[0]' | grep -qx 24
+          docker run --rm --entrypoint sh metadusk-dii:ci -ec '
+            test -f /app/adapters/http-customer-metadata-store.mjs
+            test -f /app/adapters/http-distributed-rate-limiter.mjs
+            test -f /app/src/oidc-authorization-code-provider.mjs
+            test ! -e /app/.env
+            echo "PASS: delegated production adapters are packaged; no local .env file is present."
+          '
