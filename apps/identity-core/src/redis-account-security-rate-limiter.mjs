@@ -63,7 +63,7 @@ function parseResp(buffer, offset = 0, depth = 0) {
   if (offset >= buffer.length) return null;
   if (depth > 4) throw new Error('Redis response nesting is invalid.');
   const type = String.fromCharCode(buffer[offset]);
-  const lineEnd = buffer.indexOf('\\r\\n', offset);
+  const lineEnd = buffer.indexOf('\r\n', offset);
   if (lineEnd < 0) {
     if (buffer.length - offset > 128) throw new Error('Redis response line is too long.');
     return null;
@@ -73,13 +73,13 @@ function parseResp(buffer, offset = 0, depth = 0) {
   const nextLine = lineEnd + 2;
   if (type === '+' || type === '-') return { value: line, error: type === '-', next: nextLine };
   if (type === ':') {
-    if (!/^-?\\d+$/.test(line)) throw new Error('Redis integer response is invalid.');
+    if (!/^-?\d+$/.test(line)) throw new Error('Redis integer response is invalid.');
     const value = Number(line);
     if (!Number.isSafeInteger(value)) throw new Error('Redis integer response is out of range.');
     return { value, next: nextLine };
   }
   if (type === '$') {
-    if (!/^-?\\d+$/.test(line)) throw new Error('Redis bulk length is invalid.');
+    if (!/^-?\d+$/.test(line)) throw new Error('Redis bulk length is invalid.');
     const length = Number(line);
     if (length === -1) return { value: null, next: nextLine };
     if (!Number.isSafeInteger(length) || length < 0 || length > MAX_RESP_BULK_BYTES) {
@@ -91,7 +91,7 @@ function parseResp(buffer, offset = 0, depth = 0) {
     return { value: buffer.toString('utf8', nextLine, end), next: end + 2 };
   }
   if (type === '*') {
-    if (!/^-?\\d+$/.test(line)) throw new Error('Redis array length is invalid.');
+    if (!/^-?\d+$/.test(line)) throw new Error('Redis array length is invalid.');
     const count = Number(line);
     if (count === -1) return { value: null, next: nextLine };
     if (!Number.isSafeInteger(count) || count < 0 || count > MAX_RESP_ARRAY_ITEMS) {
