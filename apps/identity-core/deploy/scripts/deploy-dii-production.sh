@@ -63,7 +63,7 @@ COMMITTED=false
 
 rollback() {
   status=$?
-  trap - ERR
+  trap - EXIT
   if [[ "$COMMITTED" == "true" ]]; then
     echo "DII deployment failed; restoring the previous image configuration." >&2
     mv "$BACKUP" "$IMAGE_ENV"
@@ -78,7 +78,7 @@ rollback() {
   rm -f "$CANDIDATE"
   exit "$status"
 }
-trap rollback ERR
+trap rollback EXIT
 
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "${IMAGE%%/*}"
 docker pull "$IMAGE"
@@ -101,5 +101,5 @@ done
 curl --fail --silent --show-error --max-time 5 http://127.0.0.1:8788/health/ready >/dev/null
 
 rm -f "$BACKUP"
-trap - ERR
+trap - EXIT
 echo "DII release $RELEASE_ID is healthy on the dedicated host."
