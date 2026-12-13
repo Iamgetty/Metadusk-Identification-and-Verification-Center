@@ -5,7 +5,7 @@ import { createOidcAuthorizationCodeProvider } from '../src/oidc-authorization-c
 
 const TENANT_PATTERN = /^mdi-conformance-[a-z0-9][a-z0-9-]{0,80}$/;
 const SUBJECT_PATTERN = /^(?:synthetic|conformance)-[A-Za-z0-9._:-]{1,100}$/;
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', '[::1]', 'localhost']);
+const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', '[::1]']);
 
 function required(name) {
   const value = process.env[name];
@@ -22,8 +22,8 @@ function callbackConfiguration(env) {
   if (env.IDENTITY_OIDC_ALLOW_LOOPBACK_REDIRECT !== 'true') {
     throw new Error('Set IDENTITY_OIDC_ALLOW_LOOPBACK_REDIRECT=true only for this staging/test conformance run.');
   }
-  const port = Number(redirect.port || 80);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('The OIDC loopback callback port is invalid.');
+  const port = Number(redirect.port);
+  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error('The OIDC loopback callback must use an explicit unprivileged port.');
   const host = redirect.hostname.replace(/^\[|\]$/g, '');
   return { redirect, host, port, path: redirect.pathname };
 }
@@ -112,7 +112,8 @@ async function main() {
     process.stdout.write(login.authorizationUrl + '\n');
     process.stdout.write('Waiting for the registered loopback callback (maximum five minutes)...\n');
 
-    const callbackResult = await waitForCallback(server, callback.path);
+    const callbackPromise = waitForCallback(server, callback.path);
+    const callbackResult = await callbackPromise;
     const result = await provider.completeLogin(callbackResult);
     sessionToken = result?.sessionToken;
     if (typeof sessionToken !== 'string' || result.identity?.subject !== expectedSubject ||
@@ -124,6 +125,9 @@ async function main() {
     if (!verified || verified.subject !== expectedSubject || Date.parse(verified.expiresAt) <= Date.now()) {
       throw new Error('The OIDC provider did not verify the issued synthetic session.');
     }
+
+    const replayRejected = await provider.completeLogin(callbackResult).then(() => false, () => true);
+    if (!replayRejected) throw new Error('The OIDC provider accepted a replayed authorization state.');
 
     const identity = await provider.getIdentity(expectedSubject);
     if (!identity || identity.subject !== expectedSubject || identity.status !== 'active') {
@@ -142,6 +146,7 @@ async function main() {
         'customer-metadata-health',
         'oidc-discovery-and-jwks-health',
         'authorization-code-pkce-login',
+        'single-use-authorization-state-replay-rejection',
         'issuer-audience-signature-and-nonce-validation',
         'synthetic-identity-persistence',
         'session-verification',
