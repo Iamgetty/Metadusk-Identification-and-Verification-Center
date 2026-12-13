@@ -23,7 +23,8 @@
     "conformance:oidc-provider": "node scripts/run-oidc-authorization-code-conformance.mjs",
     "conformance:trademate-auth": "node scripts/run-trademate-customer-auth-conformance.mjs",
     "conformance:signing:cloudflare": "node scripts/run-cloudflare-remote-signing-qualification.mjs",
-    "qualify:production": "node scripts/qualify-production-providers.mjs"
+    "qualify:production": "node scripts/qualify-production-providers.mjs",
+    "qualify:vpc-cutover": "node deploy/scripts/qualify-dii-vpc-cutover.mjs"
   },
   "optionalDependencies": {
     "pg": "8.23.1"
