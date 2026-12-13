@@ -60,6 +60,8 @@ def validate(bundle):
         raise ValueError("Only the delegated production profile is accepted")
     if bundle["IDENTITY_PERSISTENCE"] != "memory" or bundle["IDENTITY_AUTO_MIGRATE"] != "false":
         raise ValueError("DII production must remain database-free")
+    if bundle["PORT"] != "8788" or bundle["IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK"] != "true":
+        raise ValueError("DII production port and dependency health checks must remain fixed")
     if bundle["IDENTITY_CUSTOMER_PROVIDER_MODULE"] != "builtin:oidc":
         raise ValueError("The approved launch profile requires customer-owned OIDC")
     if bundle["IDENTITY_CUSTOMER_METADATA_STORE_MODULE"] != "/app/adapters/http-customer-metadata-store.mjs":
@@ -99,6 +101,8 @@ def validate(bundle):
         raise ValueError("Customer metadata API token is too short")
     if len(bundle["IDENTITY_DISTRIBUTED_RATE_LIMITER_TOKEN"]) < 32:
         raise ValueError("Distributed rate-limiter token is too short")
+    if not bundle["IDENTITY_OIDC_CLIENT_ID"] or len(bundle["IDENTITY_OIDC_CLIENT_ID"]) > 256:
+        raise ValueError("Customer OIDC client ID is invalid")
     if len(bundle["IDENTITY_OIDC_CLIENT_SECRET"]) < 1:
         raise ValueError("Customer OIDC client secret is missing")
     if not re.fullmatch(r"[A-Za-z0-9._:-]{1,128}", bundle["IDENTITY_CUSTOMER_TENANT_ID"]):
@@ -110,8 +114,8 @@ def validate(bundle):
         key = base64.urlsafe_b64decode(bundle["IDENTITY_OIDC_SESSION_ENCRYPTION_KEY"] + "=" * (-len(bundle["IDENTITY_OIDC_SESSION_ENCRYPTION_KEY"]) % 4))
     except Exception as exc:
         raise ValueError("OIDC session encryption key is invalid") from exc
-    if len(key) != 32:
-        raise ValueError("OIDC session encryption key must decode to 32 bytes")
+    if len(key) != 32 or base64.urlsafe_b64encode(key).decode().rstrip("=") != bundle["IDENTITY_OIDC_SESSION_ENCRYPTION_KEY"]:
+        raise ValueError("OIDC session encryption key must be canonical base64url for exactly 32 bytes")
     try:
         public_keys = json.loads(bundle["IDENTITY_SIGNING_PUBLIC_KEYS_JSON"])
     except Exception as exc:
