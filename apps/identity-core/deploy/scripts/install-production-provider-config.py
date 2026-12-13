@@ -154,9 +154,9 @@ def main():
         bundle = json.loads(result.stdout)
         validate(bundle)
         content = (
-            "IDENTITY_PRODUCTION_RELEASE_APPROVED=false\\n"
-            "IDENTITY_PRODUCTION_RELEASE_ID=qualification-only\\n"
-            + "".join(key + "=" + env_quote(bundle[key]) + "\\n" for key in REQUIRED_KEYS)
+            "IDENTITY_PRODUCTION_RELEASE_APPROVED=false\n"
+            "IDENTITY_PRODUCTION_RELEASE_ID=qualification-only\n"
+            + "".join(key + "=" + env_quote(bundle[key]) + "\n" for key in REQUIRED_KEYS)
         )
         fd, temp_name = tempfile.mkstemp(prefix=".identity.env.", dir=str(DESTINATION.parent))
         try:
