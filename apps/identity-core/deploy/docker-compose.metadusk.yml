@@ -77,29 +77,6 @@ services:
         max-size: "5m"
         max-file: "3"
 
-  mailpit:
-    image: axllent/mailpit:v1.27.8
-    container_name: metadusk-dii-mailpit
-    environment:
-      MP_MAX_MESSAGES: "200"
-      MP_DATABASE: /tmp/mailpit.db
-    networks:
-      - identity-private
-    tmpfs:
-      - /tmp:rw,noexec,nosuid,nodev,size=32m
-    mem_limit: 96m
-    memswap_limit: 96m
-    cpus: 0.25
-    pids_limit: 64
-    security_opt:
-      - no-new-privileges:true
-    restart: unless-stopped
-    logging:
-      driver: json-file
-      options:
-        max-size: "5m"
-        max-file: "2"
-
   dii-email-egress:
     image: node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
     container_name: metadusk-dii-email-egress
@@ -159,10 +136,8 @@ services:
       IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: "true"
       IDENTITY_SIGNING_KEY_PROVIDER_MODULE: /opt/metadusk-identity-staging/signing-key-provider.mjs
       IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: /opt/metadusk-identity-staging/account-security-rate-limiter.mjs
-      IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE: builtin:resend
+      IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE: builtin:cloudflare-relay
       IDENTITY_STAGING_SIGNING_PRIVATE_KEY_FILE: /var/lib/metadusk-identity/signing-key.pem
-      IDENTITY_STAGING_SMTP_HOST: mailpit
-      IDENTITY_STAGING_SMTP_PORT: "1025"
       HOST: 0.0.0.0
       PORT: 8788
       NODE_OPTIONS: --max-old-space-size=384
@@ -171,11 +146,10 @@ services:
         condition: service_completed_successfully
       identity-db:
         condition: service_healthy
-      mailpit:
-        condition: service_started
+      dii-email-egress:
+        condition: service_healthy
     networks:
       - identity-private
-      - identity-egress
     volumes:
       - ./staging:/opt/metadusk-identity-staging:ro
       - /var/lib/metadusk-identity:/var/lib/metadusk-identity:ro
