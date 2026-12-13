@@ -94,13 +94,26 @@ Use TLS, private network access, and a dedicated ACL user limited to the require
 
 The PostgreSQL metadata schema is provided at `apps/identity-core/sql/customer-metadata-store.sql` for customer-controlled application. Runtime startup never runs this schema. Use a customer-owned staging database and a synthetic tenant when qualifying the adapter.
 
-## 6. OIDC provider conformance
+## 6. PostgreSQL distributed rate limiter (optional alternative)
+
+Set:
+
+- `IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE=builtin:postgres`
+- `IDENTITY_RATE_LIMIT_POSTGRES_URL=<customer-owned PostgreSQL URL>` (omit only when a trusted pool is injected by the hosting runtime)
+- `IDENTITY_RATE_LIMIT_TENANT_ID=<customer tenant>`
+- `IDENTITY_RATE_LIMIT_HMAC_KEY=<32-byte base64url key>`
+
+Apply `apps/identity-core/sql/customer-postgres-rate-limiter.sql` manually as the customer database owner. Grant the runtime role only the required table access; do not grant schema ownership or migration privileges. DII never creates this table or applies migrations. The adapter uses atomic transactional counter updates, HMACs tenant/action/scope/subject identifiers before storage, requires the rate-limit tenant to match the configured customer tenant, and fails closed on storage errors. Remote database connections retain TLS certificate and hostname verification; use `IDENTITY_POSTGRES_SSL_CA` or `IDENTITY_POSTGRES_SSL_CA_FILE` for the customer CA and `IDENTITY_POSTGRES_SSL_SERVERNAME` when a TCP proxy hostname differs from the certificate hostname. Schedule `limiter.cleanupExpired()` under the customer's retention policy. The customer owns backups, availability, credentials, grants and cleanup scheduling.
+
+Use either Redis/Valkey or PostgreSQL for distributed counters; do not configure both unless an explicit design requires separate controls. The PostgreSQL limiter is optional and does not change DII's database-free core or make a database a launch dependency.
+
+## 7. OIDC provider conformance
 
 Run `npm run conformance:oidc-provider` only against a staging/test issuer and a reserved synthetic tenant. Set `NODE_ENV=staging` (or `test`), `IDENTITY_OIDC_CONFORMANCE_APPROVED=true`, `IDENTITY_OIDC_ALLOW_LOOPBACK_REDIRECT=true`, `IDENTITY_CUSTOMER_TENANT_ID=mdi-conformance-<unique>`, `IDENTITY_OIDC_CONFORMANCE_EXPECTED_SUBJECT=<synthetic-subject>`, and `IDENTITY_OIDC_REDIRECT_URI=http://127.0.0.1:<port>/callback`. The normal HTTPS requirement remains in force outside this explicitly approved loopback conformance mode.
 
 The runner opens a local callback listener, prints the authorization URL, and waits for an operator to authenticate with the synthetic test account. It then checks authorization-code + PKCE, one-time state, nonce and ID-token signature, userinfo subject matching, durable session verification, and revocation. It revokes the test session and deletes the synthetic identity snapshot. Do not use a real user's account. The customer-owned metadata database must already have the supplied schema applied.
 
-## 7. Runtime mode
+## 8. Runtime mode
 
 The generic built-in provider module values above are opt-in. For a delegated-OIDC customer, use the generic provider contracts above. Example environment configuration:
 
@@ -117,7 +130,7 @@ IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true
 The PostgreSQL URL, OIDC client secret, encryption key, KMS identifiers, Redis URL and HMAC key must be supplied through the customer's secret manager at deployment time. Never commit real values. Provider conformance must be run against isolated synthetic staging resources before the providers are qualified. Unit tests and a green CI run do not constitute real-provider qualification.
 
 
-## 8. First-party email delivery providers
+## 9. First-party email delivery providers
 
 Email delivery is an optional first-party capability; it is not a dependency of the delegated-OIDC DII launch profile. Configure `IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE` with one of the supported built-ins:
 
@@ -127,6 +140,6 @@ Email delivery is an optional first-party capability; it is not a dependency of 
 
 For AWS SES, set `AWS_REGION` and `IDENTITY_EMAIL_FROM`. The sender must be verified in SES. In production, use an isolated ECS task role and the ECS container credential endpoint; static AWS access keys are rejected and the provider never falls back to EC2 instance metadata. The provider signs SES requests with SigV4, sends only account-security messages, and exposes a non-sending account health check. No AWS resources, sender identities or IAM policies are created by DII.
 
-## 9. First-party durable DII staging profile
+## 10. First-party durable DII staging profile
 
 For Metadusk's own DII authority, use the separate opt-in `IDENTITY_STAGING_DURABLE=true` profile documented in `apps/identity-core/README.md`. It requires customer-owned PostgreSQL, externally applied/checksummed migrations, a managed Ed25519 KMS key, a distributed PostgreSQL account-security limiter, a 32-byte externally managed MFA encryption key and an email-delivery provider. It does not use the delegated customer authentication modules above and does not enable production startup. For the Cloudflare relay, configure its fixed relay URL and the AWS workload OIDC signing-key file/audience/token endpoint; those dependencies are mandatory and readiness-checked.
