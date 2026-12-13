@@ -5,7 +5,7 @@
 DII sends email-verification and password-reset messages through the existing restricted egress path:
 
 1. The DII identity process creates a 60-second ES384 assertion bound to the requested email purpose.
-2. The existing internal-only egress sidecar forwards only `/send` and the fixed provider-health route to the Cloudflare Worker.
+2. The DII container has no direct internet egress. It reaches an internal-only sidecar on the private network; that sidecar exposes only fixed `/send`, `/health`, `/health/provider` and `/access/certs` routes to the required Cloudflare endpoints, plus a local `/live` liveness route.
 3. The Worker verifies the assertion against DII's public JWKS and accepts only verification/reset purposes.
 4. The Worker calls the fixed Resend endpoint `https://api.resend.com/emails`.
 5. The Resend API key exists only as the Cloudflare Worker secret `RESEND_API_KEY`. It is not injected into DII, the EC2 host environment, Git, or the egress sidecar.
