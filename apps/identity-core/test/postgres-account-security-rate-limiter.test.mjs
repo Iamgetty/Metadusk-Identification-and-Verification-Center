@@ -46,9 +46,9 @@ test('PostgreSQL account-security limiter applies subject and IP windows and fai
   assert.equal(await limiter.healthCheck(), true);
 });
 
-test('rate-limit keys are SHA-256 digests and do not expose subjects in SQL parameters', async () => {
+test('rate-limit keys are tenant-scoped HMAC digests and do not expose subjects in SQL parameters', async () => {
   const pool = mockPool();
-  const limiter = createPostgresAccountSecurityRateLimiter({ pool, env: limiterEnv });
+  const limiter = await createPostgresAccountSecurityRateLimiter({ pool, env: limiterEnv });
   let observed;
   const original = pool.connect;
   pool.connect = async () => {
@@ -89,7 +89,7 @@ test('PostgreSQL rate limiter has a policy for every account-security HTTP actio
     release() {},
   };
   const pool = { connect: async () => client, query: async () => ({ rows: [{ ok: 1 }] }) };
-  const limiter = createPostgresAccountSecurityRateLimiter({ pool, env: limiterEnv, now: () => 1_800_000_000_000 });
+  const limiter = await createPostgresAccountSecurityRateLimiter({ pool, env: limiterEnv, now: () => 1_800_000_000_000 });
   for (const action of actions) {
     assert.equal(await limiter({ action, subject: 'synthetic-subject', requestContext: { ipAddress: '127.0.0.1' } }), true, action);
   }
