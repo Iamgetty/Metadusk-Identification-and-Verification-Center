@@ -219,7 +219,7 @@ function validateStandaloneProductionEnvironment(env, nodeVersion) {
       const signerUrl = new URL(env.IDENTITY_SIGNER_URL ?? '');
       if (signerUrl.protocol !== 'https:' || signerUrl.username || signerUrl.password || signerUrl.search || signerUrl.hash || signerUrl.pathname !== '/') errors.push('IDENTITY_SIGNER_URL must be an HTTPS Worker origin.');
     } catch { errors.push('IDENTITY_SIGNER_URL must be a valid HTTPS Worker origin.'); }
-    if (typeof env.IDENTITY_SIGNER_SHARED_SECRET !== 'string' || env.IDENTITY_SIGNER_SHARED_SECRET.length < 32 || /[\\r\\n]/.test(env.IDENTITY_SIGNER_SHARED_SECRET)) errors.push('IDENTITY_SIGNER_SHARED_SECRET must contain at least 32 protected characters.');
+    if (typeof env.IDENTITY_SIGNER_SHARED_SECRET !== 'string' || env.IDENTITY_SIGNER_SHARED_SECRET.length < 32 || /[\r\n]/.test(env.IDENTITY_SIGNER_SHARED_SECRET)) errors.push('IDENTITY_SIGNER_SHARED_SECRET must contain at least 32 protected characters.');
     try {
       const keys = JSON.parse(env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON ?? '');
       if (!keys || typeof keys.activeKid !== 'string' || !Array.isArray(keys.keys) || keys.keys.length < 1 || keys.keys.length > 12) errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain an active key and 1 to 12 public keys.');
