@@ -27,10 +27,10 @@ This deployment definition is for the separate DII production VPC only. It is de
 
 ## Files
 
-- `docker-compose.delegated-production.yml`: isolated identity API and DII-only Cloudflare connector.
-- `production/identity.env.example`: application provider configuration template (customer-owned providers; no DII database).
-- `production/compose.env.example`: non-secret image reference file.
-- `ssm/Metadusk-DII-Install-Production-Tunnel-Token-Document.json`: fixed SSM document to install the existing DII tunnel token from the single Secrets Manager secret.
+- `../docker-compose.delegated-production.yml`: isolated identity API and DII-only Cloudflare connector.
+- `identity.env.example`: application provider configuration template (customer-owned providers; no DII database).
+- `compose.env.example`: non-secret immutable image reference file.
+- `../ssm/Metadusk-DII-Install-Production-Tunnel-Token-Document.json`: fixed SSM document to install the existing DII tunnel token from the single Secrets Manager secret.
 
 ## Network contract
 
@@ -94,11 +94,12 @@ After real staging provider URLs are approved, run the read-only endpoint qualif
 
 ```sh
 cd apps/identity-core
+# Replace these example hostnames with the actual approved provider endpoints.
 NODE_ENV=staging \
-IDENTITY_OIDC_ISSUER=https://<customer-issuer> \
-IDENTITY_CUSTOMER_METADATA_API_URL=https://<customer-metadata-origin> \
-IDENTITY_SIGNER_URL=https://<dedicated-dii-signer-origin> \
-IDENTITY_RATE_LIMIT_REDIS_URL=rediss://<customer-redis-host>:6380 \
+IDENTITY_OIDC_ISSUER=https://login.customer.example \
+IDENTITY_CUSTOMER_METADATA_API_URL=https://metadata.customer.example \
+IDENTITY_SIGNER_URL=https://signer.metadusk.example \
+IDENTITY_RATE_LIMIT_REDIS_URL=rediss://redis.customer.example:6380 \
 npm run qualify:provider-egress
 ```
 
