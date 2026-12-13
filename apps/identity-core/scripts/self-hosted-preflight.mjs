@@ -209,10 +209,10 @@ function validateStandaloneProductionEnvironment(env, nodeVersion) {
   const audiences = String(env.IDENTITY_TOKEN_AUDIENCES ?? '').split(',').map(value => value.trim()).filter(Boolean);
   if (!audiences.length || audiences.some(value => /^(replace|inject|placeholder|todo)/i.test(value))) errors.push('IDENTITY_TOKEN_AUDIENCES must contain real audience values.');
   const signerModule = env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE;
-  if (!['builtin:cloudflare-remote','builtin:aws-kms'].includes(signerModule)) {
+  if (signerModule !== 'builtin:cloudflare-remote') {
     errors.push('Standalone production requires a managed signing-key provider; process-local signing keys are forbidden.');
   } else {
-    validateTrustedModulePath(errors, 'IDENTITY_SIGNING_KEY_PROVIDER_MODULE', signerModule, 0, ['builtin:cloudflare-remote','builtin:aws-kms']);
+    validateTrustedModulePath(errors, 'IDENTITY_SIGNING_KEY_PROVIDER_MODULE', signerModule, 0, ['builtin:cloudflare-remote']);
   }
   if (signerModule === 'builtin:cloudflare-remote') {
     try {
