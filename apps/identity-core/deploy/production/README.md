@@ -6,7 +6,7 @@ Run these read-only verifiers before attaching any workload to the dedicated DII
 python3 -m pip install boto3
 python3 apps/identity-core/deploy/production/verify-dii-vpc-foundation.py \
   --config apps/identity-core/deploy/production/dii-vpc-foundation-2026-12-13.json
-python3 apps/identity-core/deploy/production/verify-dii-runtime-launch-template.py \\
+python3 apps/identity-core/deploy/production/verify-dii-runtime-launch-template.py \
   --config apps/identity-core/deploy/production/dii-runtime-launch-template-2026-12-13.json
 ```
 
