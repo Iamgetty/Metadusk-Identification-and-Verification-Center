@@ -232,6 +232,7 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
       continue;
     }
     if (value === 'builtin:oidc' && name === 'IDENTITY_CUSTOMER_PROVIDER_MODULE') continue;
+    if (value === 'builtin:cloudflare-remote' && name === 'IDENTITY_SIGNING_KEY_PROVIDER_MODULE') continue;
     if (!isAbsolute(value)) {
       errors.push(name + ' must use an absolute path in the self-hosted profile, or builtin:oidc for customer OIDC.');
       continue;
