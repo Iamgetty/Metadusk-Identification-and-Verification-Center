@@ -2,7 +2,6 @@ const SHARED_OIDC_ORIGIN = "https://metadusk-identity.metadusk.workers.dev";
 const SHARED_OIDC_PATH = "/aws-email-oidc";
 const RELAY_AUDIENCE = "metadusk-dii-email-relay";
 const RESEND_ENDPOINT = "https://api.resend.com/emails";
-const FROM = "Metadusk Identity <Founder@trademate.cfd>";
 const encoder = new TextEncoder();
 let cachedJwks = null;
 let cachedJwksUrl = null;
@@ -11,6 +10,14 @@ let cachedJwksUntil = 0;
 const validEmail = value => typeof value === "string" && value.length <= 254 &&
   /^[A-Za-z0-9.!#$%&'*+/=?^`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$/.test(value);
 
+function configuredSender(env) {
+  const from = env?.DII_EMAIL_FROM;
+  const match = typeof from === "string"
+    ? /^Metadusk Identity <([^<>\\s]+)>$/.exec(from)
+    : null;
+  if (!match || !validEmail(match[1])) return null;
+  return from;
+}
 function decodeBase64Url(value) {
   const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
   const padded = base64 + "=".repeat((4 - base64.length % 4) % 4);
@@ -127,7 +134,7 @@ async function sendResend(input, env) {
       "Idempotency-Key": input.idempotencyKey
     },
     body: JSON.stringify({
-      from: FROM,
+      from: configuredSender(env),
       to: [input.to],
       subject: input.subject,
       text: input.text,
@@ -154,7 +161,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
-      const configured = Boolean(env.RESEND_API_KEY && env.RESEND_API_KEY.startsWith("re_"));
+      const configured = Boolean(env.RESEND_API_KEY && env.RESEND_API_KEY.startsWith("re_") && configuredSender(env));
       try {
         const keys = await getJwks(env);
         return Response.json({
@@ -177,7 +184,7 @@ export default {
       }
     }
     if (request.method === "GET" && url.pathname === "/health/provider") {
-      if (!env.RESEND_API_KEY || !env.RESEND_API_KEY.startsWith("re_")) {
+      if (!env.RESEND_API_KEY || !env.RESEND_API_KEY.startsWith("re_") || !configuredSender(env)) {
         return Response.json({ configured: false, resendReady: false }, { status: 503 });
       }
       if (!isValidOidcIssuer(env)) return Response.json({ configured: false, resendReady: false }, { status: 503 });
@@ -187,7 +194,7 @@ export default {
       return Response.json({ configured: true, resendReady: true });
     }
     if (request.method !== "POST" || url.pathname !== "/send") return new Response("Not found", { status: 404 });
-    if (!env.RESEND_API_KEY || !env.RESEND_API_KEY.startsWith("re_") || !isValidOidcIssuer(env)) {
+    if (!env.RESEND_API_KEY || !env.RESEND_API_KEY.startsWith("re_") || !configuredSender(env) || !isValidOidcIssuer(env)) {
       return new Response("Email relay not configured", { status: 503 });
     }
     if (Number(request.headers.get("content-length") || 0) > 16000) return new Response("Payload too large", { status: 413 });
