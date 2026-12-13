@@ -61,3 +61,19 @@ test('Redis limiter accepts a valid integer response from Redis', async () => {
     }
   });
 });
+
+test('Redis limiter accepts an IPv6 loopback endpoint configuration', async () => {
+  const limiter = await createRedisAccountSecurityRateLimiter({ env: env('redis://[::1]:6379') });
+  await limiter.close();
+});
+
+test('Redis limiter rejects ignored query parameters and fragments', async () => {
+  await assert.rejects(
+    createRedisAccountSecurityRateLimiter({ env: env('redis://localhost:6379/0?tls=false') }),
+    /must not include query parameters or fragments/,
+  );
+  await assert.rejects(
+    createRedisAccountSecurityRateLimiter({ env: env('redis://localhost:6379/0#ignored') }),
+    /must not include query parameters or fragments/,
+  );
+});
