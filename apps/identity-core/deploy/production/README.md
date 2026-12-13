@@ -9,7 +9,7 @@
 - IPv6 DNS resolution and TCP connectivity to `region1.v2.argotunnel.com:7844` succeeded.
 - The dedicated Cloudflare tunnel currently has no connector connections and its remote configuration is empty. No tunnel, Worker, DNS, or customer route has been changed. The tunnel token is not yet installed on the host.
 - A read-only SSM host check confirmed `/etc/metadusk-dii/secrets/cloudflare-tunnel-token` is absent and the DII connector systemd unit is not installed. The registered token-install SSM document is active, but has not completed an execution.
-- The identity API has not been deployed: the immutable DII application image and qualified customer-owned OIDC, metadata, signer, and Redis endpoints/secrets are not yet available. Do not start the Compose stack until these inputs are qualified and approved.
+- The identity API has not been deployed: the immutable DII application image and qualified customer-owned OIDC, metadata, and signer endpoints/secrets are not yet available. The current delegated deployment template still selects Redis for distributed rate limiting, but production-assurance issue #182 specifies the customer-owned PostgreSQL rate-limiter path for the first customer and explicitly rejects Redis/Valkey as a prerequisite. The runtime currently passes no PostgreSQL pool in delegated mode, so the adapter needs a separately owned customer PostgreSQL pool before the deployment template can be corrected. Do not start the Compose stack until this is implemented, tested, and the actual customer database endpoint/schema is qualified.
 
 
 Run these read-only verifiers before attaching any workload to the dedicated DII production VPC.
