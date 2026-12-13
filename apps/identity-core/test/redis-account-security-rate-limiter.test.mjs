@@ -62,6 +62,34 @@ test('Redis limiter accepts a valid integer response from Redis', async () => {
   });
 });
 
+test('closing the Redis limiter aborts in-flight native connections', async () => {
+  let received;
+  let connectionClosed;
+  const requestReceived = new Promise(resolve => { received = resolve; });
+  const socketClosed = new Promise(resolve => { connectionClosed = resolve; });
+  const server = createServer(socket => {
+    socket.once('close', connectionClosed);
+    socket.once('data', received);
+  });
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const address = server.address();
+  const limiter = await createRedisAccountSecurityRateLimiter({ env: env('redis://127.0.0.1:' + address.port) });
+  try {
+    const pending = limiter({ action: 'authentication_login', subject: 'user-1' });
+    await requestReceived;
+    await limiter.close();
+    assert.equal(await pending, false);
+    await socketClosed;
+    assert.equal(await limiter({ action: 'authentication_login', subject: 'user-1' }), false);
+  } finally {
+    await limiter.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+});
+
 test('Redis limiter accepts an IPv6 loopback endpoint configuration', async () => {
   const limiter = await createRedisAccountSecurityRateLimiter({ env: env('redis://[::1]:6379') });
   await limiter.close();
