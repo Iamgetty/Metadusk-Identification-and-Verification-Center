@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createRemoteCustomerMetadataStore } from '../src/remote-customer-metadata-store.mjs';
+import { validateCustomerMetadataStore } from '../src/customer-metadata-store.mjs';
+
+const tenantId = 'tenant-a';
+const env = {
+  IDENTITY_CUSTOMER_METADATA_API_URL: 'https://metadata.customer.example',
+  IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'x'.repeat(48),
+};
+const json = value => new Response(JSON.stringify(value), {
+  status: 200,
+  headers: { 'content-type': 'application/json' },
+});
+
+test('remote HTTP metadata provider implements the versioned customer metadata contract', () => {
+  const provider = createRemoteCustomerMetadataStore({ tenantId, env, fetchImpl: async () => json({ result: null }) });
+  const contract = validateCustomerMetadataStore(provider);
+  assert.equal(contract.contractVersion, '1.1.0');
+  assert.equal(contract.oauthStateContractVersion, '1.2.0');
+});
+
+test('remote metadata calls are tenant-bound and carry only method arguments', async () => {
+  let request;
+  const provider = createRemoteCustomerMetadataStore({
+    tenantId, env,
+    fetchImpl: async (url, options) => {
+      request = { url: String(url), options };
+      return json({ result: { consumed: true } });
+    },
+  });
+  const result = await provider.oauthState.consumePending('state-digest', { tenantId });
+  assert.deepEqual(result, { consumed: true });
+  assert.equal(request.url, 'https://metadata.customer.example/v1/metadata/oauthState/consumePending');
+  assert.equal(request.options.method, 'POST');
+  assert.equal(request.options.redirect, 'error');
+  assert.equal(request.options.headers.authorization, 'Bearer ' + env.IDENTITY_CUSTOMER_METADATA_API_TOKEN);
+  assert.deepEqual(JSON.parse(request.options.body), { tenantId, args: ['state-digest'] });
+});
+
+test('remote metadata readiness is tenant-bound and requires explicit ready=true', async () => {
+  const healthy = createRemoteCustomerMetadataStore({
+    tenantId, env, fetchImpl: async () => json({ ready: true, tenantId }),
+  });
+  assert.equal(await healthy.healthCheck({ tenantId }), true);
+  assert.equal(await healthy.healthCheck({ tenantId: 'another-tenant' }), false);
+
+  const unhealthy = createRemoteCustomerMetadataStore({
+    tenantId, env, fetchImpl: async () => json({ ready: false, tenantId }),
+  });
+  assert.equal(await unhealthy.healthCheck({ tenantId }), false);
+});
+
+test('remote metadata provider rejects non-HTTPS endpoints and weak API tokens', () => {
+  assert.throws(() => createRemoteCustomerMetadataStore({
+    tenantId, env: { ...env, IDENTITY_CUSTOMER_METADATA_API_URL: 'http://metadata.customer.example' },
+  }), /HTTPS origin/);
+  assert.throws(() => createRemoteCustomerMetadataStore({
+    tenantId, env: { ...env, IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'short' },
+  }), /at least 32 characters/);
+});
+
+test('remote metadata provider fails closed on non-JSON and invalid revocation responses', async () => {
+  const invalidJson = createRemoteCustomerMetadataStore({
+    tenantId, env,
+    fetchImpl: async () => new Response('not-json', { status: 200, headers: { 'content-type': 'text/plain' } }),
+  });
+  await assert.rejects(() => invalidJson.oauthState.getConsent('client', 'subject', { tenantId }));
+
+  const invalidBoolean = createRemoteCustomerMetadataStore({
+    tenantId, env, fetchImpl: async () => json({ result: 'false' }),
+  });
+  await assert.rejects(() => invalidBoolean.oauthState.isTokenRevoked('token-digest', { tenantId }));
+});
