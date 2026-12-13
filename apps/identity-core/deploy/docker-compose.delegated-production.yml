@@ -4,6 +4,8 @@ services:
     container_name: metadusk-dii-identity-production
     env_file:
       - /etc/metadusk-dii/identity.env
+    volumes:
+      - /etc/metadusk-dii/secrets/trademate-postgres-ca.pem:/run/secrets/trademate-postgres-ca.pem:ro
     environment:
       NODE_ENV: production
       IDENTITY_RUNTIME_PROFILE: delegated-production
