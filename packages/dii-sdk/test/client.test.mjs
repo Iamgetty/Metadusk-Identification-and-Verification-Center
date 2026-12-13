@@ -120,9 +120,11 @@ test('DII SDK manages applications, organisation members and service identities'
  await client.updateOrganisationMemberRole({organisationId:orgId,identityId:'mdi_identity_2',role:'owner'});
  await client.removeOrganisationMember(orgId,'mdi_identity_2');
  assert.equal((await client.listServiceIdentities(orgId)).length,1);
- const createdService=await client.createServiceIdentity({organisationId:orgId,name:'Build agent',scopes:['organisation:read']});\n assert.equal(createdService.clientSecret,'one-time-secret');
+ const createdService=await client.createServiceIdentity({organisationId:orgId,name:'Build agent',scopes:['organisation:read']}); 
+ assert.equal(createdService.clientSecret,'one-time-secret');
  await client.updateServiceIdentityScopes({organisationId:orgId,serviceIdentityId:'svc-1',scopes:['organisation:read']});
- const rotatedService=await client.rotateServiceIdentitySecret(orgId,'svc-1');\n assert.equal(rotatedService.clientSecret,'rotated');
+ const rotatedService=await client.rotateServiceIdentitySecret(orgId,'svc-1'); 
+ assert.equal(rotatedService.clientSecret,'rotated');
  await client.revokeServiceIdentity(orgId,'svc-1');
  assert.equal(calls.length,12);
  assert.equal(calls[0].path,`/v1/applications/${appId}/scopes`);
