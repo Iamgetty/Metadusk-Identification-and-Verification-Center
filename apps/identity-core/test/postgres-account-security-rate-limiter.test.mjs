@@ -36,7 +36,7 @@ function mockPool() {
 test('PostgreSQL account-security limiter applies subject and IP windows and fails closed on missing context', async () => {
   const pool = mockPool();
   let time = Date.UTC(2026, 0, 1, 0, 0, 0);
-  const limiter = createPostgresAccountSecurityRateLimiter({ pool, env: limiterEnv, now: () => time });
+  const limiter = await createPostgresAccountSecurityRateLimiter({ pool, env: limiterEnv, now: () => time });
   const request = { action: 'password_reset_request', subject: 'email:hashed-user', requestContext: { ipAddress: '192.0.2.4' } };
   for (let i = 0; i < 5; i++) assert.equal(await limiter(request), true);
   assert.equal(await limiter(request), false);
@@ -68,7 +68,7 @@ test('rate-limit keys are SHA-256 digests and do not expose subjects in SQL para
 
 
 test('authenticated password changes have independent subject and IP rate-limit buckets',async()=>{
- const limiter=createPostgresAccountSecurityRateLimiter({pool:mockPool(),env:limiterEnv,now:()=>Date.UTC(2026,0,1)});
+ const limiter=await createPostgresAccountSecurityRateLimiter({pool:mockPool(),env:limiterEnv,now:()=>Date.UTC(2026,0,1)});
  const request={action:'password_change',subject:'identity:mdi_test',requestContext:{ipAddress:'192.0.2.44'}};
  for(let attempt=0;attempt<5;attempt++)assert.equal(await limiter(request),true);
  assert.equal(await limiter(request),false);
