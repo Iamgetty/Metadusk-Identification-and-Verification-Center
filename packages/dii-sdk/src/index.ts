@@ -182,7 +182,7 @@ export class DiiClient {
     if (!ORG.test(organisationId)) throw new TypeError('A valid organisation ID is required.');
     return (await this.request<{serviceIdentities:Array<Record<string,unknown>>}>(`/v1/organisations/${organisationId}/service-identities`)).serviceIdentities;
   }
-  async createServiceIdentity(input:{organisationId:string;name:string;scopes:string[]}):Promise<Record<string,unknown>> {
+  async createServiceIdentity(input:{organisationId:string;name:string;scopes:string[]}):Promise<{serviceIdentity:Record<string,unknown>;clientSecret:string}> {
     if (!ORG.test(input.organisationId) || typeof input.name!=='string' || input.name.trim().length<2 || !Array.isArray(input.scopes) || input.scopes.some(v=>typeof v!=='string'||!v.trim()) || new Set(input.scopes).size!==input.scopes.length) throw new TypeError('Valid organisation, service identity name and unique scopes are required.');
     return this.request(`/v1/organisations/${input.organisationId}/service-identities`,'POST',{name:input.name,scopes:input.scopes});
   }
@@ -190,7 +190,7 @@ export class DiiClient {
     if (!ORG.test(input.organisationId) || typeof input.serviceIdentityId!=='string' || !input.serviceIdentityId.trim() || input.serviceIdentityId.includes('/') || !Array.isArray(input.scopes) || input.scopes.some(v=>typeof v!=='string'||!v.trim()) || new Set(input.scopes).size!==input.scopes.length) throw new TypeError('Valid organisation, service identity and unique scopes are required.');
     return (await this.request<{serviceIdentity:Record<string,unknown>}>(`/v1/organisations/${input.organisationId}/service-identities/${encodeURIComponent(input.serviceIdentityId)}/scopes`,'PATCH',{scopes:input.scopes})).serviceIdentity;
   }
-  async rotateServiceIdentitySecret(organisationId:string,serviceIdentityId:string):Promise<Record<string,unknown>> {
+  async rotateServiceIdentitySecret(organisationId:string,serviceIdentityId:string):Promise<{serviceIdentity:Record<string,unknown>;clientSecret:string}> {
     if (!ORG.test(organisationId) || typeof serviceIdentityId!=='string' || !serviceIdentityId.trim() || serviceIdentityId.includes('/')) throw new TypeError('Valid organisation and service identity IDs are required.');
     return this.request(`/v1/organisations/${organisationId}/service-identities/${encodeURIComponent(serviceIdentityId)}/secret/rotate`,'POST',{});
   }
