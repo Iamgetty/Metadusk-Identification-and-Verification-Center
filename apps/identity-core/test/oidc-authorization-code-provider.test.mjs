@@ -137,7 +137,7 @@ test('OIDC provider discovery response is rejected when its declared body exceed
 test('OIDC provider response stream is bounded even when content length is absent', async () => {
   const f = fixture(clientId);
   const bytes = 256 * 1024 + 1;
-  f.fetchImpl = async () => new Response('x'.repeat(bytes), { status: 200 });
+  f.fetchImpl = async () => new Response('x'.repeat(bytes), { status: 200, headers: { 'content-type': 'application/json' } });
   await assert.rejects(
     createOidcAuthorizationCodeProvider(f),
     /OIDC provider response exceeds the permitted size/,
