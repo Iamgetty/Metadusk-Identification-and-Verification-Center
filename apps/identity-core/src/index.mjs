@@ -326,15 +326,6 @@ async function main() {
     (authority === 'metadusk' ? persistence?.accountDeletion : undefined);
   const authenticationService = customerServices?.authenticationService ??
     new AuthenticationService({ identityRepository, identityService, sessions, accountSecurityService: firstPartyAccountSecurity, accountDeletionService });
-  if (delegatedProduction && (!customerMetadata?.applicationRegistry ||
-      !customerMetadata?.organisationRegistry || !customerMetadata?.serviceIdentityRegistry ||
-      !customerMetadata?.federationRegistry || !customerMetadata?.oauthStateStore ||
-      typeof customerMetadata.healthCheck !== 'function' ||
-      typeof customerServices?.healthCheck !== 'function' ||
-      typeof signingKeys.healthCheck !== 'function' ||
-      typeof accountSecurityRateLimiter?.healthCheck !== 'function')) {
-    throw new Error('Delegated production requires health-checked customer identity, metadata, signing and distributed rate-limit providers.');
-  }
   const applicationRegistry = customerMetadata?.applicationRegistry ?? persistence?.applicationRegistry ?? new InMemoryApplicationRegistry();
   const organisationRegistry = customerMetadata?.organisationRegistry ?? persistence?.organisationRegistry ?? new InMemoryOrganisationRegistry();
   const organisationService = new OrganisationService(organisationRegistry, identityService);
@@ -344,6 +335,20 @@ async function main() {
   const awsWorkloadOidc = process.env.IDENTITY_AWS_WORKLOAD_ISSUER
     ? createAwsWorkloadOidc({ env: process.env }) : null;
   const accountSecurityRateLimiter = await loadAccountSecurityRateLimiter(pool, { ephemeralPreview });
+  if (delegatedProduction && (
+      !customerServices?.identityService ||
+      !customerMetadata?.applicationRegistry ||
+      !customerMetadata?.organisationRegistry ||
+      !customerMetadata?.serviceIdentityRegistry ||
+      !customerMetadata?.federationRegistry ||
+      !customerMetadata?.oauthStateStore ||
+      !customerMetadata?.revocationStore ||
+      typeof customerMetadata.healthCheck !== 'function' ||
+      typeof customerServices.healthCheck !== 'function' ||
+      typeof signingKeys.healthCheck !== 'function' ||
+      typeof accountSecurityRateLimiter?.healthCheck !== 'function')) {
+    throw new Error('Delegated production requires health-checked customer identity, metadata/OAuth, managed signing and distributed rate-limit providers.');
+  }
   const readinessChecks = [];
   if (customerServices?.healthCheck) readinessChecks.push(customerServices.healthCheck);
   if (firstPartyAccountSecurity) readinessChecks.push(() => firstPartyAccountSecurity.healthCheck());
