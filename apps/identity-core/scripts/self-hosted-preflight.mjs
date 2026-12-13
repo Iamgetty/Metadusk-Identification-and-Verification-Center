@@ -105,7 +105,13 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
     if (hasOidcProvider) errors.push('TradeMate database authentication cannot be combined with the OIDC provider.');
     if (env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE !== '/app/src/trademate-postgres-metadata-store.mjs') errors.push('TradeMate database authentication requires the reviewed TradeMate PostgreSQL metadata adapter.');
     if (env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE !== '/app/src/trademate-postgres-rate-limiter.mjs') errors.push('TradeMate database authentication requires the reviewed TradeMate PostgreSQL rate-limiter adapter.');
-    if (typeof env.TRADEMATE_IDENTITY_DATABASE_URL !== 'string' || !/^postgres(?:ql)?:\\/\\//.test(env.TRADEMATE_IDENTITY_DATABASE_URL)) errors.push('TRADEMATE_IDENTITY_DATABASE_URL must be the customer-owned PostgreSQL URL.');
+    let tradeMateDatabaseUrl;
+    try {
+      tradeMateDatabaseUrl = new URL(env.TRADEMATE_IDENTITY_DATABASE_URL ?? '');
+      if (!['postgres:', 'postgresql:'].includes(tradeMateDatabaseUrl.protocol) || !tradeMateDatabaseUrl.hostname || !tradeMateDatabaseUrl.pathname || tradeMateDatabaseUrl.pathname === '/') {
+        errors.push('TRADEMATE_IDENTITY_DATABASE_URL must be the customer-owned PostgreSQL URL.');
+      }
+    } catch { errors.push('TRADEMATE_IDENTITY_DATABASE_URL must be the customer-owned PostgreSQL URL.'); }
     if (env.TRADEMATE_IDENTITY_PGSSLMODE !== 'verify-full') errors.push('TradeMate PostgreSQL access requires TRADEMATE_IDENTITY_PGSSLMODE=verify-full.');
     if (typeof env.TRADEMATE_IDENTITY_PGSSLROOTCERT !== 'string' || !isAbsolute(env.TRADEMATE_IDENTITY_PGSSLROOTCERT)) errors.push('TRADEMATE_IDENTITY_PGSSLROOTCERT must be an absolute customer CA certificate path.');
     if (typeof env.IDENTITY_CUSTOMER_TOTP_ENCRYPTION_KEY !== 'string' || !/^[0-9a-f]{64}$/i.test(env.IDENTITY_CUSTOMER_TOTP_ENCRYPTION_KEY)) errors.push('IDENTITY_CUSTOMER_TOTP_ENCRYPTION_KEY must be a 32-byte hexadecimal key.');
