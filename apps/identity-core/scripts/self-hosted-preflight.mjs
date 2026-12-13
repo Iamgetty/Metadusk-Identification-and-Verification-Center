@@ -258,9 +258,9 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const result = validateSelfHostedEnvironment();
   if (!result.ok) {
-    process.stderr.write('Self-hosted preflight failed:\\n' + result.errors.map(error => '- ' + error).join('\\n') + '\\n');
+    process.stderr.write('Self-hosted preflight failed:\n' + result.errors.map(error => '- ' + error).join('\n') + '\n');
     process.exitCode = 1;
   } else {
-    process.stdout.write('Self-hosted staging preflight passed. No provider modules were executed.\\n');
+    process.stdout.write('Self-hosted staging preflight passed. No provider modules were executed.\n');
   }
 }
