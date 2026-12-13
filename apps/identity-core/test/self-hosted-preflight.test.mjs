@@ -45,6 +45,13 @@ test('self-hosted preflight accepts the customer-database authentication mode', 
   assert.deepEqual(validate(env, '24.0.0'), { ok: true, errors: [] });
 });
 
+test('self-hosted preflight accepts the built-in customer OIDC adapter', () => {
+  const result = validate(validEnvironment({
+    IDENTITY_CUSTOMER_PROVIDER_MODULE: 'builtin:oidc',
+  }), '24.0.0');
+  assert.deepEqual(result, { ok: true, errors: [] });
+});
+
 test('self-hosted preflight rejects configuring both or neither authentication mode', () => {
   const both = validate(validEnvironment({ IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: databaseAuth }), '24.0.0');
   assert.ok(both.errors.some(error => error.includes('exactly one customer authentication module')));
