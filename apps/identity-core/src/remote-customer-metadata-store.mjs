@@ -80,6 +80,8 @@ export function createRemoteCustomerMetadataStore({ tenantId, env = process.env,
   const call = async (group, method, args) => {
     let response;
     try {
+      const requestBody = JSON.stringify({ tenantId, args });
+      if (Buffer.byteLength(requestBody, 'utf8') > MAX_RESPONSE_BYTES) throw fail();
       response = await fetchImpl(new URL('/v1/metadata/' + group + '/' + method, base), {
         method: 'POST',
         headers: {
@@ -88,7 +90,7 @@ export function createRemoteCustomerMetadataStore({ tenantId, env = process.env,
           accept: 'application/json',
           'cache-control': 'no-store',
         },
-        body: JSON.stringify({ tenantId, args }),
+        body: requestBody,
         redirect: 'error',
         signal: AbortSignal.timeout(8000),
       });
