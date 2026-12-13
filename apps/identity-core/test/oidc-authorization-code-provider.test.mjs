@@ -117,7 +117,7 @@ test('OIDC provider rejects non-JSON discovery responses', async () => {
   });
   await assert.rejects(
     createOidcAuthorizationCodeProvider(f),
-    /OIDC provider response must use application\\/json/,
+    /OIDC provider response must use application\/json/,
   );
 });
 
