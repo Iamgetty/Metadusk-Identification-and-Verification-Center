@@ -85,10 +85,19 @@ def validate(bundle):
     require_https("IDENTITY_CUSTOMER_METADATA_API_URL", bundle["IDENTITY_CUSTOMER_METADATA_API_URL"], True)
     require_https("IDENTITY_DISTRIBUTED_RATE_LIMITER_URL", bundle["IDENTITY_DISTRIBUTED_RATE_LIMITER_URL"])
     require_https("IDENTITY_SIGNER_URL", bundle["IDENTITY_SIGNER_URL"], True)
-    if urlparse(bundle["IDENTITY_ISSUER"]).netloc != "metadusk-identity.metadusk.workers.dev":
-        raise ValueError("DII issuer must use the established shared gateway hostname")
-    if urlparse(bundle["IDENTITY_OIDC_REDIRECT_URI"]).netloc != "metadusk-identity.metadusk.workers.dev":
-        raise ValueError("OIDC callback must use the established shared gateway hostname")
+    issuer = urlparse(bundle["IDENTITY_ISSUER"])
+    callback = urlparse(bundle["IDENTITY_OIDC_REDIRECT_URI"])
+    if issuer.netloc != "metadusk-identity.metadusk.workers.dev" or issuer.path not in ("", "/") or issuer.query:
+        raise ValueError("DII issuer must use the established shared gateway origin")
+    if callback.netloc != "metadusk-identity.metadusk.workers.dev" or callback.path != "/auth/oidc/callback":
+        raise ValueError("OIDC callback must use the established shared gateway callback path")
+    if urlparse(bundle["IDENTITY_SIGNER_URL"]).netloc != "metadusk-dii-signer.metadusk.workers.dev":
+        raise ValueError("DII signing must use the dedicated remote signer Worker")
+    if "openid" not in bundle["IDENTITY_OIDC_SCOPES"].split():
+        raise ValueError("Customer OIDC scopes must include openid")
+    if not all(aud.strip() and not PLACEHOLDER.search(aud.strip())
+               for aud in bundle["IDENTITY_TOKEN_AUDIENCES"].split(",")):
+        raise ValueError("Customer token audiences must be real values")
     if len(bundle["IDENTITY_SIGNER_SHARED_SECRET"]) < 32:
         raise ValueError("Remote signer shared secret is too short")
     if len(bundle["IDENTITY_CUSTOMER_METADATA_API_TOKEN"]) < 32:
@@ -112,11 +121,18 @@ def validate(bundle):
         public_keys = json.loads(bundle["IDENTITY_SIGNING_PUBLIC_KEYS_JSON"])
     except Exception as exc:
         raise ValueError("Remote signer public-key JSON is invalid") from exc
-    if (not isinstance(public_keys, dict) or not public_keys.get("activeKid") or
+    if (not isinstance(public_keys, dict) or not isinstance(public_keys.get("activeKid"), str) or
+            PLACEHOLDER.search(public_keys["activeKid"]) or
             not isinstance(public_keys.get("keys"), list) or
             not 1 <= len(public_keys["keys"]) <= 12 or
-            not any(k.get("kid") == public_keys["activeKid"] for k in public_keys["keys"] if isinstance(k, dict))):
-        raise ValueError("Remote signer public-key set is incomplete")
+            not any(k.get("kid") == public_keys["activeKid"] for k in public_keys["keys"] if isinstance(k, dict)) or
+            any(not isinstance(k, dict) or PLACEHOLDER.search(str(k.get("kid", ""))) or
+                not isinstance(k.get("publicJwk"), dict) or
+                k["publicJwk"].get("kty") != "OKP" or k["publicJwk"].get("crv") != "Ed25519" or
+                PLACEHOLDER.search(str(k["publicJwk"].get("x", ""))) or
+                len(str(k["publicJwk"].get("x", ""))) != 43
+                for k in public_keys["keys"])):
+        raise ValueError("Remote signer public-key set is incomplete or contains placeholders")
 
 
 def env_quote(value):
