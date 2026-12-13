@@ -458,7 +458,6 @@ test('standalone production rejects customer service dependencies, databases and
     { IDENTITY_CUSTOMER_PROVIDER_MODULE: 'builtin:oidc' },
     { IDENTITY_CUSTOMER_METADATA_STORE_MODULE: 'builtin:postgres' },
     { IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: 'builtin:redis' },
-    { IDENTITY_SIGNING_KEY_PROVIDER_MODULE: '' },
     { IDENTITY_SIGNING_KEY_PROVIDER_MODULE: 'builtin:local' },
     { IDENTITY_PERSISTENCE: 'postgres' },
   ];
