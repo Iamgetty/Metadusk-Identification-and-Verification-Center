@@ -51,13 +51,14 @@ jobs:
         working-directory: apps/identity-core
         run: |
           python3 -m py_compile deploy/scripts/install-production-provider-config.py
-          python3 -m unittest test/test_install_production_provider_config.py
+          python3 -m unittest discover -s test -p 'test_install_production_provider_config.py'
       - name: Validate deployment and tunnel shell scripts
         working-directory: apps/identity-core
         run: |
           bash -n deploy/scripts/deploy-dii-production.sh
           bash -n deploy/scripts/qualify-dii-production-providers.sh
           bash -n deploy/scripts/install-cloudflare-tunnel-credential.sh
+          python3 -m json.tool deploy/iam/dii-production-provider-config-reader-policy.json >/dev/null
       - name: Validate production Compose configuration
         working-directory: apps/identity-core
         env:
