@@ -59,8 +59,16 @@ Service, verify the dedicated tunnel is healthy and the new origin readiness
 endpoint returns HTTP 200. After the DII service update, verify the shared
 gateway's DII health and OIDC discovery endpoints and verify MTS health and
 representative routes both before and after. The automated cutover helper
-must preserve and re-check the exact MTS VPC service configuration and roll
-back only the DII VPC service if DII smoke tests fail.
+preserves and re-checks the exact MTS VPC service configuration and rolls
+back only the DII VPC service if DII smoke tests fail. Run it from a host that
+can reach the DII private ENI and has a narrowly scoped Cloudflare API token:
+
+    CLOUDFLARE_API_TOKEN=... npm run qualify:vpc-cutover -- --check
+
+Only after the dedicated tunnel and origin are healthy, run the approved
+cutover with DII_VPC_SERVICE_CUTOVER_APPROVED=true and --apply. This updates
+only the existing DII VPC Service ID; it does not redeploy or reconfigure the
+shared Worker, its hostname, or the MTS service.
 
 ## Provider qualification requirements
 
