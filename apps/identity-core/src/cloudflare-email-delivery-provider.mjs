@@ -34,17 +34,19 @@ export function createEmailDeliveryProvider({ env = process.env, fetchImpl = glo
     const idempotencyKey = 'dii-' + createHash('sha256')
       .update(purpose + ':' + payload.email.toLowerCase() + ':' + payload.token)
       .digest('hex');
-    const assertion = oidc.signRelayAssertion(purpose);
+    const requestBody = JSON.stringify({
+      to: payload.email,
+      subject: reset ? 'Reset your Metadusk Identity password' : 'Verify your Metadusk Identity email',
+      text,
+      purpose,
+      idempotencyKey
+    });
+    const bodySha256 = createHash('sha256').update(requestBody).digest('hex');
+    const assertion = oidc.signRelayAssertion(purpose, bodySha256);
     const response = await fetchImpl(endpoint, {
       method: 'POST',
       headers: { authorization: 'Bearer ' + assertion, 'content-type': 'application/json' },
-      body: JSON.stringify({
-        to: payload.email,
-        subject: reset ? 'Reset your Metadusk Identity password' : 'Verify your Metadusk Identity email',
-        text,
-        purpose,
-        idempotencyKey
-      }),
+      body: requestBody,
       signal: AbortSignal.timeout(8000),
       redirect: 'error'
     });
