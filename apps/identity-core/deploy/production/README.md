@@ -8,6 +8,7 @@
 - The official Cloudflare `cloudflared` RPM `2026.12.0-1` is installed. The pinned `cloudflare/cloudflared` image from the Compose definition is pulled and digest-verified locally.
 - IPv6 DNS resolution and TCP connectivity to `region1.v2.argotunnel.com:7844` succeeded.
 - The dedicated Cloudflare tunnel currently has no connector connections and its remote configuration is empty. No tunnel, Worker, DNS, or customer route has been changed. The tunnel token is not yet installed on the host.
+- A read-only SSM host check confirmed `/etc/metadusk-dii/secrets/cloudflare-tunnel-token` is absent and the DII connector systemd unit is not installed. The registered token-install SSM document is active, but has not completed an execution.
 - The identity API has not been deployed: the immutable DII application image and qualified customer-owned OIDC, metadata, signer, and Redis endpoints/secrets are not yet available. Do not start the Compose stack until these inputs are qualified and approved.
 
 
