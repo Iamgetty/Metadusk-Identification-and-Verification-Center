@@ -28,7 +28,7 @@ This deployment definition is for the separate DII production VPC only. It is de
 ## Files
 
 - `docker-compose.delegated-production.yml`: isolated identity API and DII-only Cloudflare connector.
-- `identity-delegated-production.env.example`: application provider configuration template (customer-owned providers; no DII database).
+- `production/identity.env.example`: application provider configuration template (customer-owned providers; no DII database).
 - `production/compose.env.example`: non-secret image reference file.
 - `ssm/Metadusk-DII-Install-Production-Tunnel-Token-Document.json`: fixed SSM document to install the existing DII tunnel token from the single Secrets Manager secret.
 
@@ -86,3 +86,22 @@ sudo bash apps/identity-core/deploy/production/preflight-dii-delegated-productio
 The preflight verifies root-only runtime files, local availability of both immutable images, the delegated-only provider profile, absence of DII database connection variables, and Compose syntax. It does not start, stop, restart, or modify containers.
 
 The Compose file requires `DII_IMAGE` to be an immutable SHA-256 image reference. The example deliberately contains an invalid placeholder until a reviewed release artifact exists. Do not substitute a mutable tag.
+
+
+## Provider endpoint IPv6 qualification
+
+After real staging provider URLs are approved, run the read-only endpoint qualification from an operator workstation with Node.js 24:
+
+```sh
+cd apps/identity-core
+NODE_ENV=staging \
+IDENTITY_OIDC_ISSUER=https://<customer-issuer> \
+IDENTITY_CUSTOMER_METADATA_API_URL=https://<customer-metadata-origin> \
+IDENTITY_SIGNER_URL=https://<dedicated-dii-signer-origin> \
+IDENTITY_RATE_LIMIT_REDIS_URL=rediss://<customer-redis-host>:6380 \
+npm run qualify:provider-egress
+```
+
+The command fetches the OIDC discovery document over a pinned IPv6 address, checks issuer equality, resolves every advertised OIDC endpoint plus metadata, signer and Redis hosts to public IPv6, and emits candidate TCP /128 security-group rules. It refuses IPv4-only, private, link-local, multicast and documentation addresses. It performs no AWS or Cloudflare mutations and does not print provider credentials. The output is a point-in-time proposal only; provider IP stability and egress ownership must be reviewed before any rule is approved.
+
+This qualification is required because the existing DII egress-only Internet Gateway provides the IPv6 path, but the current DII security group allows only Cloudflare tunnel transport. No provider egress rules have been added.
