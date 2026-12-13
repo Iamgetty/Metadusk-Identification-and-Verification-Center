@@ -53,7 +53,7 @@ The default DII mode remains database-free and the explicitly named ephemeral pr
 - `IDENTITY_KMS_VERIFY_KEY_IDS=<active and retained previous key IDs>`
 - `IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE=builtin:postgres`
 - Either `IDENTITY_MFA_ENCRYPTION_KEY=<32-byte base64url key from the approved secret manager>` or `IDENTITY_MFA_ENCRYPTION_KEY_FILE=<absolute path to a regular owner-only file>`; configure exactly one. File-backed keys must not be group/world-readable or symlinks.
-- `IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE=builtin:cloudflare-relay` or a reviewed absolute provider-module path.
+- `IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE=builtin:resend` with `IDENTITY_RESEND_API_KEY` supplied from the protected secret manager. Until the Metadusk domain is acquired and verified in Resend, omit `IDENTITY_EMAIL_FROM` to use Resend's shared testing sender `onboarding@resend.dev`. Resend's testing sender can deliver only to the Resend account's verified recipient address. After domain verification, set `IDENTITY_EMAIL_FROM` to the approved Metadusk sender address.
 
 The database owner must apply and verify every versioned migration in `apps/identity-core/migrations` before startup. DII checks migration checksums and refuses to start if migrations are missing or drifted; it never migrates a customer-owned database. Identities, password hashes, sessions, OAuth state, MFA ciphertext, recovery-code verifiers, one-time password-reset/email-verification tokens and rate-limit buckets are stored in PostgreSQL. MFA secrets are encrypted with AES-256-GCM using the externally managed 32-byte key. Raw recovery codes and reset tokens are never stored; only one-way digests/verifiers are persisted.
 
@@ -76,7 +76,7 @@ The migration command is repeatable and checks migration checksums. The runtime 
 
 ### Existing-host durable staging overlay
 
-For the existing non-production DII host, use `deploy/docker-compose.durable-staging.yml` together with `deploy/docker-compose.metadusk.yml`. The overlay adds no containers, ports, volumes or paid services. It selects the durable profile, disables runtime migrations, reads the existing protected MFA key file, and retains the existing persistent local Ed25519 signer, PostgreSQL rate limiter and Cloudflare email relay.
+For the existing non-production DII host, use `deploy/docker-compose.durable-staging.yml` together with `deploy/docker-compose.metadusk.yml`. The overlay adds no containers, ports, volumes or paid services. It selects the durable profile, disables runtime migrations, reads the existing protected MFA key file, and retains the existing persistent local Ed25519 signer, PostgreSQL rate limiter and the Resend email provider (using `onboarding@resend.dev` until the Metadusk sending domain is verified).
 
 Before applying it, the database owner must:
 1. Back up the existing DII database and verify the backup.
