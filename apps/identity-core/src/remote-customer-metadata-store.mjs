@@ -133,7 +133,7 @@ export function createRemoteCustomerMetadataStore({ tenantId, env = process.env,
         return false;
       }
       const payload = await readJson(response);
-      return payload?.ready === true && (payload.tenantId === undefined || payload.tenantId === tenantId);
+      return payload?.ready === true && payload.tenantId === tenantId;
     } catch { return false; }
   };
   provider.cleanupExpired = async context => {
