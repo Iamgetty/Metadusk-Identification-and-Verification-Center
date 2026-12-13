@@ -112,11 +112,14 @@ function parseResp(buffer, offset = 0, depth = 0) {
 }
 function createRedisRespClient(url) {
   const parsed = new URL(url);
+  const activeSockets = new Set();
+  let clientClosed = false;
   const host = parsed.hostname.replace(/^\[|\]$/g, ''), port = Number(parsed.port || (parsed.protocol === 'rediss:' ? 6380 : 6379));
   const database = parsed.pathname.length > 1 ? Number(parsed.pathname.slice(1)) : 0;
   if (!Number.isInteger(port) || port < 1 || port > 65535 || !Number.isSafeInteger(database) || database < 0) throw new TypeError('Redis URL port or database is invalid.');
   const auth = parsed.password ? (parsed.username ? ['AUTH', decodeURIComponent(parsed.username), decodeURIComponent(parsed.password)] : ['AUTH', decodeURIComponent(parsed.password)]) : null;
   const command = async args => {
+    if (clientClosed) throw new Error('Redis client is closed.');
     const commands = [];
     if (auth) commands.push(auth);
     if (database > 0) commands.push(['SELECT', String(database)]);
@@ -128,12 +131,17 @@ function createRedisRespClient(url) {
         ? tlsConnect({ host, port, ...(isIP(host) === 0 ? { servername: host } : {}), rejectUnauthorized: true })
         : createConnection({ host, port });
       let settled = false;
+      activeSockets.add(socket);
       const finish = (error, value) => {
         if (settled) return; settled = true;
+        activeSockets.delete(socket);
         socket.destroy();
         if (error) reject(error); else resolve(value);
       };
       socket.setTimeout(5000, () => finish(new Error('Redis request timed out.')));
+      socket.once('close', () => {
+        if (!settled) finish(new Error('Redis connection closed before the response completed.'));
+      });
       socket.once(parsed.protocol === 'rediss:' ? 'secureConnect' : 'connect', () => {
         socket.write(Buffer.concat(commands.map(respCommand)));
       });
@@ -153,12 +161,18 @@ function createRedisRespClient(url) {
       socket.once('error', () => finish(new Error('Redis connection failed.')));
     });
   };
+  const close = async () => {
+    if (clientClosed) return;
+    clientClosed = true;
+    for (const socket of activeSockets) socket.destroy();
+    activeSockets.clear();
+  };
   return {
     async eval(script, options) { return command(['EVAL', script, String(options.keys.length), ...options.keys, ...options.arguments]); },
     async ping() { return command(['PING']); },
-    async quit() {},
-    async disconnect() {},
-    isOpen: true,
+    async quit() { await close(); },
+    async disconnect() { await close(); },
+    get isOpen() { return !clientClosed; },
   };
 }
 /**
