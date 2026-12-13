@@ -149,3 +149,16 @@ Added `docs/operations/DII-PRODUCTION-NETWORK-EGRESS-REQUIREMENTS.md`.
 The live DII security group is correctly restricted to Cloudflare tunnel TCP/UDP 7844, but this is not enough for the delegated DII process itself to reach its customer OIDC provider, metadata API, remote signer, Redis/Valkey rate limiter, or optional email API. It also cannot reach SSM, Secrets Manager, or a container registry through the current egress policy.
 
 No provider endpoints or stable destination CIDRs have been qualified yet. Do not broaden egress to all IPv4/IPv6 destinations. The deployment remains blocked until exact endpoint destinations and an approved management/image bootstrap path are available. Any approved egress expansion must be explicit and added to the VPC verifier's expected rules before rollout.
+
+
+## DII provider qualification and deployment hardening — 2026-12-13
+
+Added the production environment template `apps/identity-core/deploy/production/identity.env.example` using the provider modules defined by PR #229: customer OIDC, customer-hosted remote HTTP metadata, Cloudflare remote signing and Redis/Valkey distributed rate limiting. The template contains placeholders only and explicitly leaves all DII database URLs unset. It is not deployable until PR #229 is integrated, real customer endpoints are qualified and protected secrets are injected.
+
+The production Compose stack now runs the identity API and dedicated cloudflared connector in the dedicated host network namespace. The API binds only to loopback `127.0.0.1:8788`; the connector forwards to that loopback origin using `--token-file`. The pinned cloudflared image was run offline on the old host and reports version 2026.12.0, which supports token-file mode. No existing container was restarted or changed by this check.
+
+Added `npm run qualify:provider-egress` and unit tests. The read-only qualification resolves customer OIDC discovery endpoints, metadata API, signer and Redis to public IPv6 addresses, pins the OIDC discovery request to IPv6, checks exact issuer equality, rejects IPv4-only/private/special-use addresses, and emits candidate /128 TCP rules. It does not mutate AWS or Cloudflare. The current DII security group remains tunnel-only; no provider egress was opened.
+
+The production preflight now checks exact delegated runtime settings, provider URL schemes, tenant-ID parity, TLS Redis, template placeholders, immutable image availability, protected file ownership/modes and absence of DII database URLs. CI was expanded to test the provider-egress qualifier, deployment template, Compose topology, shell syntax and YAML syntax.
+
+PR #229 remains a separate open PR. Its exact-head CI checks were observed green, including identity-core tests, synthetic provider runtime, Worker bundle, release gate and SDK/service tests. It is not merged, and no PR was merged as part of this work.
