@@ -207,7 +207,7 @@ async function main() {
     );
   }
   if (ephemeralPreview) {
-    const databaseVariables = ['DATABASE_URL','IDENTITY_DATABASE_URL','TRADEMATE_IDENTITY_DATABASE_URL','IDENTITY_CUSTOMER_DATABASE_URL'];
+    const databaseVariables = ['DATABASE_URL','IDENTITY_DATABASE_URL','IDENTITY_CUSTOMER_DATABASE_URL'];
     if (process.env.NODE_ENV !== 'staging' || authority !== 'metadusk' || mode !== 'memory' ||
         process.env.IDENTITY_AUTO_MIGRATE === 'true' || process.env.IDENTITY_DATABASE_OWNER ||
         databaseVariables.some(name => process.env[name])) {
@@ -252,11 +252,9 @@ async function main() {
     }
     }
   } else {
-    // Delegated TradeMate adapters own their customer PostgreSQL pools; DII persistence remains memory-only.
-    const configuredCustomerAuthModes = [process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE, process.env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE]
-      .filter(value => typeof value === 'string' && value.trim() !== '').length;
+    // DII's delegated launch path uses customer-owned identity providers; DII itself remains database-free.
     if (delegatedProduction && (
-      configuredCustomerAuthModes !== 1 ||
+      !process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE || process.env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE ||
       !process.env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE ||
       !process.env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE ||
       !process.env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE
@@ -266,11 +264,7 @@ async function main() {
     const oidcLoginMode = process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE === 'builtin:oidc';
     if (oidcLoginMode) customerMetadata = await loadCustomerMetadataRegistries(null);
     const delegatedCustomerServices = await loadCustomerIdentityServices(customerMetadata);
-    const databaseCustomerServices = await loadCustomerDatabaseAuthenticationServices();
-    if (delegatedCustomerServices && databaseCustomerServices) {
-      throw new Error('Configure exactly one customer authentication mode: delegated customer provider or customer database authentication.');
-    }
-    customerServices = delegatedCustomerServices ?? databaseCustomerServices;
+    customerServices = delegatedCustomerServices;
     if (process.env.NODE_ENV === 'staging' && !customerServices) {
       throw new Error('Staging customer authority requires an explicit customer identity or database authentication provider; process-local identity and session state are development-only.');
     }
