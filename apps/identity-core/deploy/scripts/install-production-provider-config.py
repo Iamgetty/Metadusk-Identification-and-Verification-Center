@@ -142,10 +142,10 @@ def env_quote(value):
 
 def render_env(bundle):
     return (
-        "IDENTITY_RUNTIME_PROFILE=delegated-production\\n"
-        "IDENTITY_PRODUCTION_RELEASE_APPROVED=false\\n"
-        "IDENTITY_PRODUCTION_RELEASE_ID=qualification-only\\n"
-        + "".join(key + "=" + env_quote(bundle[key]) + "\\n" for key in REQUIRED_KEYS)
+        "IDENTITY_RUNTIME_PROFILE=delegated-production\n"
+        "IDENTITY_PRODUCTION_RELEASE_APPROVED=false\n"
+        "IDENTITY_PRODUCTION_RELEASE_ID=qualification-only\n"
+        + "".join(key + "=" + env_quote(bundle[key]) + "\n" for key in REQUIRED_KEYS)
     )
 
 def main():
@@ -165,7 +165,8 @@ def main():
         )
         bundle = json.loads(result.stdout)
         validate(bundle)
-        content = render_env(bundle)\n        fd, temp_name = tempfile.mkstemp(prefix=".identity.env.", dir=str(DESTINATION.parent))
+        content = render_env(bundle)
+        fd, temp_name = tempfile.mkstemp(prefix=".identity.env.", dir=str(DESTINATION.parent))
         try:
             os.fchmod(fd, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
