@@ -120,7 +120,7 @@ After the platform is complete and the owner elects to onboard a customer, that 
 ## Work order and stop rules
 
 1. Close Gate 1 and establish the exact candidate.
-2. Complete Gate 2 using the first real non-production customer integrations.
+2. Complete Gate 2 using local, ephemeral and controlled reference providers with synthetic identities. Real customer integrations are a separate post-platform onboarding activity.
 3. Complete Gate 3 against the actual isolated deployment.
 4. Complete Gates 4 and 5 with independent and accountable owners.
 5. Execute Gate 6 only after the previous gates are evidenced and the required written authorizations exist.
@@ -211,9 +211,9 @@ Delegated account lifecycle now has a customer-owned adapter for 30-day deletion
 Exact code head 8e7ba40251d89bbf9f2999052f3eb7605eef19ab passed Verification platform CI 47644892740 and staging smoke 47644892741. These are synthetic checks, not customer-provider qualification. Independent security review, privacy/legal acceptance, operational ownership, recovery exercises and written production authorization remain release blockers.
 
 
-## 2026-12-06 — TradeMate first-customer implementation checkpoint
+## Historical checkpoint — TradeMate staging integration (2026-12-06; superseded as a launch dependency)
 
-The user selected TradeMate as DII's first customer. This supersedes older instructions in this roadmap and provider runbooks that prohibited use of TradeMate infrastructure. The selected resource is the existing customer-owned **staging** database only; it is not a DII-owned database and is never available to MTS.
+This section records a prior TradeMate-first-customer integration plan and its staging-only findings. The current launch order is DII and MTS first; TradeMate may integrate after the platform launch. TradeMate onboarding, its database, network path and credentials are not prerequisites for completing or launching the standalone DII platform. Do not provision or connect TradeMate resources as part of Gate 2 unless the owner separately authorizes that later onboarding work.
 
 Verified read-only AWS findings in eu-north-1:
 - RDS `trademate-db`: PostgreSQL 18.1, status `available`, private endpoint, encrypted storage, 20 GiB allocated, one-day backup retention and deletion protection enabled. The resource is tagged TradeMate/Staging.
@@ -265,7 +265,7 @@ These are non-production source and synthetic-CI results only. They do not quali
 
 The current first-party DII Compose profile attaches the Identity service only to the internal Docker network `metadusk-dii-private`. The restricted `dii-email-egress` proxy is the only service attached to the separate external-egress network. This is intentional isolation, but it means the DII PostgreSQL client cannot directly reach TradeMate RDS even after an AWS VPC route and security-group rule are added.
 
-The remaining network implementation must preserve that boundary: provide a DII-only, destination-restricted database path to TradeMate staging RDS without attaching MTS to the database path and without granting DII unrestricted outbound internet access. This requires an explicit customer/owner-approved network design before changing the Compose topology or AWS networking. Do not weaken the existing internal-only DII/MTS service boundaries to make the database test pass.
+Historical TradeMate onboarding note only: any future TradeMate database integration must preserve this boundary and requires separate customer/owner approval. It is not a DII platform-completion task. Do not change Compose topology or AWS networking for this historical integration path as part of Gate 2.
 
 
 ### TradeMate adapter defect correction and latest code verification — 2026-12-06
