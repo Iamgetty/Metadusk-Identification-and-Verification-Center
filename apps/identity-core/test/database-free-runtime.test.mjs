@@ -443,3 +443,70 @@ test('customer-delegated DII runtime starts without DII or customer metadata dat
   assert.equal(rejectedAfterLogout.status, 401,
     'customer-owned session revocation must take effect without a DII database');
 });
+
+
+
+test('generic customer database authentication provider remains selectable outside the delegated launch profile', async t => {
+  const port = await unusedPort();
+  const directory = await mkdtemp(join(tmpdir(), 'dii-customer-auth-provider-'));
+  const providerPath = join(directory, 'provider.mjs');
+  await writeFile(providerPath, `
+export async function createCustomerDatabaseAuthenticationProvider() {
+  return {
+    contractVersion: '1.0.0',
+    sessionTtlSeconds: 3600,
+    async findCredentialByEmail() { return null; },
+    async createSession() { return false; },
+    async createMfaLoginChallenge() { return false; },
+    async completeMfaLogin() { return null; },
+    async verifySession() { return null; },
+    async revokeSession() { return false; },
+    async getIdentity() { return null; },
+    async healthCheck() { return true; },
+  };
+}
+`, { mode: 0o600 });
+  const child = spawn(process.execPath, ['src/index.mjs'], {
+    cwd: new URL('..', import.meta.url),
+    env: {
+      ...process.env,
+      NODE_ENV: 'test',
+      IDENTITY_AUTHORITY: 'customer',
+      IDENTITY_PERSISTENCE: 'memory',
+      IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: 'false',
+      HOST: '127.0.0.1',
+      PORT: String(port),
+      IDENTITY_CUSTOMER_PROVIDER_MODULE: '',
+      IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: providerPath,
+      IDENTITY_CUSTOMER_TENANT_ID: 'tenant-runtime-test',
+      IDENTITY_CUSTOMER_METADATA_STORE_MODULE: '',
+      IDENTITY_SIGNING_KEY_PROVIDER_MODULE: '',
+      IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: '',
+      DATABASE_URL: '',
+      IDENTITY_DATABASE_URL: '',
+      IDENTITY_CUSTOMER_DATABASE_URL: '',
+    },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  let stderr = '';
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', chunk => { stderr += chunk; });
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
+    if (child.exitCode === null && child.signalCode === null) {
+      await Promise.race([once(child, 'exit'), new Promise(resolve => setTimeout(resolve, 3000))]);
+    }
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  let ready = false;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    if (child.exitCode !== null) break;
+    try {
+      const response = await fetch('http://127.0.0.1:' + port + '/health/ready');
+      if (response.status === 200) { ready = true; break; }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(ready, true, 'generic customer database authentication runtime failed: ' + stderr);
+});
