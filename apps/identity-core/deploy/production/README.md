@@ -19,3 +19,56 @@ It checks:
 - DII security group ingress deny-by-default and exact Cloudflare IPv6 TCP/UDP port 7844 egress allowlist.
 
 A PASS is only evidence that the network foundation matches this configuration at the time of the check. It does not qualify an application, provider, tunnel connector, IAM role, Cloudflare VPC Service, or production release. It does not authorize infrastructure changes or production traffic.
+
+
+# DII delegated-production runtime preparation
+
+This deployment definition is for the separate DII production VPC only. It is deliberately database-free and does not include MTS, TradeMate, PostgreSQL, Mailpit, or a public host port.
+
+## Files
+
+- `docker-compose.delegated-production.yml`: isolated identity API and DII-only Cloudflare connector.
+- `identity-delegated-production.env.example`: application provider configuration template (customer-owned providers; no DII database).
+- `production/compose.env.example`: non-secret image reference file.
+- `ssm/Metadusk-DII-Install-Production-Tunnel-Token-Document.json`: fixed SSM document to install the existing DII tunnel token from the single Secrets Manager secret.
+
+## Network contract
+
+- DII API container: static Docker address `172.30.0.10:8788` on `metadusk-dii-production-private`.
+- The network is internal and is not published to the VPC or host.
+- The cloudflared connector uses host networking, publishes no listener ports, and reaches the DII container through the host's Docker bridge route.
+- Configure the dedicated Cloudflare VPC Service origin to `172.30.0.10:8788` on tunnel `47b5d02d-9106-4357-b6d2-5978cc84a4bb`. This is a configuration target only; no Cloudflare VPC Service, Worker, DNS or route was changed by adding these files.
+- The connector image is pinned to the exact digest observed on the existing connector host, not a mutable `latest` tag.
+- The DII EC2 security group remains deny-by-default ingress with only the approved Cloudflare IPv6 TCP/UDP 7844 egress rules.
+
+## Runtime contract
+
+The identity service is forced to:
+- `NODE_ENV=production`;
+- `IDENTITY_RUNTIME_PROFILE=delegated-production`;
+- `IDENTITY_AUTHORITY=customer`;
+- `IDENTITY_PERSISTENCE=memory`;
+- `IDENTITY_AUTO_MIGRATE=false`;
+- `IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true`.
+
+The customer identity provider owns credentials, MFA/recovery and sessions. The customer metadata API owns durable registry/OAuth/OIDC state. The remote signer owns signing operations. The distributed rate limiter is only for rate-limit counters. No database URL is permitted. Provider secrets belong in the root-protected runtime environment file, never in this repository or image.
+
+The application has no published Docker port. Cloudflare is the only intended ingress path. The connector starts only after the API passes its readiness health check.
+
+## Prepare on a provisioned host
+
+1. Install Docker Engine and the Compose plugin from an approved, preloaded AMI or artifact source.
+2. Ensure the immutable DII application image and pinned cloudflared image are already present locally. Do not rely on a public pull path: the current VPC has no NAT/Internet Gateway and its security group permits only Cloudflare tunnel egress.
+3. Install `/etc/metadusk-dii/compose.env` and `/etc/metadusk-dii/identity.env` with root ownership and mode `0600`. The latter must be populated from the delegated-production template using qualified customer endpoints and protected secrets.
+4. Publish the fixed SSM document in this directory and run it against the DII host using its instance profile. It reads only `metadusk/dii/production/cloudflare-tunnel-token`, whose read permission is already scoped in the DII runtime role. It writes the token to `/etc/metadusk-dii/secrets/cloudflare-tunnel-token` as root-only mode `0400`.
+5. Verify the Cloudflare tunnel connector is healthy and attached to the dedicated tunnel. Configure the VPC Service target as described above only after the host and provider qualification are approved.
+6. Run `docker compose --env-file /etc/metadusk-dii/compose.env -f docker-compose.delegated-production.yml config --quiet`, then inspect the rendered configuration locally to confirm no secret values are logged or exposed.
+7. Start the stack only after a separate production deployment approval. Verify local `/health/ready`, then the private Cloudflare VPC Service path, then the Worker path. Do not change customer DNS until all provider, restart, multi-instance, tenant-isolation and fail-closed tests pass.
+
+## Current provisioning limitation
+
+The DII VPC foundation intentionally has no NAT Gateway or Internet Gateway. It also has no SSM, Secrets Manager, or image-registry VPC endpoints. A new host therefore cannot currently be bootstrapped through SSM or pull images from a registry without an additional network path or pre-baked image. Interface endpoints, NAT, or other paid infrastructure require explicit cost approval. This deployment preparation does not provision a host, endpoint, image registry, or any recurring service.
+
+## Rollback
+
+Before production traffic is enabled, rollback means stopping only the new DII stack and leaving the existing shared host, MTS production VPC, TradeMate peering and old tunnel untouched. Do not delete the old DII database or host until an independent backup exists and all dependencies are verified off the shared VPC.
