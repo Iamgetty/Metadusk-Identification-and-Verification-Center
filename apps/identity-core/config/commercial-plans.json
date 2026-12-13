@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "product": "metadusk-identity",
+  "currencyPolicy": {
+    "defaultCurrency": "USD",
+    "supportedCurrencies": [],
+    "status": "requires_commercial_approval",
+    "taxesAndRegionalPricing": "calculated_at_checkout"
+  },
+  "billingModel": {
+    "subscriptionIntervals": ["monthly", "annual"],
+    "usageBilling": "configurable_metered_allowances",
+    "usageMeters": [
+      {
+        "id": "monthly_active_identities",
+        "description": "Distinct identities that complete an authenticated or identity-management action during a billing month."
+      },
+      {
+        "id": "billable_identity_operations",
+        "description": "Billable identity lifecycle and security operations; health checks, retries and internal maintenance are excluded."
+      },
+      {
+        "id": "managed_storage_gb_month",
+        "description": "Applicable only where Metadusk operates the persistence layer."
+      }
+    ],
+    "overage": "must_be_explicitly_enabled_and_disclosed",
+    "noSilentUpgrade": true
+  },
+  "plans": [
+    {
+      "id": "dii_standalone",
+      "name": "DII Standalone",
+      "installationMode": "standalone",
+      "availability": "available_subject_to_release_approval",
+      "position": "entry",
+      "subscription": {
+        "monthly": null,
+        "annual": null,
+        "status": "price_not_set"
+      },
+      "usageAllowances": {
+        "monthly_active_identities": null,
+        "billable_identity_operations": null
+      },
+      "includedCapabilities": [
+        "database_free_installation",
+        "built_in_runtime_components",
+        "single_instance_volatile_identity_and_session_state",
+        "installation_and_preflight_tooling"
+      ],
+      "excludedCapabilities": [
+        "durable_identity_and_session_persistence",
+        "oauth_oidc_token_issuance",
+        "jwks_publication",
+        "federation",
+        "cross_instance_session_and_revocation_guarantees"
+      ],
+      "commercialNotes": [
+        "Disclose that process restart or replacement loses volatile state.",
+        "Do not describe this plan as production-durable identity storage.",
+        "Do not meter volatile local storage as Metadusk-managed storage."
+      ]
+    },
+    {
+      "id": "dii_customer_database",
+      "name": "DII Customer Database",
+      "installationMode": "customer_database",
+      "availability": "planned_for_commercial_release_after_qualification",
+      "position": "professional",
+      "subscription": {
+        "monthly": null,
+        "annual": null,
+        "status": "price_not_set"
+      },
+      "usageAllowances": {
+        "monthly_active_identities": null,
+        "billable_identity_operations": null
+      },
+      "includedCapabilities": [
+        "customer_owned_postgresql_persistence",
+        "bundled_database_driver_and_adapters",
+        "versioned_schema_and_migration_bundle",
+        "preflight_validation_and_conformance_tooling",
+        "durable_features_supported_by_qualified_adapters"
+      ],
+      "excludedCapabilities": [
+        "metadusk_operated_database_hosting",
+        "metadusk_managed_database_backups"
+      ],
+      "commercialNotes": [
+        "Customer owns database hosting, credentials, schema application, backups, retention, access policy and availability.",
+        "Do not charge the customer for database infrastructure that the customer operates.",
+        "Bill DII licensing and explicitly defined DII usage only."
+      ]
+    },
+    {
+      "id": "dii_metadusk_mis",
+      "name": "DII with Metadusk MIS",
+      "installationMode": "metadusk_mis",
+      "availability": "unavailable_mis_under_development",
+      "position": "premium",
+      "subscription": {
+        "monthly": null,
+        "annual": null,
+        "status": "not_priced_not_sellable"
+      },
+      "usageAllowances": {
+        "monthly_active_identities": null,
+        "billable_identity_operations": null,
+        "managed_storage_gb_month": null
+      },
+      "includedCapabilities": [
+        "future_qualified_mis_persistence_adapter",
+        "future_managed_persistence_and_data_services"
+      ],
+      "excludedCapabilities": [],
+      "commercialNotes": [
+        "Display as coming soon; do not accept payment, provision an endpoint or enable this mode.",
+        "Final price must account for managed storage, operations, service level and support commitments.",
+        "MIS remains outside DII runtime and launch dependencies until separately released and qualified."
+      ]
+    }
+  ],
+  "commercialGuardrails": {
+    "pricesAreNotApproved": true,
+    "usageLimitsAreNotApproved": true,
+    "noCheckoutUntilCommercialApproval": true,
+    "noBillingEntitlementMayEnableUnsupportedRuntimeFeatures": true,
+    "installationModeAndSubscriptionMustBeValidatedSeparately": true,
+    "planChangesRequireExplicitCustomerConsent": true,
+    "modeMigrationRequiresReviewedDataCutover": true
+  }
+}
