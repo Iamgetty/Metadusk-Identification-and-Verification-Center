@@ -68,3 +68,29 @@ test('DII SDK revokes federation resources',async()=>{
  assert.equal(seen.method,'DELETE');
  assert.equal(seen.url,'https://identity.example/v1/federation/resources/mdi_res_'+'b'.repeat(32));
 });
+
+test('DII SDK manages sessions and accepts the logout 204 response',async()=>{
+ const seen=[];
+ const client=new DiiClient({baseUrl:'https://identity.example',getAccessToken:()=>token,fetcher:async(input,init)=>{
+  seen.push({path:new URL(String(input)).pathname,method:init.method});
+  if(init.method==='DELETE')return new Response(null,{status:204});
+  return new Response(JSON.stringify(init.method==='GET'?{sessions:[{id:'session-1',current:true}]}:{revoked:2}),{status:200});
+ }});
+ assert.equal((await client.listSessions())[0].id,'session-1');
+ assert.deepEqual(await client.revokeAllSessions(),{revoked:2});
+ await client.logout();
+ assert.deepEqual(seen.map(x=>x.method),['GET','POST','DELETE']);
+});
+test('DII SDK exposes password and MFA lifecycle endpoints',async()=>{
+ const seen=[];
+ const client=new DiiClient({baseUrl:'https://identity.example',getAccessToken:()=>token,fetcher:async(input,init)=>{
+  seen.push({path:new URL(String(input)).pathname,body:init.body});
+  return new Response(JSON.stringify({challengeId:'challenge-1',status:'pending'}),{status:200});
+ }});
+ await client.changePassword({currentPassword:'current-secret',newPassword:'new-secret'});
+ await client.beginMfaEnrollment('totp');
+ await client.confirmMfaEnrollment({challengeId:'challenge-1',response:'123456'});
+ await client.beginMfaDisable('totp');
+ await client.disableMfa({method:'totp',response:'123456',challengeId:'challenge-1'});
+ assert.deepEqual(seen.map(x=>x.path),['/v1/account/password','/v1/mfa/enrollments','/v1/mfa/enrollments/confirm','/v1/mfa/disable/challenges','/v1/mfa/disable']);
+});
