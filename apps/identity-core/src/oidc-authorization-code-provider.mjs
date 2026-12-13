@@ -209,7 +209,13 @@ export async function createOidcAuthorizationCodeProvider({ env = process.env, s
     async completeLogin({ code, state }) {
       if (typeof code !== 'string' || code.length < 1 || code.length > 4096 || !STATE.test(state ?? '')) throw fail('OIDC callback is invalid.', 'INVALID_OIDC_CALLBACK');
       const transaction = await stateStore.consumeOidcLoginState(sha(state));
-      if (!transaction || transaction.tenantId !== tenantId || Date.now() / 1000 - transaction.createdAt > 300 || !transaction.encryptedVerifier) {
+      const nowSeconds = Math.floor(Date.now() / 1000);
+      if (!transaction || transaction.tenantId !== tenantId ||
+          !Number.isInteger(transaction.createdAt) || transaction.createdAt > nowSeconds + 60 ||
+          nowSeconds - transaction.createdAt > 300 || !transaction.encryptedVerifier ||
+          typeof transaction.encryptedVerifier.iv !== 'string' ||
+          typeof transaction.encryptedVerifier.ciphertext !== 'string' ||
+          typeof transaction.encryptedVerifier.tag !== 'string') {
         throw fail('OIDC login state is invalid, expired or already used.', 'INVALID_OIDC_STATE');
       }
       let codeVerifier;
