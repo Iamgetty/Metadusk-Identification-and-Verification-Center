@@ -51,18 +51,24 @@ Only the following work should receive roadmap priority until launch.
 
 **Exit evidence:** reviewed, integrated candidate; current independent approval; all required exact-head checks green; no unresolved merge conflicts or release-blocking findings.
 
-### Gate 2 — Qualify the four real production integrations
+### Gate 2 — Complete and qualify the DII platform independently
 
-Use one isolated, synthetic first-customer tenant. Do not use production customer data or credentials for qualification.
+This gate is about finishing Metadusk Identity as a product. It must be completable with local, ephemeral and controlled reference implementations; it does not require connecting Metadusk or an external customer as a tenant.
 
-- [ ] Customer identity provider: authentication, session verification/expiry/revocation, account-security delegation, tenant isolation, failure behavior and provider-side health.
-- [ ] Customer metadata store: application/organisation/service-identity/federation registries, OAuth/OIDC state, atomic single-use operations, consent cascade, token revocation, restart durability and cross-instance concurrency.
-- [ ] Signing provider: Ed25519 signing and verification, non-exportable key custody, key rotation/overlap, emergency revocation, least privilege, outage behavior and recovery.
-- [ ] Distributed rate limiter: atomic limits across instances, abuse/recovery coverage, outage behavior and fail-closed semantics.
-- [ ] Run the repository's real-provider conformance commands against the supplied non-production implementations; retain redacted reports and independent review.
-- [ ] Verify all four integrations use the same tenant boundary where required and no credential, token, recovery secret or private key is persisted by Metadusk Identity.
+- [ ] Close the first-party authority/provider-contract gap: adapt the existing PostgreSQL-backed first-party account-security implementation behind the versioned provider contract without making PostgreSQL a universal DII dependency.
+- [ ] Provide maintained reference/test implementations for customer OIDC, metadata/OAuth state, distributed rate limiting and managed signing interfaces. Test implementations must be explicitly non-production and must not contain live credentials.
+- [ ] Complete deterministic conformance suites for provider contracts, tenant isolation, atomic single-use state, expiry, replay rejection, revocation, restart behavior, concurrency and fail-closed outages.
+- [ ] Exercise the full DII flows end-to-end with synthetic identities: authentication, sessions, account security, organisations, applications, OAuth/OIDC, federation, signing/key rotation and revocation.
+- [ ] Verify delegated mode starts with no DII database connection and never silently falls back to process-local persistence for required durable metadata/OAuth state.
+- [ ] Complete SDK, CLI, configuration validation, local developer setup, integration examples and operator/developer documentation.
+- [ ] Complete security checks, dependency and secret scanning, SBOM/provenance, container checks, privacy-safe telemetry tests and release-gate tests on the exact candidate head.
+- [ ] Record every platform capability as implemented, automated-test qualified, externally qualified, deployed or production-approved. Do not collapse these statuses.
 
-**Exit evidence:** named providers and owners; versioned configurations; successful isolated conformance reports; restart/multi-instance tests; failure-mode evidence; approved key custody and rate-limit design.
+**Exit evidence:** complete product surface; passing local/reference-provider end-to-end and conformance suites; exact-head CI/security evidence; reproducible build; SDK/CLI/docs; no unresolved platform-level Critical/High defects. External customer credentials, endpoints, provider accounts and production integrations are not required for this gate.
+
+### Post-platform customer integration (separate, later work)
+
+After the platform is complete and the owner elects to onboard a customer, that customer's identity provider, metadata store, signing provider and distributed rate limiter are qualified in its isolated non-production environment. Customer-specific credentials, endpoints, tenancy, data processing agreements and operational ownership belong to that onboarding project; they are not prerequisites for completing DII.
 
 ### Gate 3 — Qualify the actual deployment
 
