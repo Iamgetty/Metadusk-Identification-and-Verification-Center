@@ -12,11 +12,11 @@ The operator must use an AWS identity authorized for EC2 `Describe*` calls in th
 
 It checks:
 - VPC IPv4/IPv6 address space and available state;
-- exactly two private subnets in the configured distinct Availability Zones;
+- the two configured private subnets in distinct Availability Zones, plus the explicitly declared temporary NAT public subnet;
 - subnet public IPv4 auto-assignment disabled;
-- explicit per-subnet route tables with local routes and IPv6 egress-only routing;
-- absence of IPv4 default, Internet Gateway, NAT Gateway and VPC peering routes;
-- DII security group ingress deny-by-default and exact Cloudflare IPv6 TCP/UDP port 7844 egress allowlist.
+- explicit private route tables with local routes, IPv6 egress-only routing, and the temporary IPv4 default route through the declared NAT Gateway;
+- absence of direct Internet Gateway and peering routes from private subnets; exact temporary NAT routing; and a public-subnet-only Internet Gateway route;
+- DII security group ingress deny-by-default and exact Cloudflare IPv6 TCP/UDP port 7844 egress allowlist; temporary separate SG with no ingress and HTTPS-only IPv4 egress.
 
 A PASS is only evidence that the network foundation matches this configuration at the time of the check. It does not qualify an application, provider, tunnel connector, IAM role, Cloudflare VPC Service, or production release. It does not authorize infrastructure changes or production traffic.
 
@@ -36,10 +36,10 @@ This deployment definition is for the separate DII production VPC only. It is de
 
 - DII API and cloudflared use the dedicated host's network namespace. The API binds only to `127.0.0.1:8788`; it is not exposed on the EC2 network interface.
 - The connector publishes no listener ports and forwards to the loopback API origin `http://127.0.0.1:8788`.
-- This host-network arrangement gives the DII process the host's IPv6 egress path; the EC2 security group remains the network egress enforcement boundary. The current allowlist is still tunnel-only and must be expanded only with approved provider destination ranges.
+- This host-network arrangement gives the DII process both IPv6 and temporary IPv4 egress paths; EC2 security groups remain the enforcement boundary. Keep the base DII SG tunnel-only. Attach the separate temporary NAT SG only to the DII runtime host while the IPv4 bridge is active; it allows outbound TCP 443 only and has no ingress.
 - Configure the dedicated Cloudflare tunnel's service origin to `http://127.0.0.1:8788` on tunnel `47b5d02d-9106-4357-b6d2-5978cc84a4bb`. This is a configuration target only; no Cloudflare tunnel, Worker, DNS or route was changed by adding these files.
 - The connector image is pinned to the exact digest observed on the existing connector host, not a mutable `latest` tag. The pinned image was run offline on the existing host and reported cloudflared 2026.12.0, which supports `--token-file`.
-- The DII EC2 security group remains deny-by-default ingress with only the approved Cloudflare IPv6 TCP/UDP 7844 egress rules.
+- The base DII EC2 security group remains deny-by-default ingress with only approved Cloudflare IPv6 TCP/UDP 7844 egress. A separate temporary SG (`sg-0db0b299a5e447d64`) allows only outbound TCP 443 to IPv4 through the NAT Gateway; it has no ingress and is not attached to any host yet.
 
 ## Runtime contract
 
@@ -58,16 +58,16 @@ The application has no published Docker port. Cloudflare is the only intended in
 ## Prepare on a provisioned host
 
 1. Install Docker Engine and the Compose plugin from an approved, preloaded AMI or artifact source. The instance must be dedicated to DII.
-2. Ensure the immutable DII application image and pinned cloudflared image are already present locally. Do not rely on a public pull path: the current VPC has no NAT/Internet Gateway and its security group permits only Cloudflare tunnel egress.
+2. Ensure the immutable DII application image and pinned cloudflared image are already present locally. The temporary NAT bridge is available for bootstrap. Attach both the base DII SG and the separate temporary NAT SG to the DII host; do not attach the temporary SG to MTS or TradeMate.
 3. Install `/etc/metadusk-dii/compose.env` and `/etc/metadusk-dii/identity.env` with root ownership and mode `0600`. The latter must be populated from the delegated-production template using qualified customer endpoints and protected secrets.
-4. The fixed SSM document is prepared, but cannot currently run: the DII VPC has no Systems Manager or Secrets Manager VPC endpoints and no general egress route. Execute it only after an approved private management/secret-retrieval path is available. It reads only `metadusk/dii/production/cloudflare-tunnel-token`, whose read permission is already scoped in the DII runtime role, and writes the token as root-only mode `0400` without printing it.
+4. The fixed SSM document can use the temporary NAT bridge after a DII host is attached to the temporary NAT SG and SSM agent connectivity is verified. Use it only for the dedicated DII host. It reads only `metadusk/dii/production/cloudflare-tunnel-token`, whose read permission is already scoped in the DII runtime role, and writes the token as root-only mode `0400` without printing it.
 5. Verify the Cloudflare tunnel connector is healthy and attached to the dedicated tunnel. Configure the VPC Service target as described above only after the host and provider qualification are approved.
 6. Run `docker compose --env-file /etc/metadusk-dii/compose.env -f docker-compose.delegated-production.yml config --quiet`, then inspect the rendered configuration locally to confirm no secret values are logged or exposed.
 7. Start the stack only after a separate production deployment approval. Verify local `/health/ready`, then the private Cloudflare VPC Service path, then the Worker path. Do not change customer DNS until all provider, restart, multi-instance, tenant-isolation and fail-closed tests pass.
 
 ## Current provisioning limitation
 
-The DII VPC foundation intentionally has no NAT Gateway or Internet Gateway. It also has no SSM, Secrets Manager, or image-registry VPC endpoints. A new host therefore cannot currently be bootstrapped through SSM or pull images from a registry without an additional network path or pre-baked image. Interface endpoints, NAT, or other paid infrastructure require explicit cost approval. This deployment preparation does not provision a host, endpoint, image registry, or any recurring service.
+A temporary public NAT Gateway is provisioned in a dedicated public subnet in eu-north-1a. Both DII private subnets have IPv4 default routes through this NAT; neither private subnet has a direct Internet Gateway route or public IPv4 auto-assignment. The NAT public subnet has no automatic public-IP assignment; only the NAT Gateway owns its allocated Elastic IP. A separate no-ingress security group permits outbound TCP 443 only and is intended for the DII runtime host during bootstrap/provider qualification. This NAT is temporary and incurs hourly and per-GB processing charges. Remove it after provider, management and image paths are qualified over IPv6; do not allow it to become the permanent architecture.
 
 ## Rollback
 
@@ -105,4 +105,4 @@ npm run qualify:provider-egress
 
 The command fetches the OIDC discovery document over a pinned IPv6 address, checks issuer equality, resolves every advertised OIDC endpoint plus metadata, signer and Redis hosts to public IPv6, and emits candidate TCP /128 security-group rules. It refuses IPv4-only, private, link-local, multicast and documentation addresses. It performs no AWS or Cloudflare mutations and does not print provider credentials. The output is a point-in-time proposal only; provider IP stability and egress ownership must be reviewed before any rule is approved.
 
-This qualification is required because the existing DII egress-only Internet Gateway provides the IPv6 path, but the current DII security group allows only Cloudflare tunnel transport. No provider egress rules have been added.
+This qualification is required because the existing DII egress-only Internet Gateway provides the IPv6 path, while the temporary NAT is a compatibility bridge for IPv4-only endpoints and bootstrap. The base DII security group remains Cloudflare-only; the separate temporary SG allows HTTPS over NAT until IPv6 provider qualification and cutover are complete.
