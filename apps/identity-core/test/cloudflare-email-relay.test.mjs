@@ -21,7 +21,7 @@ function relayAssertion(purpose, overrides = {}) {
   const signature = signer.sign({ key: pair.privateKey, dsaEncoding: 'ieee-p1363' }).toString('base64url');
   return 'Bearer ' + input + '.' + signature;
 }
-const env = { RESEND_API_KEY: 're_test_synthetic_api_key', DII_OIDC_ISSUER: issuer };
+const env = { RESEND_API_KEY: 're_test_synthetic_api_key', DII_OIDC_ISSUER: issuer, DII_EMAIL_FROM: 'Metadusk Identity <identity@example.com>' };
 
 test('relay rejects unauthenticated and malformed email requests before contacting Resend', async () => {
   const denied = await worker.fetch(new Request('https://relay.example/send', {
@@ -46,7 +46,7 @@ test('relay verifies DII ES384 assertions and forwards only the allowed transact
       assert.equal(options.headers.authorization, 'Bearer ' + env.RESEND_API_KEY);
       assert.match(options.headers['Idempotency-Key'], /^dii-[a-f0-9]{64}$/);
       const body = JSON.parse(options.body);
-      assert.equal(body.from, 'Metadusk Identity <Founder@trademate.cfd>');
+      assert.equal(body.from, env.DII_EMAIL_FROM);
       assert.deepEqual(body.to, ['person@example.com']);
       assert.equal(body.subject, 'Verify');
       assert.equal(body.text, 'Test message');
@@ -128,4 +128,15 @@ test('relay rejects assertions signed with a non-shared issuer', async () => {
     headers: { authorization: relayAssertion('email_provider_check', { iss: 'https://wrong.example/aws-email-oidc' }) },
   }), env);
   assert.equal(response.status, 401);
+});
+
+test('relay fails closed when a verified-domain Metadusk sender is not configured', async () => {
+  const response = await worker.fetch(new Request('https://relay.example/health'), {
+    RESEND_API_KEY: env.RESEND_API_KEY,
+    DII_OIDC_ISSUER: issuer,
+  });
+  assert.equal(response.status, 503);
+  const body = await response.json();
+  assert.equal(body.configured, false);
+  assert.equal(body.resendConfigured, true);
 });
