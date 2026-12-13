@@ -92,8 +92,9 @@ def validate(bundle):
             raise ValueError("Customer metadata API token is too short")
     elif metadata_module == "builtin:postgres":
         db_url = urlparse(bundle.get("IDENTITY_CUSTOMER_METADATA_DATABASE_URL", ""))
-        if db_url.scheme not in ("postgres", "postgresql") or not db_url.hostname or db_url.path in ("", "/"):
-            raise ValueError("Customer metadata database URL must be a PostgreSQL connection URL")
+        if (db_url.scheme not in ("postgres", "postgresql") or not db_url.hostname or db_url.path in ("", "/") or
+                not db_url.username or not db_url.password or PLACEHOLDER.search(db_url.hostname + db_url.username + db_url.password) or ".example." in db_url.hostname):
+            raise ValueError("Customer metadata database URL must be a real PostgreSQL URL with protected credentials")
     if limiter_module == "/app/adapters/http-distributed-rate-limiter.mjs":
         require_https("IDENTITY_DISTRIBUTED_RATE_LIMITER_URL", bundle.get("IDENTITY_DISTRIBUTED_RATE_LIMITER_URL", ""))
         if len(bundle.get("IDENTITY_DISTRIBUTED_RATE_LIMITER_TOKEN", "")) < 32:
@@ -115,8 +116,9 @@ def validate(bundle):
             raise ValueError("Rate-limit HMAC key must be canonical base64url for 32 bytes")
     elif limiter_module == "builtin:postgres":
         db_url = urlparse(bundle.get("IDENTITY_RATE_LIMIT_POSTGRES_URL", ""))
-        if db_url.scheme not in ("postgres", "postgresql") or not db_url.hostname or db_url.path in ("", "/"):
-            raise ValueError("Rate-limit database URL must be a PostgreSQL connection URL")
+        if (db_url.scheme not in ("postgres", "postgresql") or not db_url.hostname or db_url.path in ("", "/") or
+                not db_url.username or not db_url.password or PLACEHOLDER.search(db_url.hostname + db_url.username + db_url.password) or ".example." in db_url.hostname):
+            raise ValueError("Rate-limit database URL must be a real PostgreSQL URL with protected credentials")
         if bundle.get("IDENTITY_RATE_LIMIT_TENANT_ID") != bundle["IDENTITY_CUSTOMER_TENANT_ID"]:
             raise ValueError("Rate-limit tenant must match the customer tenant")
         import base64
