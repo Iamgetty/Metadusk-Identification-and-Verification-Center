@@ -52,6 +52,46 @@ function validateTrustedModulePath(errors, name, value, trustedOwnerUid) {
   }
 }
 
+function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUid) {
+  const errors = [];
+  const major = Number(String(nodeVersion).split('.')[0]);
+  if (!Number.isInteger(major) || major < 24) errors.push('Node.js 24 or later is required.');
+  if (env.NODE_ENV !== 'production') errors.push('Set NODE_ENV=production for the delegated production profile.');
+  if (env.IDENTITY_RUNTIME_PROFILE !== 'delegated-production') errors.push('IDENTITY_RUNTIME_PROFILE must be delegated-production.');
+  if (env.IDENTITY_AUTHORITY !== 'customer') errors.push('Delegated production requires IDENTITY_AUTHORITY=customer.');
+  if (env.IDENTITY_PERSISTENCE !== 'memory') errors.push('Delegated production requires IDENTITY_PERSISTENCE=memory; durable state belongs to customer providers.');
+  if (env.IDENTITY_AUTO_MIGRATE === 'true') errors.push('Automatic migrations are forbidden in delegated production.');
+  if (env.IDENTITY_STAGING_DURABLE === 'true' || env.IDENTITY_STAGING_EPHEMERAL_PREVIEW === 'true') errors.push('Staging runtime profiles cannot be enabled in delegated production.');
+  if (env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE) errors.push('Delegated production requires the customer identity provider module, not the DII database-auth adapter.');
+  if (!env.IDENTITY_CUSTOMER_TENANT_ID || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(env.IDENTITY_CUSTOMER_TENANT_ID)) {
+    errors.push('A valid IDENTITY_CUSTOMER_TENANT_ID is required.');
+  }
+  if (env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK !== 'true') errors.push('Set IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true for every production provider.');
+  const databaseVariables = ['DATABASE_URL','IDENTITY_DATABASE_URL','TRADEMATE_IDENTITY_DATABASE_URL','IDENTITY_CUSTOMER_DATABASE_URL'];
+  for (const name of databaseVariables) if (typeof env[name] === 'string' && env[name].trim()) errors.push(name + ' must not be configured in delegated production.');
+  const port = Number(env.PORT ?? 8788);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) errors.push('PORT must be an integer between 1 and 65535.');
+  const networkMode = env.IDENTITY_SELF_HOSTED_NETWORK_MODE ?? 'container';
+  if (!['systemd', 'container'].includes(networkMode)) errors.push('IDENTITY_SELF_HOSTED_NETWORK_MODE must be systemd or container.');
+  const allowedHosts = networkMode === 'container' ? ['0.0.0.0', '::'] : ['127.0.0.1', '::1'];
+  if (!allowedHosts.includes(env.HOST ?? (networkMode === 'container' ? '0.0.0.0' : '127.0.0.1'))) {
+    errors.push(networkMode === 'container' ? 'Container profile HOST must bind to 0.0.0.0 or ::.' : 'Systemd profile HOST must be loopback (127.0.0.1 or ::1).');
+  }
+  try {
+    const issuer = new URL(env.IDENTITY_ISSUER ?? '');
+    if (issuer.protocol !== 'https:' || issuer.username || issuer.password || issuer.search || issuer.hash) errors.push('IDENTITY_ISSUER must be a canonical HTTPS URL without credentials, query or fragment.');
+  } catch { errors.push('IDENTITY_ISSUER must be a valid HTTPS URL.'); }
+  const audiences = String(env.IDENTITY_TOKEN_AUDIENCES ?? '').split(',').map(value => value.trim()).filter(Boolean);
+  if (!audiences.length) errors.push('IDENTITY_TOKEN_AUDIENCES must contain at least one configured audience.');
+  for (const name of [
+    'IDENTITY_CUSTOMER_PROVIDER_MODULE',
+    'IDENTITY_CUSTOMER_METADATA_STORE_MODULE',
+    'IDENTITY_SIGNING_KEY_PROVIDER_MODULE',
+    'IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE',
+  ]) validateTrustedModulePath(errors, name, env[name], trustedOwnerUid);
+  return Object.freeze({ ok: errors.length === 0, errors: Object.freeze(errors) });
+}
+
 function validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid) {
   const errors = [];
   const major = Number(String(nodeVersion).split('.')[0]);
@@ -124,6 +164,9 @@ function validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid) {
 }
 
 export function validateSelfHostedEnvironment(env = process.env, nodeVersion = process.versions.node, trustedOwnerUid = 0) {
+  if (env.IDENTITY_RUNTIME_PROFILE === 'delegated-production') {
+    return validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUid);
+  }
   if (env.IDENTITY_AUTHORITY === 'metadusk') {
     return validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid);
   }
