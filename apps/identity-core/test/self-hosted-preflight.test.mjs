@@ -304,7 +304,7 @@ test('delegated production preflight accepts only the implemented built-in provi
 
   const invalid = validate(validDelegatedProductionEnvironment({
     IDENTITY_CUSTOMER_PROVIDER_MODULE: 'builtin:redis',
-    IDENTITY_CUSTOMER_METADATA_STORE_MODULE: 'builtin:postgres',
+    IDENTITY_CUSTOMER_METADATA_STORE_MODULE: 'builtin:redis',
     IDENTITY_SIGNING_KEY_PROVIDER_MODULE: 'builtin:postgres',
     IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: 'builtin:cloudflare-remote',
   }), '24.0.0');
