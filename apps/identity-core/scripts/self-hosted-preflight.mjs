@@ -14,12 +14,15 @@ const REQUIRED_MODULE_ENV_VARS = Object.freeze([
   'IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE',
 ]);
 
-function validateTrustedModulePath(errors, name, value, trustedOwnerUid) {
+function validateTrustedModulePath(errors, name, value, trustedOwnerUid, allowedBuiltins = []) {
   if (typeof value !== 'string' || !value.trim()) {
     errors.push(name + ' must point to a trusted provider module.');
     return;
   }
-  if (value.startsWith('builtin:')) return;
+  if (value.startsWith('builtin:')) {
+    if (!allowedBuiltins.includes(value)) errors.push(name + ' selects an unsupported built-in provider for delegated production.');
+    return;
+  }
   if (!isAbsolute(value)) {
     errors.push(name + ' must use an absolute path in the first-party staging profile.');
     return;
@@ -83,12 +86,10 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
   } catch { errors.push('IDENTITY_ISSUER must be a valid HTTPS URL.'); }
   const audiences = String(env.IDENTITY_TOKEN_AUDIENCES ?? '').split(',').map(value => value.trim()).filter(Boolean);
   if (!audiences.length) errors.push('IDENTITY_TOKEN_AUDIENCES must contain at least one configured audience.');
-  for (const name of [
-    'IDENTITY_CUSTOMER_PROVIDER_MODULE',
-    'IDENTITY_CUSTOMER_METADATA_STORE_MODULE',
-    'IDENTITY_SIGNING_KEY_PROVIDER_MODULE',
-    'IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE',
-  ]) validateTrustedModulePath(errors, name, env[name], trustedOwnerUid);
+  validateTrustedModulePath(errors, 'IDENTITY_CUSTOMER_PROVIDER_MODULE', env.IDENTITY_CUSTOMER_PROVIDER_MODULE, trustedOwnerUid, ['builtin:oidc']);
+  validateTrustedModulePath(errors, 'IDENTITY_CUSTOMER_METADATA_STORE_MODULE', env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE, trustedOwnerUid);
+  validateTrustedModulePath(errors, 'IDENTITY_SIGNING_KEY_PROVIDER_MODULE', env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE, trustedOwnerUid, ['builtin:cloudflare-remote', 'builtin:aws-kms']);
+  validateTrustedModulePath(errors, 'IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE', env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE, trustedOwnerUid, ['builtin:redis']);
   return Object.freeze({ ok: errors.length === 0, errors: Object.freeze(errors) });
 }
 
