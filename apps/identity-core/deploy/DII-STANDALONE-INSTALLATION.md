@@ -11,7 +11,7 @@ Standalone mode is deliberately non-durable and single-instance:
 - Do not use this mode where durable identity records, reliable revocation across restarts, audit retention, account recovery or high availability are requirements.
 - The local limiter is bounded and fails closed at capacity, but it is not distributed. Put DII behind a trusted network edge with abuse controls.
 - Email verification, password reset and other capabilities requiring an unconfigured delivery or durable-state provider must remain unavailable; do not simulate delivery or durable storage.
-- The production signing key is managed by the configured DII signer Worker. DII does not generate a process-local production signing key.
+- OAuth/OIDC token issuance and federation are disabled in standalone mode, so no signing provider is required. DII's local ephemeral key store is not exposed through JWKS or used to issue tokens. Durable modes enable managed signing.
 
 If a customer needs durable identity state, choose the customer-owned PostgreSQL mode. MIS is a future mode only after its persistence contract and adapter conformance are complete.
 
