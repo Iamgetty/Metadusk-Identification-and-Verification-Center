@@ -48,6 +48,11 @@ test('self-hosted preflight accepts the customer-database authentication mode', 
 test('self-hosted preflight accepts the built-in customer OIDC adapter', () => {
   const result = validate(validEnvironment({
     IDENTITY_CUSTOMER_PROVIDER_MODULE: 'builtin:oidc',
+    IDENTITY_OIDC_ISSUER: 'https://idp.customer.test',
+    IDENTITY_OIDC_CLIENT_ID: 'dii-client',
+    IDENTITY_OIDC_CLIENT_SECRET: 'synthetic-client-secret',
+    IDENTITY_OIDC_REDIRECT_URI: 'https://identity.customer.test/auth/oidc/callback',
+    IDENTITY_OIDC_SESSION_ENCRYPTION_KEY: Buffer.alloc(32, 8).toString('base64url'),
   }), '24.0.0');
   assert.deepEqual(result, { ok: true, errors: [] });
 });
