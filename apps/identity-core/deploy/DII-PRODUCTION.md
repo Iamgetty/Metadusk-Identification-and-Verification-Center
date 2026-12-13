@@ -113,3 +113,28 @@ rule, create/verify its proxied CNAME to the tunnel, then start the connector:
 Do not use a TradeMate hostname for the general Metadusk DII issuer. Keep the
 connector stopped until the DII container is healthy and the approved public
 hostname and DNS route are configured.
+
+### Dedicated DII tunnel configuration
+
+The dedicated tunnel ingress configurator is
+`deploy/scripts/configure-dii-tunnel-ingress.mjs`. It is pinned in code to
+the dedicated DII production tunnel ID and cannot target the existing shared
+DII/MTS OIDC tunnel. It only configures the DII hostname to the loopback
+application origin and retains a final 404 catch-all. It rejects TradeMate
+hostnames and refuses to overwrite any unexpected existing ingress or enabled
+WARP routing. It does not create DNS records or change IAM/Access policies.
+
+Set `DII_ISSUER_HOSTNAME`, `CLOUDFLARE_ACCOUNT_ID`, and a narrowly scoped
+`CLOUDFLARE_API_TOKEN` in the operator environment. The token must be scoped
+to edit tunnel configuration for the dedicated tunnel only.
+
+- `node deploy/scripts/configure-dii-tunnel-ingress.mjs --check` reads the
+  current dedicated tunnel configuration and validates the proposed route
+  without changing Cloudflare.
+- Applying requires both `--apply` and
+  `DII_TUNNEL_CONFIG_APPROVED=true`.
+
+The hostname must already belong to an approved Metadusk-owned DNS zone.
+Configure and verify its proxied CNAME separately; this helper intentionally
+does not modify DNS. Keep the connector stopped until the DII app is healthy
+and the public hostname/DNS route has been approved and verified.
