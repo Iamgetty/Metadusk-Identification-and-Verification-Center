@@ -130,8 +130,16 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
   const errors = [];
   const major = Number(String(nodeVersion).split('.')[0]);
   if (!Number.isInteger(major) || major < 24) errors.push('Node.js 24 or later is required.');
-  if (env.NODE_ENV === 'production') errors.push('Production startup remains release-gated.');
-  if (env.NODE_ENV !== 'staging') errors.push('Set NODE_ENV=staging for the self-hosted staging profile.');
+  const production = env.NODE_ENV === 'production';
+  if (!production && env.NODE_ENV !== 'staging') errors.push('Set NODE_ENV=staging or production.');
+  if (production) {
+    if (env.IDENTITY_PRODUCTION_RELEASE_APPROVED !== 'true') errors.push('Production requires IDENTITY_PRODUCTION_RELEASE_APPROVED=true.');
+    if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(env.IDENTITY_PRODUCTION_RELEASE_ID ?? '')) errors.push('Production requires a valid IDENTITY_PRODUCTION_RELEASE_ID.');
+    if (env.IDENTITY_AUTHORITY === 'metadusk') errors.push('Production delegated profile cannot use first-party Metadusk identity authority.');
+    for (const name of ['DATABASE_URL','IDENTITY_DATABASE_URL','IDENTITY_CUSTOMER_DATABASE_URL','TRADEMATE_IDENTITY_DATABASE_URL']) {
+      if (env[name]) errors.push('Database-free production must not configure ' + name + '.');
+    }
+  }
   if (!env.IDENTITY_CUSTOMER_TENANT_ID || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(env.IDENTITY_CUSTOMER_TENANT_ID)) {
     errors.push('A valid IDENTITY_CUSTOMER_TENANT_ID is required.');
   }
