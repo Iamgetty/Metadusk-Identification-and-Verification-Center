@@ -45,6 +45,18 @@ test('self-hosted preflight accepts the customer-database authentication mode', 
   assert.deepEqual(validate(env, '24.0.0'), { ok: true, errors: [] });
 });
 
+test('self-hosted preflight accepts the built-in customer OIDC adapter', () => {
+  const result = validate(validEnvironment({
+    IDENTITY_CUSTOMER_PROVIDER_MODULE: 'builtin:oidc',
+    IDENTITY_OIDC_ISSUER: 'https://idp.customer.test',
+    IDENTITY_OIDC_CLIENT_ID: 'dii-client',
+    IDENTITY_OIDC_CLIENT_SECRET: 'synthetic-client-secret',
+    IDENTITY_OIDC_REDIRECT_URI: 'https://identity.customer.test/auth/oidc/callback',
+    IDENTITY_OIDC_SESSION_ENCRYPTION_KEY: Buffer.alloc(32, 8).toString('base64url'),
+  }), '24.0.0');
+  assert.deepEqual(result, { ok: true, errors: [] });
+});
+
 test('self-hosted preflight rejects configuring both or neither authentication mode', () => {
   const both = validate(validEnvironment({ IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: databaseAuth }), '24.0.0');
   assert.ok(both.errors.some(error => error.includes('exactly one customer authentication module')));
@@ -52,9 +64,28 @@ test('self-hosted preflight rejects configuring both or neither authentication m
   assert.ok(neither.errors.some(error => error.includes('exactly one customer authentication module')));
 });
 
-test('self-hosted preflight rejects production while the release gate is active', () => {
-  const result = validate(validEnvironment({ NODE_ENV: 'production' }), '24.0.0');
-  assert.ok(result.errors.some(error => error.includes('release-gated')));
+test('delegated production preflight requires explicit release identity and approval', () => {
+  const missing = validate(validEnvironment({ NODE_ENV: 'production' }), '24.0.0');
+  assert.ok(missing.errors.some(error => error.includes('IDENTITY_PRODUCTION_RELEASE_APPROVED')));
+  assert.ok(missing.errors.some(error => error.includes('IDENTITY_PRODUCTION_RELEASE_ID')));
+  const approved = validate(validEnvironment({
+    NODE_ENV: 'production',
+    IDENTITY_PRODUCTION_RELEASE_APPROVED: 'true',
+    IDENTITY_PRODUCTION_RELEASE_ID: 'dii-prod-release-2026-12',
+  }), '24.0.0');
+  assert.deepEqual(approved, { ok: true, errors: [] });
+});
+
+test('delegated production preflight rejects first-party authority and database configuration', () => {
+  const result = validate(validEnvironment({
+    NODE_ENV: 'production',
+    IDENTITY_PRODUCTION_RELEASE_APPROVED: 'true',
+    IDENTITY_PRODUCTION_RELEASE_ID: 'dii-prod-release-2026-12',
+    IDENTITY_AUTHORITY: 'metadusk',
+    DATABASE_URL: 'postgresql://invalid',
+  }), '24.0.0');
+  assert.ok(result.errors.some(error => error.includes('Set NODE_ENV=staging for the first-party staging profile')));
+  assert.ok(result.errors.some(error => error.includes('First-party Metadusk staging requires IDENTITY_PERSISTENCE=postgres')));
 });
 
 test('self-hosted preflight requires absolute provider paths and all delegated adapters', () => {

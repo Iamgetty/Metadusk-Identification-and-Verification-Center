@@ -20,8 +20,9 @@ function validateTrustedModulePath(errors, name, value, trustedOwnerUid) {
     return;
   }
   if (value.startsWith('builtin:')) return;
+  if (value === 'builtin:oidc' && name === 'IDENTITY_CUSTOMER_PROVIDER_MODULE') return;
   if (!isAbsolute(value)) {
-    errors.push(name + ' must use an absolute path in the first-party staging profile.');
+    errors.push(name + ' must use an absolute path in the delegated self-hosted profile, or builtin:oidc for customer OIDC.');
     return;
   }
   try {
@@ -130,8 +131,16 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
   const errors = [];
   const major = Number(String(nodeVersion).split('.')[0]);
   if (!Number.isInteger(major) || major < 24) errors.push('Node.js 24 or later is required.');
-  if (env.NODE_ENV === 'production') errors.push('Production startup remains release-gated.');
-  if (env.NODE_ENV !== 'staging') errors.push('Set NODE_ENV=staging for the self-hosted staging profile.');
+  const production = env.NODE_ENV === 'production';
+  if (!production && env.NODE_ENV !== 'staging') errors.push('Set NODE_ENV=staging or production.');
+  if (production) {
+    if (env.IDENTITY_PRODUCTION_RELEASE_APPROVED !== 'true') errors.push('Production requires IDENTITY_PRODUCTION_RELEASE_APPROVED=true.');
+    if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(env.IDENTITY_PRODUCTION_RELEASE_ID ?? '')) errors.push('Production requires a valid IDENTITY_PRODUCTION_RELEASE_ID.');
+    if (env.IDENTITY_AUTHORITY === 'metadusk') errors.push('Production delegated profile cannot use first-party Metadusk identity authority.');
+    for (const name of ['DATABASE_URL','IDENTITY_DATABASE_URL','IDENTITY_CUSTOMER_DATABASE_URL','TRADEMATE_IDENTITY_DATABASE_URL']) {
+      if (env[name]) errors.push('Database-free production must not configure ' + name + '.');
+    }
+  }
   if (!env.IDENTITY_CUSTOMER_TENANT_ID || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(env.IDENTITY_CUSTOMER_TENANT_ID)) {
     errors.push('A valid IDENTITY_CUSTOMER_TENANT_ID is required.');
   }
@@ -158,6 +167,44 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
   }
   const audiences = String(env.IDENTITY_TOKEN_AUDIENCES ?? '').split(',').map(value => value.trim()).filter(Boolean);
   if (!audiences.length) errors.push('IDENTITY_TOKEN_AUDIENCES must contain at least one configured audience.');
+  const requireHttpsUrl = (name, value, originOnly = false) => {
+    try {
+      const url = new URL(value ?? '');
+      if (url.protocol !== 'https:' || url.username || url.password || url.hash ||
+          (originOnly && (url.pathname !== '/' || url.search))) errors.push(name + ' must be a valid HTTPS ' + (originOnly ? 'origin.' : 'URL.'));
+    } catch { errors.push(name + ' must be a valid HTTPS URL.'); }
+  };
+  const requireSecret = (name, value, minimum = 32) => {
+    if (typeof value !== 'string' || value.length < minimum || value.length > 4096) errors.push(name + ' must be injected from the approved secret manager.');
+  };
+  if (env.IDENTITY_CUSTOMER_PROVIDER_MODULE === 'builtin:oidc') {
+    requireHttpsUrl('IDENTITY_OIDC_ISSUER', env.IDENTITY_OIDC_ISSUER);
+    requireHttpsUrl('IDENTITY_OIDC_REDIRECT_URI', env.IDENTITY_OIDC_REDIRECT_URI);
+    if (typeof env.IDENTITY_OIDC_CLIENT_ID !== 'string' || !env.IDENTITY_OIDC_CLIENT_ID || env.IDENTITY_OIDC_CLIENT_ID.length > 256) errors.push('IDENTITY_OIDC_CLIENT_ID is required.');
+    requireSecret('IDENTITY_OIDC_CLIENT_SECRET', env.IDENTITY_OIDC_CLIENT_SECRET, 1);
+    const key = env.IDENTITY_OIDC_SESSION_ENCRYPTION_KEY;
+    const decoded = typeof key === 'string' ? Buffer.from(key, 'base64url') : Buffer.alloc(0);
+    if (decoded.length !== 32 || decoded.toString('base64url') !== key) errors.push('IDENTITY_OIDC_SESSION_ENCRYPTION_KEY must be a canonical 32-byte base64url key.');
+    decoded.fill(0);
+  }
+  if (env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE === '/app/adapters/http-customer-metadata-store.mjs') {
+    requireHttpsUrl('IDENTITY_CUSTOMER_METADATA_API_URL', env.IDENTITY_CUSTOMER_METADATA_API_URL, true);
+    requireSecret('IDENTITY_CUSTOMER_METADATA_API_TOKEN', env.IDENTITY_CUSTOMER_METADATA_API_TOKEN);
+  }
+  if (env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE === '/app/adapters/http-distributed-rate-limiter.mjs') {
+    requireHttpsUrl('IDENTITY_DISTRIBUTED_RATE_LIMITER_URL', env.IDENTITY_DISTRIBUTED_RATE_LIMITER_URL);
+    requireSecret('IDENTITY_DISTRIBUTED_RATE_LIMITER_TOKEN', env.IDENTITY_DISTRIBUTED_RATE_LIMITER_TOKEN);
+  }
+  if (env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE === 'builtin:cloudflare-remote') {
+    requireHttpsUrl('IDENTITY_SIGNER_URL', env.IDENTITY_SIGNER_URL, true);
+    requireSecret('IDENTITY_SIGNER_SHARED_SECRET', env.IDENTITY_SIGNER_SHARED_SECRET);
+    if (typeof env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON !== 'string' || env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON.length > 5000) {
+      errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain the bounded public signing-key set.');
+    } else {
+      try { JSON.parse(env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON); }
+      catch { errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain valid JSON.'); }
+    }
+  }
   const configuredAuthModules = AUTH_MODULE_ENV_VARS.filter(name => typeof env[name] === 'string' && env[name].trim());
   if (configuredAuthModules.length !== 1) {
     errors.push('Configure exactly one customer authentication module: IDENTITY_CUSTOMER_PROVIDER_MODULE or IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE.');
@@ -168,8 +215,9 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
       errors.push(name + ' must point to a trusted provider module.');
       continue;
     }
+    if (value === 'builtin:oidc' && name === 'IDENTITY_CUSTOMER_PROVIDER_MODULE') continue;
     if (!isAbsolute(value)) {
-      errors.push(name + ' must use an absolute path in the self-hosted profile.');
+      errors.push(name + ' must use an absolute path in the self-hosted profile, or builtin:oidc for customer OIDC.');
       continue;
     }
     try {
