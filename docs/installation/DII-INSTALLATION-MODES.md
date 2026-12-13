@@ -52,6 +52,14 @@ Each installation mode maps to a separate commercial plan. The commercial defini
 
 The machine-readable catalogue is `apps/identity-core/config/commercial-plans.json`. Prices and quantitative usage allowances are intentionally unset pending commercial approval. The catalogue does not connect a payment provider or authorize checkout.
 
+For a released standalone selection, generate a non-secret, release-gated environment draft from `apps/identity-core`:
+
+```sh
+npm run configure:plan -- --plan dii_standalone --issuer https://identity.example.com --audiences https://api.example.com --output /absolute/path/identity.env
+```
+
+The generator creates the file with owner-only permissions, refuses to overwrite an existing file, and keeps `IDENTITY_PRODUCTION_RELEASE_APPROVED=false`. It does not accept or store credentials, authorize production, or enable billing. Customer Database and MIS configuration generation remains blocked until their respective release gates are approved.
+
 - **DII Standalone:** entry plan; volatile state and disabled protocol capabilities must be disclosed.
 - **DII Customer Database:** professional plan; customer pays for DII licensing and approved usage, not database infrastructure they operate.
 - **DII with Metadusk MIS:** future premium plan; display as coming soon and do not sell or activate until MIS and its DII adapter are released and qualified.
