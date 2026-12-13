@@ -109,9 +109,11 @@ async function loadFirstPartyEmailDelivery() {
   if (!modulePath) throw new Error('Metadusk authority requires IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE.');
   const loaded = modulePath === 'builtin:cloudflare-relay'
     ? await import('./cloudflare-email-delivery-provider.mjs')
-    : modulePath === 'builtin:aws-ses'
-      ? await import('./production-email-delivery-provider.mjs')
-      : await loadTrustedOperatorModule(modulePath, 'IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE');
+    : modulePath === 'builtin:resend'
+      ? await import('./resend-email-delivery-provider.mjs')
+      : modulePath === 'builtin:aws-ses'
+        ? await import('./production-email-delivery-provider.mjs')
+        : await loadTrustedOperatorModule(modulePath, 'IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE');
   const factory = loaded.createEmailDeliveryProvider ?? loaded.default;
   if (typeof factory !== 'function') throw new Error('Email delivery provider must export createEmailDeliveryProvider().');
   const provider = await factory({ env: process.env });
