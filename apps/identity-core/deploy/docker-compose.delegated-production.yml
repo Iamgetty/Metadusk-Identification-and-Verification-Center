@@ -1,0 +1,95 @@
+services:
+  identity:
+    image: ${DII_IMAGE:?Set DII_IMAGE to an immutable, reviewed image digest}
+    container_name: metadusk-dii-identity-production
+    env_file:
+      - /etc/metadusk-dii/identity.env
+    environment:
+      NODE_ENV: production
+      IDENTITY_RUNTIME_PROFILE: delegated-production
+      IDENTITY_AUTHORITY: customer
+      IDENTITY_PERSISTENCE: memory
+      IDENTITY_AUTO_MIGRATE: "false"
+      IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: "true"
+      IDENTITY_SELF_HOSTED_NETWORK_MODE: container
+      HOST: 0.0.0.0
+      PORT: "8788"
+    networks:
+      dii-private:
+        ipv4_address: 172.30.0.10
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1.0
+    ulimits:
+      nofile:
+        soft: 4096
+        hard: 4096
+      core: 0
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8788/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  cloudflared:
+    image: cloudflare/cloudflared@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254
+    container_name: metadusk-dii-production-cloudflared
+    network_mode: host
+    command:
+      - tunnel
+      - --no-autoupdate
+      - run
+      - --token-file
+      - /run/secrets/cloudflare-tunnel-token
+    volumes:
+      - /etc/metadusk-dii/secrets/cloudflare-tunnel-token:/run/secrets/cloudflare-tunnel-token:ro
+    depends_on:
+      identity:
+        condition: service_healthy
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 128m
+    memswap_limit: 128m
+    cpus: 0.25
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+
+networks:
+  dii-private:
+    name: metadusk-dii-production-private
+    driver: bridge
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
