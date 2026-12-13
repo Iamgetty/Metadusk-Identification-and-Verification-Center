@@ -18,6 +18,7 @@ const addresses = {
   'metadata.customer.test': '2001:4860:4860::5',
   'signer.metadusk.test': '2001:4860:4860::6',
   'rate-limit.customer.test': '2001:4860:4860::7',
+  'trademate-db.customer.test': '2001:4860:4860::8',
 };
 
 const resolver = async hostname => {
@@ -61,6 +62,44 @@ test('provider egress qualification discovers all OIDC endpoints and proposes IP
     rule.address === addresses['tokens.customer.test'] + '/128' &&
     rule.purposes.includes('oidc_token_endpoint') &&
     rule.purposes.includes('oidc_userinfo_endpoint')));
+});
+
+test('provider egress qualification handles the TradeMate PostgreSQL adapter without OIDC or Redis', async () => {
+  const report = await qualifyDiiProviderEgress({
+    env: {
+      NODE_ENV: 'test',
+      IDENTITY_SIGNER_URL: 'https://signer.metadusk.test',
+      TRADEMATE_IDENTITY_DATABASE_URL: 'postgresql://synthetic:never-log-this@trademate-db.customer.test:5432/trademate',
+      TRADEMATE_IDENTITY_PGSSLMODE: 'verify-full',
+      TRADEMATE_IDENTITY_PGSSLROOTCERT: '/run/secrets/trademate-ca.pem',
+    },
+    resolver,
+    discoveryFetcher: async () => { throw new Error('OIDC discovery must not run in TradeMate database mode.'); },
+  });
+  assert.equal(report.endpoints.length, 2);
+  assert.ok(report.endpoints.some(item => item.name === 'trademate_customer_postgres' && item.port === 5432));
+  assert.ok(report.endpoints.some(item => item.name === 'remote_signer' && item.port === 443));
+  assert.ok(report.proposedSecurityGroupEgress.some(rule =>
+    rule.address === addresses['trademate-db.customer.test'] + '/128' &&
+    rule.port === 5432 &&
+    rule.purposes.includes('trademate_customer_postgres_auth_metadata_rate_limit')));
+  assert.doesNotMatch(JSON.stringify(report), /never-log-this/);
+});
+
+test('TradeMate PostgreSQL egress qualification rejects TLS modes other than verify-full', async () => {
+  await assert.rejects(
+    qualifyDiiProviderEgress({
+      env: {
+        NODE_ENV: 'test',
+        IDENTITY_SIGNER_URL: 'https://signer.metadusk.test',
+        TRADEMATE_IDENTITY_DATABASE_URL: 'postgresql://synthetic@trademate-db.customer.test:5432/trademate',
+        TRADEMATE_IDENTITY_PGSSLMODE: 'require',
+        TRADEMATE_IDENTITY_PGSSLROOTCERT: '/run/secrets/trademate-ca.pem',
+      },
+      resolver,
+    }),
+    /TLS verify-full/,
+  );
 });
 
 test('provider egress qualification rejects missing IPv6 rather than falling back to IPv4', async () => {
