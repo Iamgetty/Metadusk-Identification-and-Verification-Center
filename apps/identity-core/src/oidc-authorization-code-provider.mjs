@@ -239,10 +239,11 @@ export async function createOidcAuthorizationCodeProvider({ env = process.env, s
     async authenticate() { throw fail('OIDC login requires authorization-code redirect flow.', 'OIDC_AUTHORIZATION_REQUIRED', 409); },
     async verifySession(sessionToken) {
       if (!SESSION.test(sessionToken ?? '')) return null;
-      const session = await stateStore.getOidcSession(sha(sessionToken));
-      if (!session || session.tenantId !== tenantId || !session.encryptedAccessToken) return null;
-      const accessToken = decrypt(encryptionKey, session.encryptedAccessToken);
       try {
+        const session = await stateStore.getOidcSession(sha(sessionToken));
+        if (!session || session.tenantId !== tenantId || !session.encryptedAccessToken ||
+            !session.identity || typeof session.identity.subject !== 'string') return null;
+        const accessToken = decrypt(encryptionKey, session.encryptedAccessToken);
         const introspection = await callIntrospection(accessToken);
         if (introspection && (introspection.active !== true || introspection.sub !== session.identity.subject ||
             !Number.isInteger(introspection.exp) || introspection.exp <= Math.floor(Date.now()/1000))) return null;
@@ -255,7 +256,6 @@ export async function createOidcAuthorizationCodeProvider({ env = process.env, s
         await stateStore.saveOidcIdentity(info.sub, identity);
         return { subject: info.sub, expiresAt, authTime: session.authTime, identity };
       } catch { return null; }
-      finally { /* JavaScript strings are immutable; the encrypted customer record is the durable secret boundary. */ }
     },
     async revokeSession(sessionToken) {
       if (!SESSION.test(sessionToken ?? '')) return false;
