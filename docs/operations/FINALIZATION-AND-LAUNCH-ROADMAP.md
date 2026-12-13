@@ -376,3 +376,17 @@ Added a versioned machine-readable catalogue at `apps/identity-core/config/comme
 - Installer selection and billing remain separate boundaries. Entitlements cannot enable unsupported runtime capabilities; plan changes require customer consent; persistence-mode changes require reviewed data migration/cutover.
 - This is a commercial foundation only, not evidence of exact-head CI or independent review. Verify the current PR head and run the applicable validation before merge.
 
+
+
+## 2026-12-13 — DII plan selector implementation
+
+Added `apps/identity-core/scripts/installation-plan-selector.mjs`, exposed as `npm run plans`, with tests in `apps/identity-core/test/installation-plan-selector.test.mjs`.
+
+- Lists all three commercial plans from the versioned catalogue.
+- Resolves a plan ID into a structured handoff with installation mode, capabilities, exclusions and release-approval requirement.
+- Fails closed for unavailable plans; MIS cannot be selected while under development.
+- Customer Database remains visible but unavailable until commercial release approval is recorded.
+- Does not generate runtime configuration, collect payment details, create subscriptions, validate paid entitlements or deploy infrastructure. These are deliberate boundaries until the customer installer and billing authority are implemented.
+- Tests cover catalogue completeness, standalone handoff, unavailable Customer Database/MIS plans, unknown selections and prevention of invented prices/allowances.
+- CI must be checked at the latest branch head before treating the selector as verified.
+
