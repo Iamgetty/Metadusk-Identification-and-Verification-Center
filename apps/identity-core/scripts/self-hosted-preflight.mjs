@@ -178,7 +178,7 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
     if (typeof value !== 'string' || value.length < minimum || value.length > 4096) errors.push(name + ' must be injected from the approved secret manager.');
   };
   if (env.IDENTITY_CUSTOMER_PROVIDER_MODULE === 'builtin:oidc') {
-    requireHttpsUrl('IDENTITY_OIDC_ISSUER', env.IDENTITY_OIDC_ISSUER, true);
+    requireHttpsUrl('IDENTITY_OIDC_ISSUER', env.IDENTITY_OIDC_ISSUER);
     requireHttpsUrl('IDENTITY_OIDC_REDIRECT_URI', env.IDENTITY_OIDC_REDIRECT_URI);
     if (typeof env.IDENTITY_OIDC_CLIENT_ID !== 'string' || !env.IDENTITY_OIDC_CLIENT_ID || env.IDENTITY_OIDC_CLIENT_ID.length > 256) errors.push('IDENTITY_OIDC_CLIENT_ID is required.');
     requireSecret('IDENTITY_OIDC_CLIENT_SECRET', env.IDENTITY_OIDC_CLIENT_SECRET, 1);
