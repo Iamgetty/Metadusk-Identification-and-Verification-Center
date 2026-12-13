@@ -143,3 +143,102 @@ class FoundationVerifierTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TemporaryNatFakeEC2(FakeEC2):
+    def __init__(self):
+        super().__init__()
+        for table in self.route_tables:
+            table["Routes"].append({
+                "DestinationCidrBlock": "0.0.0.0/0",
+                "NatGatewayId": "nat-dii",
+                "State": "active",
+            })
+        self.public_subnet = {
+            "SubnetId": "subnet-nat-public", "VpcId": "vpc-dii",
+            "AvailabilityZone": "eu-north-1a", "CidrBlock": "10.82.32.0/24",
+            "MapPublicIpOnLaunch": False, "Ipv6CidrBlockAssociationSet": [],
+        }
+        self.public_route_table = {
+            "RouteTableId": "rtb-nat-public",
+            "Associations": [{"SubnetId": "subnet-nat-public", "Main": False}],
+            "Routes": [
+                {"DestinationCidrBlock": "10.82.0.0/16", "GatewayId": "local", "State": "active"},
+                {"DestinationCidrBlock": "0.0.0.0/0", "GatewayId": "igw-dii", "State": "active"},
+            ],
+        }
+        self.temp_sg = {
+            "GroupId": "sg-nat-egress", "VpcId": "vpc-dii", "IpPermissions": [],
+            "IpPermissionsEgress": [{
+                "IpProtocol": "tcp", "FromPort": 443, "ToPort": 443,
+                "IpRanges": [{"CidrIp": "0.0.0.0/0"}],
+            }],
+        }
+
+    def describe_subnets(self, **kwargs):
+        return {"Subnets": super().describe_subnets(**kwargs)["Subnets"] + [self.public_subnet]}
+
+    def describe_route_tables(self, **kwargs):
+        if kwargs.get("RouteTableIds"):
+            return {"RouteTables": [self.public_route_table]}
+        return {"RouteTables": self.route_tables + [self.public_route_table]}
+
+    def describe_internet_gateways(self, **kwargs):
+        return {"InternetGateways": [{
+            "InternetGatewayId": "igw-dii",
+            "Attachments": [{"VpcId": "vpc-dii", "State": "available"}],
+        }]}
+
+    def describe_nat_gateways(self, **kwargs):
+        return {"NatGateways": [{
+            "NatGatewayId": "nat-dii", "State": "available",
+            "SubnetId": "subnet-nat-public",
+        }]}
+
+    def describe_security_groups(self, **kwargs):
+        ids = kwargs.get("GroupIds", [])
+        if "sg-nat-egress" in ids:
+            return {"SecurityGroups": [self.temp_sg]}
+        return super().describe_security_groups(**kwargs)
+
+
+TEMP_CONFIG = {
+    **CONFIG,
+    "temporary_nat": {
+        "nat_gateway_id": "nat-dii",
+        "internet_gateway_id": "igw-dii",
+        "public_subnet_id": "subnet-nat-public",
+        "public_subnet_cidr": "10.82.32.0/24",
+        "public_subnet_az": "eu-north-1a",
+        "public_route_table_id": "rtb-nat-public",
+        "temporary_egress_security_group_id": "sg-nat-egress",
+        "temporary_egress_protocol": "tcp",
+        "temporary_egress_port": 443,
+        "temporary_egress_cidr": "0.0.0.0/0",
+    },
+}
+
+
+class TemporaryNatVerifierTests(unittest.TestCase):
+    def test_accepts_declared_temporary_nat_bridge(self):
+        findings = MODULE.verify(TEMP_CONFIG, TemporaryNatFakeEC2())
+        self.assertIn("Temporary NAT, public route and IGW attachment: PASS", findings)
+        self.assertIn("Temporary NAT security group: no ingress; HTTPS-only IPv4 egress: PASS", findings)
+
+    def test_rejects_nat_security_group_ingress(self):
+        ec2 = TemporaryNatFakeEC2()
+        ec2.temp_sg["IpPermissions"] = [{"IpProtocol": "tcp", "FromPort": 22, "ToPort": 22}]
+        with self.assertRaisesRegex(RuntimeError, "no ingress"):
+            MODULE.verify(TEMP_CONFIG, ec2)
+
+    def test_rejects_wrong_nat_route(self):
+        ec2 = TemporaryNatFakeEC2()
+        ec2.route_tables[0]["Routes"] = [
+            route for route in ec2.route_tables[0]["Routes"]
+            if route.get("DestinationCidrBlock") != "0.0.0.0/0"
+        ]
+        ec2.route_tables[0]["Routes"].append({
+            "DestinationCidrBlock": "0.0.0.0/0", "GatewayId": "igw-dii",
+        })
+        with self.assertRaisesRegex(RuntimeError, "temporary NAT"):
+            MODULE.verify(TEMP_CONFIG, ec2)
