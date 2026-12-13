@@ -265,3 +265,23 @@ test('delegated production preflight requires production HTTPS issuer, audiences
   assert.ok(result.errors.some(error => error.includes('audience')));
   assert.ok(result.errors.some(error => error.includes('IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK')));
 });
+
+test('delegated production preflight accepts only the implemented built-in provider adapters', () => {
+  const valid = validate(validDelegatedProductionEnvironment({
+    IDENTITY_CUSTOMER_PROVIDER_MODULE: 'builtin:oidc',
+    IDENTITY_SIGNING_KEY_PROVIDER_MODULE: 'builtin:cloudflare-remote',
+    IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: 'builtin:redis',
+  }), '24.0.0');
+  assert.deepEqual(valid, { ok: true, errors: [] });
+
+  const invalid = validate(validDelegatedProductionEnvironment({
+    IDENTITY_CUSTOMER_PROVIDER_MODULE: 'builtin:redis',
+    IDENTITY_CUSTOMER_METADATA_STORE_MODULE: 'builtin:postgres',
+    IDENTITY_SIGNING_KEY_PROVIDER_MODULE: 'builtin:postgres',
+    IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: 'builtin:cloudflare-remote',
+  }), '24.0.0');
+  assert.ok(invalid.errors.some(error => error.includes('IDENTITY_CUSTOMER_PROVIDER_MODULE') && error.includes('unsupported built-in')));
+  assert.ok(invalid.errors.some(error => error.includes('IDENTITY_CUSTOMER_METADATA_STORE_MODULE') && error.includes('unsupported built-in')));
+  assert.ok(invalid.errors.some(error => error.includes('IDENTITY_SIGNING_KEY_PROVIDER_MODULE') && error.includes('unsupported built-in')));
+  assert.ok(invalid.errors.some(error => error.includes('IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE') && error.includes('unsupported built-in')));
+});
