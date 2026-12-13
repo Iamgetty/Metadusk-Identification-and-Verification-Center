@@ -170,7 +170,7 @@ async function loadSigningKeyStore({ ephemeralPreview = false } = {}) {
 
 async function main() {
   if (process.env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK === 'true') {
-    const preflight = validateSelfHostedEnvironment();
+    const preflight = validateSelfHostedEnvironment(process.env, process.versions.node, process.getuid?.() ?? 0);
     if (!preflight.ok) throw Object.assign(new Error('Self-hosted runtime preflight failed.'), { code: 'SELF_HOSTED_PREFLIGHT_FAILED' });
   }
   const delegatedProduction = process.env.IDENTITY_RUNTIME_PROFILE === 'delegated-production';
@@ -178,7 +178,7 @@ async function main() {
     if (!delegatedProduction) {
       throw new Error('Production startup requires the explicit delegated-production runtime profile.');
     }
-    const preflight = validateSelfHostedEnvironment();
+    const preflight = validateSelfHostedEnvironment(process.env, process.versions.node, process.getuid?.() ?? 0);
     if (!preflight.ok) throw Object.assign(new Error('Delegated production runtime preflight failed.'), { code: 'DELEGATED_PRODUCTION_PREFLIGHT_FAILED' });
   } else if (delegatedProduction) {
     throw new Error('IDENTITY_RUNTIME_PROFILE=delegated-production requires NODE_ENV=production.');
