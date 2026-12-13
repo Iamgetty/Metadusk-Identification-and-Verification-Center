@@ -46,7 +46,20 @@ Use a dedicated role restricted to the required schema/table, enforce tenant-spe
 
 The schema enables and forces PostgreSQL row-level security. The policy checks both transaction-local `app.tenant_id` and a protected `dii_customer_metadata_tenant_access` mapping from `current_user` to one tenant. Runtime queries set the transaction-local value, but changing that value alone cannot cross the role-to-tenant mapping. Use a separate dedicated non-superuser runtime role for each tenant, without `BYPASSRLS`; the customer database owner must insert that role-to-tenant mapping and grant the role `SELECT` on the mapping table. Do not grant the runtime role permission to modify the mapping. The metadata adapter provides tenant-keyed registries, OAuth/OIDC protocol state, atomic single-use authorization-code/pending-state consumption, refresh-token rotation and revocation. The adapter exposes `cleanupExpired()` for customer-controlled retention scheduling; it deletes only expired rows for its tenant. Schedule it under the customer's retention policy. The DII database-free operating mode remains supported when this optional adapter is not configured; capabilities requiring durable state must fail closed without an authority.
 
-## 3. AWS KMS Ed25519 signing
+## 3. Customer-owned database authentication
+
+For customers who choose to keep credentials and sessions in their own database, implement the versioned `CUSTOMER_DATABASE_AUTH_CONTRACT_VERSION` provider contract and configure:
+
+- `IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE=<absolute path to reviewed provider module>`
+- `IDENTITY_CUSTOMER_TENANT_ID=<customer tenant>`
+
+The module exports `createCustomerDatabaseAuthenticationProvider({ tenantId, env })` and returns the required credential lookup, session create/verify/revoke, MFA challenge/complete, identity lookup, `sessionTtlSeconds`, `contractVersion: 1.0.0`, and `healthCheck()` methods. DII verifies passwords and enforces the shared authentication/session policy; the customer provider owns credential records, MFA state and durable sessions. The provider must enforce tenant isolation and use a least-privilege customer-owned database role. DII never creates customer schema, runs migrations, or assumes a particular database schema.
+
+This is an optional customer integration capability, not part of the delegated-OIDC DII launch profile. The launch profile continues to require the customer OIDC provider, durable customer metadata provider, managed signing and distributed rate limiting. A customer database-auth provider cannot be combined with the OIDC identity provider or Metadusk's identity repository.
+
+Qualify only against staging/test with a reserved synthetic tenant and `.invalid` email. Set `IDENTITY_CUSTOMER_AUTH_CONFORMANCE_APPROVED=true`, `IDENTITY_ALLOW_CONFORMANCE_WRITES=true`, `IDENTITY_CUSTOMER_AUTH_CONFORMANCE_EMAIL`, `IDENTITY_CUSTOMER_AUTH_CONFORMANCE_SUBJECT`, and inject `IDENTITY_CUSTOMER_AUTH_CONFORMANCE_PASSWORD` (and the six-digit `IDENTITY_CUSTOMER_AUTH_CONFORMANCE_TOTP_CODE` when the synthetic account has MFA) through a protected operator environment. Run `npm run conformance:customer-database-auth`. The runner refuses production, requires explicit synthetic-write authorization, verifies password and MFA policy, session creation, verification and revocation, and redacts provider failures. Never use real customer credentials.
+
+## 4. AWS KMS Ed25519 signing
 
 Set:
 
@@ -68,7 +81,7 @@ The adapter uses native AWS SigV4 with the AWS workload credential chain (tempor
 
 Keys are pre-provisioned by the customer. The adapter does not create, schedule deletion, disable or mutate KMS keys. A rotation run can switch to a pre-provisioned next key already included in the verification set; update the active/verify key configuration and roll the service to make the new selection durable. Retain previous public keys only for the intended token lifetime. Emergency key removal requires removing it from the verification set and restarting all DII instances. IAM should grant only the exact key-scoped DescribeKey, GetPublicKey, ListResourceTags and Sign actions; no CreateKey or ScheduleKeyDeletion permission is needed by the runtime.
 
-## 4. Redis / Valkey distributed rate limiter (optional alternative)
+## 5. Redis / Valkey distributed rate limiter (optional alternative)
 
 Set:
 
@@ -81,13 +94,13 @@ Use TLS, private network access, and a dedicated ACL user limited to the require
 
 The PostgreSQL metadata schema is provided at `apps/identity-core/sql/customer-metadata-store.sql` for customer-controlled application. Runtime startup never runs this schema. Use a customer-owned staging database and a synthetic tenant when qualifying the adapter.
 
-## 5. OIDC provider conformance
+## 6. OIDC provider conformance
 
 Run `npm run conformance:oidc-provider` only against a staging/test issuer and a reserved synthetic tenant. Set `NODE_ENV=staging` (or `test`), `IDENTITY_OIDC_CONFORMANCE_APPROVED=true`, `IDENTITY_OIDC_ALLOW_LOOPBACK_REDIRECT=true`, `IDENTITY_CUSTOMER_TENANT_ID=mdi-conformance-<unique>`, `IDENTITY_OIDC_CONFORMANCE_EXPECTED_SUBJECT=<synthetic-subject>`, and `IDENTITY_OIDC_REDIRECT_URI=http://127.0.0.1:<port>/callback`. The normal HTTPS requirement remains in force outside this explicitly approved loopback conformance mode.
 
 The runner opens a local callback listener, prints the authorization URL, and waits for an operator to authenticate with the synthetic test account. It then checks authorization-code + PKCE, one-time state, nonce and ID-token signature, userinfo subject matching, durable session verification, and revocation. It revokes the test session and deletes the synthetic identity snapshot. Do not use a real user's account. The customer-owned metadata database must already have the supplied schema applied.
 
-## 6. Runtime mode
+## 7. Runtime mode
 
 The generic built-in provider module values above are opt-in. For a delegated-OIDC customer, use the generic provider contracts above. Example environment configuration:
 
@@ -104,6 +117,6 @@ IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true
 The PostgreSQL URL, OIDC client secret, encryption key, KMS identifiers, Redis URL and HMAC key must be supplied through the customer's secret manager at deployment time. Never commit real values. Provider conformance must be run against isolated synthetic staging resources before the providers are qualified. Unit tests and a green CI run do not constitute real-provider qualification.
 
 
-## 7. First-party durable DII staging profile
+## 8. First-party durable DII staging profile
 
 For Metadusk's own DII authority, use the separate opt-in `IDENTITY_STAGING_DURABLE=true` profile documented in `apps/identity-core/README.md`. It requires customer-owned PostgreSQL, externally applied/checksummed migrations, a managed Ed25519 KMS key, a distributed PostgreSQL account-security limiter, a 32-byte externally managed MFA encryption key and an email-delivery provider. It does not use the delegated customer authentication modules above and does not enable production startup. For the Cloudflare relay, configure its fixed relay URL and the AWS workload OIDC signing-key file/audience/token endpoint; those dependencies are mandatory and readiness-checked.
