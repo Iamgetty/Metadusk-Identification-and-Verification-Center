@@ -49,4 +49,4 @@ jobs:
         run: |
           sudo install -d -m 0750 /etc/metadusk-dii
           sudo install -m 0600 /dev/null /etc/metadusk-dii/identity.env
-          docker compose -f deploy/docker-compose.production.yml config --quiet
+          sudo env DII_IMAGE="$DII_IMAGE" DII_BIND_ADDRESS="$DII_BIND_ADDRESS" docker compose -f deploy/docker-compose.production.yml config --quiet
