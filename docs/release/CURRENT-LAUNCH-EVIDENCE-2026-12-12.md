@@ -90,7 +90,7 @@ Cloudflare returned no observability settings for these Workers in the inspected
 
 The active email relay is v15. Its active version metadata has no `DII_OIDC_ISSUER` binding. Version 16 is present as an uploaded version and is annotated “Align DII email relay with metadusk-identity main”; it carries `DII_OIDC_ISSUER=https://metadusk-identity.metadusk.workers.dev/aws-email-oidc`, but receives no traffic.
 
-The current repository relay source and uploaded v16 still hardcode the Resend test sender `onboarding@resend.dev` and restrict delivery to `delivered@resend.dev`. Therefore this is **not a production transactional-email path**. Do not deploy v16 as a production fix without replacing the test-only sender/recipient behavior and approving the intended email provider/domain.
+At the time of the 2026-12-12 inventory, the deployed v15 and uploaded v16 relay versions were still test-only, using Resend's test sender and recipient. PR #229 now carries a candidate source correction: explicit `DII_EMAIL_FROM` for the verified Metadusk sender and authenticated payload-digest binding, with no fixed test-recipient allowlist. This candidate is not merged or deployed. The live relay therefore remains **not production-qualified** until the approved source is deployed through release controls and the sender domain, Worker bindings and end-to-end delivery are independently evidenced.
 
 ### Signer connection boundary
 
@@ -108,7 +108,7 @@ No successful live HTTP health probe was established for the private DII/MTS bac
 
 ### DII
 
-- The source has an explicit production startup guard: the current Identity Core entrypoint refuses to start when `NODE_ENV=production`. Do not bypass it.
+- The `main` snapshot dated 2026-12-12 refused all `NODE_ENV=production` startup. PR #229 adds a narrow, explicit `IDENTITY_RUNTIME_PROFILE=delegated-production` path with strict OIDC, remote metadata, managed signing and distributed rate-limit preflight; it is not merged or deployed. Do not bypass the guard or treat the candidate profile as production authorization.
 - The separate first-party `IDENTITY_AUTHORITY=metadusk` profile currently requires PostgreSQL, email delivery, a managed signing-key provider and a distributed account-security rate limiter. It is deferred from the initial delegated-only launch and does not make a database mandatory for DII.
 - The live first-party provider configuration and readiness checks were not verified because AWS access was denied.
 - Production startup remains blocked pending approved release controls and external acceptance.
