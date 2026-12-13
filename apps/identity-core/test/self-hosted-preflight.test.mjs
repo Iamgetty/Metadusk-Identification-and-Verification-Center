@@ -272,7 +272,7 @@ test('delegated production preflight rejects first-party authority, databases an
 test('delegated production accepts only the reviewed TradeMate customer-owned PostgreSQL adapter set', () => {
   const result = validate(validDelegatedProductionEnvironment({
     IDENTITY_CUSTOMER_PROVIDER_MODULE: '',
-    IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: databaseAuth,
+    IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: resolve(root, 'adapters/trademate-customer-database-auth.mjs'),
     IDENTITY_CUSTOMER_METADATA_STORE_MODULE: resolve(root, 'src/trademate-postgres-metadata-store.mjs'),
     IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: resolve(root, 'src/trademate-postgres-rate-limiter.mjs'),
     IDENTITY_CUSTOMER_METADATA_API_URL: '',
