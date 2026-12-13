@@ -167,15 +167,16 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/health") {
-      const configured = Boolean(env.RESEND_API_KEY && env.RESEND_API_KEY.startsWith("re_") && configuredSender(env));
+      const resendConfigured = Boolean(env.RESEND_API_KEY && env.RESEND_API_KEY.startsWith("re_"));
+      const senderConfigured = Boolean(configuredSender(env));
       try {
         const keys = await getJwks(env);
-        const ready = Boolean(keys.length && configured);
+        const ready = Boolean(keys.length && resendConfigured && senderConfigured);
         return Response.json({
           configured: ready,
           issuerConfigured: true,
           jwksAvailable: true,
-          resendConfigured: configured,
+          resendConfigured,
           keyCount: keys.length,
           jwksUrl: oidcIssuer(env) + "/jwks"
         }, { status: ready ? 200 : 503 });
@@ -184,7 +185,7 @@ export default {
           configured: false,
           issuerConfigured: isValidOidcIssuer(env),
           jwksAvailable: false,
-          resendConfigured: configured,
+          resendConfigured,
           jwksUrl: isValidOidcIssuer(env) ? oidcIssuer(env) + "/jwks" : null,
           error: "DII OIDC issuer or public signing keys are unavailable."
         }, { status: 503 });
