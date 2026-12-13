@@ -116,3 +116,27 @@ A live AWS API run in `eu-north-1` completed successfully against the configured
 The live check used only EC2 Describe operations and made zero mutations. It did not inspect Secrets Manager values or any identity data.
 
 This qualifies only the network foundation. It does not create or qualify an EC2 runtime, connector, application, customer provider, IAM attachment, Cloudflare VPC Service, DNS route, or production release. No runtime has been attached to the new VPC, and no additional AWS cost has been incurred by this verification.
+
+
+## Delegated DII runtime preparation — 2026-12-13
+
+Added a database-free deployment definition for the new DII production VPC:
+
+- `apps/identity-core/deploy/docker-compose.delegated-production.yml`
+- `apps/identity-core/deploy/production/compose.env.example`
+- `apps/identity-core/deploy/production/preflight-dii-delegated-production.sh`
+- `apps/identity-core/deploy/ssm/Metadusk-DII-Install-Production-Tunnel-Token-Document.json`
+- Updated `apps/identity-core/deploy/production/README.md`
+
+The Compose definition contains only the DII identity API and its dedicated Cloudflare connector. It contains no PostgreSQL, Mailpit, MTS or TradeMate service; publishes no host ports; pins cloudflared to the digest observed on the existing connector host; assigns the DII API a fixed private Docker address `172.30.0.10:8788`; and forces the delegated-only profile with memory persistence and runtime migrations disabled.
+
+The fixed SSM document reads only the existing DII production tunnel-token secret through the instance role and writes a root-only token file. It never prints the token and does not start or modify containers. The offline preflight verifies protected file permissions, immutable image references and local image availability, delegated provider settings, absence of database connection variables, and Compose validity. It starts no containers.
+
+### Current blocker: no zero-cost bootstrap path in the new VPC
+
+The new DII VPC intentionally has no NAT Gateway or Internet Gateway. It also has no Systems Manager, Secrets Manager or image-registry VPC endpoints. The current security group permits only Cloudflare tunnel egress. Therefore a newly created EC2 instance cannot currently:
+- register/manage through SSM;
+- retrieve the tunnel credential from Secrets Manager; or
+- pull its application and connector images from a registry.
+
+The image and token deployment assets are now prepared, but the host cannot be bootstrapped safely under the current network boundary without either pre-baking all required components and separately handling secret retrieval, or adding private AWS service endpoints / another approved egress mechanism. Paid endpoints or NAT are not created because recurring cost has not been approved. No EC2 instance, endpoint, image registry, tunnel route, Worker, DNS record or production workload was provisioned or changed.
