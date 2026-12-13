@@ -134,5 +134,6 @@ test('DII SDK rejects malformed organisation and application identifiers before 
  await assert.rejects(client.listOrganisationMembers('bad'),/organisation ID/);
  await assert.rejects(client.revokeApplication('bad'),/application ID/);
  await assert.rejects(client.removeOrganisationMember('mdi_org_'+'b'.repeat(32),'bad/name'),/identity IDs/);
+ await assert.rejects(client.createServiceIdentity({organisationId:'mdi_org_'+'b'.repeat(32),name:'Agent',scopes:[]}),/unique scopes/);
  assert.equal(calls,0);
 });
