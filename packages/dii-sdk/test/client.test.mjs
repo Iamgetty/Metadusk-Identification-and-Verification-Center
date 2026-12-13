@@ -42,17 +42,29 @@ test('DII SDK validates federation resource configuration before network access'
  let calls=0;
  const client=new DiiClient({baseUrl:'https://identity.example',getAccessToken:()=>token,fetcher:async()=>{calls++;return new Response('{}');}});
  await assert.rejects(client.createFederationResource({name:'Resource',audience:'http://resource.example',clientIds:['mdi_app_'+'a'.repeat(32)],scopes:['resource:read']}),/HTTPS/);
- await assert.rejects(client.createFederationResource({name:'Resource',audience:'https://resource.example',clientIds:[],scopes:['resource:read']}),/client IDs/);
+ await assert.rejects(client.createFederationResource({name:'Resource',audience:'https://resource.example/',clientIds:[],scopes:['resource:read']}),/client IDs/);
  assert.equal(calls,0);
 });
 test('DII SDK creates and lists federation resources',async()=>{
- const resource={id:'mdi_res_'+'b'.repeat(32),ownerIdentityId:'mdi_test',name:'Resource',audience:'https://resource.example',clientIds:['mdi_app_'+'a'.repeat(32)],scopes:['resource:read'],status:'active',createdAt:'2026-01-01T00:00:00.000Z',updatedAt:'2026-01-01T00:00:00.000Z'};
+ const resource={id:'mdi_res_'+'b'.repeat(32),ownerIdentityId:'mdi_test',name:'Resource',audience:'https://resource.example/',clientIds:['mdi_app_'+'a'.repeat(32)],scopes:['resource:read'],status:'active',createdAt:'2026-01-01T00:00:00.000Z',updatedAt:'2026-01-01T00:00:00.000Z'};
  let calls=0;
  const client=new DiiClient({baseUrl:'https://identity.example',getAccessToken:()=>token,fetcher:async(input,init)=>{
   calls++;
   return new Response(JSON.stringify(init.method==='POST'?resource:{resources:[resource]}),{status:200});
  }});
- const created=await client.createFederationResource({name:'Resource',audience:'https://resource.example',clientIds:resource.clientIds,scopes:resource.scopes});
+ const created=await client.createFederationResource({name:'Resource',audience:'https://resource.example/',clientIds:resource.clientIds,scopes:resource.scopes});
  const listed=await client.listFederationResources();
  assert.equal(created.id,resource.id);assert.equal(listed[0].audience,resource.audience);assert.equal(calls,2);
+});
+
+test('DII SDK revokes federation resources',async()=>{
+ let seen;
+ const client=new DiiClient({baseUrl:'https://identity.example',getAccessToken:()=>token,fetcher:async(input,init)=>{
+  seen={url:String(input),method:init.method};
+  return new Response(JSON.stringify({revoked:true}),{status:200});
+ }});
+ const revoked=await client.revokeFederationResource('mdi_res_'+'b'.repeat(32));
+ assert.equal(revoked,true);
+ assert.equal(seen.method,'DELETE');
+ assert.equal(seen.url,'https://identity.example/v1/federation/resources/mdi_res_'+'b'.repeat(32));
 });
