@@ -317,6 +317,12 @@ test('delegated production preflight rejects missing or unsafe OIDC and metadata
   }), '24.0.0');
   assert.ok(insecureMetadata.errors.some(error => error.includes('HTTPS origin')));
   assert.ok(insecureMetadata.errors.some(error => error.includes('at least 32 characters')));
+
+  const newlineToken = validate(validDelegatedProductionEnvironment({
+    IDENTITY_CUSTOMER_METADATA_STORE_MODULE: 'builtin:remote-http',
+    IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'x'.repeat(32) + '\\n',
+  }), '24.0.0');
+  assert.ok(newlineToken.errors.some(error => error.includes('IDENTITY_CUSTOMER_METADATA_API_TOKEN')));
 });
 
 test('delegated production preflight rejects unsafe or cross-tenant distributed rate-limit configuration', () => {
