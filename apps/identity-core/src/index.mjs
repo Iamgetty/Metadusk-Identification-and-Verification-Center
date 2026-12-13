@@ -252,9 +252,10 @@ async function main() {
     }
     }
   } else {
+    const configuredCustomerAuthModes = [process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE, process.env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE]
+      .filter(value => typeof value === 'string' && value.trim() !== '').length;
     if (delegatedProduction && (
-      !process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE ||
-      process.env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE ||
+      configuredCustomerAuthModes !== 1 ||
       !process.env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE ||
       !process.env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE ||
       !process.env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE
