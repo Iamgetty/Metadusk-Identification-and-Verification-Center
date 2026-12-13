@@ -95,10 +95,10 @@ class ProviderConfigInstallerTests(unittest.TestCase):
 
     def test_installed_environment_pins_delegated_profile_and_release_gate(self):
         rendered = MODULE.render_env(valid_bundle())
-        self.assertTrue(rendered.startswith("IDENTITY_RUNTIME_PROFILE=delegated-production\\n"))
-        self.assertIn("IDENTITY_PRODUCTION_RELEASE_APPROVED=false\\n", rendered)
-        self.assertIn("IDENTITY_PRODUCTION_RELEASE_ID=qualification-only\\n", rendered)
-        self.assertIn("IDENTITY_AUTHORITY=customer\\n", rendered)
+        self.assertTrue(rendered.startswith("IDENTITY_RUNTIME_PROFILE=delegated-production\n"))
+        self.assertIn("IDENTITY_PRODUCTION_RELEASE_APPROVED=false\n", rendered)
+        self.assertIn("IDENTITY_PRODUCTION_RELEASE_ID=qualification-only\n", rendered)
+        self.assertIn("IDENTITY_AUTHORITY=customer\n", rendered)
         self.assertNotIn("DATABASE_URL", rendered)
 
     def test_env_file_serialization_preserves_simple_and_complex_values(self):
