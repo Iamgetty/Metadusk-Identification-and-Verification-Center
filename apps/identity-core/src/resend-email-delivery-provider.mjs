@@ -1,5 +1,3 @@
-import { timingSafeEqual } from 'node:crypto';
-
 const EMAIL = /^[A-Za-z0-9.!#$%&'*+/=?^`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}$/;
 
 function safeText(value, fallback) {
