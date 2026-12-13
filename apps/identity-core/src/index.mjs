@@ -252,6 +252,7 @@ async function main() {
     }
     }
   } else {
+    // Delegated TradeMate adapters own their customer PostgreSQL pools; DII persistence remains memory-only.
     const configuredCustomerAuthModes = [process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE, process.env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE]
       .filter(value => typeof value === 'string' && value.trim() !== '').length;
     if (delegatedProduction && (
