@@ -144,6 +144,26 @@ test('OIDC provider response stream is bounded even when content length is absen
   );
 });
 
+test('OIDC callback rejects login transactions without a valid creation timestamp', async () => {
+  const f = fixture(clientId);
+  const provider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    const login = await provider.beginLogin();
+    const state = new URL(login.authorizationUrl).searchParams.get('state');
+    f.stateStore.consumeOidcLoginState = async () => ({
+      tenantId,
+      nonce: 'synthetic-nonce',
+      encryptedVerifier: { iv: 'a', ciphertext: 'b', tag: 'c' },
+    });
+    await assert.rejects(
+      provider.completeLogin({ code: 'synthetic-code', state }),
+      { code: 'INVALID_OIDC_STATE' },
+    );
+  } finally {
+    await provider.close();
+  }
+});
+
 test('OIDC session verification enforces the persisted provider token expiry', async () => {
   const f = fixture(clientId);
   const provider = await createOidcAuthorizationCodeProvider(f);
