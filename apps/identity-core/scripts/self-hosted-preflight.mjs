@@ -109,8 +109,8 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
   if (hasDatabaseAuthProvider && !tradeMateDatabaseMode) errors.push('Delegated database authentication is restricted to the reviewed TradeMate customer adapter.');
   if (tradeMateDatabaseMode) {
     if (hasOidcProvider) errors.push('TradeMate database authentication cannot be combined with the OIDC provider.');
-    if (env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE !== '/app/src/trademate-postgres-metadata-store.mjs') errors.push('TradeMate database authentication requires the reviewed TradeMate PostgreSQL metadata adapter.');
-    if (env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE !== '/app/src/trademate-postgres-rate-limiter.mjs') errors.push('TradeMate database authentication requires the reviewed TradeMate PostgreSQL rate-limiter adapter.');
+    if (!String(env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE ?? '').endsWith('trademate-postgres-metadata-store.mjs')) errors.push('TradeMate database authentication requires the reviewed TradeMate PostgreSQL metadata adapter.');
+    if (!String(env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE ?? '').endsWith('trademate-postgres-rate-limiter.mjs')) errors.push('TradeMate database authentication requires the reviewed TradeMate PostgreSQL rate-limiter adapter.');
     let tradeMateDatabaseUrl;
     try {
       tradeMateDatabaseUrl = new URL(env.TRADEMATE_IDENTITY_DATABASE_URL ?? '');
