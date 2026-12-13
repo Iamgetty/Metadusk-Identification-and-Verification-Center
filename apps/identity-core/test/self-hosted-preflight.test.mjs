@@ -409,3 +409,58 @@ test('delegated production rejects non-TLS remote Redis and malformed customer d
   }), '24.0.0');
   assert.ok(postgres.errors.some(error => error.includes('IDENTITY_CUSTOMER_METADATA_DATABASE_URL')));
 });
+
+function validStandaloneProductionEnvironment(overrides = {}) {
+  return {
+    NODE_ENV: 'production',
+    IDENTITY_RUNTIME_PROFILE: 'standalone',
+    IDENTITY_PRODUCTION_RELEASE_APPROVED: 'true',
+    IDENTITY_PRODUCTION_RELEASE_ID: 'dii-standalone-prod-01',
+    IDENTITY_AUTHORITY: 'customer',
+    IDENTITY_PERSISTENCE: 'memory',
+    IDENTITY_AUTO_MIGRATE: 'false',
+    IDENTITY_STANDALONE_NON_DURABLE_ACKNOWLEDGE: 'true',
+    IDENTITY_STANDALONE_SINGLE_INSTANCE: 'true',
+    IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: 'true',
+    IDENTITY_SELF_HOSTED_NETWORK_MODE: 'container',
+    HOST: '0.0.0.0',
+    PORT: '8788',
+    IDENTITY_ISSUER: 'https://identity.customer.example',
+    IDENTITY_TOKEN_AUDIENCES: 'customer-api',
+    IDENTITY_SIGNING_KEY_PROVIDER_MODULE: 'builtin:cloudflare-remote',
+    IDENTITY_SIGNER_URL: 'https://metadusk-dii-signer.metadusk.workers.dev',
+    IDENTITY_SIGNER_SHARED_SECRET: 'synthetic-secret-'.padEnd(40, 'x'),
+    IDENTITY_SIGNING_PUBLIC_KEYS_JSON: JSON.stringify({ activeKid: 'key-01', keys: [{ kid: 'key-01', publicJwk: { kty: 'OKP', crv: 'Ed25519', x: 'A'.repeat(43) } }] }),
+    ...overrides,
+  };
+}
+
+test('standalone production preflight accepts explicit single-instance non-durable mode', () => {
+  assert.deepEqual(validate(validStandaloneProductionEnvironment(), '24.0.0'), { ok: true, errors: [] });
+});
+
+test('standalone production requires explicit non-durable acknowledgement and single-instance guard', () => {
+  const result = validate(validStandaloneProductionEnvironment({
+    IDENTITY_STANDALONE_NON_DURABLE_ACKNOWLEDGE: 'false',
+    IDENTITY_STANDALONE_SINGLE_INSTANCE: 'false',
+  }), '24.0.0');
+  assert.ok(result.errors.some(error => error.includes('NON_DURABLE_ACKNOWLEDGE')));
+  assert.ok(result.errors.some(error => error.includes('SINGLE_INSTANCE')));
+});
+
+test('standalone production rejects customer service dependencies, databases and process-local signing', () => {
+  const cases = [
+    { DATABASE_URL: 'postgresql://forbidden.invalid/db' },
+    { IDENTITY_CUSTOMER_PROVIDER_MODULE: 'builtin:oidc' },
+    { IDENTITY_CUSTOMER_METADATA_STORE_MODULE: 'builtin:postgres' },
+    { IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: 'builtin:redis' },
+    { IDENTITY_SIGNING_KEY_PROVIDER_MODULE: '' },
+    { IDENTITY_SIGNING_KEY_PROVIDER_MODULE: 'builtin:local' },
+    { IDENTITY_PERSISTENCE: 'postgres' },
+  ];
+  for (const overrides of cases) {
+    const result = validate(validStandaloneProductionEnvironment(overrides), '24.0.0');
+    assert.equal(result.ok, false, JSON.stringify(overrides));
+  }
+});
+
