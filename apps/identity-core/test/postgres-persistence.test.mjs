@@ -121,6 +121,15 @@ test('PostgreSQL TLS may be disabled only for the explicit isolated DII staging 
   const customerDatabase = 'postgresql://customer:secret@db.example.com:5432/identity';
   assert.deepEqual(postgresTlsConfiguration(customerDatabase, { NODE_ENV: 'staging', IDENTITY_POSTGRES_SSL: 'false' }), { rejectUnauthorized: true });
   assert.equal(postgresTlsConfiguration('postgresql://user:pass@127.0.0.1:5432/db', { NODE_ENV: 'production' }), false);
+  const proxiedTls = postgresTlsConfiguration(customerDatabase, {
+    IDENTITY_POSTGRES_SSL_SERVERNAME: 'customer-db.cluster.example.com',
+  });
+  assert.equal(proxiedTls.rejectUnauthorized, true);
+  assert.equal(proxiedTls.servername, 'customer-db.cluster.example.com');
+  assert.equal(typeof proxiedTls.checkServerIdentity, 'function');
+  assert.throws(() => postgresTlsConfiguration(customerDatabase, {
+    IDENTITY_POSTGRES_SSL_SERVERNAME: 'invalid..hostname',
+  }), /valid DNS hostname/);
 });
 
 test('customer PostgreSQL TLS supports an explicit PEM CA and rejects malformed CA configuration', () => {
