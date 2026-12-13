@@ -146,16 +146,18 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
       else if (databaseUrl.password === '') errors.push('IDENTITY_CUSTOMER_METADATA_DATABASE_URL must include protected database credentials.');
     } catch { errors.push('IDENTITY_CUSTOMER_METADATA_DATABASE_URL must be a valid PostgreSQL database URL.'); }
   }
-  if (env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE === 'builtin:redis' || env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE === 'builtin:postgres') {
+  if (['builtin:redis', 'builtin:postgres'].includes(env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE)) {
     if (env.IDENTITY_RATE_LIMIT_TENANT_ID !== env.IDENTITY_CUSTOMER_TENANT_ID) errors.push('IDENTITY_RATE_LIMIT_TENANT_ID must exactly match IDENTITY_CUSTOMER_TENANT_ID.');
+    const hmac = env.IDENTITY_RATE_LIMIT_HMAC_KEY;
+    const decodedHmac = typeof hmac === 'string' ? Buffer.from(hmac, 'base64url') : Buffer.alloc(0);
+    if (decodedHmac.length !== 32 || decodedHmac.toString('base64url') !== hmac) errors.push('IDENTITY_RATE_LIMIT_HMAC_KEY must be a canonical 32-byte base64url key.');
+  }
+  if (env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE === 'builtin:redis') {
     try {
       const redisUrl = new URL(env.IDENTITY_RATE_LIMIT_REDIS_URL ?? '');
       if (!['redis:', 'rediss:'].includes(redisUrl.protocol) || !redisUrl.hostname) errors.push('IDENTITY_RATE_LIMIT_REDIS_URL must be a valid Redis URL.');
       else if (redisUrl.protocol !== 'rediss:' && !['localhost', '127.0.0.1', '[::1]'].includes(redisUrl.hostname)) errors.push('Remote Redis rate-limit endpoints must use rediss:// TLS.');
     } catch { errors.push('IDENTITY_RATE_LIMIT_REDIS_URL must be a valid Redis URL.'); }
-    const hmac = env.IDENTITY_RATE_LIMIT_HMAC_KEY;
-    const decodedHmac = typeof hmac === 'string' ? Buffer.from(hmac, 'base64url') : Buffer.alloc(0);
-    if (decodedHmac.length !== 32 || decodedHmac.toString('base64url') !== hmac) errors.push('IDENTITY_RATE_LIMIT_HMAC_KEY must be a canonical 32-byte base64url key.');
   }
   if (env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE === 'builtin:postgres') {
     try {
