@@ -362,3 +362,17 @@ Installed official Node v24.22.1 Linux x64 on the non-production DII host after 
 - No production service, route, database schema, credential, IAM policy or paid infrastructure was changed. The previous DII preview container was preserved for rollback.
 
 **Launch interpretation:** the public staging preview is live and smoke-tested, but DII first-party durability, remote KMS signing, provider conformance, MTS verification, independent security/privacy acceptance, operational recovery and production authorization remain open.
+
+
+## 2026-12-13 — DII commercial plans and pricing foundation
+
+Added a versioned machine-readable catalogue at `apps/identity-core/config/commercial-plans.json` and commercial architecture at `docs/commercial/DII-PLANS-AND-PRICING.md`. The installation-mode guide now links the three technical modes to their corresponding commercial plans.
+
+- DII Standalone is the entry plan and must disclose volatile state and unavailable durable protocol capabilities.
+- DII Customer Database is the professional plan; customers pay for DII licensing and explicitly defined DII usage, not for database infrastructure they own and operate.
+- DII with Metadusk MIS is a future premium plan, marked unavailable and not sellable until MIS and its DII adapter are released and qualified.
+- Catalogue supports monthly/annual subscription structure and defined usage-meter identifiers for active identities, billable identity operations and (future MIS only) managed storage.
+- All price values and numeric allowances remain unset pending commercial approval. No checkout, payment provider, billing webhook, subscription enforcement, customer billing data or production infrastructure was implemented or changed.
+- Installer selection and billing remain separate boundaries. Entitlements cannot enable unsupported runtime capabilities; plan changes require customer consent; persistence-mode changes require reviewed data migration/cutover.
+- This is a commercial foundation only, not evidence of exact-head CI or independent review. Verify the current PR head and run the applicable validation before merge.
+
