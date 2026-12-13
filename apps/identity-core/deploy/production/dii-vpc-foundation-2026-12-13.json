@@ -1,0 +1,26 @@
+{
+  "region": "eu-north-1",
+  "vpc_id": "vpc-0f70c1ea3d369e288",
+  "ipv4_cidr": "10.82.0.0/16",
+  "ipv6_cidr": "2a05:d016:990:7d00::/56",
+  "egress_only_igw_id": "eigw-0d1b0f9c50c12693f",
+  "subnets": [
+    {
+      "subnet_id": "subnet-07c038b441fa7ae4b",
+      "availability_zone": "eu-north-1a",
+      "ipv4_cidr": "10.82.0.0/20",
+      "ipv6_cidr": "2a05:d016:990:7d00::/64"
+    },
+    {
+      "subnet_id": "subnet-01156d5ea16f4b43c",
+      "availability_zone": "eu-north-1b",
+      "ipv4_cidr": "10.82.16.0/20",
+      "ipv6_cidr": "2a05:d016:990:7d01::/64"
+    }
+  ],
+  "security_group_id": "sg-0e7ad93007614e691",
+  "cloudflare_ipv6_ranges": [
+    "2606:4700:a0::/124",
+    "2606:4700:a8::/124"
+  ]
+}
