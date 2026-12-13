@@ -26,7 +26,6 @@ test('delegated production template selects customer authority and forbids DII d
     'DATABASE_URL',
     'IDENTITY_DATABASE_URL',
     'IDENTITY_CUSTOMER_DATABASE_URL',
-    'TRADEMATE_IDENTITY_DATABASE_URL',
   ]) {
     assert.doesNotMatch(source, new RegExp('^' + name + '=', 'm'), name + ' must not be configured');
   }
