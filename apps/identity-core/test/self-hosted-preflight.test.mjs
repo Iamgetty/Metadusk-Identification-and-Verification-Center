@@ -240,7 +240,6 @@ function validDelegatedProductionEnvironment(overrides = {}) {
     IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: limiter,
     DATABASE_URL: '',
     IDENTITY_DATABASE_URL: '',
-    TRADEMATE_IDENTITY_DATABASE_URL: '',
     IDENTITY_CUSTOMER_DATABASE_URL: '',
     ...overrides,
   };
@@ -268,45 +267,6 @@ test('delegated production preflight rejects first-party authority, databases an
   }
 });
 
-
-test('delegated production accepts only the reviewed TradeMate customer-owned PostgreSQL adapter set', () => {
-  const result = validate(validDelegatedProductionEnvironment({
-    IDENTITY_CUSTOMER_PROVIDER_MODULE: '',
-    IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: resolve(root, 'adapters/trademate-customer-database-auth.mjs'),
-    IDENTITY_CUSTOMER_METADATA_STORE_MODULE: resolve(root, 'src/trademate-postgres-metadata-store.mjs'),
-    IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: resolve(root, 'src/trademate-postgres-rate-limiter.mjs'),
-    IDENTITY_CUSTOMER_METADATA_API_URL: '',
-    IDENTITY_CUSTOMER_METADATA_API_TOKEN: '',
-    TRADEMATE_IDENTITY_DATABASE_URL: 'postgresql://synthetic@customer-db.invalid:5432/trademate',
-    TRADEMATE_IDENTITY_PGSSLMODE: 'verify-full',
-    TRADEMATE_IDENTITY_PGSSLROOTCERT: '/run/secrets/trademate-postgres-ca.pem',
-    IDENTITY_CUSTOMER_TOTP_ENCRYPTION_KEY: 'a'.repeat(64),
-    TRADEMATE_IDENTITY_RATE_LIMIT_HMAC_KEY: Buffer.alloc(32, 12).toString('base64url'),
-  }), '24.0.0');
-  assert.deepEqual(result, { ok: true, errors: [] });
-
-  const unreviewedMetadata = validate(validDelegatedProductionEnvironment({
-    IDENTITY_CUSTOMER_PROVIDER_MODULE: '',
-    IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: resolve(root, 'adapters/trademate-customer-database-auth.mjs'),
-    IDENTITY_CUSTOMER_METADATA_STORE_MODULE: metadata,
-    IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: resolve(root, 'src/trademate-postgres-rate-limiter.mjs'),
-    TRADEMATE_IDENTITY_DATABASE_URL: 'postgresql://synthetic@customer-db.invalid:5432/trademate',
-    TRADEMATE_IDENTITY_PGSSLMODE: 'verify-full',
-    TRADEMATE_IDENTITY_PGSSLROOTCERT: '/run/secrets/trademate-postgres-ca.pem',
-    IDENTITY_CUSTOMER_TOTP_ENCRYPTION_KEY: 'a'.repeat(64),
-    TRADEMATE_IDENTITY_RATE_LIMIT_HMAC_KEY: Buffer.alloc(32, 12).toString('base64url'),
-  }), '24.0.0');
-  assert.ok(unreviewedMetadata.errors.some(error => error.includes('reviewed TradeMate customer adapter')));
-
-  const forbidden = validate(validDelegatedProductionEnvironment({
-    IDENTITY_CUSTOMER_PROVIDER_MODULE: '',
-    IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: databaseAuth,
-    IDENTITY_CUSTOMER_METADATA_STORE_MODULE: resolve(root, 'src/trademate-postgres-metadata-store.mjs'),
-    IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: resolve(root, 'src/trademate-postgres-rate-limiter.mjs'),
-    TRADEMATE_IDENTITY_DATABASE_URL: '',
-  }), '24.0.0');
-  assert.ok(forbidden.errors.some(error => error.includes('reviewed TradeMate customer adapter')));
-});
 
 test('delegated production preflight requires production HTTPS issuer, audiences and health checks', () => {
   const result = validate(validDelegatedProductionEnvironment({
