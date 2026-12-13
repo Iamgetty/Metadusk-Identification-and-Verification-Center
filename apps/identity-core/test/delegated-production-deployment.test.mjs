@@ -14,8 +14,8 @@ test('DII delegated production environment is database-free and selects qualifie
     'IDENTITY_AUTHORITY=customer',
     'IDENTITY_PERSISTENCE=memory',
     'IDENTITY_AUTO_MIGRATE=false',
-    'IDENTITY_SELF_HOSTED_NETWORK_MODE=container',
-    'HOST=0.0.0.0',
+    'IDENTITY_SELF_HOSTED_NETWORK_MODE=systemd',
+    'HOST=127.0.0.1',
     'IDENTITY_CUSTOMER_PROVIDER_MODULE=builtin:oidc',
     'IDENTITY_CUSTOMER_METADATA_STORE_MODULE=builtin:remote-http',
     'IDENTITY_SIGNING_KEY_PROVIDER_MODULE=builtin:cloudflare-remote',
@@ -39,11 +39,13 @@ test('DII delegated production Compose publishes no API port and uses a separate
   const source = await readFile(composePath, 'utf8');
   assert.match(source, /metadusk-dii-identity-production/);
   assert.match(source, /metadusk-dii-production-cloudflared/);
-  assert.match(source, /172\.30\.0\.10/);
+  assert.match(source, /network_mode: host/);
+  assert.match(source, /HOST: 127\.0\.0\.1/);
   assert.match(source, /--token-file/);
   assert.match(source, /cloudflare\/cloudflared@sha256:/);
   assert.doesNotMatch(source, /^\s+ports:/m);
   assert.doesNotMatch(source, /internal:\s*true/);
+  assert.equal((source.match(/network_mode: host/g) ?? []).length, 2);
   assert.doesNotMatch(source, /postgres|mailpit|trademate|mts-/i);
 });
 
