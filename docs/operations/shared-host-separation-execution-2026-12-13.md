@@ -162,3 +162,13 @@ Added `npm run qualify:provider-egress` and unit tests. The read-only qualificat
 The production preflight now checks exact delegated runtime settings, provider URL schemes, tenant-ID parity, TLS Redis, template placeholders, immutable image availability, protected file ownership/modes and absence of DII database URLs. CI was expanded to test the provider-egress qualifier, deployment template, Compose topology, shell syntax and YAML syntax.
 
 PR #229 remains a separate open PR. Its exact-head CI checks were observed green, including identity-core tests, synthetic provider runtime, Worker bundle, release gate and SDK/service tests. It is not merged, and no PR was merged as part of this work.
+
+
+## DII runtime bootstrap preparation
+
+- Prepared EC2 launch template `lt-0af2760b000968cab`, version `1`, in `eu-north-1`. It references the current Amazon Linux 2023 x86_64 AMI, `t3.medium`, the dedicated DII runtime instance profile, private subnet `subnet-07c038b441fa7ae4b`, base Cloudflare-only SG plus the separate temporary HTTPS NAT SG, no public IPv4, one IPv6 address, IMDSv2 required, and an encrypted 30 GiB gp3 root volume.
+- No user data is configured in the launch template. The instance profile is the dedicated `MetaduskDIIProductionInstanceProfile`; its role includes the scoped tunnel-token secret read and SSM core message-channel permissions without Parameter Store reads.
+- Added `verify-dii-runtime-launch-template.py` and a synthetic unit-test suite covering public IPv4 rejection, IMDSv1 rejection, unencrypted root-volume rejection and user-data rejection.
+- Added `bootstrap-dii-host.sh`: checks the AWS account identity, verifies/starts SSM Agent, installs Docker, configures bounded local Docker logs, and installs Docker Compose v2.40.3 only after SHA-256 verification. It does not pull application images, retrieve secrets or start containers.
+- Live EC2 Describe verification passed for all launch-template settings. The DII VPC has zero EC2 instances; the launch template is prepared but has not been launched.
+- Launching an EC2 instance and its EBS root volume remains a separate cost-bearing action requiring explicit approval. The temporary NAT Gateway continues to incur hourly and per-GB charges until retired after IPv6 cutover.
