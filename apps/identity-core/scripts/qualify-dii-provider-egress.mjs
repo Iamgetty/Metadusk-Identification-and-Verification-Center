@@ -37,9 +37,7 @@ function publicIpv6(address) {
   const value = address.toLowerCase();
   if (value === '::' || value === '::1' || value.startsWith('::ffff:')) return false;
   const first = Number.parseInt(value.split(':')[0] || '0', 16);
-  if ((first & 0xfe00) === 0xfc00) return false; // Unique-local.
-  if ((first & 0xffc0) === 0xfe80) return false; // Link-local.
-  if ((first & 0xff00) === 0xff00) return false; // Multicast.
+  if ((first & 0xe000) !== 0x2000) return false; // Global-unicast 2000::/3 only.
   if (value.startsWith('2001:db8:')) return false; // Documentation prefix.
   return true;
 }
@@ -134,6 +132,7 @@ export async function qualifyDiiProviderEgress({
 
   const expectedIssuer = env.IDENTITY_OIDC_ISSUER;
   const issuer = parseHttpsUrl(expectedIssuer, 'IDENTITY_OIDC_ISSUER');
+  if (issuer.search) fail('IDENTITY_OIDC_ISSUER must not contain a query string.');
   const issuerAddresses = await resolvePublicIpv6(issuer.hostname, resolver);
   const issuerPath = issuer.pathname.endsWith('/') ? issuer.pathname.slice(0, -1) : issuer.pathname;
   const discoveryUrl = new URL(issuerPath + '/.well-known/openid-configuration', issuer.origin);
