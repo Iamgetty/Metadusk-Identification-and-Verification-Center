@@ -108,3 +108,19 @@ All checks below were read-only. SSM was used only for service status, local hea
 6. Reconcile PR #229's stale description and dated evidence references, obtain independent exact-head review, and retain the release gate until explicit production approval.
 
 No production deployment, PR merge, Worker deployment, DNS/tunnel change, security-group change, secret retrieval, provider activation or live identity-data processing was performed for this recheck.
+
+## 7. Superseding launch check — 2026-12-13 18:51 UTC
+
+This section supersedes earlier repository, ECR, provider-secret, DII-host and tunnel observations above where they differ.
+
+- PR #229 now points to merge commit `8c56947a428741af83c4f8e92ebf6eb7f33d03a`, with `main` as its second parent. It is **0 commits behind main** and GitHub reports it mergeable. It remains open and unmerged.
+- No GitHub Actions workflow runs or check-runs were returned for this exact head. Do not treat the earlier CI runs on a different SHA as current-head evidence. The inline review inventory contains no threads; independent exact-head approval is still not established.
+- AWS ECR repository `metadusk/dii-production` now exists with immutable tags and scan-on-push enabled, but it contains **zero images**.
+- AWS Secrets Manager has no `metadusk/dii/production/provider-config` secret. No secret values were read.
+- The dedicated DII EC2 instance is running and SSM-online. A read-only SSM check found no Docker containers, no active `metadusk-dii`, `cloudflared-dii` or `cloudflared` service, no listener on port 8788, and local readiness returned HTTP 000.
+- Cloudflare reports dedicated tunnel `metadusk-dii-production-vpc` as **inactive**, with zero connections. Its remote ingress remains catch-all HTTP 404 and WARP routing is disabled.
+- The existing shared gateway, dedicated signer and email-relay Workers are deployed. No Worker, hostname, VPC binding, DNS, MTS or production infrastructure was changed during this check.
+
+### Launch disposition
+
+**Not launched.** The release cannot pass its own fail-closed gates without (1) a reviewed production image digest in ECR, (2) real customer-owned OIDC, metadata API and distributed rate-limiter configuration in the approved Secrets Manager secret, (3) successful provider qualification, (4) DII runtime readiness on port 8788, (5) activation and verification of the dedicated DII tunnel and DII-only VPC route, and (6) exact-head CI and independent release review. No placeholder values may be substituted. MTS remains untouched and its live verification remains disabled.
