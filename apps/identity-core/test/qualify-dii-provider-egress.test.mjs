@@ -75,7 +75,7 @@ test('provider egress qualification rejects missing IPv6 rather than falling bac
 });
 
 test('provider egress qualification rejects private and special-use IPv6 addresses', async () => {
-  for (const address of ['::1', 'fc00::1', 'fe80::1', 'ff02::1', '2001:db8::1']) {
+  for (const address of ['::1', '::192.0.2.1', '1000::1', 'fc00::1', 'fe80::1', 'ff02::1', '2001:db8::1']) {
     await assert.rejects(
       qualifyDiiProviderEgress({
         env,
