@@ -130,57 +130,80 @@ export async function qualifyDiiProviderEgress({
   const rules = new Map();
   const endpoints = [];
 
-  const expectedIssuer = env.IDENTITY_OIDC_ISSUER;
-  const issuer = parseHttpsUrl(expectedIssuer, 'IDENTITY_OIDC_ISSUER');
-  if (issuer.search) fail('IDENTITY_OIDC_ISSUER must not contain a query string.');
-  const issuerAddresses = await resolvePublicIpv6(issuer.hostname, resolver);
-  const issuerPath = issuer.pathname.endsWith('/') ? issuer.pathname.slice(0, -1) : issuer.pathname;
-  const discoveryUrl = new URL(issuerPath + '/.well-known/openid-configuration', issuer.origin);
-  let discovery;
-  try { discovery = await discoveryFetcher(discoveryUrl, issuerAddresses[0]); }
-  catch { fail('OIDC discovery failed over IPv6. No provider egress rules were produced.'); }
-  if (discovery?.issuer !== expectedIssuer) {
-    fail('OIDC discovery issuer does not exactly match the configured issuer.');
+  const tradeMateDatabaseUrl = env.TRADEMATE_IDENTITY_DATABASE_URL;
+  const tradeMateMode = typeof tradeMateDatabaseUrl === 'string' && tradeMateDatabaseUrl.trim() !== '';
+
+  if (tradeMateMode) {
+    let databaseUrl;
+    try { databaseUrl = new URL(tradeMateDatabaseUrl); }
+    catch { fail('TRADEMATE_IDENTITY_DATABASE_URL must be a valid PostgreSQL URL.'); }
+    if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol) || !databaseUrl.hostname || databaseUrl.hash) {
+      fail('TRADEMATE_IDENTITY_DATABASE_URL must identify a PostgreSQL host without a fragment.');
+    }
+    if (env.TRADEMATE_IDENTITY_PGSSLMODE !== 'verify-full' ||
+        typeof env.TRADEMATE_IDENTITY_PGSSLROOTCERT !== 'string' ||
+        !env.TRADEMATE_IDENTITY_PGSSLROOTCERT.startsWith('/')) {
+      fail('TradeMate PostgreSQL egress qualification requires TLS verify-full and an absolute customer CA path.');
+    }
+    const port = Number(databaseUrl.port || 5432);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) fail('TradeMate PostgreSQL port is invalid.');
+    const addresses = await resolvePublicIpv6(databaseUrl.hostname, resolver);
+    endpoints.push({ name: 'trademate_customer_postgres', hostname: databaseUrl.hostname, port, ipv6: addresses });
+    addRules(rules, 'trademate_customer_postgres_auth_metadata_rate_limit', databaseUrl.hostname, port, addresses);
+  } else {
+    const expectedIssuer = env.IDENTITY_OIDC_ISSUER;
+    const issuer = parseHttpsUrl(expectedIssuer, 'IDENTITY_OIDC_ISSUER');
+    if (issuer.search) fail('IDENTITY_OIDC_ISSUER must not contain a query string.');
+    const issuerAddresses = await resolvePublicIpv6(issuer.hostname, resolver);
+    const issuerPath = issuer.pathname.endsWith('/') ? issuer.pathname.slice(0, -1) : issuer.pathname;
+    const discoveryUrl = new URL(issuerPath + '/.well-known/openid-configuration', issuer.origin);
+    let discovery;
+    try { discovery = await discoveryFetcher(discoveryUrl, issuerAddresses[0]); }
+    catch { fail('OIDC discovery failed over IPv6. No provider egress rules were produced.'); }
+    if (discovery?.issuer !== expectedIssuer) {
+      fail('OIDC discovery issuer does not exactly match the configured issuer.');
+    }
+
+    const discovered = [];
+    for (const name of REQUIRED_OIDC_ENDPOINTS) {
+      if (typeof discovery[name] !== 'string') fail('OIDC discovery is missing a required endpoint: ' + name);
+      discovered.push([name, discovery[name]]);
+    }
+    for (const name of OPTIONAL_OIDC_ENDPOINTS) {
+      if (discovery[name] !== undefined) discovered.push([name, discovery[name]]);
+    }
+    for (const [name, raw] of discovered) {
+      const url = parseHttpsUrl(raw, 'OIDC ' + name);
+      const addresses = await resolvePublicIpv6(url.hostname, resolver);
+      const port = Number(url.port || 443);
+      endpoints.push({ name: 'oidc_' + name, hostname: url.hostname, port, ipv6: addresses });
+      addRules(rules, 'oidc_' + name, url.hostname, port, addresses);
+    }
+
+    const metadataUrl = parseHttpsUrl(env.IDENTITY_CUSTOMER_METADATA_API_URL, 'customer_metadata_api', { originOnly: true });
+    const metadataAddresses = await resolvePublicIpv6(metadataUrl.hostname, resolver);
+    const metadataPort = Number(metadataUrl.port || 443);
+    endpoints.push({ name: 'customer_metadata_api', hostname: metadataUrl.hostname, port: metadataPort, ipv6: metadataAddresses });
+    addRules(rules, 'customer_metadata_api', metadataUrl.hostname, metadataPort, metadataAddresses);
+
+    let redis;
+    try { redis = new URL(env.IDENTITY_RATE_LIMIT_REDIS_URL ?? ''); }
+    catch { fail('IDENTITY_RATE_LIMIT_REDIS_URL must be a valid rediss URL.'); }
+    if (redis.protocol !== 'rediss:' || !redis.hostname || redis.hash || redis.search) {
+      fail('IDENTITY_RATE_LIMIT_REDIS_URL must use rediss:// without query or fragment.');
+    }
+    const redisPort = Number(redis.port || 6380);
+    if (!Number.isInteger(redisPort) || redisPort < 1 || redisPort > 65535) fail('Redis rate-limiter port is invalid.');
+    const redisAddresses = await resolvePublicIpv6(redis.hostname, resolver);
+    endpoints.push({ name: 'distributed_rate_limiter', hostname: redis.hostname, port: redisPort, ipv6: redisAddresses });
+    addRules(rules, 'distributed_rate_limiter', redis.hostname, redisPort, redisAddresses);
   }
 
-  const discovered = [];
-  for (const name of REQUIRED_OIDC_ENDPOINTS) {
-    if (typeof discovery[name] !== 'string') fail('OIDC discovery is missing a required endpoint: ' + name);
-    discovered.push([name, discovery[name]]);
-  }
-  for (const name of OPTIONAL_OIDC_ENDPOINTS) {
-    if (discovery[name] !== undefined) discovered.push([name, discovery[name]]);
-  }
-
-  for (const [name, raw] of discovered) {
-    const url = parseHttpsUrl(raw, 'OIDC ' + name);
-    const addresses = await resolvePublicIpv6(url.hostname, resolver);
-    endpoints.push({ name: 'oidc_' + name, hostname: url.hostname, port: Number(url.port || 443), ipv6: addresses });
-    addRules(rules, 'oidc_' + name, url.hostname, Number(url.port || 443), addresses);
-  }
-
-  for (const [name, raw] of [
-    ['customer_metadata_api', env.IDENTITY_CUSTOMER_METADATA_API_URL],
-    ['remote_signer', env.IDENTITY_SIGNER_URL],
-  ]) {
-    const url = parseHttpsUrl(raw, name, { originOnly: true });
-    const addresses = await resolvePublicIpv6(url.hostname, resolver);
-    const port = Number(url.port || 443);
-    endpoints.push({ name, hostname: url.hostname, port, ipv6: addresses });
-    addRules(rules, name, url.hostname, port, addresses);
-  }
-
-  let redis;
-  try { redis = new URL(env.IDENTITY_RATE_LIMIT_REDIS_URL ?? ''); }
-  catch { fail('IDENTITY_RATE_LIMIT_REDIS_URL must be a valid rediss URL.'); }
-  if (redis.protocol !== 'rediss:' || !redis.hostname || redis.hash || redis.search) {
-    fail('IDENTITY_RATE_LIMIT_REDIS_URL must use rediss:// without query or fragment.');
-  }
-  const redisPort = Number(redis.port || 6380);
-  if (!Number.isInteger(redisPort) || redisPort < 1 || redisPort > 65535) fail('Redis rate-limiter port is invalid.');
-  const redisAddresses = await resolvePublicIpv6(redis.hostname, resolver);
-  endpoints.push({ name: 'distributed_rate_limiter', hostname: redis.hostname, port: redisPort, ipv6: redisAddresses });
-  addRules(rules, 'distributed_rate_limiter', redis.hostname, redisPort, redisAddresses);
+  const signerUrl = parseHttpsUrl(env.IDENTITY_SIGNER_URL, 'remote_signer', { originOnly: true });
+  const signerAddresses = await resolvePublicIpv6(signerUrl.hostname, resolver);
+  const signerPort = Number(signerUrl.port || 443);
+  endpoints.push({ name: 'remote_signer', hostname: signerUrl.hostname, port: signerPort, ipv6: signerAddresses });
+  addRules(rules, 'remote_signer', signerUrl.hostname, signerPort, signerAddresses);
 
   return Object.freeze({
     status: 'qualified-for-egress-review',
