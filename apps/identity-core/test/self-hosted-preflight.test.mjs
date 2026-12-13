@@ -205,3 +205,63 @@ test('first-party durable Metadusk staging preflight delegates to the durable co
   }, '24.0.0');
   assert.deepEqual(result, { ok: true, errors: [] });
 });
+
+
+function validDelegatedProductionEnvironment(overrides = {}) {
+  return {
+    NODE_ENV: 'production',
+    IDENTITY_RUNTIME_PROFILE: 'delegated-production',
+    IDENTITY_AUTHORITY: 'customer',
+    IDENTITY_PERSISTENCE: 'memory',
+    IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: 'true',
+    IDENTITY_SELF_HOSTED_NETWORK_MODE: 'container',
+    HOST: '0.0.0.0',
+    PORT: '8788',
+    IDENTITY_ISSUER: 'https://identity.metadusk.com',
+    IDENTITY_TOKEN_AUDIENCES: 'metadusk-platform',
+    IDENTITY_CUSTOMER_TENANT_ID: 'launch-tenant',
+    IDENTITY_CUSTOMER_PROVIDER_MODULE: provider,
+    IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: '',
+    IDENTITY_CUSTOMER_METADATA_STORE_MODULE: metadata,
+    IDENTITY_SIGNING_KEY_PROVIDER_MODULE: signing,
+    IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: limiter,
+    DATABASE_URL: '',
+    IDENTITY_DATABASE_URL: '',
+    TRADEMATE_IDENTITY_DATABASE_URL: '',
+    IDENTITY_CUSTOMER_DATABASE_URL: '',
+    ...overrides,
+  };
+}
+
+test('delegated production preflight accepts the explicit database-free customer-provider profile', () => {
+  assert.deepEqual(validate(validDelegatedProductionEnvironment(), '24.0.0'), { ok: true, errors: [] });
+});
+
+test('delegated production preflight rejects first-party authority, databases and local fallback profiles', () => {
+  const cases = [
+    { IDENTITY_AUTHORITY: 'metadusk' },
+    { IDENTITY_PERSISTENCE: 'postgres' },
+    { DATABASE_URL: 'postgresql://forbidden.invalid/db' },
+    { IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: databaseAuth },
+    { IDENTITY_CUSTOMER_PROVIDER_MODULE: '' },
+    { IDENTITY_CUSTOMER_METADATA_STORE_MODULE: '' },
+    { IDENTITY_SIGNING_KEY_PROVIDER_MODULE: '' },
+    { IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: '' },
+    { IDENTITY_STAGING_EPHEMERAL_PREVIEW: 'true' },
+  ];
+  for (const overrides of cases) {
+    const result = validate(validDelegatedProductionEnvironment(overrides), '24.0.0');
+    assert.equal(result.ok, false, JSON.stringify(overrides));
+  }
+});
+
+test('delegated production preflight requires production HTTPS issuer, audiences and health checks', () => {
+  const result = validate(validDelegatedProductionEnvironment({
+    IDENTITY_ISSUER: 'http://identity.invalid',
+    IDENTITY_TOKEN_AUDIENCES: '',
+    IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: 'false',
+  }), '24.0.0');
+  assert.ok(result.errors.some(error => error.includes('HTTPS URL')));
+  assert.ok(result.errors.some(error => error.includes('audience')));
+  assert.ok(result.errors.some(error => error.includes('healthcheck')));
+});
