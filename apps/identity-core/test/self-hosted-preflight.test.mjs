@@ -236,3 +236,41 @@ test('first-party durable Metadusk staging preflight delegates to the durable co
   }, '24.0.0');
   assert.deepEqual(result, { ok: true, errors: [] });
 });
+
+test('provider qualification can run before release approval without weakening runtime preflight', () => {
+  const providerConfig = validEnvironment({
+    NODE_ENV: 'production',
+    HOST: '0.0.0.0',
+    IDENTITY_SELF_HOSTED_NETWORK_MODE: 'container',
+    IDENTITY_ISSUER: 'https://metadusk-identity.metadusk.workers.dev',
+    IDENTITY_TOKEN_AUDIENCES: 'customer-api',
+    IDENTITY_CUSTOMER_TENANT_ID: 'customer-tenant-01',
+    IDENTITY_CUSTOMER_PROVIDER_MODULE: 'builtin:oidc',
+    IDENTITY_CUSTOMER_METADATA_STORE_MODULE: metadata,
+    IDENTITY_SIGNING_KEY_PROVIDER_MODULE: 'builtin:cloudflare-remote',
+    IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: limiter,
+    IDENTITY_PERSISTENCE: 'memory',
+    IDENTITY_AUTO_MIGRATE: 'false',
+    IDENTITY_OIDC_ISSUER: 'https://idp.customer-domain.com',
+    IDENTITY_OIDC_CLIENT_ID: 'dii-customer-client',
+    IDENTITY_OIDC_CLIENT_SECRET: 'synthetic-customer-client-secret',
+    IDENTITY_OIDC_REDIRECT_URI: 'https://metadusk-identity.metadusk.workers.dev/auth/oidc/callback',
+    IDENTITY_OIDC_SESSION_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString('base64url'),
+    IDENTITY_CUSTOMER_METADATA_API_URL: 'https://metadata.customer-domain.com',
+    IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'm'.repeat(48),
+    IDENTITY_DISTRIBUTED_RATE_LIMITER_URL: 'https://limits.customer-domain.com/v1/check',
+    IDENTITY_DISTRIBUTED_RATE_LIMITER_TOKEN: 'l'.repeat(48),
+    IDENTITY_SIGNER_URL: 'https://metadusk-dii-signer.metadusk.workers.dev',
+    IDENTITY_SIGNER_SHARED_SECRET: 's'.repeat(48),
+    IDENTITY_SIGNING_PUBLIC_KEYS_JSON: JSON.stringify({
+      activeKid: 'signing-key-01',
+      keys: [{ kid: 'signing-key-01', publicJwk: { kty: 'OKP', crv: 'Ed25519', x: 'A'.repeat(43) } }],
+    }),
+  });
+  const normal = validate(providerConfig, '24.0.0');
+  assert.ok(normal.errors.some(error => error.includes('IDENTITY_PRODUCTION_RELEASE_APPROVED')));
+  assert.deepEqual(
+    validateSelfHostedEnvironment(providerConfig, '24.0.0', trustedOwnerUid, { allowUnapprovedQualification: true }),
+    { ok: true, errors: [] },
+  );
+});
