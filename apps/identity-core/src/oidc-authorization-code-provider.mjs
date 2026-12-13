@@ -256,8 +256,8 @@ export async function createOidcAuthorizationCodeProvider({ env = process.env, s
       if (!SESSION.test(sessionToken ?? '')) return false;
       const session = await stateStore.getOidcSession(sha(sessionToken));
       if (!session || session.tenantId !== tenantId) return false;
-      const accessToken = decrypt(encryptionKey, session.encryptedAccessToken);
       try {
+        const accessToken = decrypt(encryptionKey, session.encryptedAccessToken);
         if (revocationEndpoint) {
           const response = await fetchImpl(revocationEndpoint, {
             method: 'POST', headers: { authorization: basic, 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
@@ -265,8 +265,11 @@ export async function createOidcAuthorizationCodeProvider({ env = process.env, s
             signal: AbortSignal.timeout(8000), redirect: 'error',
           });
           if (!response.ok) throw fail('OIDC session revocation failed.', 'OIDC_PROVIDER_UNAVAILABLE', 503);
+          await response.body?.cancel().catch(() => undefined);
         }
       } finally {
+        // Local revocation must complete even when the encrypted provider token is corrupt
+        // or the upstream revocation endpoint is unavailable.
         await stateStore.deleteOidcSession(sha(sessionToken));
       }
       return true;
