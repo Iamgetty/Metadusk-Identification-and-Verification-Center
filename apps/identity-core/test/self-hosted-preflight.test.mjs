@@ -220,6 +220,13 @@ function validDelegatedProductionEnvironment(overrides = {}) {
     IDENTITY_ISSUER: 'https://identity.metadusk.com',
     IDENTITY_TOKEN_AUDIENCES: 'metadusk-platform',
     IDENTITY_CUSTOMER_TENANT_ID: 'launch-tenant',
+    IDENTITY_OIDC_ISSUER: 'https://login.customer.example',
+    IDENTITY_OIDC_CLIENT_ID: 'dii-client',
+    IDENTITY_OIDC_CLIENT_SECRET: 'synthetic-client-secret',
+    IDENTITY_OIDC_REDIRECT_URI: 'https://identity.metadusk.com/v1/oidc/callback',
+    IDENTITY_OIDC_SESSION_ENCRYPTION_KEY: Buffer.alloc(32, 9).toString('base64url'),
+    IDENTITY_CUSTOMER_METADATA_API_URL: 'https://metadata.customer.example',
+    IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'synthetic-metadata-token-'.padEnd(40, 'x'),
     IDENTITY_CUSTOMER_PROVIDER_MODULE: provider,
     IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: '',
     IDENTITY_CUSTOMER_METADATA_STORE_MODULE: metadata,
@@ -285,4 +292,26 @@ test('delegated production preflight accepts only the implemented built-in provi
   assert.ok(invalid.errors.some(error => error.includes('IDENTITY_CUSTOMER_METADATA_STORE_MODULE') && error.includes('unsupported built-in')));
   assert.ok(invalid.errors.some(error => error.includes('IDENTITY_SIGNING_KEY_PROVIDER_MODULE') && error.includes('unsupported built-in')));
   assert.ok(invalid.errors.some(error => error.includes('IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE') && error.includes('unsupported built-in')));
+});
+
+test('delegated production preflight rejects missing or unsafe OIDC and metadata API configuration', () => {
+  const missingOidc = validate(validDelegatedProductionEnvironment({
+    IDENTITY_CUSTOMER_PROVIDER_MODULE: 'builtin:oidc',
+    IDENTITY_OIDC_CLIENT_SECRET: '',
+  }), '24.0.0');
+  assert.ok(missingOidc.errors.some(error => error.includes('IDENTITY_OIDC_CLIENT_SECRET')));
+
+  const weakKey = validate(validDelegatedProductionEnvironment({
+    IDENTITY_CUSTOMER_PROVIDER_MODULE: 'builtin:oidc',
+    IDENTITY_OIDC_SESSION_ENCRYPTION_KEY: 'weak',
+  }), '24.0.0');
+  assert.ok(weakKey.errors.some(error => error.includes('32-byte base64url')));
+
+  const insecureMetadata = validate(validDelegatedProductionEnvironment({
+    IDENTITY_CUSTOMER_METADATA_STORE_MODULE: 'builtin:remote-http',
+    IDENTITY_CUSTOMER_METADATA_API_URL: 'http://metadata.customer.example',
+    IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'short',
+  }), '24.0.0');
+  assert.ok(insecureMetadata.errors.some(error => error.includes('HTTPS origin')));
+  assert.ok(insecureMetadata.errors.some(error => error.includes('at least 32 characters')));
 });
