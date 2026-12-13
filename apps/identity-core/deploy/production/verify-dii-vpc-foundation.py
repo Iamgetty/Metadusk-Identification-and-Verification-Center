@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
-"""Read-only verifier for the dedicated Metadusk DII production VPC foundation.
+"""Read-only verifier for the dedicated Metadusk DII production VPC.
 
-This script performs Describe* calls only. It never creates, updates, or deletes
-AWS resources and never reads Secrets Manager values.
+Describe-only: never creates, updates, or deletes AWS resources and never reads secrets.
 """
 from __future__ import annotations
 
@@ -32,13 +31,12 @@ def verify(config: dict[str, Any], ec2: Any) -> list[str]:
     expected_subnets = config["subnets"]
     sg_id = config["security_group_id"]
     cloudflare_ranges = set(config["cloudflare_ipv6_ranges"])
+    temporary_nat = config.get("temporary_nat")
     findings: list[str] = []
 
     vpc = one(ec2.describe_vpcs(VpcIds=[vpc_id])["Vpcs"], "VPC")
-    if vpc.get("CidrBlock") != expected_cidr:
-        fail(f"VPC IPv4 CIDR mismatch: {vpc.get('CidrBlock')}")
-    if vpc.get("State") != "available":
-        fail(f"VPC state is not available: {vpc.get('State')}")
+    if vpc.get("CidrBlock") != expected_cidr or vpc.get("State") != "available":
+        fail("VPC CIDR or state does not match the approved configuration")
     ipv6 = [
         a.get("Ipv6CidrBlock")
         for a in vpc.get("Ipv6CidrBlockAssociationSet", [])
@@ -51,24 +49,24 @@ def verify(config: dict[str, Any], ec2: Any) -> list[str]:
     subnets = ec2.describe_subnets(
         Filters=[{"Name": "vpc-id", "Values": [vpc_id]}]
     )["Subnets"]
-    if len(subnets) != len(expected_subnets):
-        fail(f"Expected {len(expected_subnets)} subnets; found {len(subnets)}")
+    expected_count = len(expected_subnets) + (1 if temporary_nat else 0)
+    if len(subnets) != expected_count:
+        fail(f"Expected {expected_count} configured subnets; found {len(subnets)}")
     by_id = {s["SubnetId"]: s for s in subnets}
     zones: set[str] = set()
     for expected in expected_subnets:
         subnet = by_id.get(expected["subnet_id"])
         if not subnet:
-            fail(f"Missing expected subnet {expected['subnet_id']}")
+            fail(f"Missing private subnet {expected['subnet_id']}")
         if subnet.get("CidrBlock") != expected["ipv4_cidr"]:
             fail(f"IPv4 CIDR mismatch for subnet {expected['subnet_id']}")
         if subnet.get("AvailabilityZone") != expected["availability_zone"]:
             fail(f"AZ mismatch for subnet {expected['subnet_id']}")
         if subnet.get("MapPublicIpOnLaunch") is not False:
             fail(f"Public IPv4 auto-assignment enabled on {expected['subnet_id']}")
-        associated_ipv6 = subnet.get("Ipv6CidrBlockAssociationSet", [])
         active_blocks = [
             a.get("Ipv6CidrBlock")
-            for a in associated_ipv6
+            for a in subnet.get("Ipv6CidrBlockAssociationSet", [])
             if a.get("Ipv6CidrBlockState", {}).get("State") == "associated"
         ]
         if expected["ipv6_cidr"] not in active_blocks:
@@ -78,15 +76,28 @@ def verify(config: dict[str, Any], ec2: Any) -> list[str]:
         fail("Private subnets are not distributed across distinct AZs")
     findings.append("Private subnet count, AZ spread and addressing: PASS")
 
+    if temporary_nat:
+        public_subnet = one(
+            [by_id.get(temporary_nat["public_subnet_id"])]
+            if by_id.get(temporary_nat["public_subnet_id"]) else [],
+            "temporary NAT public subnet",
+        )
+        if public_subnet.get("CidrBlock") != temporary_nat["public_subnet_cidr"]:
+            fail("Temporary NAT public subnet CIDR mismatch")
+        if public_subnet.get("AvailabilityZone") != temporary_nat["public_subnet_az"]:
+            fail("Temporary NAT public subnet AZ mismatch")
+        if public_subnet.get("MapPublicIpOnLaunch") is not False:
+            fail("NAT public subnet must not auto-assign public IPs")
+        findings.append("Dedicated NAT public subnet: PASS")
+
     egress_only = ec2.describe_egress_only_internet_gateways(
         EgressOnlyInternetGatewayIds=[egress_only_id]
     )["EgressOnlyInternetGateways"]
     gateway = one(egress_only, "egress-only internet gateway")
-    attached = [
-        a for a in gateway.get("Attachments", [])
-        if a.get("VpcId") == vpc_id and a.get("State") == "attached"
-    ]
-    if not attached:
+    if not any(
+        a.get("VpcId") == vpc_id and a.get("State") == "attached"
+        for a in gateway.get("Attachments", [])
+    ):
         fail("Egress-only internet gateway is not attached to the DII VPC")
 
     route_tables = ec2.describe_route_tables(
@@ -101,18 +112,16 @@ def verify(config: dict[str, Any], ec2: Any) -> list[str]:
                 for a in rt.get("Associations", [])
             )
         ]
-        rt = one(matches, f"explicit route table for {expected['subnet_id']}")
+        rt = one(matches, f"private route table for {expected['subnet_id']}")
         routes = rt.get("Routes", [])
         if not any(
             r.get("DestinationCidrBlock") == expected_cidr
-            and r.get("GatewayId") == "local"
-            for r in routes
+            and r.get("GatewayId") == "local" for r in routes
         ):
             fail(f"Missing local IPv4 route for {expected['subnet_id']}")
         if not any(
             r.get("DestinationIpv6CidrBlock") == expected_ipv6
-            and r.get("GatewayId") == "local"
-            for r in routes
+            and r.get("GatewayId") == "local" for r in routes
         ):
             fail(f"Missing local IPv6 route for {expected['subnet_id']}")
         if not any(
@@ -121,39 +130,101 @@ def verify(config: dict[str, Any], ec2: Any) -> list[str]:
             for r in routes
         ):
             fail(f"Missing IPv6 egress-only default route for {expected['subnet_id']}")
+        ipv4_defaults = [r for r in routes if r.get("DestinationCidrBlock") == "0.0.0.0/0"]
+        if temporary_nat:
+            if len(ipv4_defaults) != 1 or ipv4_defaults[0].get("NatGatewayId") != temporary_nat["nat_gateway_id"]:
+                fail(f"Private subnet {expected['subnet_id']} must route IPv4 only through the declared temporary NAT")
+        elif ipv4_defaults:
+            fail(f"Unexpected IPv4 default route in {expected['subnet_id']}")
         for route in routes:
-            if route.get("DestinationCidrBlock") == "0.0.0.0/0":
-                fail(f"Unexpected IPv4 default route in {expected['subnet_id']}")
             if str(route.get("GatewayId") or "").startswith("igw-"):
-                fail(f"Unexpected Internet Gateway route in {expected['subnet_id']}")
-            if route.get("NatGatewayId"):
-                fail(f"Unexpected NAT route in {expected['subnet_id']}")
+                fail(f"Unexpected direct Internet Gateway route in private subnet {expected['subnet_id']}")
             if route.get("VpcPeeringConnectionId"):
-                fail(f"Unexpected VPC peering route in {expected['subnet_id']}")
-    findings.append("Per-subnet routes: private IPv4, local IPv6 and egress-only IPv6: PASS")
+                fail(f"Unexpected VPC peering route in private subnet {expected['subnet_id']}")
+            if route.get("NatGatewayId") and not temporary_nat:
+                fail(f"Unexpected NAT route in {expected['subnet_id']}")
+    findings.append("Private routes: local IPv4/IPv6, IPv6 egress-only and approved IPv4 NAT path: PASS")
 
-    sg = one(ec2.describe_security_groups(GroupIds=[sg_id])["SecurityGroups"], "DII security group")
-    if sg.get("VpcId") != vpc_id:
-        fail("DII security group belongs to a different VPC")
-    if sg.get("IpPermissions"):
-        fail("DII security group has inbound rules; expected deny-by-default ingress")
+    if temporary_nat:
+        igw = one(
+            ec2.describe_internet_gateways(
+                InternetGatewayIds=[temporary_nat["internet_gateway_id"]]
+            )["InternetGateways"],
+            "temporary NAT internet gateway",
+        )
+        if not any(
+            a.get("VpcId") == vpc_id and a.get("State") == "available"
+            for a in igw.get("Attachments", [])
+        ):
+            fail("Temporary NAT Internet Gateway is not attached to the DII VPC")
+        public_rt = one(
+            ec2.describe_route_tables(
+                RouteTableIds=[temporary_nat["public_route_table_id"]]
+            )["RouteTables"],
+            "NAT public route table",
+        )
+        if not any(
+            a.get("SubnetId") == temporary_nat["public_subnet_id"]
+            for a in public_rt.get("Associations", [])
+        ):
+            fail("NAT public route table is not associated with the NAT subnet")
+        if not any(
+            r.get("DestinationCidrBlock") == "0.0.0.0/0"
+            and r.get("GatewayId") == temporary_nat["internet_gateway_id"]
+            for r in public_rt.get("Routes", [])
+        ):
+            fail("NAT public route table lacks the Internet Gateway default route")
+        nat = one(
+            ec2.describe_nat_gateways(
+                NatGatewayIds=[temporary_nat["nat_gateway_id"]]
+            )["NatGateways"],
+            "temporary NAT Gateway",
+        )
+        if nat.get("State") != "available" or nat.get("SubnetId") != temporary_nat["public_subnet_id"]:
+            fail("Temporary NAT Gateway is not available in its declared public subnet")
+        findings.append("Temporary NAT, public route and IGW attachment: PASS")
+
+    sg = one(ec2.describe_security_groups(GroupIds=[sg_id])["SecurityGroups"], "base DII security group")
+    if sg.get("VpcId") != vpc_id or sg.get("IpPermissions"):
+        fail("Base DII security group must belong to the VPC and have no ingress")
     expected_egress = {
-        ("tcp", 7844, 7844, cidr) for cidr in cloudflare_ranges
-    } | {
-        ("udp", 7844, 7844, cidr) for cidr in cloudflare_ranges
+        (protocol, 7844, 7844, cidr)
+        for protocol in ("tcp", "udp") for cidr in cloudflare_ranges
     }
     actual_egress: set[tuple[str, int, int, str]] = set()
     for permission in sg.get("IpPermissionsEgress", []):
-        protocol = permission.get("IpProtocol")
-        from_port = permission.get("FromPort")
-        to_port = permission.get("ToPort")
         for item in permission.get("Ipv6Ranges", []):
-            actual_egress.add((protocol, from_port, to_port, item.get("CidrIpv6")))
+            actual_egress.add((
+                permission.get("IpProtocol"), permission.get("FromPort"),
+                permission.get("ToPort"), item.get("CidrIpv6"),
+            ))
         if permission.get("IpRanges") or permission.get("PrefixListIds") or permission.get("UserIdGroupPairs"):
-            fail("DII security group contains non-IPv6 or referenced egress rules")
+            fail("Base DII security group contains non-IPv6 or referenced egress rules")
     if actual_egress != expected_egress:
-        fail("DII security-group egress differs from the approved Cloudflare IPv6-only TCP/UDP 7844 rules")
-    findings.append("DII security group: no ingress; exact Cloudflare IPv6 tunnel egress: PASS")
+        fail("Base DII security-group egress differs from the Cloudflare IPv6 TCP/UDP 7844 allowlist")
+    findings.append("Base DII security group: no ingress; exact Cloudflare IPv6 egress: PASS")
+
+    if temporary_nat:
+        temp_sg_id = temporary_nat["temporary_egress_security_group_id"]
+        temp_sg = one(ec2.describe_security_groups(GroupIds=[temp_sg_id])["SecurityGroups"], "temporary NAT egress security group")
+        if temp_sg.get("VpcId") != vpc_id or temp_sg.get("IpPermissions"):
+            fail("Temporary NAT security group must belong to the DII VPC and have no ingress")
+        expected_temp = {
+            (temporary_nat["temporary_egress_protocol"], temporary_nat["temporary_egress_port"],
+             temporary_nat["temporary_egress_port"], temporary_nat["temporary_egress_cidr"])
+        }
+        actual_temp = set()
+        for permission in temp_sg.get("IpPermissionsEgress", []):
+            for item in permission.get("IpRanges", []):
+                actual_temp.add((
+                    permission.get("IpProtocol"), permission.get("FromPort"),
+                    permission.get("ToPort"), item.get("CidrIp"),
+                ))
+            if permission.get("Ipv6Ranges") or permission.get("PrefixListIds") or permission.get("UserIdGroupPairs"):
+                fail("Temporary NAT security group contains unexpected egress targets")
+        if actual_temp != expected_temp:
+            fail("Temporary NAT security group must allow only the configured HTTPS IPv4 egress")
+        findings.append("Temporary NAT security group: no ingress; HTTPS-only IPv4 egress: PASS")
 
     findings.append(f"Read-only verification completed in {region}; no AWS resources changed")
     return findings
@@ -174,7 +245,7 @@ def main() -> int:
         for finding in verify(config, ec2):
             print(f"PASS: {finding}")
         return 0
-    except Exception as exc:  # fail closed; avoid dumping SDK request context
+    except Exception as exc:
         print(f"FAIL: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
 
