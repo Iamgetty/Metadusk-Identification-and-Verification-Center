@@ -78,7 +78,7 @@ with the same bearer authentication and `Cache-Control: no-store` header. Return
 { "ready": true, "tenantId": "tenant-a" }
 ```
 
-Readiness is true only when the service is available and its durable store is healthy. If `tenantId` is returned, it must match the configured tenant.
+Readiness is true only when the service is available, its durable store is healthy, and the response includes the exact configured `tenantId`. Missing or mismatched tenant identity fails readiness.
 
 ## Required customer-side guarantees
 
