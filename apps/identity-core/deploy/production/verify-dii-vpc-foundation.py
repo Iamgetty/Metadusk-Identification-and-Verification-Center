@@ -124,7 +124,7 @@ def verify(config: dict[str, Any], ec2: Any) -> list[str]:
         for route in routes:
             if route.get("DestinationCidrBlock") == "0.0.0.0/0":
                 fail(f"Unexpected IPv4 default route in {expected['subnet_id']}")
-            if route.get("GatewayId", "").startswith("igw-"):
+            if str(route.get("GatewayId") or "").startswith("igw-"):
                 fail(f"Unexpected Internet Gateway route in {expected['subnet_id']}")
             if route.get("NatGatewayId"):
                 fail(f"Unexpected NAT route in {expected['subnet_id']}")
