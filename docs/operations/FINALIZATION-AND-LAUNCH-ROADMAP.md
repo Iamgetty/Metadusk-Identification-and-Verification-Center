@@ -3,12 +3,21 @@
 **Status: active close-out plan — production is not yet approved.**  
 **Scope:** finish and launch the existing Metadusk Identity product. This roadmap replaces feature expansion as the immediate development priority; it does not authorize a merge, deployment, provider activation or production route activation.
 
+## 2026-12-13 — customer deployment modes and bundled database adapters
+
+- Owner-confirmed customer choices are: (1) standalone DII with no database, (2) DII with the customer's own database using DII-bundled drivers/adapters/schema and installation tooling, and (3) DII backed by Metadusk MIS after MIS is developed and separately qualified.
+- Added `docs/installation/DII-INSTALLATION-MODES.md` and `apps/identity-core/deploy/identity-customer-postgres.env.example`.
+- Production preflight, the Secrets Manager configuration installer and provider qualification now accept the bundled PostgreSQL metadata adapter and PostgreSQL account-security rate limiter. Customers do not need to build separate metadata HTTP or rate-limiter services when selecting the PostgreSQL mode.
+- Customer SQL remains customer-controlled; DII does not apply customer DDL or migrations automatically. Database URLs and credentials are validated, including rejection of placeholders.
+- Exact-head verification for `e499f808879d5593c70e511398a6dfa12e4b9739`: all six required workflows passed, including Identity Core tests, production configuration validation, staging runtime smoke, provider/VPC qualification, image qualification and signer Worker validation. This is CI evidence only.
+- MIS remains under development. No MIS endpoint, secret, dependency or production resource has been introduced into DII.
+
 ## 2026-12-13 — current production-readiness correction
 
 - DII has three intended customer-selectable modes: standalone database-free, customer-owned database using DII-bundled adapters/install tooling, and Metadusk MIS-backed persistence once MIS is released and qualified. MIS is under development and is not a DII launch dependency. Persona sandbox integration is complete; Smile ID is out of scope; TradeMate onboarding is post-launch.
 - Provider integration and qualification are complete by owner confirmation. Gate 2 is closed; do not repeat provider qualification or synthetic conformance without concrete regression evidence.
 - Dedicated DII signer Worker provisioning is complete. DII email uses Resend through the Cloudflare relay; no SES dependency.
-- PR #229 is open, unmerged and GitHub reports it mergeable. Its feature branch is based on current main (0 commits behind; 241 commits ahead in the current compare result). Current head: `a604b6a5934d9cfdf196302e029a032bbb814e0f`.
+- PR #229 is open, unmerged and GitHub reports it mergeable. Its feature branch is based on current main (0 commits behind; 259 commits ahead in the current compare result). Current head: `e499f808879d5593c70e511398a6dfa12e4b9739`.
 - Exact-head GitHub Actions: 6/6 workflows completed successfully (Verification platform CI, DII provider/VPC qualification, signer Worker configuration validation, production image publisher qualification, production provider configuration validation, and GitHub-hosted staging runtime smoke). This is CI evidence only; it is not production deployment or independent release approval.
 - Current release gate remains closed: no production image has been published to the DII ECR repository; the real customer provider-config secret is absent; DII runtime and dedicated tunnel are not active; and the runtime secret-read IAM policy and DII-only VPC route cutover remain unapplied/unverified.
 - The live production host, DII ECR, Secrets Manager, tunnel and Cloudflare routing observations are recorded in [Production Readiness Recheck — 2026-12-13](../release/PRODUCTION-READINESS-RECHECK-2026-12-13.md). Do not reuse earlier snapshots where superseded.
