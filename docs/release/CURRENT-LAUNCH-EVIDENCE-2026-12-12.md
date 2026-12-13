@@ -11,7 +11,7 @@ The initial launch scope is **Metadusk Identity (DII) and Metadusk Trust Service
 - TradeMate onboarding and its customer-specific infrastructure are post-launch. TradeMate is intended to become the first customer after DII/MTS launch; it is not a launch prerequisite.
 - The dedicated Cloudflare DII signer Worker is already configured. Do not repeat key provisioning.
 - DII and MTS retain separate service and data boundaries behind the existing shared non-production Cloudflare entry point.
-- MTS remains transient and database-free. DII supports database-free delegated operation; the current first-party Metadusk authority profile still requires PostgreSQL.
+- MTS remains transient and database-free. Initial DII launch uses the delegated, database-free profile. Metadusk first-party authority/account lifecycle and its PostgreSQL-coupled account-security profile are deferred and are not initial launch dependencies.
 
 ## 2. Repository baseline and CI
 
@@ -109,7 +109,7 @@ No successful live HTTP health probe was established for the private DII/MTS bac
 ### DII
 
 - The source has an explicit production startup guard: the current Identity Core entrypoint refuses to start when `NODE_ENV=production`. Do not bypass it.
-- The first-party `IDENTITY_AUTHORITY=metadusk` profile currently requires PostgreSQL, email delivery, a managed signing-key provider and a distributed account-security rate limiter. This does not make a database mandatory for the separate delegated/database-free DII mode.
+- The separate first-party `IDENTITY_AUTHORITY=metadusk` profile currently requires PostgreSQL, email delivery, a managed signing-key provider and a distributed account-security rate limiter. It is deferred from the initial delegated-only launch and does not make a database mandatory for DII.
 - The live first-party provider configuration and readiness checks were not verified because AWS access was denied.
 - Production startup remains blocked pending approved release controls and external acceptance.
 
@@ -127,7 +127,7 @@ No successful live HTTP health probe was established for the private DII/MTS bac
 | DII and MTS route registration | Source and CI verified | Internally consistent; live backend connectivity unverified |
 | Shared Cloudflare gateway | Active v18 and both VPC bindings verified | Configuration present; AWS origin health unverified |
 | Dedicated DII signer | Active v2 and secret binding names verified | Configured; DII runtime target/secret mapping still unverified |
-| DII email relay | Active v15; newer v16 uploaded only | Not production-ready; stale deployment and test-only delivery |
+| DII email relay | 2026-12-12 read-only snapshot: v15 active; v16 uploaded only. PR #229 now updates candidate source; no deployment evidence | Not production-ready until the approved Resend sender/domain and Worker version/bindings are verified |
 | DII production startup | Explicit fail-closed guard present | Not launchable in production until approved release gate is resolved |
 | MTS catalogue/readiness | Source routes and CI verified | Live backend health unverified |
 | MTS verification execution | Production no-persistence guard present | Disabled by design; separate activation decision required |
@@ -140,7 +140,7 @@ No successful live HTTP health probe was established for the private DII/MTS bac
 
 ## 7. Required next actions — no automatic deployment
 
-1. Select and approve a production-capable DII email provider and verified sender domain. Replace the relay's test-only recipient/sender restrictions; then review and deploy the correct Worker version through the normal release process.
+1. Resend is the selected DII transactional-email provider; AWS SES is not a DII dependency. Review PR #229's explicit `DII_EMAIL_FROM` sender configuration and payload-bound assertion changes, verify the Metadusk sender domain in Resend, then deploy the correct Worker version only through the separately approved release process.
 2. Obtain authorized AWS read access and verify the exact DII/MTS runtime, VPC service origins, readiness, environment and database/provider state.
 3. Verify the DII remote signer module points to `https://metadusk-dii-signer.metadusk.workers.dev`, with matching public-key configuration and shared-secret values, without exposing those values.
 4. Verify the DII email relay URL and workload OIDC issuer against the active relay version after its production-safe implementation is approved.
@@ -149,3 +149,17 @@ No successful live HTTP health probe was established for the private DII/MTS bac
 7. Obtain fresh independent approval on PR #218's exact head. Keep PR #187 as a legal-review draft.
 
 No Worker deployment, AWS change, secret read, provider activation, production route activation, PR merge or production data access was performed during this audit.
+
+
+## 8. Candidate source hardening update — 2026-12-13
+
+PR #229 is the active delegated-production candidate. The following changes are present on its branch but are not merged or deployed:
+
+- Initial DII launch is explicitly delegated and database-free. Metadusk first-party identity authority/account lifecycle and its PostgreSQL-coupled account-security profile remain deferred.
+- Resend is the selected DII transactional-email provider. AWS SES is not a DII email dependency.
+- The Cloudflare Resend relay no longer hardcodes a TradeMate sender or Resend test sender/recipient. It requires a syntactically valid `DII_EMAIL_FROM` value in the exact `Metadusk Identity <address@verified-domain>` format; the actual domain verification remains external evidence.
+- DII email-send assertions now include the SHA-256 digest of the exact serialized request body. The Worker recomputes and verifies that digest before forwarding to Resend, preventing recipient or message modification under a valid assertion. The Resend idempotency key remains in place for retries.
+- Regression tests cover missing/malformed sender configuration, signed body-digest claims and rejection of modified recipients/message bodies.
+- These source changes do not prove the active Cloudflare Worker has been updated, the sender domain is verified, the Resend key is configured, or an end-to-end email has been delivered. The 2026-12-12 Worker inventory is a dated snapshot and must be revalidated through authorized read-only access before any release decision.
+
+No merge, deployment, secret retrieval, provider activation, Worker binding change, DNS change or production-data test was performed for this update.
