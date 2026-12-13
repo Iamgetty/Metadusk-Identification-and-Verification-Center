@@ -141,7 +141,7 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
       if (env[name]) errors.push('Database-free production must not configure ' + name + '.');
     }
   }
-  if (!env.IDENTITY_CUSTOMER_TENANT_ID || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(env.IDENTITY_CUSTOMER_TENANT_ID)) {
+  if (!env.IDENTITY_CUSTOMER_TENANT_ID || isPlaceholder(env.IDENTITY_CUSTOMER_TENANT_ID) || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(env.IDENTITY_CUSTOMER_TENANT_ID)) {
     errors.push('A valid IDENTITY_CUSTOMER_TENANT_ID is required.');
   }
   if (env.IDENTITY_PERSISTENCE !== 'memory') errors.push('Delegated self-hosted mode requires IDENTITY_PERSISTENCE=memory; customer-owned adapters hold durable identity data.');
@@ -159,19 +159,19 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
   }
   try {
     const issuer = new URL(env.IDENTITY_ISSUER ?? '');
-    if (issuer.protocol !== 'https:' || issuer.username || issuer.password || issuer.search || issuer.hash) {
+    if (issuer.protocol !== 'https:' || issuer.username || issuer.password || issuer.search || issuer.hash || isPlaceholder(issuer.hostname)) {
       errors.push('IDENTITY_ISSUER must be a canonical HTTPS URL without credentials, query or fragment.');
     }
   } catch {
     errors.push('IDENTITY_ISSUER must be a valid HTTPS URL.');
   }
   const audiences = String(env.IDENTITY_TOKEN_AUDIENCES ?? '').split(',').map(value => value.trim()).filter(Boolean);
-  if (!audiences.length) errors.push('IDENTITY_TOKEN_AUDIENCES must contain at least one configured audience.');
+  if (!audiences.length || audiences.some(isPlaceholder)) errors.push('IDENTITY_TOKEN_AUDIENCES must contain real, non-placeholder audience values.');
   const requireHttpsUrl = (name, value, originOnly = false) => {
     try {
       const url = new URL(value ?? '');
-      if (url.protocol !== 'https:' || url.username || url.password || url.hash ||
-          (originOnly && (url.pathname !== '/' || url.search))) errors.push(name + ' must be a valid HTTPS ' + (originOnly ? 'origin.' : 'URL.'));
+      if (url.protocol !== 'https:' || url.username || url.password || url.hash || isPlaceholder(url.hostname) ||
+          (originOnly && (url.pathname !== '/' || url.search))) errors.push(name + ' must be a valid, non-placeholder HTTPS ' + (originOnly ? 'origin.' : 'URL.'));
     } catch { errors.push(name + ' must be a valid HTTPS URL.'); }
   };
   const requireSecret = (name, value, minimum = 32) => {
