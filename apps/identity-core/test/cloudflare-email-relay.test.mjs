@@ -140,3 +140,15 @@ test('relay fails closed when a verified-domain Metadusk sender is not configure
   assert.equal(body.configured, false);
   assert.equal(body.resendConfigured, true);
 });
+
+test('relay rejects malformed sender configuration before attempting Resend delivery', async () => {
+  const response = await worker.fetch(new Request('https://relay.example/send', {
+    method: 'POST',
+    headers: { authorization: relayAssertion('email_verification'), 'content-type': 'application/json' },
+    body: JSON.stringify({
+      to: 'person@example.com', subject: 'Verify', text: 'Test message',
+      purpose: 'email_verification', idempotencyKey: 'dii-' + 'c'.repeat(64),
+    }),
+  }), { ...env, DII_EMAIL_FROM: 'Founder@trademate.cfd' });
+  assert.equal(response.status, 503);
+});
