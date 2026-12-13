@@ -1,9 +1,9 @@
 {
   "region": "eu-north-1",
   "launch_template_id": "lt-0af2760b000968cab",
-  "version": 1,
+  "version": 2,
   "image_id": "ami-0797eb2090c6ae7c7",
-  "instance_type": "t3.medium",
+  "instance_type": "t3.small",
   "instance_profile_name": "MetaduskDIIProductionInstanceProfile",
   "subnet_id": "subnet-07c038b441fa7ae4b",
   "security_group_ids": [
