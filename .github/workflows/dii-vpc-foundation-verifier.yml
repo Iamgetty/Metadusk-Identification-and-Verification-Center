@@ -1,0 +1,39 @@
+name: DII production VPC foundation verifier
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/dii-vpc-foundation-verifier.yml"
+      - "apps/identity-core/deploy/production/verify-dii-vpc-foundation.py"
+      - "apps/identity-core/test/verify-dii-vpc-foundation.test.py"
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/dii-vpc-foundation-verifier.yml"
+      - "apps/identity-core/deploy/production/verify-dii-vpc-foundation.py"
+      - "apps/identity-core/test/verify-dii-vpc-foundation.test.py"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dii-vpc-foundation-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit-tests:
+    name: Read-only VPC foundation verifier tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run standard-library unit tests
+        run: |
+          python3 --version
+          python3 -m unittest discover \
+            --start-directory apps/identity-core/test \
+            --pattern 'verify-dii-vpc-foundation.test.py' \
+            --verbose
