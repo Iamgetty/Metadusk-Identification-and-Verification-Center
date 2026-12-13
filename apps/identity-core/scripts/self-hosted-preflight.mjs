@@ -142,8 +142,7 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
   if (env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE === 'builtin:postgres') {
     try {
       const databaseUrl = new URL(env.IDENTITY_CUSTOMER_METADATA_DATABASE_URL ?? '');
-      if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol) || !databaseUrl.hostname || databaseUrl.pathname === '/' || !databaseUrl.pathname) errors.push('IDENTITY_CUSTOMER_METADATA_DATABASE_URL must be a valid PostgreSQL database URL.');
-      else if (databaseUrl.password === '') errors.push('IDENTITY_CUSTOMER_METADATA_DATABASE_URL must include protected database credentials.');
+      if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol) || !databaseUrl.hostname || databaseUrl.pathname === '/' || !databaseUrl.pathname || !databaseUrl.username || !databaseUrl.password || /replace|inject|placeholder|todo/i.test(databaseUrl.hostname + databaseUrl.username + databaseUrl.password) || databaseUrl.hostname.includes('.example.')) errors.push('IDENTITY_CUSTOMER_METADATA_DATABASE_URL must be a real PostgreSQL URL with protected credentials.');
     } catch { errors.push('IDENTITY_CUSTOMER_METADATA_DATABASE_URL must be a valid PostgreSQL database URL.'); }
   }
   if (['builtin:redis', 'builtin:postgres'].includes(env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE)) {
@@ -162,7 +161,7 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
   if (env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE === 'builtin:postgres') {
     try {
       const databaseUrl = new URL(env.IDENTITY_RATE_LIMIT_POSTGRES_URL ?? '');
-      if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol) || !databaseUrl.hostname || databaseUrl.pathname === '/' || !databaseUrl.pathname) errors.push('IDENTITY_RATE_LIMIT_POSTGRES_URL must be a valid PostgreSQL database URL.');
+      if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol) || !databaseUrl.hostname || databaseUrl.pathname === '/' || !databaseUrl.pathname || !databaseUrl.username || !databaseUrl.password || /replace|inject|placeholder|todo/i.test(databaseUrl.hostname + databaseUrl.username + databaseUrl.password) || databaseUrl.hostname.includes('.example.')) errors.push('IDENTITY_RATE_LIMIT_POSTGRES_URL must be a real PostgreSQL URL with protected credentials.');
     } catch { errors.push('IDENTITY_RATE_LIMIT_POSTGRES_URL must be a valid PostgreSQL database URL.'); }
   }
   return Object.freeze({ ok: errors.length === 0, errors: Object.freeze(errors) });
