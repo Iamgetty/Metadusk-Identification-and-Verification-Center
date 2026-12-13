@@ -275,15 +275,21 @@ export function createAwsWorkloadOidc({
       };
     },
     jwks() { return { keys: [{ ...jwk }, ...previousPublicKeys.map(key => ({ ...key }))] }; },
-    signRelayAssertion(purpose) {
+    signRelayAssertion(purpose, bodySha256 = null) {
       if (!['email_verification', 'password_reset', 'email_provider_check', 'aws_sts_check'].includes(purpose)) {
         throw new TypeError('Unsupported DII email relay purpose.');
       }
+      const sendsEmail = purpose === 'email_verification' || purpose === 'password_reset';
+      if (sendsEmail && (typeof bodySha256 !== 'string' || !/^[a-f0-9]{64}$/.test(bodySha256))) {
+        throw new TypeError('Email relay assertions must bind the exact request-body SHA-256 digest.');
+      }
+      if (!sendsEmail && bodySha256 !== null) throw new TypeError('Only email-send assertions may include a request-body digest.');
       const now = clock();
       if (!Number.isSafeInteger(now) || now < 1) throw new Error('AWS workload token clock is invalid.');
       return signClaims({
         iss: issuer, sub: 'metadusk-dii-identity', aud: 'metadusk-dii-email-relay',
         purpose, iat: now, exp: now + 60,
+        ...(sendsEmail ? { body_sha256: bodySha256 } : {}),
         jti: randomBytes(24).toString('base64url'),
       });
     },
