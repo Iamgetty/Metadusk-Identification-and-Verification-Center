@@ -15,18 +15,17 @@
 
 ## Product and architecture baseline
 
-Metadusk Identity is a headless Digital Identity Infrastructure (DII) service and Metadusk's first-party identity authority. It also supports a separate customer-delegated integration profile for customers that choose to retain their own identity authority. These profiles must remain explicit and must not be mixed implicitly.
+**Owner decision, 2026-12-13: the initial DII launch uses database-free customer-delegated identity providers. Metadusk's first-party identity authority is explicitly post-launch.** This supersedes the earlier roadmap assumption that the first-party authority must be completed before DII launch. See [DII Initial Launch Authority Decision](../architecture/DII-INITIAL-LAUNCH-AUTHORITY-DECISION.md).
 
-- **Metadusk first-party authority profile:** DII is authoritative for identities issued within the Metadusk ecosystem, including account lifecycle, authentication/session and account-security state. The current first-party account-security implementation is PostgreSQL-coupled. Its staging profile uses a customer-owned PostgreSQL database, a restricted runtime login, pre-applied/checksummed migrations and `IDENTITY_AUTO_MIGRATE=false`; it must never run as a database superuser or use the migration-owner credential at runtime.
-- **Known first-party architecture gap:** the PostgreSQL-coupled first-party account-security service has not yet been fully adapted to the versioned, replaceable authority/provider contract required by the DII database-ownership architecture. Treat this as an explicit launch blocker, not as evidence that PostgreSQL is a universal DII requirement or that Metadusk owns the database. Before production approval, complete the provider-contract adaptation and conformance tests for atomic single-use operations, TOTP replay, recovery-code consumption, session revocation, password-reset invalidation, deletion lifecycle and OAuth token revocation.
-- **Customer-delegated integration profile:** where a customer elects to retain its own identity authority, the customer's identity provider owns that customer's credentials, password hashes, MFA/recovery factors, sessions and account lifecycle. The customer's metadata provider owns that tenant's durable metadata and OAuth/OIDC state. This profile must not silently fall back to Metadusk-owned credential or metadata persistence.
-- The first-party and delegated profiles are distinct deployment choices. Their environment templates, runtime guards, provider modules, data-flow records and release evidence must identify the selected profile.
-- The broader DII architecture must continue to support database-free delegated operation; optional customer-database integration remains customer-controlled. No universal Metadusk-owned DII database is authorized by this roadmap.
-- Customer-selected KMS/HSM or approved remote signing systems own private Ed25519 signing keys; private keys must not enter the Identity process.
-- A shared/distributed rate limiter or approved edge control is required for production.
-- Do not introduce an unreviewed schema, credential store, authentication mode, or TradeMate infrastructure to complete this release. Keep the first-party PostgreSQL staging deviation explicit until its provider-contract and conformance gates pass.
-- The Cloudflare Worker is an edge gateway, not the Identity backend. Keep it fail-closed until a real, approved backend is qualified and connected.
-- The MTS verification route is a separate activation decision. Launching DII does not automatically authorize document/biometric verification or external evidence processing.
+- **Initial DII launch profile — delegated only:** DII is the protocol, policy-enforcement and identity-infrastructure layer. Each onboarded customer remains authoritative for its own identities, credentials, password hashes, MFA/recovery factors, sessions and account lifecycle through an explicitly configured, versioned customer identity provider. Customer-owned metadata/OAuth state is supplied through a separate provider contract. DII must not create a Metadusk-owned identity database or local substitute.
+- **First-party Metadusk authority — post-launch:** Metadusk-managed account registration, credential authority, account lifecycle and first-party account-security workflows are not part of the initial launch. The existing PostgreSQL-coupled implementation remains gated and must not be enabled or exposed as a launch dependency. Its future implementation requires a separate owner-approved design and qualification.
+- **Database-free is not authority-free:** every durable capability must be backed by the selected customer/tenant provider or a stateless cryptographic design. Missing, unhealthy or unavailable authorities must fail closed. No process-local fallback may claim durable sessions, revocation, OAuth single-use state, metadata durability or cross-instance consistency.
+- **Optional customer-database integration:** customers may separately elect to implement their provider using their own database. This is not required by DII and does not authorize DII to provision, own or operate that database.
+- **Launch integrations:** qualify customer identity/account-security provider, customer metadata/OAuth state provider, Ed25519 signing provider, and shared/distributed rate-limiter or approved edge control. Each must have a named owner, explicit tenant binding, versioned configuration, outage semantics and successful real-provider conformance evidence.
+- Customer-selected KMS/HSM or approved remote signing systems own private Ed25519 signing keys; private keys must never enter the Identity process. The existing dedicated Cloudflare signer is a candidate integration, not by itself proof that DII's deployed runtime is correctly configured.
+- The active production email delivery path must be independently qualified; test-only sender/recipient restrictions are not acceptable for production.
+- The Cloudflare Worker is an edge gateway, not the Identity backend. Keep it fail-closed until the DII backend and every required provider are qualified and connected.
+- MTS remains a separate service and activation decision. MTS API availability does not authorize live verification execution, document/biometric processing or external evidence submission.
 
 The binding rules are in [DII and MTS Database Ownership and Operating Modes](../architecture/DII-MTS-DATABASE-OWNERSHIP-AND-OPERATING-MODES.md).
 
@@ -51,15 +50,17 @@ Only the following work should receive roadmap priority until launch.
 
 **Exit evidence:** reviewed, integrated candidate; current independent approval; all required exact-head checks green; no unresolved merge conflicts or release-blocking findings.
 
-### Gate 2 — Qualify the four real production integrations
+### Gate 2 — Qualify the four real production integrations for delegated-only DII
 
 Use one isolated, synthetic first-customer tenant. Do not use production customer data or credentials for qualification.
 
-- [ ] Customer identity provider: authentication, session verification/expiry/revocation, account-security delegation, tenant isolation, failure behavior and provider-side health.
+- [ ] Customer identity provider: authentication, session verification/expiry/revocation, account-security delegation, tenant isolation, failure behavior and provider-side health. No Metadusk first-party credentials or account records are created in this launch profile.
 - [ ] Customer metadata store: application/organisation/service-identity/federation registries, OAuth/OIDC state, atomic single-use operations, consent cascade, token revocation, restart durability and cross-instance concurrency.
 - [ ] Signing provider: Ed25519 signing and verification, non-exportable key custody, key rotation/overlap, emergency revocation, least privilege, outage behavior and recovery.
 - [ ] Distributed rate limiter: atomic limits across instances, abuse/recovery coverage, outage behavior and fail-closed semantics.
 - [ ] Run the repository's real-provider conformance commands against the supplied non-production implementations; retain redacted reports and independent review.
+- [ ] Prove the production image starts in the explicit delegated-only profile with no database URL, no Metadusk authority, no local durable-state fallback and no first-party PostgreSQL/account-security initialization.
+- [ ] Confirm first-party Metadusk authority is excluded from launch routes, tenant provisioning, environment templates and release acceptance; track it as post-launch work.
 - [ ] Verify all four integrations use the same tenant boundary where required and no credential, token, recovery secret or private key is persisted by Metadusk Identity.
 
 **Exit evidence:** named providers and owners; versioned configurations; successful isolated conformance reports; restart/multi-instance tests; failure-mode evidence; approved key custody and rate-limit design.
@@ -114,7 +115,7 @@ Use one isolated, synthetic first-customer tenant. Do not use production custome
 ## Work order and stop rules
 
 1. Close Gate 1 and establish the exact candidate.
-2. Complete Gate 2 using the first real non-production customer integrations.
+2. Complete Gate 2 using the delegated-only profile and first real non-production customer-provider integrations.
 3. Complete Gate 3 against the actual isolated deployment.
 4. Complete Gates 4 and 5 with independent and accountable owners.
 5. Execute Gate 6 only after the previous gates are evidenced and the required written authorizations exist.
