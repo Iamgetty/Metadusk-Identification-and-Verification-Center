@@ -10,7 +10,7 @@ DII sends email-verification and password-reset messages through the existing re
 4. The Worker calls the fixed Resend endpoint `https://api.resend.com/emails`.
 5. The Resend API key exists only as the Cloudflare Worker secret `RESEND_API_KEY`. It is not injected into DII, the EC2 host environment, Git, or the egress sidecar.
 
-For this test phase, the sender is fixed to `Metadusk Identity <onboarding@resend.dev>` and the only permitted recipient is `delivered@resend.dev`. The Worker rejects all other recipients, even when the DII assertion is valid. This hard test-only restriction must remain until a verified sending domain and an explicitly approved production release. DII derives a stable idempotency key from the purpose, normalized recipient and one-time token; only the SHA-256 digest is sent to Resend.
+The sender is configured through the non-secret Worker variable `DII_EMAIL_FROM` and must use the exact display-name format `Metadusk Identity <address@verified-domain>`. The Worker fails closed if this sender is missing or malformed. It does not hardcode a TradeMate address or a Resend test sender, and it does not impose a fixed test-recipient allowlist; recipient authorization comes from the short-lived DII-signed assertion and the approved DII account-security workflow. DII derives a stable idempotency key from the purpose, normalized recipient and one-time token; only the SHA-256 digest is sent to Resend. Production delivery still requires verified sender-domain evidence and explicit release approval.
 
 ## DII workload OIDC host and Access boundary
 
@@ -29,14 +29,14 @@ The relay Worker requires the non-secret variable `DII_OIDC_ISSUER` set to the e
 
 ## One-time Resend setup
 
-1. Create or use the Metadusk Resend account.
-2. No sending domain or DNS changes are required for the current test-only phase. Use Resend's documented test sender `onboarding@resend.dev` and test recipient `delivered@resend.dev`.
-3. Create a restricted API key with **Sending access** only.
+1. Use the authorized Metadusk Resend account and verify the Metadusk sending domain in Resend; publish the provider-required DNS records and confirm the domain status is verified.
+2. Approve the exact sender address and set the non-secret Cloudflare Worker variable `DII_EMAIL_FROM=Metadusk Identity <address@verified-metadusk-domain>`.
+3. Create a restricted Resend API key with **Sending access** only.
 4. In Cloudflare Workers & Pages, open Worker `metadusk-dii-email-relay` → Settings → Variables and Secrets. Set the secret name to `RESEND_API_KEY`; do not put the key in GitHub, DII environment variables, a ticket, or chat.
-5. Deploy the test-only Worker source from this branch after review. Confirm `GET /health` reports `configured: true`, `resendConfigured: true`, and `jwksAvailable: true`.
-6. Confirm the authenticated `/health/provider` check returns `resendReady: true`. This confirms configuration and DII assertion verification; it does not prove a message was delivered.
-7. Run provider tests, then an explicitly approved synthetic email test to `delivered@resend.dev`. Verify the Resend message ID and test delivery event in the Resend dashboard.
-8. Before real customer delivery, separately verify a sending domain, change the sender/recipient policy through review, and obtain explicit production release approval.
+5. Configure the exact shared OIDC issuer variable `DII_OIDC_ISSUER` and confirm the relay validates the issuer/JWKS.
+6. Deploy only through the separately approved release process. Confirm `GET /health` reports `configured: true`, `resendConfigured: true`, and `jwksAvailable: true`.
+7. Confirm the authenticated `/health/provider` check returns `resendReady: true`. This confirms configuration and DII assertion verification; it does not prove a message was delivered.
+8. After explicit authorization, run a synthetic end-to-end email test to an approved test mailbox, record the Resend message ID and delivery result, and verify the sender domain is used. Do not use TradeMate or real customer identities as a launch prerequisite.
 
 ## Runtime configuration
 
@@ -55,4 +55,4 @@ The public Worker endpoint remains the fixed upstream used by the restricted sid
 - Keep Resend event/webhook ingestion out of scope until a signed webhook verification and privacy/retention design is approved.
 - Resend's idempotency window is provider-managed; DII must continue to use the same idempotency key for retries of the same token event.
 - Domain verification and a successful provider health check do not substitute for an end-to-end delivery test.
-- Do not activate production email or send real user messages until the exact release artifact passes CI/staging and the sender/domain are verified.
+- Do not activate production email or send real user messages until the exact release artifact passes CI, the sender domain is verified, the active Worker version and bindings are confirmed, and explicit production release approval is recorded.
