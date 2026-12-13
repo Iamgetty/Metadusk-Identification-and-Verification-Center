@@ -85,6 +85,7 @@ export class DiiClient {
     let response: Response;
     try { response = await this.fetcher(new URL(path, this.origin), { method, headers: { authorization: 'Bearer '+token, accept:'application/json', ...(body === undefined ? {} : {'content-type':'application/json'}) }, ...(body === undefined ? {} : {body:JSON.stringify(body)}), cache:'no-store', redirect:'error', signal:AbortSignal.timeout(this.timeout) }); }
     catch { throw new DiiSdkError(0,'transport_error','The DII service could not be reached.'); }
+    if (response.status === 204) return undefined as T;
     let payload: unknown; try { payload = await boundedJson(response); } catch { throw new DiiSdkError(response.status,'invalid_response','DII returned an invalid or oversized response.'); }
     if (!response.ok) { const e = payload as {error?:{code?:string;message?:string}}; throw new DiiSdkError(response.status,e?.error?.code ?? 'request_failed',e?.error?.message ?? 'DII request failed.'); }
     return payload as T;
