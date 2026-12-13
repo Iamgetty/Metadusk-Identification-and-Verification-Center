@@ -150,6 +150,54 @@ export class DiiClient {
     if ((input.method !== 'totp' && input.method !== 'webauthn') || !input.response) throw new TypeError('A valid MFA method and proof are required.');
     return this.request('/v1/mfa/disable','POST',input);
   }
+  async updateApplicationScopes(applicationId:string,scopes:string[]):Promise<DiiApplication> {
+    if (!/^mdi_app_[a-f0-9]{32}$/.test(applicationId) || !Array.isArray(scopes) || scopes.some(v=>typeof v!=='string'||!v.trim()) || new Set(scopes).size!==scopes.length) throw new TypeError('A valid application ID and unique scopes are required.');
+    return (await this.request<{application:DiiApplication}>(`/v1/applications/${applicationId}/scopes`,'PATCH',{scopes})).application;
+  }
+  async rotateApplicationSecret(applicationId:string):Promise<{application:DiiApplication;clientSecret:string}> {
+    if (!/^mdi_app_[a-f0-9]{32}$/.test(applicationId)) throw new TypeError('A valid application ID is required.');
+    return this.request(`/v1/applications/${applicationId}/secret/rotate`,'POST',{});
+  }
+  async revokeApplication(applicationId:string):Promise<void> {
+    if (!/^mdi_app_[a-f0-9]{32}$/.test(applicationId)) throw new TypeError('A valid application ID is required.');
+    await this.request(`/v1/applications/${applicationId}`,'DELETE');
+  }
+  async listOrganisationMembers(organisationId:string):Promise<Array<Record<string,unknown>>> {
+    if (!ORG.test(organisationId)) throw new TypeError('A valid organisation ID is required.');
+    return (await this.request<{members:Array<Record<string,unknown>>}>(`/v1/organisations/${organisationId}/members`)).members;
+  }
+  async addOrganisationMember(input:{organisationId:string;identityId:string;role:string}):Promise<Record<string,unknown>> {
+    if (!ORG.test(input.organisationId) || typeof input.identityId!=='string' || !input.identityId.trim() || typeof input.role!=='string' || !input.role.trim()) throw new TypeError('Organisation, identity and role are required.');
+    return (await this.request<{membership:Record<string,unknown>}>(`/v1/organisations/${input.organisationId}/members`,'POST',{identityId:input.identityId,role:input.role})).membership;
+  }
+  async updateOrganisationMemberRole(input:{organisationId:string;identityId:string;role:string}):Promise<Record<string,unknown>> {
+    if (!ORG.test(input.organisationId) || typeof input.identityId!=='string' || !input.identityId.trim() || typeof input.role!=='string' || !input.role.trim() || input.identityId.includes('/')) throw new TypeError('Valid organisation, identity and role are required.');
+    return (await this.request<{membership:Record<string,unknown>}>(`/v1/organisations/${input.organisationId}/members/${encodeURIComponent(input.identityId)}`,'PATCH',{role:input.role})).membership;
+  }
+  async removeOrganisationMember(organisationId:string,identityId:string):Promise<void> {
+    if (!ORG.test(organisationId) || typeof identityId!=='string' || !identityId.trim() || identityId.includes('/')) throw new TypeError('Valid organisation and identity IDs are required.');
+    await this.request(`/v1/organisations/${organisationId}/members/${encodeURIComponent(identityId)}`,'DELETE');
+  }
+  async listServiceIdentities(organisationId:string):Promise<Array<Record<string,unknown>>> {
+    if (!ORG.test(organisationId)) throw new TypeError('A valid organisation ID is required.');
+    return (await this.request<{serviceIdentities:Array<Record<string,unknown>>}>(`/v1/organisations/${organisationId}/service-identities`)).serviceIdentities;
+  }
+  async createServiceIdentity(input:{organisationId:string;name:string;scopes:string[]}):Promise<Record<string,unknown>> {
+    if (!ORG.test(input.organisationId) || typeof input.name!=='string' || input.name.trim().length<2 || !Array.isArray(input.scopes) || input.scopes.some(v=>typeof v!=='string'||!v.trim()) || new Set(input.scopes).size!==input.scopes.length) throw new TypeError('Valid organisation, service identity name and unique scopes are required.');
+    return this.request(`/v1/organisations/${input.organisationId}/service-identities`,'POST',{name:input.name,scopes:input.scopes});
+  }
+  async updateServiceIdentityScopes(input:{organisationId:string;serviceIdentityId:string;scopes:string[]}):Promise<Record<string,unknown>> {
+    if (!ORG.test(input.organisationId) || typeof input.serviceIdentityId!=='string' || !input.serviceIdentityId.trim() || input.serviceIdentityId.includes('/') || !Array.isArray(input.scopes) || input.scopes.some(v=>typeof v!=='string'||!v.trim()) || new Set(input.scopes).size!==input.scopes.length) throw new TypeError('Valid organisation, service identity and unique scopes are required.');
+    return (await this.request<{serviceIdentity:Record<string,unknown>}>(`/v1/organisations/${input.organisationId}/service-identities/${encodeURIComponent(input.serviceIdentityId)}/scopes`,'PATCH',{scopes:input.scopes})).serviceIdentity;
+  }
+  async rotateServiceIdentitySecret(organisationId:string,serviceIdentityId:string):Promise<Record<string,unknown>> {
+    if (!ORG.test(organisationId) || typeof serviceIdentityId!=='string' || !serviceIdentityId.trim() || serviceIdentityId.includes('/')) throw new TypeError('Valid organisation and service identity IDs are required.');
+    return this.request(`/v1/organisations/${organisationId}/service-identities/${encodeURIComponent(serviceIdentityId)}/secret/rotate`,'POST',{});
+  }
+  async revokeServiceIdentity(organisationId:string,serviceIdentityId:string):Promise<void> {
+    if (!ORG.test(organisationId) || typeof serviceIdentityId!=='string' || !serviceIdentityId.trim() || serviceIdentityId.includes('/')) throw new TypeError('Valid organisation and service identity IDs are required.');
+    await this.request(`/v1/organisations/${organisationId}/service-identities/${encodeURIComponent(serviceIdentityId)}`,'DELETE');
+  }
   async decidePermission(organisationId:string,permission:string):Promise<DiiPermissionDecision> {
     if(!ORG.test(organisationId)||typeof permission!=='string'||!permission.trim()) throw new TypeError('Valid organisation ID and permission are required.');
     return (await this.request<{decision:DiiPermissionDecision}>('/v1/authorization/decisions','POST',{organisationId,permission})).decision;
