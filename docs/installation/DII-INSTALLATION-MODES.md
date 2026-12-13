@@ -45,3 +45,15 @@ Before enabling it, Metadusk must publish and qualify a versioned DII-to-MIS per
 - The standalone mode is intentionally non-durable. A customer needing durable state should choose its own database or wait for MIS.
 - DII-bundled database adapters are optional. No database is provisioned or owned by Metadusk on behalf of a customer.
 - External OIDC, metadata HTTP and distributed rate-limiter integrations remain optional adapter choices; they are not prerequisites when the customer selects the bundled PostgreSQL adapters.
+
+## Commercial plans and pricing
+
+Each installation mode maps to a separate commercial plan. The commercial definition, billing dimensions, installer behavior and approval gates are documented in [DII plans, pricing and commercial entitlements](../commercial/DII-PLANS-AND-PRICING.md).
+
+The machine-readable catalogue is `apps/identity-core/config/commercial-plans.json`. Prices and quantitative usage allowances are intentionally unset pending commercial approval. The catalogue does not connect a payment provider or authorize checkout.
+
+- **DII Standalone:** entry plan; volatile state and disabled protocol capabilities must be disclosed.
+- **DII Customer Database:** professional plan; customer pays for DII licensing and approved usage, not database infrastructure they operate.
+- **DII with Metadusk MIS:** future premium plan; display as coming soon and do not sell or activate until MIS and its DII adapter are released and qualified.
+
+The installation mode and commercial entitlement are separate checks. A subscription must never enable unsupported runtime features, and a runtime configuration must never silently upgrade a customer's plan. Mode changes require explicit consent and a reviewed data cutover.
