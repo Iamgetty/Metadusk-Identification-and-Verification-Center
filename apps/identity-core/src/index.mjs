@@ -296,8 +296,8 @@ async function main() {
     persistence = createPostgresPersistence(pool);
   }
 
-  const identityRepository = persistence?.identityRepository ?? new InMemoryIdentityRepository();
-  const sessions = persistence?.sessions ?? new InMemorySessionService();
+  const identityRepository = delegatedProduction ? null : (persistence?.identityRepository ?? new InMemoryIdentityRepository());
+  const sessions = delegatedProduction ? null : (persistence?.sessions ?? new InMemorySessionService());
   const identityLifecycle = { revokeIdentityTokens: null };
   const identityService = customerServices?.identityService ?? (persistence
     ? new IdentityService(identityRepository)
