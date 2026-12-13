@@ -52,7 +52,10 @@ async function readLimitedJson(request, maxBytes) {
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
-  return JSON.parse(new TextDecoder().decode(bytes));
+  const value = JSON.parse(new TextDecoder().decode(bytes));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const bodySha256 = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
+  return { value, bodySha256 };
 }
 function oidcIssuer(env) {
   const value = env?.DII_OIDC_ISSUER;
@@ -90,7 +93,7 @@ async function getJwks(env) {
   cachedJwksUntil = Date.now() + 300000;
   return cachedJwks;
 }
-async function verifyRelayAssertion(request, purpose, env) {
+async function verifyRelayAssertion(request, purpose, env, bodySha256 = null) {
   let issuer;
   try { issuer = oidcIssuer(env); } catch { return false; }
   const authorization = request.headers.get("authorization") || "";
@@ -107,6 +110,9 @@ async function verifyRelayAssertion(request, purpose, env) {
   if (header.alg !== "ES384" || header.typ !== "JWT" || typeof header.kid !== "string" ||
       claims.iss !== issuer || claims.sub !== "metadusk-dii-identity" ||
       claims.aud !== RELAY_AUDIENCE || claims.purpose !== purpose ||
+      ((purpose === "email_verification" || purpose === "password_reset") &&
+        (typeof bodySha256 !== "string" || !/^[a-f0-9]{64}$/.test(bodySha256) || claims.body_sha256 !== bodySha256)) ||
+      ((purpose !== "email_verification" && purpose !== "password_reset") && claims.body_sha256 !== undefined) ||
       !Number.isInteger(claims.iat) || !Number.isInteger(claims.exp) ||
       claims.iat > now + 30 || claims.exp <= now || claims.exp - claims.iat > 60 ||
       typeof claims.jti !== "string" || claims.jti.length < 20) return false;
@@ -206,14 +212,15 @@ export default {
       if (error?.status === 413) return new Response("Payload too large", { status: 413 });
       return new Response("Invalid JSON", { status: 400 });
     }
-    const { to, subject, text, purpose, idempotencyKey } = input || {};
+    const { value: payload, bodySha256 } = input || {};
+    const { to, subject, text, purpose, idempotencyKey } = payload || {};
     if (!validEmail(to) || typeof subject !== "string" || subject.length > 160 ||
         typeof text !== "string" || text.length > 10000 ||
         !["email_verification", "password_reset"].includes(purpose) ||
         typeof idempotencyKey !== "string" || !/^dii-[a-f0-9]{64}$/.test(idempotencyKey)) {
       return new Response("Invalid email payload", { status: 400 });
     }
-    if (!await verifyRelayAssertion(request, purpose, env)) return new Response("Unauthorized", { status: 401 });
+    if (!await verifyRelayAssertion(request, purpose, env, bodySha256)) return new Response("Unauthorized", { status: 401 });
     try {
       return Response.json(await sendResend({ to, subject, text, purpose, idempotencyKey }, env));
     } catch {
