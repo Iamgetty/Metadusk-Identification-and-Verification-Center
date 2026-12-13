@@ -50,7 +50,8 @@ async function main() {
     const loaded = await loadTrustedOperatorModule(modulePath, 'IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE');
     const factory = loaded.createCustomerDatabaseAuthenticationProvider ?? loaded.default;
     if (typeof factory !== 'function') throw new Error('Provider module does not export the required factory.');
-    provider = validateCustomerDatabaseAuthenticationProvider(await factory({ tenantId, env: process.env }));
+    provider = await factory({ tenantId, env: process.env });
+    validateCustomerDatabaseAuthenticationProvider(provider);
     assert(await provider.healthCheck(context) === true, 'customer database health');
     const credential = await provider.findCredentialByEmail(email, context);
     assert(Boolean(credential), 'synthetic account lookup');
