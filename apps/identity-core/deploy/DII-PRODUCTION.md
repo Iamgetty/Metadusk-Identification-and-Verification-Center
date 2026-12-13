@@ -21,7 +21,7 @@ process-local operational state. The rate limiter must be distributed.
    /etc/metadusk-dii/identity.env, replace every placeholder, set the approved
    release ID, and restrict permissions to root.
 6. Run the preflight before starting the service:
-   docker compose --env-file /etc/metadusk-dii/image.env -f deploy/docker-compose.production.yml run --rm --no-deps identity node scripts/self-hosted-preflight.mjs
+   docker compose --env-file /etc/metadusk-dii/image.env -f deploy/docker-compose.production.yml run --rm --no-deps --entrypoint node identity scripts/self-hosted-preflight.mjs
 7. Start and verify:
    docker compose --env-file /etc/metadusk-dii/image.env -f deploy/docker-compose.production.yml up -d
    docker compose -f deploy/docker-compose.production.yml ps
