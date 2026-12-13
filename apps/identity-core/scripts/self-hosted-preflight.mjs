@@ -115,6 +115,22 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
   validateTrustedModulePath(errors, 'IDENTITY_CUSTOMER_METADATA_STORE_MODULE', env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE, trustedOwnerUid, ['builtin:remote-http']);
   validateTrustedModulePath(errors, 'IDENTITY_SIGNING_KEY_PROVIDER_MODULE', env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE, trustedOwnerUid, ['builtin:cloudflare-remote', 'builtin:aws-kms']);
   validateTrustedModulePath(errors, 'IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE', env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE, trustedOwnerUid, ['builtin:redis']);
+  if (env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE === 'builtin:cloudflare-remote') {
+    try {
+      const signerUrl = new URL(env.IDENTITY_SIGNER_URL ?? '');
+      if (signerUrl.protocol !== 'https:' || signerUrl.username || signerUrl.password || signerUrl.search || signerUrl.hash || signerUrl.pathname !== '/') errors.push('IDENTITY_SIGNER_URL must be an HTTPS Worker origin without credentials, path, query or fragment.');
+    } catch { errors.push('IDENTITY_SIGNER_URL must be a valid HTTPS Worker origin.'); }
+    const signerSecret = env.IDENTITY_SIGNER_SHARED_SECRET;
+    if (typeof signerSecret !== 'string' || signerSecret.length < 32 || signerSecret.length > 4096 || /[\\r\\n]/.test(signerSecret)) errors.push('IDENTITY_SIGNER_SHARED_SECRET must be a protected secret of at least 32 characters.');
+    const publicKeys = env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON;
+    try {
+      const parsedKeys = JSON.parse(publicKeys ?? '');
+      if (typeof publicKeys !== 'string' || publicKeys.length > 5000 || !parsedKeys || typeof parsedKeys !== 'object' ||
+          typeof parsedKeys.activeKid !== 'string' || !Array.isArray(parsedKeys.keys) || parsedKeys.keys.length < 1 || parsedKeys.keys.length > 12) {
+        errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain an active key and 1 to 12 public keys.');
+      }
+    } catch { errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain valid public-only JSON.'); }
+  }
   if (env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE === 'builtin:redis') {
     if (env.IDENTITY_RATE_LIMIT_TENANT_ID !== env.IDENTITY_CUSTOMER_TENANT_ID) errors.push('IDENTITY_RATE_LIMIT_TENANT_ID must exactly match IDENTITY_CUSTOMER_TENANT_ID.');
     try {
