@@ -212,19 +212,28 @@ test('distributed account-security limits are atomic and persisted in PostgreSQL
   const pool = await createPostgresPool({ connectionString: databaseUrl, max: 3 });
   try {
     await migrate(pool);
-    const limiter = createPostgresAccountSecurityRateLimiter({ pool });
+    const rateLimitHmacKey = randomBytes(32);
+    const tenantId = 'test-rate-limit-' + randomBytes(6).toString('hex');
+    const limiter = await createPostgresAccountSecurityRateLimiter({
+      pool,
+      env: {
+        IDENTITY_RATE_LIMIT_HMAC_KEY: rateLimitHmacKey.toString('base64url'),
+        IDENTITY_RATE_LIMIT_TENANT_ID: tenantId,
+      },
+    });
     const subject = 'test-subject:' + randomBytes(12).toString('hex');
     const ipAddress = '192.0.2.77';
     const request = { action: 'password_reset_request', subject, requestContext: { ipAddress } };
     for (let i = 0; i < 5; i++) assert.equal(await limiter(request), true);
     assert.equal(await limiter(request), false);
-    const key = createHash('sha256').update(['password_reset_request', 'subject', subject].join('\0')).digest();
+    const key = createHmac('sha256', rateLimitHmacKey).update([tenantId, 'password_reset_request', 'subject', subject].join('\0')).digest();
     const stored = await pool.query(
       'SELECT attempts FROM identity_account_security_rate_limits WHERE bucket_key=$1',
       [key],
     );
     assert.equal(stored.rows[0]?.attempts, 6);
     assert.equal(await limiter.healthCheck(), true);
+    await limiter.close();
   } finally {
     await pool.end();
   }
