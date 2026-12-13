@@ -173,8 +173,15 @@ async function main() {
     const preflight = validateSelfHostedEnvironment();
     if (!preflight.ok) throw Object.assign(new Error('Self-hosted runtime preflight failed.'), { code: 'SELF_HOSTED_PREFLIGHT_FAILED' });
   }
+  const delegatedProduction = process.env.IDENTITY_RUNTIME_PROFILE === 'delegated-production';
   if (process.env.NODE_ENV === 'production') {
-    throw new Error('Production startup remains gated until approved signing-key, customer-provider, managed signing-key and production release controls are configured.');
+    if (!delegatedProduction) {
+      throw new Error('Production startup requires the explicit delegated-production runtime profile.');
+    }
+    const preflight = validateSelfHostedEnvironment();
+    if (!preflight.ok) throw Object.assign(new Error('Delegated production runtime preflight failed.'), { code: 'DELEGATED_PRODUCTION_PREFLIGHT_FAILED' });
+  } else if (delegatedProduction) {
+    throw new Error('IDENTITY_RUNTIME_PROFILE=delegated-production requires NODE_ENV=production.');
   }
 
   const authority = process.env.IDENTITY_AUTHORITY ?? 'customer';
@@ -240,6 +247,15 @@ async function main() {
     }
     }
   } else {
+    if (delegatedProduction && (
+      !process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE ||
+      process.env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE ||
+      !process.env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE ||
+      !process.env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE ||
+      !process.env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE
+    )) {
+      throw new Error('Delegated production requires customer identity, customer metadata, managed signing and distributed rate-limit providers.');
+    }
     const oidcLoginMode = process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE === 'builtin:oidc';
     if (oidcLoginMode) customerMetadata = await loadCustomerMetadataRegistries(null);
     const delegatedCustomerServices = await loadCustomerIdentityServices(customerMetadata);
@@ -253,6 +269,9 @@ async function main() {
     }
     customerAuthMode = oidcLoginMode ? 'oidc-authorization-code' : delegatedCustomerServices ? 'delegated-provider' : databaseCustomerServices ? 'customer-database' : 'development-local';
     if (!oidcLoginMode) customerMetadata = await loadCustomerMetadataRegistries(customerServices);
+    if (delegatedProduction && (!customerServices || !customerMetadata)) {
+      throw new Error('Delegated production cannot start without customer-owned identity and metadata/OAuth providers.');
+    }
     if (customerServices && mode === 'postgres') {
       throw new Error('Customer authentication mode cannot use the Metadusk PostgreSQL identity repository. Use customer-owned authentication and metadata adapters.');
     }
@@ -307,6 +326,15 @@ async function main() {
     (authority === 'metadusk' ? persistence?.accountDeletion : undefined);
   const authenticationService = customerServices?.authenticationService ??
     new AuthenticationService({ identityRepository, identityService, sessions, accountSecurityService: firstPartyAccountSecurity, accountDeletionService });
+  if (delegatedProduction && (!customerMetadata?.applicationRegistry ||
+      !customerMetadata?.organisationRegistry || !customerMetadata?.serviceIdentityRegistry ||
+      !customerMetadata?.federationRegistry || !customerMetadata?.oauthStateStore ||
+      typeof customerMetadata.healthCheck !== 'function' ||
+      typeof customerServices?.healthCheck !== 'function' ||
+      typeof signingKeys.healthCheck !== 'function' ||
+      typeof accountSecurityRateLimiter?.healthCheck !== 'function')) {
+    throw new Error('Delegated production requires health-checked customer identity, metadata, signing and distributed rate-limit providers.');
+  }
   const applicationRegistry = customerMetadata?.applicationRegistry ?? persistence?.applicationRegistry ?? new InMemoryApplicationRegistry();
   const organisationRegistry = customerMetadata?.organisationRegistry ?? persistence?.organisationRegistry ?? new InMemoryOrganisationRegistry();
   const organisationService = new OrganisationService(organisationRegistry, identityService);
