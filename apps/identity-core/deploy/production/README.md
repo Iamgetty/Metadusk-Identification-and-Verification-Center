@@ -119,7 +119,7 @@ IDENTITY_SIGNER_URL=https://signer.metadusk.example \
 npm run qualify:provider-egress
 ```
 
-In TradeMate mode the command resolves only the customer PostgreSQL hostname and remote signer, requires TLS `verify-full`, and emits candidate TCP rules for the resolved IPv6 addresses and actual ports. It does not print the database URL, username, password or key material. It refuses IPv4-only, private, link-local, multicast and documentation addresses. It performs no AWS or Cloudflare mutations. The output is a point-in-time proposal only.
+In TradeMate mode the command resolves only the customer PostgreSQL hostname and remote signer, requires TLS `verify-full`, and emits candidate TCP rules for the resolved IPv6 addresses and actual ports. It does not print the database URL, username, password or key material. It refuses IPv4-only, private, link-local, multicast and documentation addresses. It performs no AWS or Cloudflare mutations. The output is a point-in-time proposal only. The former non-secret URL placeholder in the PR history has one exact Gitleaks fingerprint allowlisted; the current environment template contains no embedded database credentials.
 
 **Current network gate:** the dedicated DII VPC has no approved private route to the TradeMate RDS network. A private RDS endpoint will not pass this public-IPv6 qualifier, and must not be made public to satisfy it. The customer database adapter cannot be production-qualified until a separately approved private connectivity design and least-privilege database security-group path exist. No peering, route, security-group or database setting is changed by this work.
 
