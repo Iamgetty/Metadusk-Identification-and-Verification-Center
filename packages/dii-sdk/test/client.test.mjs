@@ -128,7 +128,7 @@ test('DII SDK manages applications, organisation members and service identities'
  await client.revokeServiceIdentity(orgId,'svc-1');
  assert.equal(calls.length,12);
  assert.equal(calls[0].path,`/v1/applications/${appId}/scopes`);
- assert.equal(calls[4].method,'GET');
+ assert.equal(calls[3].method,'GET');
 });
 test('DII SDK rejects malformed organisation and application identifiers before network access',async()=>{
  let calls=0;
