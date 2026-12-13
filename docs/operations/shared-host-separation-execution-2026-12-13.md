@@ -101,3 +101,18 @@ These are staging/qualification workloads, not a reason to move MTS production. 
 Collected through AWS Systems Manager Run Command on 2026-12-13. Commands inspected container status, image, ports, mounts, Docker networks, Compose labels, health-check results, listener sockets, and compose-file metadata. Secret values and environment-variable values were not requested or printed.
 
 The inventory is a point-in-time snapshot. Re-run it immediately before each migration/cutover step.
+
+
+## Dedicated DII VPC foundation verifier — 2026-12-13
+
+Added a repeatable read-only AWS verifier:
+
+- `apps/identity-core/deploy/production/verify-dii-vpc-foundation.py`
+- `apps/identity-core/deploy/production/dii-vpc-foundation-2026-12-13.json`
+- `apps/identity-core/deploy/production/README.md`
+
+A live AWS API run in `eu-north-1` completed successfully against the configured VPC. It verified the active VPC address space, both private subnets and distinct AZs, disabled public IPv4 assignment, egress-only Internet Gateway, explicit per-subnet route tables, absence of IPv4 default/NAT/IGW/peering routes, and the exact Cloudflare IPv6-only TCP/UDP 7844 egress security-group rules.
+
+The live check used only EC2 Describe operations and made zero mutations. It did not inspect Secrets Manager values or any identity data.
+
+This qualifies only the network foundation. It does not create or qualify an EC2 runtime, connector, application, customer provider, IAM attachment, Cloudflare VPC Service, DNS route, or production release. No runtime has been attached to the new VPC, and no additional AWS cost has been incurred by this verification.
