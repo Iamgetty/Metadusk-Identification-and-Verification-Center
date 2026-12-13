@@ -6,6 +6,10 @@ on:
       - ".github/workflows/dii-vpc-foundation-verifier.yml"
       - "apps/identity-core/deploy/production/verify-dii-vpc-foundation.py"
       - "apps/identity-core/test/test_verify_dii_vpc_foundation.py"
+      - "apps/identity-core/deploy/docker-compose.delegated-production.yml"
+      - "apps/identity-core/deploy/production/identity.env.example"
+      - "apps/identity-core/deploy/production/preflight-dii-delegated-production.sh"
+      - "apps/identity-core/test/delegated-production-deployment.test.mjs"
   push:
     branches:
       - main
@@ -37,3 +41,9 @@ jobs:
             --start-directory apps/identity-core/test \
             --pattern 'test_verify_dii_vpc_foundation.py' \
             --verbose
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Test delegated DII deployment profile
+        run: node --test apps/identity-core/test/delegated-production-deployment.test.mjs
