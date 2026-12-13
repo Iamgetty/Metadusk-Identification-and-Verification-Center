@@ -1,6 +1,6 @@
 # DII production VPC foundation verification
 
-Run this read-only verifier before attaching any workload to the dedicated DII production VPC.
+Run these read-only verifiers before attaching any workload to the dedicated DII production VPC.
 
 ```sh
 python3 -m pip install boto3
@@ -8,7 +8,7 @@ python3 apps/identity-core/deploy/production/verify-dii-vpc-foundation.py \
   --config apps/identity-core/deploy/production/dii-vpc-foundation-2026-12-13.json
 ```
 
-The operator must use an AWS identity authorized for EC2 `Describe*` calls in the configured region. The script does not need or read Secrets Manager, SSM parameter values, identity data, or instance user data.
+The operator must use an AWS identity authorized for EC2 `Describe*` calls in the configured region. The scripts use EC2 Describe APIs only. They do not need or read Secrets Manager, SSM parameter values, identity data, or instance user data. The launch-template verifier confirms the prepared template without launching an instance.
 
 It checks:
 - VPC IPv4/IPv6 address space and available state;
@@ -30,7 +30,7 @@ This deployment definition is for the separate DII production VPC only. It is de
 - `../docker-compose.delegated-production.yml`: isolated identity API and DII-only Cloudflare connector.
 - `identity.env.example`: application provider configuration template (customer-owned providers; no DII database).
 - `compose.env.example`: non-secret immutable image reference file.
-- `../ssm/Metadusk-DII-Install-Production-Tunnel-Token-Document.json`: fixed SSM document to install the existing DII tunnel token from the single Secrets Manager secret.
+- `../ssm/Metadusk-DII-Install-Production-Tunnel-Token-Document.json`: fixed SSM document to install the existing DII tunnel token from the single Secrets Manager secret.\n- `bootstrap-dii-host.sh`: idempotent Amazon Linux 2023 bootstrap for Docker and SSM Agent; it does not retrieve secrets or start application containers.\n- `dii-runtime-launch-template-2026-12-13.json`: expected settings for the prepared, private DII launch template.
 
 ## Network contract
 
@@ -57,13 +57,13 @@ The application has no published Docker port. Cloudflare is the only intended in
 
 ## Prepare on a provisioned host
 
-1. Install Docker Engine and the Compose plugin from an approved, preloaded AMI or artifact source. The instance must be dedicated to DII.
-2. Ensure the immutable DII application image and pinned cloudflared image are already present locally. The temporary NAT bridge is available for bootstrap. Attach both the base DII SG and the separate temporary NAT SG to the DII host; do not attach the temporary SG to MTS or TradeMate.
-3. Install `/etc/metadusk-dii/compose.env` and `/etc/metadusk-dii/identity.env` with root ownership and mode `0600`. The latter must be populated from the delegated-production template using qualified customer endpoints and protected secrets.
-4. The fixed SSM document can use the temporary NAT bridge after a DII host is attached to the temporary NAT SG and SSM agent connectivity is verified. Use it only for the dedicated DII host. It reads only `metadusk/dii/production/cloudflare-tunnel-token`, whose read permission is already scoped in the DII runtime role, and writes the token as root-only mode `0400` without printing it.
-5. Verify the Cloudflare tunnel connector is healthy and attached to the dedicated tunnel. Configure the VPC Service target as described above only after the host and provider qualification are approved.
-6. Run `docker compose --env-file /etc/metadusk-dii/compose.env -f docker-compose.delegated-production.yml config --quiet`, then inspect the rendered configuration locally to confirm no secret values are logged or exposed.
-7. Start the stack only after a separate production deployment approval. Verify local `/health/ready`, then the private Cloudflare VPC Service path, then the Worker path. Do not change customer DNS until all provider, restart, multi-instance, tenant-isolation and fail-closed tests pass.
+1. Launch only after separate approval, using launch template `lt-0af2760b000968cab` version `1`. It uses Amazon Linux 2023 x86_64, `t3.medium`, a private subnet, no public IPv4, one IPv6 address, the dedicated DII instance profile, IMDSv2-required metadata, and an encrypted 30 GiB gp3 root volume. No instance has been launched.\n2. Run `sudo bash apps/identity-core/deploy/production/bootstrap-dii-host.sh` through SSM. It verifies the account identity, installs/starts SSM Agent and Docker, configures bounded Docker logs, and does not pull images, retrieve secrets or start containers. The host must be dedicated to DII.
+3. Ensure the immutable DII application image and pinned cloudflared image are available from the approved registry over the temporary HTTPS NAT path. Attach both the base DII SG and the separate temporary NAT SG to the DII host; do not attach the temporary SG to MTS or TradeMate.
+4. Install `/etc/metadusk-dii/compose.env` and `/etc/metadusk-dii/identity.env` with root ownership and mode `0600`. The latter must be populated from the delegated-production template using qualified customer endpoints and protected secrets.
+5. The fixed SSM document can use the temporary NAT bridge after a DII host is attached to the temporary NAT SG and SSM agent connectivity is verified. Use it only for the dedicated DII host. It reads only `metadusk/dii/production/cloudflare-tunnel-token`, whose read permission is already scoped in the DII runtime role, and writes the token as root-only mode `0400` without printing it.
+6. Verify the Cloudflare tunnel connector is healthy and attached to the dedicated tunnel. Configure the VPC Service target as described above only after the host and provider qualification are approved.
+7. Run `docker compose --env-file /etc/metadusk-dii/compose.env -f docker-compose.delegated-production.yml config --quiet`, then inspect the rendered configuration locally to confirm no secret values are logged or exposed.
+8. Start the stack only after a separate production deployment approval. Verify local `/health/ready`, then the private Cloudflare VPC Service path, then the Worker path. Do not change customer DNS until all provider, restart, multi-instance, tenant-isolation and fail-closed tests pass.
 
 ## Current provisioning limitation
 
