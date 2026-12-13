@@ -98,7 +98,8 @@ export function createRemoteCustomerMetadataStore({ tenantId, env = process.env,
       throw fail();
     }
     const payload = await readJson(response);
-    if (!payload || typeof payload !== 'object' || Array.isArray(payload) || !Object.hasOwn(payload, 'result')) {
+    if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
+        payload.tenantId !== tenantId || !Object.hasOwn(payload, 'result')) {
       throw fail();
     }
     const result = payload.result;
