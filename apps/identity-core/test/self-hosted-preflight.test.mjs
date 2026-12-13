@@ -263,5 +263,5 @@ test('delegated production preflight requires production HTTPS issuer, audiences
   }), '24.0.0');
   assert.ok(result.errors.some(error => error.includes('HTTPS URL')));
   assert.ok(result.errors.some(error => error.includes('audience')));
-  assert.ok(result.errors.some(error => error.includes('healthcheck')));
+  assert.ok(result.errors.some(error => error.includes('IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK')));
 });
