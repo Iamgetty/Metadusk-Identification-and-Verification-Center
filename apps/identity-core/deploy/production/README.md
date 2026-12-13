@@ -6,6 +6,8 @@ Run these read-only verifiers before attaching any workload to the dedicated DII
 python3 -m pip install boto3
 python3 apps/identity-core/deploy/production/verify-dii-vpc-foundation.py \
   --config apps/identity-core/deploy/production/dii-vpc-foundation-2026-12-13.json
+python3 apps/identity-core/deploy/production/verify-dii-runtime-launch-template.py \\
+  --config apps/identity-core/deploy/production/dii-runtime-launch-template-2026-12-13.json
 ```
 
 The operator must use an AWS identity authorized for EC2 `Describe*` calls in the configured region. The scripts use EC2 Describe APIs only. They do not need or read Secrets Manager, SSM parameter values, identity data, or instance user data. The launch-template verifier confirms the prepared template without launching an instance.
