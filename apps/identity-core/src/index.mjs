@@ -85,11 +85,16 @@ async function loadCustomerMetadataRegistries(customerServices) {
   }
   const tenantId = process.env.IDENTITY_CUSTOMER_TENANT_ID;
   if (!tenantId) throw new Error('IDENTITY_CUSTOMER_TENANT_ID is required for the customer metadata store.');
-  const loaded = modulePath === 'builtin:postgres'
-    ? await import('./postgres-customer-metadata-store.mjs')
+  const metadataProviderModule = modulePath === 'builtin:postgres'
+    ? { path: './postgres-customer-metadata-store.mjs', factory: 'createPostgresCustomerMetadataStore' }
+    : modulePath === 'builtin:remote-http'
+      ? { path: './remote-customer-metadata-store.mjs', factory: 'createRemoteCustomerMetadataStore' }
+      : null;
+  const loaded = metadataProviderModule
+    ? await import(metadataProviderModule.path)
     : await loadTrustedOperatorModule(modulePath, 'IDENTITY_CUSTOMER_METADATA_STORE_MODULE');
-  const factory = modulePath === 'builtin:postgres'
-    ? loaded.createPostgresCustomerMetadataStore
+  const factory = metadataProviderModule
+    ? loaded[metadataProviderModule.factory]
     : loaded.createCustomerMetadataStore ?? loaded.default;
   if (typeof factory !== 'function') throw new Error('Customer metadata store module must export createCustomerMetadataStore().');
   const provider = await factory({ tenantId, env: process.env });
