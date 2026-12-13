@@ -118,3 +118,19 @@ test('provider egress qualification preserves an OIDC issuer without a trailing 
   });
   assert.equal(report.discoveryIssuerMatched, true);
 });
+
+test('provider egress qualification preserves explicit HTTPS ports', async () => {
+  const report = await qualifyDiiProviderEgress({
+    env: {
+      ...env,
+      IDENTITY_CUSTOMER_METADATA_API_URL: 'https://metadata.customer.test:8443',
+      IDENTITY_SIGNER_URL: 'https://signer.metadusk.test:9443',
+    },
+    resolver,
+    discoveryFetcher: async () => discovery,
+  });
+  assert.ok(report.proposedSecurityGroupEgress.some(rule =>
+    rule.address === addresses['metadata.customer.test'] + '/128' && rule.port === 8443));
+  assert.ok(report.proposedSecurityGroupEgress.some(rule =>
+    rule.address === addresses['signer.metadusk.test'] + '/128' && rule.port === 9443));
+});
