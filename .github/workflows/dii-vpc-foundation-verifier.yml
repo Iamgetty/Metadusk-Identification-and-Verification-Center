@@ -10,6 +10,10 @@ on:
       - "apps/identity-core/deploy/production/identity.env.example"
       - "apps/identity-core/deploy/production/preflight-dii-delegated-production.sh"
       - "apps/identity-core/test/delegated-production-deployment.test.mjs"
+      - "apps/identity-core/scripts/qualify-dii-provider-egress.mjs"
+      - "apps/identity-core/test/qualify-dii-provider-egress.test.mjs"
+      - "apps/identity-core/package.json"
+      - "apps/identity-core/deploy/production/README.md"
   push:
     branches:
       - main
@@ -46,7 +50,7 @@ jobs:
         with:
           node-version: 24
       - name: Test delegated DII deployment profile
-        run: node --test apps/identity-core/test/delegated-production-deployment.test.mjs
+        run: node --test apps/identity-core/test/delegated-production-deployment.test.mjs apps/identity-core/test/qualify-dii-provider-egress.test.mjs
       - name: Validate deployment shell and Compose YAML syntax
         run: |
           bash -n apps/identity-core/deploy/production/preflight-dii-delegated-production.sh
