@@ -72,3 +72,17 @@ The DII VPC foundation intentionally has no NAT Gateway or Internet Gateway. It 
 ## Rollback
 
 Before production traffic is enabled, rollback means stopping only the new DII stack and leaving the existing shared host, MTS production VPC, TradeMate peering and old tunnel untouched. Do not delete the old DII database or host until an independent backup exists and all dependencies are verified off the shared VPC.
+
+
+
+## Read-only preflight
+
+Before starting any container, run:
+
+```sh
+sudo bash apps/identity-core/deploy/production/preflight-dii-delegated-production.sh
+```
+
+The preflight verifies root-only runtime files, local availability of both immutable images, the delegated-only provider profile, absence of DII database connection variables, and Compose syntax. It does not start, stop, restart, or modify containers.
+
+The Compose file requires `DII_IMAGE` to be an immutable SHA-256 image reference. The example deliberately contains an invalid placeholder until a reviewed release artifact exists. Do not substitute a mutable tag.
