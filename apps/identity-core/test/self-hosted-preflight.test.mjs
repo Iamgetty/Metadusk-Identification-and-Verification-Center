@@ -84,8 +84,8 @@ test('delegated production preflight rejects first-party authority and database 
     IDENTITY_AUTHORITY: 'metadusk',
     DATABASE_URL: 'postgresql://invalid',
   }), '24.0.0');
-  assert.ok(result.errors.some(error => error.includes('first-party Metadusk identity authority')));
-  assert.ok(result.errors.some(error => error.includes('DATABASE_URL')));
+  assert.ok(result.errors.some(error => error.includes('Set NODE_ENV=staging for the first-party staging profile')));
+  assert.ok(result.errors.some(error => error.includes('First-party Metadusk staging requires IDENTITY_PERSISTENCE=postgres')));
 });
 
 test('self-hosted preflight requires absolute provider paths and all delegated adapters', () => {
