@@ -64,6 +64,67 @@ process-local operational state. The rate limiter must be distributed.
     Then run the DII-only VPC service qualification/cutover described below.
     The MTS service must pass its baseline checks before and after.
 
+## Provider-config secret contract
+
+The provider-config secret is a JSON object with exactly these keys; do not
+add release-approval fields or database connection strings:
+
+```text
+NODE_ENV
+PORT
+HOST
+IDENTITY_SELF_HOSTED_NETWORK_MODE
+IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK
+IDENTITY_AUTHORITY
+IDENTITY_ISSUER
+IDENTITY_TOKEN_AUDIENCES
+IDENTITY_PERSISTENCE
+IDENTITY_AUTO_MIGRATE
+IDENTITY_CUSTOMER_TENANT_ID
+IDENTITY_CUSTOMER_PROVIDER_MODULE
+IDENTITY_CUSTOMER_METADATA_STORE_MODULE
+IDENTITY_SIGNING_KEY_PROVIDER_MODULE
+IDENTITY_SIGNER_URL
+IDENTITY_SIGNER_SHARED_SECRET
+IDENTITY_SIGNING_PUBLIC_KEYS_JSON
+IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE
+IDENTITY_CUSTOMER_METADATA_API_URL
+IDENTITY_CUSTOMER_METADATA_API_TOKEN
+IDENTITY_DISTRIBUTED_RATE_LIMITER_URL
+IDENTITY_DISTRIBUTED_RATE_LIMITER_TOKEN
+IDENTITY_OIDC_ISSUER
+IDENTITY_OIDC_CLIENT_ID
+IDENTITY_OIDC_CLIENT_SECRET
+IDENTITY_OIDC_REDIRECT_URI
+IDENTITY_OIDC_SESSION_ENCRYPTION_KEY
+IDENTITY_OIDC_SCOPES
+```
+
+The launch profile fixes `NODE_ENV=production`, `IDENTITY_AUTHORITY=customer`,
+`IDENTITY_PERSISTENCE=memory`, `IDENTITY_AUTO_MIGRATE=false`,
+`IDENTITY_CUSTOMER_PROVIDER_MODULE=builtin:oidc`,
+`IDENTITY_CUSTOMER_METADATA_STORE_MODULE=/app/adapters/http-customer-metadata-store.mjs`,
+`IDENTITY_SIGNING_KEY_PROVIDER_MODULE=builtin:cloudflare-remote`, and
+`IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE=/app/adapters/http-distributed-rate-limiter.mjs`.
+The issuer and callback must remain on the shared gateway hostname; the signer
+must use the dedicated `metadusk-dii-signer` Worker. Customer OIDC, metadata,
+and rate-limiter endpoints and credentials must be real customer-owned values.
+The installer rejects placeholders, extra keys, database settings, invalid
+key material, and wrong gateway/signer hostnames.
+
+Apply the separate runtime read policy only after the secret exists:
+
+```bash
+aws iam put-role-policy \
+  --role-name MetaduskDIIProductionRuntimeRole \
+  --policy-name DIIProductionProviderConfigReadOnly \
+  --policy-document file://deploy/iam/dii-production-provider-config-reader-policy.json
+```
+
+This policy grants read access only to the provider-config secret. The
+existing tunnel-token secret permission and ECR pull-only policy are separate
+and must be preserved.
+
 ## Cloudflare Workers VPC route
 
 The customer-facing gateway remains the existing shared Worker and hostname:
