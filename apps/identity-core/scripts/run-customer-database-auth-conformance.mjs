@@ -112,7 +112,7 @@ async function main() {
     assert(await provider.revokeSession(sessionTokenHash, context) === true, 'customer-owned session revocation');
     assert(await provider.verifySession(sessionTokenHash, context) === null, 'revocation survives subsequent lookup');
     sessionRevoked = true;
-    process.stdout.write(JSON.stringify({ passed: true, checks }, null, 2) + '\\n');
+    process.stdout.write(JSON.stringify({ passed: true, checks }, null, 2) + '\n');
   } finally {
     password = '';
     totpCode = '';
@@ -135,6 +135,6 @@ main().catch(error => {
   ]);
   process.stderr.write((safeGuards.has(error?.message)
     ? error.message
-    : 'Customer database authentication conformance failed. Check the synthetic staging fixture and redacted provider diagnostics.') + '\\n');
+    : 'Customer database authentication conformance failed. Check the synthetic staging fixture and redacted provider diagnostics.') + '\n');
   process.exitCode = 1;
 });
