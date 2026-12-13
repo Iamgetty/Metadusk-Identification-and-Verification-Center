@@ -12,12 +12,12 @@ test('delegated production template selects customer authority and forbids DII d
     'IDENTITY_AUTHORITY=customer',
     'IDENTITY_PERSISTENCE=memory',
     'IDENTITY_CUSTOMER_PROVIDER_MODULE=builtin:oidc',
-    'IDENTITY_CUSTOMER_METADATA_STORE_MODULE=builtin:remote-http',
-    'IDENTITY_CUSTOMER_METADATA_API_URL=https://metadata.customer.example',
+    'IDENTITY_CUSTOMER_METADATA_STORE_MODULE=/app/adapters/http-customer-metadata-store.mjs',
+    'IDENTITY_CUSTOMER_METADATA_API_URL=https://replace-with-customer-metadata-api',
     'IDENTITY_SIGNING_KEY_PROVIDER_MODULE=builtin:cloudflare-remote',
-    'IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE=builtin:redis',
-    'IDENTITY_RATE_LIMIT_REDIS_URL=rediss://username:password@redis.example.com:6380',
-    'IDENTITY_RATE_LIMIT_TENANT_ID=replace-with-customer-tenant-id',
+    'IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE=/app/adapters/http-distributed-rate-limiter.mjs',
+    'IDENTITY_DISTRIBUTED_RATE_LIMITER_URL=https://replace-with-customer-rate-limiter',
+    'IDENTITY_DISTRIBUTED_RATE_LIMITER_TOKEN=inject-from-secret-manager',
     'IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true',
   ]) assert.ok(source.includes(entry), 'missing required delegated-production setting: ' + entry);
 
