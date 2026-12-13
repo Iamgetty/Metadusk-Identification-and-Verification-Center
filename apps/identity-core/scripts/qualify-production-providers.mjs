@@ -21,7 +21,7 @@ async function runCheck(checks, id, detail, operation) {
 
 export async function qualifyProductionProviders({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
   const checks = [];
-  const preflight = validateSelfHostedEnvironment(env);
+  const preflight = validateSelfHostedEnvironment(env, process.versions.node, 0, { allowUnapprovedQualification: true });
   add(checks, 'production-preflight', preflight.ok,
     preflight.ok ? 'Production environment and secret-backed configuration passed validation.' :
       'Production configuration is incomplete or unsafe: ' + preflight.errors.join(' '));
