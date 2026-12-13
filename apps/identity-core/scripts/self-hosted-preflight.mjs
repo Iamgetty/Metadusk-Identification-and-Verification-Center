@@ -121,7 +121,7 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
       if (signerUrl.protocol !== 'https:' || signerUrl.username || signerUrl.password || signerUrl.search || signerUrl.hash || signerUrl.pathname !== '/') errors.push('IDENTITY_SIGNER_URL must be an HTTPS Worker origin without credentials, path, query or fragment.');
     } catch { errors.push('IDENTITY_SIGNER_URL must be a valid HTTPS Worker origin.'); }
     const signerSecret = env.IDENTITY_SIGNER_SHARED_SECRET;
-    if (typeof signerSecret !== 'string' || signerSecret.length < 32 || signerSecret.length > 4096 || /[\\r\\n]/.test(signerSecret)) errors.push('IDENTITY_SIGNER_SHARED_SECRET must be a protected secret of at least 32 characters.');
+    if (typeof signerSecret !== 'string' || signerSecret.length < 32 || signerSecret.length > 4096 || /[\r\n]/.test(signerSecret)) errors.push('IDENTITY_SIGNER_SHARED_SECRET must be a protected secret of at least 32 characters.');
     const publicKeys = env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON;
     try {
       const parsedKeys = JSON.parse(publicKeys ?? '');
