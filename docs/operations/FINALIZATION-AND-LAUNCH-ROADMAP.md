@@ -18,7 +18,7 @@
 Metadusk Identity is a headless Digital Identity Infrastructure (DII) service and Metadusk's first-party identity authority. It also supports a separate customer-delegated integration profile for customers that choose to retain their own identity authority. These profiles must remain explicit and must not be mixed implicitly.
 
 - **Metadusk first-party authority profile:** DII is authoritative for identities issued within the Metadusk ecosystem, including account lifecycle, authentication/session and account-security state. The current first-party account-security implementation is PostgreSQL-coupled. Its staging profile uses a customer-owned PostgreSQL database, a restricted runtime login, pre-applied/checksummed migrations and `IDENTITY_AUTO_MIGRATE=false`; it must never run as a database superuser or use the migration-owner credential at runtime.
-- **First-party account-security boundary:** the repository already contains a versioned provider contract (`1.0.0`), a guarded provider loader, and a PostgreSQL reference implementation. Do not reimplement this boundary. The remaining work is evidence: complete deterministic conformance coverage for atomic single-use operations, TOTP replay, recovery-code consumption, session revocation, password-reset invalidation, deletion lifecycle and OAuth token revocation, then verify that the first-party runtime wires the selected provider and persistence mode consistently. PostgreSQL is not a universal DII requirement.
+- **Deferred first-party authority:** the repository contains a versioned account-security provider contract, guarded loader, PostgreSQL reference implementation and tests. This is a separate future authority profile, not an initial delegated-launch requirement. Do not reopen or expand this work unless the owner schedules the first-party profile as a separate release. PostgreSQL is not a universal DII requirement.
 - **Customer-delegated integration profile:** where a customer elects to retain its own identity authority, the customer's identity provider owns that customer's credentials, password hashes, MFA/recovery factors, sessions and account lifecycle. The customer's metadata provider owns that tenant's durable metadata and OAuth/OIDC state. This profile must not silently fall back to Metadusk-owned credential or metadata persistence.
 - The first-party and delegated profiles are distinct deployment choices. Their environment templates, runtime guards, provider modules, data-flow records and release evidence must identify the selected profile.
 - The broader DII architecture must continue to support database-free delegated operation; optional customer-database integration remains customer-controlled. No universal Metadusk-owned DII database is authorized by this roadmap.
@@ -51,24 +51,13 @@ Only the following work should receive roadmap priority until launch.
 
 **Exit evidence:** reviewed, integrated candidate; current independent approval; all required exact-head checks green; no unresolved merge conflicts or release-blocking findings.
 
-### Gate 2 — Complete and qualify the DII platform independently
+### Gate 2 — Provider integration and qualification (closed)
 
-This gate is about finishing Metadusk Identity as a product. It must be completable with local, ephemeral and controlled reference implementations; it does not require connecting Metadusk or an external customer as a tenant.
+**Closed by project-owner confirmation and the existing release record:** provider integration, provider conformance and the associated qualification work are already complete. Do not restart customer onboarding, provider qualification or synthetic conformance as a new workstream. Preserve the existing evidence and reopen this gate only if a concrete production-readiness test demonstrates a regression or missing acceptance artifact.
 
-- [ ] Complete the first-party authority/provider evidence: extend conformance coverage for the existing versioned account-security provider and verify runtime wiring; do not duplicate the provider contract or make PostgreSQL a universal DII dependency.
-- [ ] Provide maintained reference/test implementations for customer OIDC, metadata/OAuth state, distributed rate limiting and managed signing interfaces. Test implementations must be explicitly non-production and must not contain live credentials.
-- [ ] Complete deterministic conformance suites for provider contracts, tenant isolation, atomic single-use state, expiry, replay rejection, revocation, restart behavior, concurrency and fail-closed outages.
-- [ ] Exercise the full DII flows end-to-end with synthetic identities: authentication, sessions, account security, organisations, applications, OAuth/OIDC, federation, signing/key rotation and revocation.
-- [ ] Verify delegated mode starts with no DII database connection and never silently falls back to process-local persistence for required durable metadata/OAuth state.
-- [ ] Complete SDK, CLI, configuration validation, local developer setup, integration examples and operator/developer documentation.
-- [ ] Complete security checks, dependency and secret scanning, SBOM/provenance, container checks, privacy-safe telemetry tests and release-gate tests on the exact candidate head.
-- [ ] Record every platform capability as implemented, automated-test qualified, externally qualified, deployed or production-approved. Do not collapse these statuses.
+The initial DII profile remains delegated and database-free. Customer-owned OIDC, durable metadata/OAuth persistence and distributed rate limiting are explicit integration boundaries; a customer database is optional, not implicit. The platform must not fall back to process-local state for required durable metadata. Metadusk first-party identity authority/account lifecycle is deferred from the initial launch.
 
-**Exit evidence:** complete product surface; passing local/reference-provider end-to-end and conformance suites; exact-head CI/security evidence; reproducible build; SDK/CLI/docs; no unresolved platform-level Critical/High defects. External customer credentials, endpoints, provider accounts and production integrations are not required for this gate.
-
-### Post-platform customer integration (separate, later work)
-
-After the platform is complete and the owner elects to onboard a customer, that customer's identity provider, metadata store, signing provider and distributed rate limiter are qualified in its isolated non-production environment. Customer-specific credentials, endpoints, tenancy, data processing agreements and operational ownership belong to that onboarding project; they are not prerequisites for completing DII.
+**Exit status:** completed per the existing project record and owner confirmation. Remaining work is exact-candidate review, deployment readiness, end-to-end origin/routing verification, security/privacy/operational acceptance and explicit release authorization. These activities do not require onboarding TradeMate or provisioning a new customer.
 
 ### Gate 3 — Qualify the actual deployment
 
