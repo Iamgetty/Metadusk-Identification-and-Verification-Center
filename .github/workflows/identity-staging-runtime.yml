@@ -59,6 +59,26 @@ jobs:
           IDENTITY_SIGNING_KEY_PROVIDER_MODULE: /etc/metadusk-identity-github-staging/providers.mjs
           IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: /etc/metadusk-identity-github-staging/providers.mjs
         run: node scripts/self-hosted-preflight.mjs
+      - name: Validate explicitly approved database-free production profile with synthetic adapters
+        working-directory: apps/identity-core
+        env:
+          NODE_ENV: production
+          PORT: "8788"
+          HOST: 127.0.0.1
+          IDENTITY_SELF_HOSTED_NETWORK_MODE: systemd
+          IDENTITY_ISSUER: https://identity.production.invalid
+          IDENTITY_TOKEN_AUDIENCES: https://synthetic-api.production.invalid
+          IDENTITY_PERSISTENCE: memory
+          IDENTITY_AUTO_MIGRATE: "false"
+          IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: "true"
+          IDENTITY_PRODUCTION_RELEASE_APPROVED: "true"
+          IDENTITY_PRODUCTION_RELEASE_ID: github-actions-dii-prod-qualification
+          IDENTITY_CUSTOMER_TENANT_ID: github-actions-synthetic-tenant
+          IDENTITY_CUSTOMER_PROVIDER_MODULE: /etc/metadusk-identity-github-staging/providers.mjs
+          IDENTITY_CUSTOMER_METADATA_STORE_MODULE: /etc/metadusk-identity-github-staging/providers.mjs
+          IDENTITY_SIGNING_KEY_PROVIDER_MODULE: /etc/metadusk-identity-github-staging/providers.mjs
+          IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: /etc/metadusk-identity-github-staging/providers.mjs
+        run: node scripts/self-hosted-preflight.mjs
       - name: Start isolated Identity Core staging runtime and exercise HTTP endpoints
         working-directory: apps/identity-core
         env:
