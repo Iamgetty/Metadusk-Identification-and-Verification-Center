@@ -157,6 +157,7 @@ PR #229 is the active delegated-production candidate. The following changes are 
 
 - Initial DII launch is explicitly delegated and database-free. Metadusk first-party identity authority/account lifecycle and its PostgreSQL-coupled account-security profile remain deferred.
 - Resend is the selected DII transactional-email provider. AWS SES is not a DII email dependency.
+- The direct Resend adapter was removed from the Identity runtime. First-party email delivery selects `builtin:cloudflare-relay`; the Resend API key exists only as the Cloudflare Worker secret `RESEND_API_KEY`. The DII container is restricted to the private network and reaches the fixed-destination egress sidecar for email and Cloudflare Access certificate retrieval; it has no direct internet egress.
 - The Cloudflare Resend relay no longer hardcodes a TradeMate sender or Resend test sender/recipient. It requires a syntactically valid `DII_EMAIL_FROM` value in the exact `Metadusk Identity <address@verified-domain>` format; the actual domain verification remains external evidence.
 - DII email-send assertions now include the SHA-256 digest of the exact serialized request body. The Worker recomputes and verifies that digest before forwarding to Resend, preventing recipient or message modification under a valid assertion. The Resend idempotency key remains in place for retries.
 - Regression tests cover missing/malformed sender configuration, signed body-digest claims and rejection of modified recipients/message bodies.
