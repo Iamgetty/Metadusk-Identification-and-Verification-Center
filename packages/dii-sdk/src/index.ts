@@ -112,6 +112,11 @@ export class DiiClient {
     if (!Array.isArray(input.scopes) || input.scopes.length < 1 || input.scopes.length > 50 || new Set(input.scopes).size !== input.scopes.length || input.scopes.some(v => typeof v !== 'string' || !/^[a-z][a-z0-9:_-]{0,79}$/.test(v))) throw new TypeError('One to 50 unique valid resource scopes are required.');
     return this.request('/v1/federation/resources','POST',input);
   }
+  async revokeFederationResource(resourceId:string):Promise<boolean> {
+    if (!/^mdi_res_[a-f0-9]{32}$/.test(resourceId)) throw new TypeError('A valid federation resource ID is required.');
+    const result = await this.request<{revoked:boolean}>(`/v1/federation/resources/${resourceId}`,'DELETE');
+    return result.revoked === true;
+  }
   async listFederationResources():Promise<DiiFederationResource[]> {
     return (await this.request<{resources:DiiFederationResource[]}>('/v1/federation/resources')).resources;
   }
