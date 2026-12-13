@@ -8,6 +8,9 @@ readonly EXPECTED_ACCOUNT_ID="661406600284"
 readonly EXPECTED_REGION="eu-north-1"
 readonly LOCK_FILE="/run/lock/metadusk-dii-bootstrap.lock"
 readonly DOCKER_CONFIG="/etc/docker/daemon.json"
+readonly COMPOSE_VERSION="2.40.3"
+readonly COMPOSE_SHA256="dba9d98e1ba5bfe11d88c99b9bd32fc4a0624a30fafe68eea34d61a3e42fd372"
+readonly COMPOSE_PLUGIN="/usr/local/lib/docker/cli-plugins/docker-compose"
 
 log() { printf '[dii-bootstrap] %s\n' "$*"; }
 fail() { log "ERROR: $*"; exit 1; }
@@ -26,7 +29,6 @@ export AWS_REGION="$EXPECTED_REGION"
 
 command -v aws >/dev/null 2>&1 || dnf install -y awscli-2
 command -v curl >/dev/null 2>&1 || dnf install -y curl
-command -v jq >/dev/null 2>&1 || dnf install -y jq
 
 # Confirm that this host is using the intended AWS account and an attached role.
 account_id="$(aws sts get-caller-identity --query Account --output text 2>/dev/null)" || fail "instance profile credentials are unavailable"
@@ -57,11 +59,24 @@ JSON
 chmod 0644 "$DOCKER_CONFIG"
 systemctl enable --now docker
 systemctl is-active --quiet docker || fail "Docker daemon is not active"
-
-# Do not grant the ec2-user membership in the docker group: Docker control is root-equivalent.
-# Do not pull images or retrieve secrets here. Those actions require the reviewed deployment
-# manifest and the dedicated SSM token-retrieval document.
 docker info --format '{{.ServerVersion}}' >/dev/null || fail "Docker daemon health check failed"
 
-log "PASS: account identity, SSM agent and Docker are ready"
+# Install the pinned Compose plugin only after verifying its binary digest.
+if ! docker compose version 2>/dev/null | grep -Fq "v$COMPOSE_VERSION"; then
+  tmp_file="$(mktemp)"
+  trap 'rm -f "$tmp_file"' EXIT
+  curl --fail --location --silent --show-error --retry 3 \
+    "https://github.com/docker/compose/releases/download/v$COMPOSE_VERSION/docker-compose-linux-x86_64" \
+    --output "$tmp_file"
+  printf '%s  %s\n' "$COMPOSE_SHA256" "$tmp_file" | sha256sum --check --status || fail "Docker Compose checksum verification failed"
+  install -D -m 0755 "$tmp_file" "$COMPOSE_PLUGIN"
+  rm -f "$tmp_file"
+  trap - EXIT
+fi
+docker compose version | grep -Fq "v$COMPOSE_VERSION" || fail "Docker Compose version verification failed"
+
+# Do not grant the ec2-user membership in the docker group: Docker control is root-equivalent.
+# Docker API access remains on its local Unix socket; no TCP listener is configured.
+# Do not pull application images, retrieve secrets, or start containers in this bootstrap.
+log "PASS: account identity, SSM agent, Docker and pinned Docker Compose are ready"
 log "No application image was pulled; no container was started; no secret was retrieved."
