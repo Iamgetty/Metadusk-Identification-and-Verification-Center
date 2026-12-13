@@ -113,7 +113,7 @@ The launch profile fixes `NODE_ENV=production`, `IDENTITY_AUTHORITY=customer`,
 `IDENTITY_CUSTOMER_METADATA_STORE_MODULE=/app/adapters/http-customer-metadata-store.mjs`,
 `IDENTITY_SIGNING_KEY_PROVIDER_MODULE=builtin:cloudflare-remote`, and
 `IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE=/app/adapters/http-distributed-rate-limiter.mjs`.
-The issuer and callback must remain on the shared gateway hostname; the signer
+The installer also writes the fixed `IDENTITY_RUNTIME_PROFILE=delegated-production` value; it is not a customer secret and must not be omitted. The issuer and callback must remain on the shared gateway hostname; the signer
 must use the dedicated `metadusk-dii-signer` Worker. Customer OIDC, metadata,
 and rate-limiter endpoints and credentials must be real customer-owned values.
 The installer rejects placeholders, extra keys, database settings, invalid
