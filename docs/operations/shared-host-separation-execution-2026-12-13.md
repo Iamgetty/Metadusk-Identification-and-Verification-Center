@@ -40,7 +40,9 @@ The identity candidate/main containers are not proven production workloads. Thei
 | `metadusk-dii-identity-customer` | unhealthy | Compose project `trademate-customer-pr180`; connected to DII private and DB-private networks |
 | `metadusk-dii-db-egress` | unhealthy | same Compose project; connected to DB-egress and DB-private networks |
 
-Both containers are tied to temporary deployment files under `/tmp/dii-identity-pr180`. The adapter and its DB egress proxy are unhealthy, but this alone does not prove the TradeMate integration is unused. The existing TradeMate RDS SG rule and VPC peering must remain until the customer-side integration is confirmed migrated or retired.
+Both containers are tied to temporary deployment files under `/tmp/dii-identity-pr180`. The adapter's health check repeatedly returns a generic readiness failure; the DB egress proxy health check also repeatedly exits non-zero without a diagnostic message. Neither container publishes a host port. This does not prove that the TradeMate integration is unused. The existing TradeMate RDS SG rule and VPC peering must remain until the customer-side integration is confirmed migrated or retired.
+
+The associated code change, PR #180 (RDS TLS hostname verification through the egress proxy), is merged to main as commit `5c5a0dd3eda8711ce2a2b3ca27239b8bc7b67223`. The presence of merged code does not establish that the current runtime is healthy or still required.
 
 ### MTS staging / qualification on the shared host
 
@@ -72,6 +74,7 @@ These are staging/qualification workloads, not a reason to move MTS production. 
 - The two DII first-party containers share image revision `33bcd72bed099d3b283d216f241a3b548ad14b08`, but are mounted from different checked-out source directories. Confirm which one is the intended active staging candidate.
 - Multiple MTS generations coexist. Avoid treating container age or health alone as proof that a generation is disposable.
 - Compose files and package manifests exist in both `/opt/metadusk-dii-staging` and `/opt/metadusk-dii-staging-federation-v2`, plus the temporary TradeMate PR workspace. The PR workspace should not be treated as durable deployment source.
+- PR #229, the delegated-production runtime profile, remains open and unmerged. It does not authorize production deployment; real-provider qualification and release approval remain outstanding.
 
 ## Execution order
 
@@ -95,6 +98,6 @@ These are staging/qualification workloads, not a reason to move MTS production. 
 
 ## Inventory evidence
 
-Collected through AWS Systems Manager Run Command on 2026-12-13. Commands inspected container status, image, ports, mounts, Docker networks, Compose labels, and compose-file metadata. Secret values and environment-variable values were not requested or printed.
+Collected through AWS Systems Manager Run Command on 2026-12-13. Commands inspected container status, image, ports, mounts, Docker networks, Compose labels, health-check results, listener sockets, and compose-file metadata. Secret values and environment-variable values were not requested or printed.
 
 The inventory is a point-in-time snapshot. Re-run it immediately before each migration/cutover step.
