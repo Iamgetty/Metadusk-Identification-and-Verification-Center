@@ -110,7 +110,7 @@ The runner opens a local callback listener, prints the authorization URL, and wa
 
 ## 7. Runtime mode
 
-The generic built-in provider module values above are opt-in. For TradeMate, use the customer-specific PostgreSQL adapter modules in section 3 rather than provisioning a second metadata database or Redis service. Example environment configuration for a separate delegated-OIDC customer:
+The generic built-in provider module values above are opt-in. For a delegated-OIDC customer, use the generic provider contracts above. Example environment configuration:
 
 ```dotenv
 IDENTITY_PERSISTENCE=memory
