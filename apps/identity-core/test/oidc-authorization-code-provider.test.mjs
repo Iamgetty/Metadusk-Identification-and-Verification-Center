@@ -109,6 +109,18 @@ test('OIDC ID token requires azp to identify this client for multiple audiences'
 });
 
 
+test('OIDC provider rejects non-JSON discovery responses', async () => {
+  const f = fixture(clientId);
+  f.fetchImpl = async () => new Response('{"issuer":"not-trusted"}', {
+    status: 200,
+    headers: { 'content-type': 'text/html' },
+  });
+  await assert.rejects(
+    createOidcAuthorizationCodeProvider(f),
+    /OIDC provider response must use application\\/json/,
+  );
+});
+
 test('OIDC provider discovery response is rejected when its declared body exceeds the limit', async () => {
   const f = fixture(clientId);
   const bytes = 256 * 1024 + 1;
