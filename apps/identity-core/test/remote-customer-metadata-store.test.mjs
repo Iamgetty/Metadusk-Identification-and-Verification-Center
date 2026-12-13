@@ -72,3 +72,13 @@ test('remote metadata provider fails closed on non-JSON and invalid revocation r
   });
   await assert.rejects(() => invalidBoolean.oauthState.isTokenRevoked('token-digest', { tenantId }));
 });
+
+test('remote metadata provider rejects a response for another tenant', async () => {
+  const crossTenant = createRemoteCustomerMetadataStore({
+    tenantId, env,
+    fetchImpl: async () => new Response(JSON.stringify({ tenantId: 'tenant-b', result: { secret: 'other-tenant' } }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    }),
+  });
+  await assert.rejects(() => crossTenant.applications.find('application-id', { tenantId }));
+});
