@@ -202,11 +202,11 @@ export class DiiClient {
     return (await this.request<{serviceIdentities:DiiServiceIdentity[]}>(`/v1/organisations/${organisationId}/service-identities`)).serviceIdentities;
   }
   async createServiceIdentity(input:{organisationId:string;name:string;scopes:string[]}):Promise<DiiServiceIdentityCredential> {
-    if (!ORG.test(input.organisationId) || typeof input.name!=='string' || input.name.trim().length<2 || !Array.isArray(input.scopes) || input.scopes.some(v=>typeof v!=='string'||!v.trim()) || new Set(input.scopes).size!==input.scopes.length) throw new TypeError('Valid organisation, service identity name and unique scopes are required.');
+    if (!ORG.test(input.organisationId) || typeof input.name!=='string' || input.name.trim().length<2 || input.name.trim().length>100 || !Array.isArray(input.scopes) || input.scopes.length<1 || input.scopes.length>20 || input.scopes.some(v=>typeof v!=='string'||!v.trim()) || new Set(input.scopes).size!==input.scopes.length) throw new TypeError('Valid organisation, service identity name and unique scopes are required.');
     return this.request(`/v1/organisations/${input.organisationId}/service-identities`,'POST',{name:input.name,scopes:input.scopes});
   }
   async updateServiceIdentityScopes(input:{organisationId:string;serviceIdentityId:string;scopes:string[]}):Promise<DiiServiceIdentity> {
-    if (!ORG.test(input.organisationId) || typeof input.serviceIdentityId!=='string' || !input.serviceIdentityId.trim() || input.serviceIdentityId.includes('/') || !Array.isArray(input.scopes) || input.scopes.some(v=>typeof v!=='string'||!v.trim()) || new Set(input.scopes).size!==input.scopes.length) throw new TypeError('Valid organisation, service identity and unique scopes are required.');
+    if (!ORG.test(input.organisationId) || typeof input.serviceIdentityId!=='string' || !input.serviceIdentityId.trim() || input.serviceIdentityId.includes('/') || !Array.isArray(input.scopes) || input.scopes.length<1 || input.scopes.length>20 || input.scopes.some(v=>typeof v!=='string'||!v.trim()) || new Set(input.scopes).size!==input.scopes.length) throw new TypeError('Valid organisation, service identity and 1–20 unique scopes are required.');
     return (await this.request<{serviceIdentity:DiiServiceIdentity}>(`/v1/organisations/${input.organisationId}/service-identities/${encodeURIComponent(input.serviceIdentityId)}/scopes`,'PATCH',{scopes:input.scopes})).serviceIdentity;
   }
   async rotateServiceIdentitySecret(organisationId:string,serviceIdentityId:string):Promise<DiiServiceIdentityCredential> {
