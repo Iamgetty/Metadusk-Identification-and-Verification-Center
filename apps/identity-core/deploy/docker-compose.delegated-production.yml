@@ -11,12 +11,10 @@ services:
       IDENTITY_PERSISTENCE: memory
       IDENTITY_AUTO_MIGRATE: "false"
       IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: "true"
-      IDENTITY_SELF_HOSTED_NETWORK_MODE: container
-      HOST: 0.0.0.0
+      IDENTITY_SELF_HOSTED_NETWORK_MODE: systemd
+      HOST: 127.0.0.1
       PORT: "8788"
-    networks:
-      dii-private:
-        ipv4_address: 172.30.0.10
+    network_mode: host
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=16m
@@ -64,6 +62,7 @@ services:
       - /run/secrets/cloudflare-tunnel-token
     volumes:
       - /etc/metadusk-dii/secrets/cloudflare-tunnel-token:/run/secrets/cloudflare-tunnel-token:ro
+    network_mode: host
     depends_on:
       identity:
         condition: service_healthy
@@ -85,10 +84,3 @@ services:
         max-size: "5m"
         max-file: "3"
 
-networks:
-  dii-private:
-    name: metadusk-dii-production-private
-    driver: bridge
-    ipam:
-      config:
-        - subnet: 172.30.0.0/24
