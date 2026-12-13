@@ -35,10 +35,10 @@ This deployment definition is for the separate DII production VPC only. It is de
 ## Network contract
 
 - DII API container: static Docker address `172.30.0.10:8788` on `metadusk-dii-production-private`.
-- The network is internal and is not published to the VPC or host.
+- The API has no published Docker port. Its private bridge network allows outbound provider calls; the EC2 security group is the network egress enforcement boundary. No inbound VPC path is opened by the Compose bridge.
 - The cloudflared connector uses host networking, publishes no listener ports, and reaches the DII container through the host's Docker bridge route.
 - Configure the dedicated Cloudflare VPC Service origin to `172.30.0.10:8788` on tunnel `47b5d02d-9106-4357-b6d2-5978cc84a4bb`. This is a configuration target only; no Cloudflare VPC Service, Worker, DNS or route was changed by adding these files.
-- The connector image is pinned to the exact digest observed on the existing connector host, not a mutable `latest` tag.
+- The connector image is pinned to the exact digest observed on the existing connector host, not a mutable `latest` tag. The pinned image was run offline on the existing host and reported cloudflared 2026.12.0, which supports `--token-file`.
 - The DII EC2 security group remains deny-by-default ingress with only the approved Cloudflare IPv6 TCP/UDP 7844 egress rules.
 
 ## Runtime contract
