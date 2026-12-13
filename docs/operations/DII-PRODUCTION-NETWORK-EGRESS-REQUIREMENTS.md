@@ -22,7 +22,7 @@ The delegated DII runtime may need to initiate connections to:
 | AWS Secrets Manager endpoint | HTTPS | 443 | Retrieve the DII tunnel credential |
 | Approved image registry | HTTPS | 443 | Retrieve immutable application and connector images |
 
-The base DII security group remains tunnel-only. A separate temporary security group (`sg-0db0b299a5e447d64`) permits outbound TCP 443 to `0.0.0.0/0` only; it has no ingress and is intended only for a DII runtime host during the migration window. The NAT path is not unrestricted at the security-group layer. Do not add broad egress to the base DII security group.
+The base DII security group remains tunnel-only. A separate temporary security group (`sg-0db0b299a5e447d64`) permits outbound TCP 443 to `0.0.0.0/0` only; it has no ingress and is intended only for a DII runtime host during the migration window. The NAT path is not unrestricted at the security-group layer. The temporary rule currently supports TCP 443 only; dependencies on other ports (for example Redis TLS 6380) remain blocked until their actual destination is qualified and a narrowly scoped rule is approved. Do not add broad egress to the base DII security group.
 
 ## Required qualification inputs
 
