@@ -1,5 +1,16 @@
 # DII production VPC foundation verification
 
+## Live host status (2026-12-13)
+
+- Instance `i-0886162025ac685f4` is running as `t3.small` in the dedicated DII VPC, private IPv4 `10.82.7.98`, with one IPv6 address and no public IPv4.
+- It was launched from launch template `lt-0af2760b000968cab` version `2`. EC2 system and instance status checks are `ok`; SSM is online.
+- The committed bootstrap completed successfully: Docker is active, Docker Compose is `v2.40.3`, the Docker API has no TCP listener, and there are no application containers.
+- The official Cloudflare `cloudflared` RPM `2026.12.0-1` is installed. The pinned `cloudflare/cloudflared` image from the Compose definition is pulled and digest-verified locally.
+- IPv6 DNS resolution and TCP connectivity to `region1.v2.argotunnel.com:7844` succeeded.
+- The dedicated Cloudflare tunnel currently has no connector connections and its remote configuration is empty. No tunnel, Worker, DNS, or customer route has been changed. The tunnel token is not yet installed on the host.
+- The identity API has not been deployed: the immutable DII application image and qualified customer-owned OIDC, metadata, signer, and Redis endpoints/secrets are not yet available. Do not start the Compose stack until these inputs are qualified and approved.
+
+
 Run these read-only verifiers before attaching any workload to the dedicated DII production VPC.
 
 ```sh
@@ -10,7 +21,7 @@ python3 apps/identity-core/deploy/production/verify-dii-runtime-launch-template.
   --config apps/identity-core/deploy/production/dii-runtime-launch-template-2026-12-13.json
 ```
 
-The operator must use an AWS identity authorized for EC2 `Describe*` calls in the configured region. The scripts use EC2 Describe APIs only. They do not need or read Secrets Manager, SSM parameter values, identity data, or instance user data. The launch-template verifier confirms the prepared template without launching an instance.
+The operator must use an AWS identity authorized for EC2 `Describe*` calls in the configured region. The scripts use EC2 Describe APIs only. They do not need or read Secrets Manager, SSM parameter values, identity data, or instance user data. The launch-template verifier confirms the recorded launch template configuration.
 
 It checks:
 - VPC IPv4/IPv6 address space and available state;
@@ -41,7 +52,7 @@ This deployment definition is for the separate DII production VPC only. It is de
 - This host-network arrangement gives the DII process both IPv6 and temporary IPv4 egress paths; EC2 security groups remain the enforcement boundary. Keep the base DII SG tunnel-only. Attach the separate temporary NAT SG only to the DII runtime host while the IPv4 bridge is active; it allows outbound TCP 443 only and has no ingress.
 - Configure the dedicated Cloudflare tunnel's service origin to `http://127.0.0.1:8788` on tunnel `47b5d02d-9106-4357-b6d2-5978cc84a4bb`. This is a configuration target only; no Cloudflare tunnel, Worker, DNS or route was changed by adding these files.
 - The connector image is pinned to the exact digest observed on the existing connector host, not a mutable `latest` tag. The pinned image was run offline on the existing host and reported cloudflared 2026.12.0, which supports `--token-file`.
-- The base DII EC2 security group remains deny-by-default ingress with only approved Cloudflare IPv6 TCP/UDP 7844 egress. A separate temporary SG (`sg-0db0b299a5e447d64`) allows only outbound TCP 443 to IPv4 through the NAT Gateway; it has no ingress and is not attached to any host yet.
+- The base DII EC2 security group remains deny-by-default ingress with only approved Cloudflare IPv6 TCP/UDP 7844 egress. A separate temporary SG (`sg-0db0b299a5e447d64`) allows only outbound TCP 443 to IPv4 through the NAT Gateway; it has no ingress and is attached only to the DII runtime host as a temporary bootstrap bridge.
 
 ## Runtime contract
 
@@ -59,11 +70,11 @@ The application has no published Docker port. Cloudflare is the only intended in
 
 ## Prepare on a provisioned host
 
-1. Launch only after separate approval, using launch template `lt-0af2760b000968cab` version `1`. It uses Amazon Linux 2023 x86_64, `t3.medium`, a private subnet, no public IPv4, one IPv6 address, the dedicated DII instance profile, IMDSv2-required metadata, and an encrypted 30 GiB gp3 root volume. No instance has been launched.\n2. Run `sudo bash apps/identity-core/deploy/production/bootstrap-dii-host.sh` through SSM. It verifies the account identity, installs/starts SSM Agent and Docker, installs Docker Compose v2.40.3 after SHA-256 verification, configures bounded Docker logs, and does not pull images, retrieve secrets or start containers. The host must be dedicated to DII.
+1. The approved host is already launched from launch template `lt-0af2760b000968cab` version `2`: Amazon Linux 2023 x86_64, `t3.small`, private subnet, no public IPv4, one IPv6 address, dedicated DII instance profile, IMDSv2 required, encrypted 30 GiB gp3 root volume.\n2. The committed bootstrap has already run successfully through SSM. It verified account identity, installed/started SSM Agent and Docker, installed Docker Compose v2.40.3 after SHA-256 verification, configured bounded Docker logs, and did not start application containers or retrieve secrets. The host must be dedicated to DII.
 3. Ensure the immutable DII application image and pinned cloudflared image are available from the approved registry over the temporary HTTPS NAT path. Attach both the base DII SG and the separate temporary NAT SG to the DII host; do not attach the temporary SG to MTS or TradeMate.
 4. Install `/etc/metadusk-dii/compose.env` and `/etc/metadusk-dii/identity.env` with root ownership and mode `0600`. The latter must be populated from the delegated-production template using qualified customer endpoints and protected secrets.
-5. The fixed SSM document can use the temporary NAT bridge after a DII host is attached to the temporary NAT SG and SSM agent connectivity is verified. Use it only for the dedicated DII host. It reads only `metadusk/dii/production/cloudflare-tunnel-token`, whose read permission is already scoped in the DII runtime role, and writes the token as root-only mode `0400` without printing it.
-6. Verify the Cloudflare tunnel connector is healthy and attached to the dedicated tunnel. Configure the VPC Service target as described above only after the host and provider qualification are approved.
+5. The fixed SSM document `Metadusk-DII-Install-Production-Tunnel-Token` is registered in `eu-north-1`; its execution is still pending because the secret-install action has not completed. It reads only `metadusk/dii/production/cloudflare-tunnel-token`, whose read permission is scoped in the DII runtime role, and writes the token as root-only mode `0400` without printing it.
+6. The host's IPv6 path to Cloudflare Tunnel edge TCP 7844 has been verified. The Cloudflare tunnel `metadusk-dii-production-vpc` currently has no connections and an empty remote configuration. Install the token, then configure the DII-only origin/VPC Service after the application is ready; no production Cloudflare configuration has been changed.
 7. Run `docker compose --env-file /etc/metadusk-dii/compose.env -f docker-compose.delegated-production.yml config --quiet`, then inspect the rendered configuration locally to confirm no secret values are logged or exposed.
 8. Start the stack only after a separate production deployment approval. Verify local `/health/ready`, then the private Cloudflare VPC Service path, then the Worker path. Do not change customer DNS until all provider, restart, multi-instance, tenant-isolation and fail-closed tests pass.
 
