@@ -87,7 +87,7 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
   const audiences = String(env.IDENTITY_TOKEN_AUDIENCES ?? '').split(',').map(value => value.trim()).filter(Boolean);
   if (!audiences.length) errors.push('IDENTITY_TOKEN_AUDIENCES must contain at least one configured audience.');
   validateTrustedModulePath(errors, 'IDENTITY_CUSTOMER_PROVIDER_MODULE', env.IDENTITY_CUSTOMER_PROVIDER_MODULE, trustedOwnerUid, ['builtin:oidc']);
-  validateTrustedModulePath(errors, 'IDENTITY_CUSTOMER_METADATA_STORE_MODULE', env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE, trustedOwnerUid);
+  validateTrustedModulePath(errors, 'IDENTITY_CUSTOMER_METADATA_STORE_MODULE', env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE, trustedOwnerUid, ['builtin:remote-http']);
   validateTrustedModulePath(errors, 'IDENTITY_SIGNING_KEY_PROVIDER_MODULE', env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE, trustedOwnerUid, ['builtin:cloudflare-remote', 'builtin:aws-kms']);
   validateTrustedModulePath(errors, 'IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE', env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE, trustedOwnerUid, ['builtin:redis']);
   return Object.freeze({ ok: errors.length === 0, errors: Object.freeze(errors) });
