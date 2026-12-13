@@ -228,7 +228,7 @@ export async function createOidcAuthorizationCodeProvider({ env = process.env, s
       await stateStore.saveOidcIdentity(info.sub, { subject: identity.subject, email: identity.email, displayName: identity.displayName, status: 'active' });
       const authTime = new Date((Number.isInteger(idClaims.auth_time) ? idClaims.auth_time : idClaims.iat) * 1000).toISOString();
       const encrypted = encrypt(encryptionKey, tokenResponse.access_token);
-      await stateStore.saveOidcSession(sha(sessionToken), { tenantId, identity, authTime, encryptedAccessToken: encrypted }, expiresAt);
+      await stateStore.saveOidcSession(sha(sessionToken), { tenantId, identity, authTime, expiresAt: expiresAt * 1000, encryptedAccessToken: encrypted }, expiresAt);
       return { sessionToken, identity, authTime, expiresAt: new Date(expiresAt * 1000).toISOString() };
     },
     async authenticate() { throw fail('OIDC login requires authorization-code redirect flow.', 'OIDC_AUTHORIZATION_REQUIRED', 409); },
