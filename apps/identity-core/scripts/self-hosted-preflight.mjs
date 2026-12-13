@@ -182,7 +182,7 @@ function validateStandaloneProductionEnvironment(env, nodeVersion) {
   if (env.IDENTITY_AUTHORITY !== 'customer') errors.push('Standalone production requires IDENTITY_AUTHORITY=customer.');
   if (env.IDENTITY_PERSISTENCE !== 'memory' || env.IDENTITY_AUTO_MIGRATE !== 'false') errors.push('Standalone production requires memory-only persistence and disabled migrations.');
   if (env.IDENTITY_STANDALONE_NON_DURABLE_ACKNOWLEDGE !== 'true') errors.push('Set IDENTITY_STANDALONE_NON_DURABLE_ACKNOWLEDGE=true to acknowledge that all local records are lost on restart.');
-  if (env.IDENTITY_STANDALONE_SINGLE_INSTANCE !== 'true') errors.push('Standalone production must be explicitly constrained to one instance; shared state is not supported.');
+  if (env.IDENTITY_STANDALONE_SINGLE_INSTANCE !== 'true') errors.push('IDENTITY_STANDALONE_SINGLE_INSTANCE must be true; shared state is not supported.');
   if (env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK !== 'true') errors.push('Set IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true.');
   if (env.IDENTITY_CUSTOMER_PROVIDER_MODULE || env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE ||
       env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE || env.IDENTITY_CUSTOMER_TENANT_ID ||
