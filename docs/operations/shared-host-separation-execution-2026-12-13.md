@@ -1,0 +1,100 @@
+# Shared-host separation execution record — 2026-12-13
+
+## Scope and safety boundary
+
+This record captures a live, read-only inventory of the former shared EC2 host in `eu-north-1`. It is an execution aid for separating Digital Identity Infrastructure (DII), Metadusk Trust Services (MTS) staging/qualification, and the TradeMate customer adapter.
+
+No containers, networks, volumes, routes, security groups, tunnels, DNS records, or production workloads were changed during this inventory. No secret values or identity records were collected.
+
+The host and its data must remain intact until all dependencies are migrated and independently verified. The local DII PostgreSQL backup remains on this host's EBS volume and is not an independent disaster-recovery copy.
+
+## Current host and destination boundaries
+
+- Shared legacy host: `i-0ecdbd413082e2c08`, private address `10.80.1.64`, VPC `vpc-07d8cf9f4f9a6ea1f`.
+- DII destination foundation: separate VPC `vpc-0f70c1ea3d369e288` (`10.82.0.0/16)); two private subnets in `eu-north-1a` and `eu-north-1b`; no workload attached.
+- MTS production remains in its own VPC `vpc-001e54d388e980760`. Do not move it into DII.
+- TradeMate remains in its own VPC. Its RDS security group currently permits the shared host address and its VPC has a peering route to the legacy VPC. Do not remove either until the customer adapter dependency is retired or migrated.
+- No new recurring infrastructure was provisioned.
+
+## Observed workload classification
+
+### DII first-party staging / candidate
+
+| Container | Observed state | Key dependency |
+|---|---|---|
+| `metadusk-dii-identity-launch-candidate` | healthy | `metadusk-dii-private`; read-only staging and identity-secret bind mounts |
+| `metadusk-dii-identity-main-33bcd72` | healthy | `metadusk-dii-private`; read-only staging and identity-secret bind mounts |
+| `metadusk-dii-email-egress-main-33bcd72` | healthy | attached to both `metadusk-dii-egress` and `metadusk-dii-private` |
+| `metadusk-dii-postgres` | healthy | named volume `metadusk-dii-postgres-data`; identity data persists here |
+| `metadusk-dii-mailpit` | healthy | DII staging support service |
+| `metadusk-dii-identity-release-1fc46f5` | healthy | release candidate; inspect deployment provenance before retirement |
+| `metadusk-dii-identity-release-b0aab80` | healthy | release candidate; inspect deployment provenance before retirement |
+| `metadusk-dii-identity-preview-a99ad45f085a20470c1026708e0aecaafa737866` | healthy | preview build; inspect deployment provenance before retirement |
+
+The identity candidate/main containers are not proven production workloads. Their current labels and names identify staging/candidate roles, but traffic routing still needs to be established before any removal.
+
+### TradeMate customer adapter
+
+| Container | Observed state | Dependency |
+|---|---|---|
+| `metadusk-dii-identity-customer` | unhealthy | Compose project `trademate-customer-pr180`; connected to DII private and DB-private networks |
+| `metadusk-dii-db-egress` | unhealthy | same Compose project; connected to DB-egress and DB-private networks |
+
+Both containers are tied to temporary deployment files under `/tmp/dii-identity-pr180`. The adapter and its DB egress proxy are unhealthy, but this alone does not prove the TradeMate integration is unused. The existing TradeMate RDS SG rule and VPC peering must remain until the customer-side integration is confirmed migrated or retired.
+
+### MTS staging / qualification on the shared host
+
+Observed containers include:
+
+- `mts-persona-sandbox-api-candidate` — healthy, loopback-only host mapping `127.0.0.1:18088`.
+- `mts-persona-sandbox-parser-candidate` — unhealthy; isolated network namespace; shares parser IPC volume with its API candidate.
+- `mts-main-qualify-5c5` and `mts-main-parser-5c5` — qualification API/parser pair.
+- `mts-staging-api` and `mts-staging-parser-sidecar` — older staging pair.
+- `mts-staging-api-a99ad45f` and `mts-staging-parser-sidecar-a99ad45f` — preview pair.
+- `mts-staging-api-release-b0aab80` and `mts-staging-parser-sidecar-release-b0aab80` — release pair.
+- `mts-production-qualification` and `mts-parser-sidecar` — Debian 13 qualification pair on the shared host, not evidence of the separate MTS production VPC workload.
+
+These are staging/qualification workloads, not a reason to move MTS production. Determine which test environments are still required before retiring them.
+
+## Critical cross-service coupling discovered
+
+1. The running connector `metadusk-identity-vpc-cloudflared` is attached to both:
+   - DII network `metadusk-dii-private` (container address observed: `172.22.0.5`)
+   - MTS qualification network `mts-parser-api-debian13-test` (container address observed: `172.21.0.3`)
+2. The MTS qualification API is on `mts-parser-api-debian13-test` at `172.21.0.2`; its parser sidecar shares the parser IPC volume.
+3. The connector therefore bridges DII and MTS qualification networks on the same host. Do not detach either network or stop the connector until the MTS tunnel/origin path is independently migrated and verified.
+4. The DII email egress proxy is attached to both DII private and DII egress networks. Preserve both network paths during DII runtime migration.
+5. The TradeMate adapter and DB proxy are isolated on dedicated customer/DB networks, but still reside on the shared host and depend on the old VPC path to TradeMate RDS.
+
+## Deployment provenance gaps
+
+- Several running containers have no Docker Compose project labels. Their deployment owner and source compose file must be recovered from deployment scripts and image provenance before retirement.
+- The two DII first-party containers share image revision `33bcd72bed099d3b283d216f241a3b548ad14b08`, but are mounted from different checked-out source directories. Confirm which one is the intended active staging candidate.
+- Multiple MTS generations coexist. Avoid treating container age or health alone as proof that a generation is disposable.
+- Compose files and package manifests exist in both `/opt/metadusk-dii-staging` and `/opt/metadusk-dii-staging-federation-v2`, plus the temporary TradeMate PR workspace. The PR workspace should not be treated as durable deployment source.
+
+## Execution order
+
+1. **DII runtime preparation:** prepare the delegated-production runtime for the new DII VPC without attaching production traffic. Keep the old database and first-party local persistence isolated from the delegated-only launch profile.
+2. **DII egress path:** qualify the dedicated DII Cloudflare tunnel connector in the new DII VPC and validate its origin mapping before any DNS/Worker change.
+3. **MTS tunnel separation:** establish and qualify a dedicated MTS connector path for the separate MTS production VPC. Do not repoint or detach the existing shared connector without explicit routing approval.
+4. **TradeMate adapter resolution:** confirm whether TradeMate still calls the PR #180 adapter. If retained, move it to a customer-owned/approved runtime path and verify RDS connectivity; if retired, obtain customer-side evidence before removing the SG rule or peering.
+5. **Staging/qualification retirement:** classify each MTS generation and DII release/preview container with its owner and test purpose. Retire only after owner/function confirmation and evidence preservation.
+6. **Data protection:** obtain approval for an independent backup destination (snapshot or object storage) before deleting the legacy host or its EBS volume.
+7. **Legacy VPC retirement:** only after DII, MTS staging/qualification, and TradeMate dependencies have been independently verified off the shared VPC; then remove peering and stale network resources in a controlled sequence.
+
+## Explicitly prohibited until cutover evidence exists
+
+- Terminating the legacy host or deleting its EBS volume.
+- Removing the DII PostgreSQL volume or identity bind-mounted data.
+- Stopping the shared Cloudflare connector or detaching its DII/MTS networks.
+- Removing the TradeMate VPC peering or RDS security-group allowance.
+- Changing production DNS, Cloudflare Worker routes, production secrets, or MTS production tunnel routing.
+- Provisioning paid infrastructure or backup storage without approval.
+- Merging PR #229 or deploying DII production runtime without approval.
+
+## Inventory evidence
+
+Collected through AWS Systems Manager Run Command on 2026-12-13. Commands inspected container status, image, ports, mounts, Docker networks, Compose labels, and compose-file metadata. Secret values and environment-variable values were not requested or printed.
+
+The inventory is a point-in-time snapshot. Re-run it immediately before each migration/cutover step.
