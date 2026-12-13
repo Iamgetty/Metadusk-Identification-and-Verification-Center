@@ -53,6 +53,10 @@ function validateTrustedModulePath(errors, name, value, trustedOwnerUid) {
   }
 }
 
+function isPlaceholder(value) {
+  return typeof value !== 'string' || !value.trim() || /^(?:replace|inject|change[-_ ]?me|placeholder|todo)(?:[-_:]|$)/i.test(value.trim()) || /\.example\.(?:com|net|org|test)$/i.test(value.trim());
+}
+
 function validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid) {
   const errors = [];
   const major = Number(String(nodeVersion).split('.')[0]);
@@ -74,14 +78,14 @@ function validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid) {
   }
   try {
     const issuer = new URL(env.IDENTITY_ISSUER ?? '');
-    if (issuer.protocol !== 'https:' || issuer.username || issuer.password || issuer.search || issuer.hash) {
+    if (issuer.protocol !== 'https:' || issuer.username || issuer.password || issuer.search || issuer.hash || isPlaceholder(issuer.hostname)) {
       errors.push('IDENTITY_ISSUER must be a canonical HTTPS URL without credentials, query or fragment.');
     }
   } catch {
     errors.push('IDENTITY_ISSUER must be a valid HTTPS URL.');
   }
   const audiences = String(env.IDENTITY_TOKEN_AUDIENCES ?? '').split(',').map(value => value.trim()).filter(Boolean);
-  if (!audiences.length) errors.push('IDENTITY_TOKEN_AUDIENCES must contain at least one configured audience.');
+  if (!audiences.length || audiences.some(isPlaceholder)) errors.push('IDENTITY_TOKEN_AUDIENCES must contain real, non-placeholder audience values.');
 
   if (env.IDENTITY_STAGING_DURABLE === 'true') {
     const durable = validateDurableStagingEnvironment(env);
@@ -135,13 +139,14 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
   if (!production && env.NODE_ENV !== 'staging') errors.push('Set NODE_ENV=staging or production.');
   if (production) {
     if (env.IDENTITY_PRODUCTION_RELEASE_APPROVED !== 'true') errors.push('Production requires IDENTITY_PRODUCTION_RELEASE_APPROVED=true.');
+    if (isPlaceholder(env.IDENTITY_PRODUCTION_RELEASE_ID)) errors.push('Production release ID must not be a placeholder.');
     if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(env.IDENTITY_PRODUCTION_RELEASE_ID ?? '')) errors.push('Production requires a valid IDENTITY_PRODUCTION_RELEASE_ID.');
     if (env.IDENTITY_AUTHORITY === 'metadusk') errors.push('Production delegated profile cannot use first-party Metadusk identity authority.');
     for (const name of ['DATABASE_URL','IDENTITY_DATABASE_URL','IDENTITY_CUSTOMER_DATABASE_URL','TRADEMATE_IDENTITY_DATABASE_URL']) {
       if (env[name]) errors.push('Database-free production must not configure ' + name + '.');
     }
   }
-  if (!env.IDENTITY_CUSTOMER_TENANT_ID || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(env.IDENTITY_CUSTOMER_TENANT_ID)) {
+  if (!env.IDENTITY_CUSTOMER_TENANT_ID || isPlaceholder(env.IDENTITY_CUSTOMER_TENANT_ID) || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(env.IDENTITY_CUSTOMER_TENANT_ID)) {
     errors.push('A valid IDENTITY_CUSTOMER_TENANT_ID is required.');
   }
   if (env.IDENTITY_PERSISTENCE !== 'memory') errors.push('Delegated self-hosted mode requires IDENTITY_PERSISTENCE=memory; customer-owned adapters hold durable identity data.');
@@ -159,28 +164,28 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
   }
   try {
     const issuer = new URL(env.IDENTITY_ISSUER ?? '');
-    if (issuer.protocol !== 'https:' || issuer.username || issuer.password || issuer.search || issuer.hash) {
+    if (issuer.protocol !== 'https:' || issuer.username || issuer.password || issuer.search || issuer.hash || isPlaceholder(issuer.hostname)) {
       errors.push('IDENTITY_ISSUER must be a canonical HTTPS URL without credentials, query or fragment.');
     }
   } catch {
     errors.push('IDENTITY_ISSUER must be a valid HTTPS URL.');
   }
   const audiences = String(env.IDENTITY_TOKEN_AUDIENCES ?? '').split(',').map(value => value.trim()).filter(Boolean);
-  if (!audiences.length) errors.push('IDENTITY_TOKEN_AUDIENCES must contain at least one configured audience.');
+  if (!audiences.length || audiences.some(isPlaceholder)) errors.push('IDENTITY_TOKEN_AUDIENCES must contain real, non-placeholder audience values.');
   const requireHttpsUrl = (name, value, originOnly = false) => {
     try {
       const url = new URL(value ?? '');
-      if (url.protocol !== 'https:' || url.username || url.password || url.hash ||
-          (originOnly && (url.pathname !== '/' || url.search))) errors.push(name + ' must be a valid HTTPS ' + (originOnly ? 'origin.' : 'URL.'));
+      if (url.protocol !== 'https:' || url.username || url.password || url.hash || isPlaceholder(url.hostname) ||
+          (originOnly && (url.pathname !== '/' || url.search))) errors.push(name + ' must be a valid, non-placeholder HTTPS ' + (originOnly ? 'origin.' : 'URL.'));
     } catch { errors.push(name + ' must be a valid HTTPS URL.'); }
   };
   const requireSecret = (name, value, minimum = 32) => {
-    if (typeof value !== 'string' || value.length < minimum || value.length > 4096) errors.push(name + ' must be injected from the approved secret manager.');
+    if (typeof value !== 'string' || value.length < minimum || value.length > 4096 || isPlaceholder(value)) errors.push(name + ' must be a real value injected from the approved secret manager.');
   };
   if (env.IDENTITY_CUSTOMER_PROVIDER_MODULE === 'builtin:oidc') {
     requireHttpsUrl('IDENTITY_OIDC_ISSUER', env.IDENTITY_OIDC_ISSUER);
     requireHttpsUrl('IDENTITY_OIDC_REDIRECT_URI', env.IDENTITY_OIDC_REDIRECT_URI);
-    if (typeof env.IDENTITY_OIDC_CLIENT_ID !== 'string' || !env.IDENTITY_OIDC_CLIENT_ID || env.IDENTITY_OIDC_CLIENT_ID.length > 256) errors.push('IDENTITY_OIDC_CLIENT_ID is required.');
+    if (typeof env.IDENTITY_OIDC_CLIENT_ID !== 'string' || !env.IDENTITY_OIDC_CLIENT_ID || env.IDENTITY_OIDC_CLIENT_ID.length > 256 || isPlaceholder(env.IDENTITY_OIDC_CLIENT_ID)) errors.push('IDENTITY_OIDC_CLIENT_ID is required.');
     requireSecret('IDENTITY_OIDC_CLIENT_SECRET', env.IDENTITY_OIDC_CLIENT_SECRET, 1);
     const key = env.IDENTITY_OIDC_SESSION_ENCRYPTION_KEY;
     const decoded = typeof key === 'string' ? Buffer.from(key, 'base64url') : Buffer.alloc(0);
@@ -201,8 +206,17 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
     if (typeof env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON !== 'string' || env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON.length > 5000) {
       errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain the bounded public signing-key set.');
     } else {
-      try { JSON.parse(env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON); }
-      catch { errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain valid JSON.'); }
+      try {
+        const publicKeys = JSON.parse(env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON);
+        if (!publicKeys || typeof publicKeys !== 'object' || isPlaceholder(publicKeys.activeKid) ||
+            !Array.isArray(publicKeys.keys) || publicKeys.keys.length < 1 || publicKeys.keys.length > 12 ||
+            !publicKeys.keys.some(key => key?.kid === publicKeys.activeKid) ||
+            publicKeys.keys.some(key => isPlaceholder(key?.kid) || isPlaceholder(key?.publicJwk?.x))) {
+          errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain a real active public signing key and a bounded key set.');
+        }
+      } catch {
+        errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain valid public-key JSON.');
+      }
     }
   }
   const configuredAuthModules = AUTH_MODULE_ENV_VARS.filter(name => typeof env[name] === 'string' && env[name].trim());

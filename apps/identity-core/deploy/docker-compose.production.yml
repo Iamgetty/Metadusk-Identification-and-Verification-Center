@@ -12,8 +12,11 @@ services:
       IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: "true"
       IDENTITY_PERSISTENCE: memory
       IDENTITY_AUTO_MIGRATE: "false"
+    # Workers VPC reaches the host's private ENI through the dedicated DII
+    # tunnel. The EC2 security group remains deny-by-default; do not bind a
+    # public address or route this port through a public hostname.
     ports:
-      - "127.0.0.1:8788:8788"
+      - "${DII_BIND_ADDRESS:?Set DII_BIND_ADDRESS to the DII host private IPv4}:8788:8788"
     volumes:
       - /etc/metadusk-dii/providers:/etc/metadusk-dii/providers:ro
     read_only: true

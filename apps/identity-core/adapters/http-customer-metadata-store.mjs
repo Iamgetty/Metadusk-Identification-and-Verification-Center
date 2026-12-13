@@ -20,12 +20,12 @@ function configuration(env) {
   return { base, token };
 }
 
-export function createCustomerMetadataStore({ env = process.env } = {}) {
+export function createCustomerMetadataStore({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
   const { base, token } = configuration(env);
   const request = async (group, method, args, tenantId) => {
     let response;
     try {
-      response = await fetch(new URL('/v1/dii/metadata/' + group + '/' + method, base), {
+      response = await fetchImpl(new URL('/v1/dii/metadata/' + group + '/' + method, base), {
         method: 'POST',
         headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-store' },
         body: JSON.stringify({ tenantId, args }),

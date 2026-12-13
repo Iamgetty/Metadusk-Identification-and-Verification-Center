@@ -11,12 +11,12 @@ function createConfig(env) {
   }
   return {endpoint,token};
 }
-export function createAccountSecurityRateLimiter({env=process.env}={}) {
+export function createAccountSecurityRateLimiter({env=process.env,fetchImpl=globalThis.fetch}={}) {
   const {endpoint,token}=createConfig(env);
   const call=async(payload)=>{
     let response;
     try {
-      response=await fetch(endpoint,{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json',accept:'application/json','cache-control':'no-store'},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(3000)});
+      response=await fetchImpl(endpoint,{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json',accept:'application/json','cache-control':'no-store'},body:JSON.stringify(payload),redirect:'error',signal:AbortSignal.timeout(3000)});
     } catch { throw new Error('Distributed account-security rate limiter is unavailable.'); }
     if(!response.ok){await response.body?.cancel().catch(()=>undefined);throw new Error('Distributed account-security rate limiter rejected the request.');}
     const length=response.headers.get('content-length');
