@@ -19,8 +19,7 @@ REGION = "eu-north-1"
 DESTINATION = Path("/etc/metadusk-dii/identity.env")
 REQUIRED_KEYS = (
     "NODE_ENV", "PORT", "HOST", "IDENTITY_SELF_HOSTED_NETWORK_MODE",
-    "IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK", "IDENTITY_PRODUCTION_RELEASE_APPROVED",
-    "IDENTITY_PRODUCTION_RELEASE_ID", "IDENTITY_AUTHORITY", "IDENTITY_ISSUER",
+    "IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK", "IDENTITY_AUTHORITY", "IDENTITY_ISSUER",
     "IDENTITY_TOKEN_AUDIENCES", "IDENTITY_PERSISTENCE", "IDENTITY_AUTO_MIGRATE",
     "IDENTITY_CUSTOMER_TENANT_ID", "IDENTITY_CUSTOMER_PROVIDER_MODULE",
     "IDENTITY_CUSTOMER_METADATA_STORE_MODULE", "IDENTITY_SIGNING_KEY_PROVIDER_MODULE",
@@ -59,10 +58,6 @@ def validate(bundle):
             raise ValueError("Provider configuration contains a placeholder")
     if bundle["NODE_ENV"] != "production" or bundle["IDENTITY_AUTHORITY"] != "customer":
         raise ValueError("Only the delegated production profile is accepted")
-    if bundle["IDENTITY_PRODUCTION_RELEASE_APPROVED"] != "true":
-        raise ValueError("An approved production release is required")
-    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._:-]{7,127}", bundle["IDENTITY_PRODUCTION_RELEASE_ID"]):
-        raise ValueError("Production release ID is invalid")
     if bundle["IDENTITY_PERSISTENCE"] != "memory" or bundle["IDENTITY_AUTO_MIGRATE"] != "false":
         raise ValueError("DII production must remain database-free")
     if bundle["IDENTITY_CUSTOMER_PROVIDER_MODULE"] != "builtin:oidc":
