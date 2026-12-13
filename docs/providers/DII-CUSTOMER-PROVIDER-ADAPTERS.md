@@ -117,6 +117,16 @@ IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true
 The PostgreSQL URL, OIDC client secret, encryption key, KMS identifiers, Redis URL and HMAC key must be supplied through the customer's secret manager at deployment time. Never commit real values. Provider conformance must be run against isolated synthetic staging resources before the providers are qualified. Unit tests and a green CI run do not constitute real-provider qualification.
 
 
-## 8. First-party durable DII staging profile
+## 8. First-party email delivery providers
+
+Email delivery is an optional first-party capability; it is not a dependency of the delegated-OIDC DII launch profile. Configure `IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE` with one of the supported built-ins:
+
+- `builtin:cloudflare-relay` for the configured Metadusk relay.
+- `builtin:resend` for the Resend API.
+- `builtin:aws-ses` for AWS SES v2.
+
+For AWS SES, set `AWS_REGION` and `IDENTITY_EMAIL_FROM`. The sender must be verified in SES. In production, use an isolated ECS task role and the ECS container credential endpoint; static AWS access keys are rejected and the provider never falls back to EC2 instance metadata. The provider signs SES requests with SigV4, sends only account-security messages, and exposes a non-sending account health check. No AWS resources, sender identities or IAM policies are created by DII.
+
+## 9. First-party durable DII staging profile
 
 For Metadusk's own DII authority, use the separate opt-in `IDENTITY_STAGING_DURABLE=true` profile documented in `apps/identity-core/README.md`. It requires customer-owned PostgreSQL, externally applied/checksummed migrations, a managed Ed25519 KMS key, a distributed PostgreSQL account-security limiter, a 32-byte externally managed MFA encryption key and an email-delivery provider. It does not use the delegated customer authentication modules above and does not enable production startup. For the Cloudflare relay, configure its fixed relay URL and the AWS workload OIDC signing-key file/audience/token endpoint; those dependencies are mandatory and readiness-checked.
