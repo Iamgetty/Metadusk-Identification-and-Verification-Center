@@ -67,7 +67,7 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
   if (env.IDENTITY_STAGING_DURABLE === 'true' || env.IDENTITY_STAGING_EPHEMERAL_PREVIEW === 'true') errors.push('Staging runtime profiles cannot be enabled in delegated production.');
   const hasOidcProvider = typeof env.IDENTITY_CUSTOMER_PROVIDER_MODULE === 'string' && env.IDENTITY_CUSTOMER_PROVIDER_MODULE.trim() !== '';
   const hasDatabaseAuthProvider = typeof env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE === 'string' && env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE.trim() !== '';
-  if (hasOidcProvider === hasDatabaseAuthProvider) errors.push('Configure exactly one customer authentication provider: OIDC or the customer database-auth adapter.');
+  if (!hasOidcProvider || hasDatabaseAuthProvider) errors.push('Delegated production requires exactly one customer OIDC identity provider; database-auth adapters are not part of the DII launch profile.');
   if (env.IDENTITY_CUSTOMER_PROVIDER_MODULE === 'builtin:oidc') {
     for (const name of ['IDENTITY_OIDC_ISSUER', 'IDENTITY_OIDC_CLIENT_ID', 'IDENTITY_OIDC_CLIENT_SECRET', 'IDENTITY_OIDC_REDIRECT_URI', 'IDENTITY_OIDC_SESSION_ENCRYPTION_KEY']) {
       if (typeof env[name] !== 'string' || !env[name].trim()) errors.push(name + ' is required by the delegated OIDC identity provider.');
@@ -99,33 +99,8 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
   if (env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK !== 'true') errors.push('Set IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true for every production provider.');
   const databaseVariables = ['DATABASE_URL','IDENTITY_DATABASE_URL','IDENTITY_CUSTOMER_DATABASE_URL'];
   for (const name of databaseVariables) if (typeof env[name] === 'string' && env[name].trim()) errors.push(name + ' must not be configured in delegated production.');
-  const tradeMateDatabaseMode =
-    typeof env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE === 'string' &&
-    env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE.endsWith('trademate-customer-database-auth.mjs') &&
-    typeof env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE === 'string' &&
-    env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE.endsWith('trademate-postgres-metadata-store.mjs') &&
-    typeof env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE === 'string' &&
-    env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE.endsWith('trademate-postgres-rate-limiter.mjs');
-  if (hasDatabaseAuthProvider && !tradeMateDatabaseMode) errors.push('Delegated database authentication is restricted to the reviewed TradeMate customer adapter.');
-  if (tradeMateDatabaseMode) {
-    if (hasOidcProvider) errors.push('TradeMate database authentication cannot be combined with the OIDC provider.');
-    if (!String(env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE ?? '').endsWith('trademate-postgres-metadata-store.mjs')) errors.push('TradeMate database authentication requires the reviewed TradeMate PostgreSQL metadata adapter.');
-    if (!String(env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE ?? '').endsWith('trademate-postgres-rate-limiter.mjs')) errors.push('TradeMate database authentication requires the reviewed TradeMate PostgreSQL rate-limiter adapter.');
-    let tradeMateDatabaseUrl;
-    try {
-      tradeMateDatabaseUrl = new URL(env.TRADEMATE_IDENTITY_DATABASE_URL ?? '');
-      if (!['postgres:', 'postgresql:'].includes(tradeMateDatabaseUrl.protocol) || !tradeMateDatabaseUrl.hostname || !tradeMateDatabaseUrl.pathname || tradeMateDatabaseUrl.pathname === '/') {
-        errors.push('TRADEMATE_IDENTITY_DATABASE_URL must be the customer-owned PostgreSQL URL.');
-      }
-    } catch { errors.push('TRADEMATE_IDENTITY_DATABASE_URL must be the customer-owned PostgreSQL URL.'); }
-    if (env.TRADEMATE_IDENTITY_PGSSLMODE !== 'verify-full') errors.push('TradeMate PostgreSQL access requires TRADEMATE_IDENTITY_PGSSLMODE=verify-full.');
-    if (typeof env.TRADEMATE_IDENTITY_PGSSLROOTCERT !== 'string' || !isAbsolute(env.TRADEMATE_IDENTITY_PGSSLROOTCERT)) errors.push('TRADEMATE_IDENTITY_PGSSLROOTCERT must be an absolute customer CA certificate path.');
-    if (typeof env.IDENTITY_CUSTOMER_TOTP_ENCRYPTION_KEY !== 'string' || !/^[0-9a-f]{64}$/i.test(env.IDENTITY_CUSTOMER_TOTP_ENCRYPTION_KEY)) errors.push('IDENTITY_CUSTOMER_TOTP_ENCRYPTION_KEY must be a 32-byte hexadecimal key.');
-    const rateKey = env.TRADEMATE_IDENTITY_RATE_LIMIT_HMAC_KEY;
-    const decodedRateKey = typeof rateKey === 'string' ? Buffer.from(rateKey, 'base64url') : Buffer.alloc(0);
-    if (decodedRateKey.length !== 32 || decodedRateKey.toString('base64url') !== rateKey) errors.push('TRADEMATE_IDENTITY_RATE_LIMIT_HMAC_KEY must be a canonical 32-byte base64url key.');
-  } else if (typeof env.TRADEMATE_IDENTITY_DATABASE_URL === 'string' && env.TRADEMATE_IDENTITY_DATABASE_URL.trim()) {
-    errors.push('TRADEMATE_IDENTITY_DATABASE_URL is allowed only with the reviewed TradeMate customer adapter set.');
+  if (typeof env.TRADEMATE_IDENTITY_DATABASE_URL === 'string' && env.TRADEMATE_IDENTITY_DATABASE_URL.trim()) {
+    errors.push('TradeMate configuration is not accepted in the DII launch runtime.');
   }
   const port = Number(env.PORT ?? 8788);
   if (!Number.isInteger(port) || port < 1 || port > 65535) errors.push('PORT must be an integer between 1 and 65535.');
