@@ -60,6 +60,8 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
   const major = Number(String(nodeVersion).split('.')[0]);
   if (!Number.isInteger(major) || major < 24) errors.push('Node.js 24 or later is required.');
   if (env.NODE_ENV !== 'production') errors.push('Set NODE_ENV=production for the delegated production profile.');
+  if (env.IDENTITY_PRODUCTION_RELEASE_APPROVED !== 'true') errors.push('Production requires IDENTITY_PRODUCTION_RELEASE_APPROVED=true.');
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(env.IDENTITY_PRODUCTION_RELEASE_ID ?? '')) errors.push('Production requires a valid IDENTITY_PRODUCTION_RELEASE_ID.');
   if (env.IDENTITY_RUNTIME_PROFILE !== 'delegated-production') errors.push('IDENTITY_RUNTIME_PROFILE must be delegated-production.');
   if (env.IDENTITY_AUTHORITY !== 'customer') errors.push('Delegated production requires IDENTITY_AUTHORITY=customer.');
   if (env.IDENTITY_PERSISTENCE !== 'memory') errors.push('Delegated production requires IDENTITY_PERSISTENCE=memory; durable state belongs to customer providers.');
