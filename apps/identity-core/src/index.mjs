@@ -79,8 +79,9 @@ async function loadCustomerMetadataRegistries(customerServices) {
   const modulePath = process.env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE;
   if (!modulePath) {
     // Customer identity, credentials and sessions remain owned by the customer provider.
-    // DII metadata persistence is optional; registries fall back to process-local memory
-    // when an integrator does not configure a metadata store.
+    // Process-local registries are permitted only for local development/tests or
+    // the explicitly acknowledged standalone production profile. All other
+    // production profiles are release-gated and validate their persistence providers.
     return null;
   }
   const tenantId = process.env.IDENTITY_CUSTOMER_TENANT_ID;
@@ -185,7 +186,7 @@ async function main() {
     const preflight = validateSelfHostedEnvironment(process.env, process.versions.node, process.getuid?.() ?? 0);
     if (!preflight.ok) throw Object.assign(new Error('Production runtime preflight failed.'), { code: 'PRODUCTION_PREFLIGHT_FAILED' });
   } else if (delegatedProduction || standaloneProduction) {
-    throw new Error('IDENTITY_RUNTIME_PROFILE=delegated-production requires NODE_ENV=production.');
+    throw new Error('Production runtime profiles require NODE_ENV=production.');
   }
 
   const authority = process.env.IDENTITY_AUTHORITY ?? 'customer';
