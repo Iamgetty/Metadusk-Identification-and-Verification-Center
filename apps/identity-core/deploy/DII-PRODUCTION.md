@@ -56,10 +56,17 @@ process-local operational state. The rate limiter must be distributed.
 9. Once DII is healthy, install the existing dedicated private-tunnel
    credential without printing it:
    `sudo bash deploy/scripts/install-cloudflare-tunnel-credential.sh`.
-   Install the hardened unit from `deploy/systemd/cloudflared-dii.service`,
-   reload systemd, then enable/start `cloudflared-dii.service`. Keep the
-   tunnel's catch-all 404 ingress and WARP routing disabled; do not add a
-   customer-facing hostname or public ingress route.
+   Install the hardened unit and start the connector:
+
+   ```bash
+   sudo install -o root -g root -m 0644 deploy/systemd/cloudflared-dii.service /etc/systemd/system/cloudflared-dii.service
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now cloudflared-dii.service
+   sudo systemctl status cloudflared-dii.service --no-pager
+   ```
+
+   Keep the tunnel's catch-all 404 ingress and WARP routing disabled; do not
+   add a customer-facing hostname or public ingress route.
 10. Confirm the dedicated tunnel is healthy and the origin returns HTTP 200.
     Then run the DII-only VPC service qualification/cutover described below.
     The MTS service must pass its baseline checks before and after.
