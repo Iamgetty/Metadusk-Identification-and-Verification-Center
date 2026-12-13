@@ -167,6 +167,67 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
   return Object.freeze({ ok: errors.length === 0, errors: Object.freeze(errors) });
 }
 
+
+function validateStandaloneProductionEnvironment(env, nodeVersion) {
+  const errors = [];
+  const major = Number(String(nodeVersion).split('.')[0]);
+  if (!Number.isInteger(major) || major < 24) errors.push('Node.js 24 or later is required.');
+  if (env.NODE_ENV !== 'production') errors.push('Set NODE_ENV=production for standalone production.');
+  if (env.IDENTITY_RUNTIME_PROFILE !== 'standalone') errors.push('IDENTITY_RUNTIME_PROFILE must be standalone.');
+  if (env.IDENTITY_PRODUCTION_RELEASE_APPROVED !== 'true') errors.push('Production requires IDENTITY_PRODUCTION_RELEASE_APPROVED=true.');
+  const releaseId = env.IDENTITY_PRODUCTION_RELEASE_ID ?? '';
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(releaseId) || /^(?:replace|inject|placeholder|todo)(?:[-_:]|$)/i.test(releaseId)) {
+    errors.push('Production requires a valid, non-placeholder IDENTITY_PRODUCTION_RELEASE_ID.');
+  }
+  if (env.IDENTITY_AUTHORITY !== 'customer') errors.push('Standalone production requires IDENTITY_AUTHORITY=customer.');
+  if (env.IDENTITY_PERSISTENCE !== 'memory' || env.IDENTITY_AUTO_MIGRATE !== 'false') errors.push('Standalone production requires memory-only persistence and disabled migrations.');
+  if (env.IDENTITY_STANDALONE_NON_DURABLE_ACKNOWLEDGE !== 'true') errors.push('Set IDENTITY_STANDALONE_NON_DURABLE_ACKNOWLEDGE=true to acknowledge that all local records are lost on restart.');
+  if (env.IDENTITY_STANDALONE_SINGLE_INSTANCE !== 'true') errors.push('Standalone production must be explicitly constrained to one instance; shared state is not supported.');
+  if (env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK !== 'true') errors.push('Set IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true.');
+  if (env.IDENTITY_CUSTOMER_PROVIDER_MODULE || env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE ||
+      env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE || env.IDENTITY_CUSTOMER_TENANT_ID ||
+      env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE) {
+    errors.push('Standalone production cannot configure customer identity, metadata, tenant or external rate-limiter providers.');
+  }
+  for (const name of ['DATABASE_URL','IDENTITY_DATABASE_URL','IDENTITY_CUSTOMER_DATABASE_URL',
+    'IDENTITY_CUSTOMER_METADATA_DATABASE_URL','IDENTITY_RATE_LIMIT_POSTGRES_URL','IDENTITY_RATE_LIMIT_REDIS_URL']) {
+    if (typeof env[name] === 'string' && env[name].trim()) errors.push(name + ' must not be configured in standalone production.');
+  }
+  if (env.IDENTITY_STAGING_DURABLE === 'true' || env.IDENTITY_STAGING_EPHEMERAL_PREVIEW === 'true') errors.push('Staging profiles cannot be enabled in standalone production.');
+  const port = Number(env.PORT ?? 8788);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) errors.push('PORT must be an integer between 1 and 65535.');
+  const networkMode = env.IDENTITY_SELF_HOSTED_NETWORK_MODE ?? 'container';
+  if (!['systemd','container'].includes(networkMode)) errors.push('IDENTITY_SELF_HOSTED_NETWORK_MODE must be systemd or container.');
+  const allowedHosts = networkMode === 'container' ? ['0.0.0.0','::'] : ['127.0.0.1','::1'];
+  if (!allowedHosts.includes(env.HOST ?? (networkMode === 'container' ? '0.0.0.0' : '127.0.0.1'))) {
+    errors.push(networkMode === 'container' ? 'Container profile HOST must bind to 0.0.0.0 or ::.' : 'Systemd profile HOST must be loopback (127.0.0.1 or ::1).');
+  }
+  try {
+    const issuer = new URL(env.IDENTITY_ISSUER ?? '');
+    if (issuer.protocol !== 'https:' || issuer.username || issuer.password || issuer.search || issuer.hash) errors.push('IDENTITY_ISSUER must be a canonical HTTPS URL.');
+  } catch { errors.push('IDENTITY_ISSUER must be a valid HTTPS URL.'); }
+  const audiences = String(env.IDENTITY_TOKEN_AUDIENCES ?? '').split(',').map(value => value.trim()).filter(Boolean);
+  if (!audiences.length || audiences.some(value => /^(replace|inject|placeholder|todo)/i.test(value))) errors.push('IDENTITY_TOKEN_AUDIENCES must contain real audience values.');
+  const signerModule = env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE;
+  if (!['builtin:cloudflare-remote','builtin:aws-kms'].includes(signerModule)) {
+    errors.push('Standalone production requires a managed signing-key provider; process-local signing keys are forbidden.');
+  } else {
+    validateTrustedModulePath(errors, 'IDENTITY_SIGNING_KEY_PROVIDER_MODULE', signerModule, 0, ['builtin:cloudflare-remote','builtin:aws-kms']);
+  }
+  if (signerModule === 'builtin:cloudflare-remote') {
+    try {
+      const signerUrl = new URL(env.IDENTITY_SIGNER_URL ?? '');
+      if (signerUrl.protocol !== 'https:' || signerUrl.username || signerUrl.password || signerUrl.search || signerUrl.hash || signerUrl.pathname !== '/') errors.push('IDENTITY_SIGNER_URL must be an HTTPS Worker origin.');
+    } catch { errors.push('IDENTITY_SIGNER_URL must be a valid HTTPS Worker origin.'); }
+    if (typeof env.IDENTITY_SIGNER_SHARED_SECRET !== 'string' || env.IDENTITY_SIGNER_SHARED_SECRET.length < 32 || /[\\r\\n]/.test(env.IDENTITY_SIGNER_SHARED_SECRET)) errors.push('IDENTITY_SIGNER_SHARED_SECRET must contain at least 32 protected characters.');
+    try {
+      const keys = JSON.parse(env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON ?? '');
+      if (!keys || typeof keys.activeKid !== 'string' || !Array.isArray(keys.keys) || keys.keys.length < 1 || keys.keys.length > 12) errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain an active key and 1 to 12 public keys.');
+    } catch { errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain valid public-only JSON.'); }
+  }
+  return Object.freeze({ ok: errors.length === 0, errors: Object.freeze(errors) });
+}
+
 function validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid) {
   const errors = [];
   const major = Number(String(nodeVersion).split('.')[0]);
@@ -241,6 +302,9 @@ function validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid) {
 export function validateSelfHostedEnvironment(env = process.env, nodeVersion = process.versions.node, trustedOwnerUid = 0) {
   if (env.IDENTITY_RUNTIME_PROFILE === 'delegated-production') {
     return validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUid);
+  }
+  if (env.IDENTITY_RUNTIME_PROFILE === 'standalone') {
+    return validateStandaloneProductionEnvironment(env, nodeVersion);
   }
   if (env.IDENTITY_AUTHORITY === 'metadusk') {
     return validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid);
