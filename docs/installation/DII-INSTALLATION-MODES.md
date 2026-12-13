@@ -4,14 +4,14 @@ DII is one product with three selectable deployment modes. Customers select a mo
 
 ## 1. Standalone DII — no database
 
-**Implementation status:** an explicit `standalone` production profile has a release-gated startup preflight, managed signing requirement, bounded built-in process-local rate limiter, single-instance acknowledgement and non-durability acknowledgement. Its environment template and installation guide are in `apps/identity-core/deploy/`. The full Identity Core tests and required CI checks passed at code commit `20cc9a5c953f94e74529ab022aaa9a72a78556d9`; release approval and security review remain separate.
+**Implementation status:** an explicit `standalone` production profile has a release-gated startup preflight, bounded built-in process-local rate limiter, single-instance acknowledgement and non-durability acknowledgement. Its environment template and installation guide are in `apps/identity-core/deploy/`. The full Identity Core tests and required CI checks passed at code commit `20cc9a5c953f94e74529ab022aaa9a72a78556d9`; release approval and security review remain separate.
 
 - No customer database connection is configured.
 - DII uses its built-in in-memory identity/session and registry implementations.
 - This is a single-instance, non-durable mode: process restart or replacement loses local identities, sessions, OAuth state, application registrations and other in-memory records.
 - Do not use this mode where durable account lifecycle, cross-instance sessions, revocation guarantees, recovery or audit retention are required.
 - The runtime must never represent this process-local state as durable. Features that require configured external delivery or durable authority must remain unavailable; the built-in local repositories are explicitly volatile.
-- Signing remains through the approved managed signing provider in production. Edge protections must be configured at the deployment boundary.
+- OAuth/OIDC token issuance, JWKS publication and federation are disabled because protocol state and revocation cannot be made durable without a selected persistence provider. No signing service is required in this mode. Edge protections must be configured at the deployment boundary.
 
 ## 2. DII with a customer-owned PostgreSQL database
 
