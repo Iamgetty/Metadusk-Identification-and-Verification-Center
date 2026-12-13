@@ -67,7 +67,7 @@ The application has no published Docker port. Cloudflare is the only intended in
 
 ## Current provisioning limitation
 
-A temporary public NAT Gateway is provisioned in a dedicated public subnet in eu-north-1a. Both DII private subnets have IPv4 default routes through this NAT; neither private subnet has a direct Internet Gateway route or public IPv4 auto-assignment. The NAT public subnet has no automatic public-IP assignment; only the NAT Gateway owns its allocated Elastic IP. A separate no-ingress security group permits outbound TCP 443 only and is intended for the DII runtime host during bootstrap/provider qualification. This NAT is temporary and incurs hourly and per-GB processing charges. Remove it after provider, management and image paths are qualified over IPv6; do not allow it to become the permanent architecture.
+A temporary public NAT Gateway is provisioned in a dedicated public subnet in eu-north-1a. Both DII private subnets have IPv4 default routes through this NAT; neither private subnet has a direct Internet Gateway route or public IPv4 auto-assignment. The NAT public subnet has no automatic public-IP assignment; only the NAT Gateway owns its allocated Elastic IP. A separate no-ingress security group permits outbound TCP 443 only and is intended for the DII runtime host during bootstrap/provider qualification. This NAT is temporary and incurs hourly and per-GB processing charges. The temporary SG currently permits TCP 443 only; Redis/Valkey on ports such as 6380 remains blocked until the real endpoint is qualified and a narrowly scoped rule is approved. Remove the NAT after provider, management and image paths are qualified over IPv6; do not allow it to become the permanent architecture.
 
 ## Rollback
 
