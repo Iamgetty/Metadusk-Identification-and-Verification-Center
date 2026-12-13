@@ -16,9 +16,12 @@ test('delegated production template selects customer authority and forbids DII d
     'IDENTITY_CUSTOMER_METADATA_API_URL=https://metadata.customer.example',
     'IDENTITY_SIGNING_KEY_PROVIDER_MODULE=builtin:cloudflare-remote',
     'IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE=builtin:redis',
+    'IDENTITY_RATE_LIMIT_REDIS_URL=rediss://username:password@redis.example.com:6380',
+    'IDENTITY_RATE_LIMIT_TENANT_ID=replace-with-customer-tenant-id',
     'IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true',
   ]) assert.ok(source.includes(entry), 'missing required delegated-production setting: ' + entry);
 
+  assert.doesNotMatch(source, /^IDENTITY_REDIS_URL=/m);
   for (const name of [
     'DATABASE_URL',
     'IDENTITY_DATABASE_URL',
