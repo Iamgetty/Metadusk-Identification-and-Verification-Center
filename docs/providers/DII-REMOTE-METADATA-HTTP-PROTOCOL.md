@@ -100,3 +100,21 @@ The DII conformance command must be run against the actual customer service. A s
 ## Example route handler
 
 The customer may implement these routes in any language or framework. Each handler should authenticate the bearer token, resolve its tenant binding, compare it with the request tenant, validate the positional arguments, execute the operation transactionally, and return the result envelope. The API token is an integration credential, not an end-user identity token.
+
+## Run delegated provider conformance
+
+The repository conformance runner supports this built-in transport directly. Run it only against an isolated customer staging tenant with dedicated synthetic fixtures:
+
+```sh
+NODE_ENV=staging \
+IDENTITY_ALLOW_CONFORMANCE_WRITES=true \
+IDENTITY_CUSTOMER_METADATA_STORE_MODULE=builtin:remote-http \
+IDENTITY_CUSTOMER_TENANT_ID=mdi-conformance-example \
+IDENTITY_CUSTOMER_METADATA_API_URL=https://metadata-staging.customer.example \
+IDENTITY_CUSTOMER_METADATA_API_TOKEN="$CUSTOMER_METADATA_STAGING_TOKEN" \
+IDENTITY_CONFORMANCE_TEST_IDENTITY_ID="$SYNTHETIC_TENANT_BOUND_IDENTITY_ID" \
+IDENTITY_CONFORMANCE_TEST_CLIENT_ID=mdi_app_conformance_example \
+node apps/identity-core/scripts/run-customer-metadata-conformance.mjs
+```
+
+The command performs real writes, rotations and revocations for synthetic metadata records. It exercises consent persistence, tenant isolation, state/code single-use under concurrency, expiry, token revocation, application and service-identity lifecycle, federation uniqueness and cleanup. It is restricted by the runner to `NODE_ENV=staging` or `test`, explicit `IDENTITY_ALLOW_CONFORMANCE_WRITES=true`, and reserved `mdi-conformance-*` fixtures. Never run it against a production tenant or real user identities. A successful report is a required input to customer-provider launch acceptance, not a substitute for independent tenant-isolation and restart testing.
