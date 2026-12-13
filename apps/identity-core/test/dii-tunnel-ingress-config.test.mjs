@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   buildDiiTunnelConfig,
   validateIssuerHostname,
-  DII_TUNNEL_ID,\n  assertDedicatedTunnelConfig,
+  DII_TUNNEL_ID,
+  assertDedicatedTunnelConfig,
 } from "../deploy/scripts/configure-dii-tunnel-ingress.mjs";
 
 test("validates and normalizes a dedicated Metadusk issuer hostname", () => {
