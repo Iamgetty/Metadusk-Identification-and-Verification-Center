@@ -24,7 +24,8 @@
     "conformance:signing:cloudflare": "node scripts/run-cloudflare-remote-signing-qualification.mjs",
     "conformance:customer-database-auth": "node scripts/run-customer-database-auth-conformance.mjs",
     "qualify:production": "node scripts/qualify-production-providers.mjs",
-    "qualify:vpc-cutover": "node deploy/scripts/qualify-dii-vpc-cutover.mjs"
+    "qualify:vpc-cutover": "node deploy/scripts/qualify-dii-vpc-cutover.mjs",
+    "plans": "node scripts/installation-plan-selector.mjs"
   },
   "optionalDependencies": {
     "pg": "8.23.1"
