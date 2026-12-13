@@ -162,6 +162,26 @@ test('OIDC session verification enforces the persisted provider token expiry', a
   }
 });
 
+test('OIDC session verification fails closed when the stored encrypted token is corrupt', async () => {
+  const f = fixture(clientId);
+  const provider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    const login = await provider.beginLogin();
+    const state = new URL(login.authorizationUrl).searchParams.get('state');
+    const completed = await provider.completeLogin({ code: 'synthetic-code', state });
+    const sessionKey = [...f.sessions.keys()][0];
+    const session = f.sessions.get(sessionKey);
+    f.sessions.set(sessionKey, {
+      ...session,
+      encryptedAccessToken: { ...session.encryptedAccessToken, ciphertext: 'corrupt' },
+    });
+
+    assert.equal(await provider.verifySession(completed.sessionToken), null);
+  } finally {
+    await provider.close();
+  }
+});
+
 test('OIDC revocation deletes the local session even when its encrypted token is corrupt', async () => {
   const f = fixture(clientId);
   const provider = await createOidcAuthorizationCodeProvider(f);
