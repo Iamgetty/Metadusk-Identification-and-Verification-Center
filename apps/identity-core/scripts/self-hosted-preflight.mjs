@@ -120,9 +120,9 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
   if (!audiences.length) errors.push('IDENTITY_TOKEN_AUDIENCES must contain at least one configured audience.');
   if (hasOidcProvider) validateTrustedModulePath(errors, 'IDENTITY_CUSTOMER_PROVIDER_MODULE', env.IDENTITY_CUSTOMER_PROVIDER_MODULE, trustedOwnerUid, ['builtin:oidc']);
   if (hasDatabaseAuthProvider) validateTrustedModulePath(errors, 'IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE', env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE, trustedOwnerUid);
-  validateTrustedModulePath(errors, 'IDENTITY_CUSTOMER_METADATA_STORE_MODULE', env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE, trustedOwnerUid, ['builtin:remote-http']);
+  validateTrustedModulePath(errors, 'IDENTITY_CUSTOMER_METADATA_STORE_MODULE', env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE, trustedOwnerUid, ['builtin:remote-http', 'builtin:postgres']);
   validateTrustedModulePath(errors, 'IDENTITY_SIGNING_KEY_PROVIDER_MODULE', env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE, trustedOwnerUid, ['builtin:cloudflare-remote', 'builtin:aws-kms']);
-  validateTrustedModulePath(errors, 'IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE', env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE, trustedOwnerUid, ['builtin:redis']);
+  validateTrustedModulePath(errors, 'IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE', env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE, trustedOwnerUid, ['builtin:redis', 'builtin:postgres']);
   if (env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE === 'builtin:cloudflare-remote') {
     try {
       const signerUrl = new URL(env.IDENTITY_SIGNER_URL ?? '');
@@ -139,7 +139,14 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
       }
     } catch { errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain valid public-only JSON.'); }
   }
-  if (env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE === 'builtin:redis') {
+  if (env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE === 'builtin:postgres') {
+    try {
+      const databaseUrl = new URL(env.IDENTITY_CUSTOMER_METADATA_DATABASE_URL ?? '');
+      if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol) || !databaseUrl.hostname || databaseUrl.pathname === '/' || !databaseUrl.pathname) errors.push('IDENTITY_CUSTOMER_METADATA_DATABASE_URL must be a valid PostgreSQL database URL.');
+      else if (databaseUrl.password === '') errors.push('IDENTITY_CUSTOMER_METADATA_DATABASE_URL must include protected database credentials.');
+    } catch { errors.push('IDENTITY_CUSTOMER_METADATA_DATABASE_URL must be a valid PostgreSQL database URL.'); }
+  }
+  if (env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE === 'builtin:redis' || env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE === 'builtin:postgres') {
     if (env.IDENTITY_RATE_LIMIT_TENANT_ID !== env.IDENTITY_CUSTOMER_TENANT_ID) errors.push('IDENTITY_RATE_LIMIT_TENANT_ID must exactly match IDENTITY_CUSTOMER_TENANT_ID.');
     try {
       const redisUrl = new URL(env.IDENTITY_RATE_LIMIT_REDIS_URL ?? '');
@@ -149,6 +156,12 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
     const hmac = env.IDENTITY_RATE_LIMIT_HMAC_KEY;
     const decodedHmac = typeof hmac === 'string' ? Buffer.from(hmac, 'base64url') : Buffer.alloc(0);
     if (decodedHmac.length !== 32 || decodedHmac.toString('base64url') !== hmac) errors.push('IDENTITY_RATE_LIMIT_HMAC_KEY must be a canonical 32-byte base64url key.');
+  }
+  if (env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE === 'builtin:postgres') {
+    try {
+      const databaseUrl = new URL(env.IDENTITY_RATE_LIMIT_POSTGRES_URL ?? '');
+      if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol) || !databaseUrl.hostname || databaseUrl.pathname === '/' || !databaseUrl.pathname) errors.push('IDENTITY_RATE_LIMIT_POSTGRES_URL must be a valid PostgreSQL database URL.');
+    } catch { errors.push('IDENTITY_RATE_LIMIT_POSTGRES_URL must be a valid PostgreSQL database URL.'); }
   }
   return Object.freeze({ ok: errors.length === 0, errors: Object.freeze(errors) });
 }
