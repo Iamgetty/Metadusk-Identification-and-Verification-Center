@@ -221,3 +221,39 @@ jobs:
       - name: Run unit and real PostgreSQL integration tests
         working-directory: apps/identity-core
         run: npm test
+
+  delegated-production-image:
+    name: Build and inspect database-free DII production image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out reviewed candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build DII runtime image
+        working-directory: apps/identity-core
+        run: docker build --pull --file Dockerfile --tag metadusk-dii:ci .
+      - name: Verify runtime image security and required adapters
+        run: |
+          set -euo pipefail
+          docker image inspect metadusk-dii:ci | node --input-type=commonjs -e '
+            const assert = require("node:assert/strict");
+            let input = "";
+            process.stdin.setEncoding("utf8");
+            process.stdin.on("data", chunk => input += chunk);
+            process.stdin.on("end", () => {
+              const image = JSON.parse(input)[0];
+              assert.equal(image.Config.User, "node");
+              assert.ok(image.Config.ExposedPorts["8788/tcp"]);
+              assert.ok(image.Config.Entrypoint.includes("scripts/start-runtime.sh"));
+              assert.ok(image.Config.Healthcheck);
+              console.log("PASS: non-root DII image, expected listener, startup preflight and healthcheck.");
+            });
+          '
+          docker run --rm --entrypoint node metadusk-dii:ci --version | grep -E '^v24\\.'
+          docker run --rm --entrypoint sh metadusk-dii:ci -ec '
+            test -f /app/adapters/http-customer-metadata-store.mjs
+            test -f /app/adapters/http-distributed-rate-limiter.mjs
+            test -f /app/src/oidc-authorization-code-provider.mjs
+            test ! -e /app/.env
+            echo "PASS: delegated production adapters are packaged; no local .env file is present."
+          '
