@@ -323,7 +323,7 @@ test('delegated production preflight rejects missing or unsafe OIDC and metadata
 
   const newlineToken = validate(validDelegatedProductionEnvironment({
     IDENTITY_CUSTOMER_METADATA_STORE_MODULE: 'builtin:remote-http',
-    IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'x'.repeat(32) + '\\n',
+    IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'x'.repeat(32) + '\n',
   }), '24.0.0');
   assert.ok(newlineToken.errors.some(error => error.includes('IDENTITY_CUSTOMER_METADATA_API_TOKEN')));
 });
