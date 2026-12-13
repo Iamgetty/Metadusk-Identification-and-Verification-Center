@@ -101,11 +101,11 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
   for (const name of databaseVariables) if (typeof env[name] === 'string' && env[name].trim()) errors.push(name + ' must not be configured in delegated production.');
   const tradeMateDatabaseMode =
     typeof env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE === 'string' &&
-    env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE.endsWith('/adapters/trademate-customer-database-auth.mjs') &&
+    env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE.endsWith('trademate-customer-database-auth.mjs') &&
     typeof env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE === 'string' &&
-    env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE.endsWith('/src/trademate-postgres-metadata-store.mjs') &&
+    env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE.endsWith('trademate-postgres-metadata-store.mjs') &&
     typeof env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE === 'string' &&
-    env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE.endsWith('/src/trademate-postgres-rate-limiter.mjs');
+    env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE.endsWith('trademate-postgres-rate-limiter.mjs');
   if (hasDatabaseAuthProvider && !tradeMateDatabaseMode) errors.push('Delegated database authentication is restricted to the reviewed TradeMate customer adapter.');
   if (tradeMateDatabaseMode) {
     if (hasOidcProvider) errors.push('TradeMate database authentication cannot be combined with the OIDC provider.');
