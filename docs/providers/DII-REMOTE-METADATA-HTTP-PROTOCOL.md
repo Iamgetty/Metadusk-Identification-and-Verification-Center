@@ -64,6 +64,19 @@ The adapter also exposes the optional contract capabilities when the remote serv
 - OAuth state: `getAuthorizationCodeChallenge`, `createRefreshToken`, `rotateRefreshToken`, `revokeRefreshToken`, `listConsents`, `saveOidcLoginState`, `consumeOidcLoginState`, `saveOidcSession`, `getOidcSession`, `deleteOidcSession`, `saveOidcIdentity`, `getOidcIdentity`.
 - Maintenance: `POST /v1/metadata/maintenance/cleanupExpired` with an empty `args` array.
 
+### OIDC state and session argument contract
+
+The optional OIDC methods are required when `IDENTITY_CUSTOMER_PROVIDER_MODULE=builtin:oidc` is selected:
+
+- `saveOidcLoginState(stateHash, record, expiresAt)`: persist the hashed, single-use login state and its record; `expiresAt` is Unix time in seconds.
+- `consumeOidcLoginState(stateHash)`: atomically return and consume the state, or return `null` when missing, expired or already consumed.
+- `saveOidcSession(sessionHash, record, expiresAt)`: persist the hashed session and its record; `expiresAt` is Unix time in seconds. The record includes `expiresAt` as Unix time in milliseconds. Preserve that field exactly.
+- `getOidcSession(sessionHash)`: return the stored record, including its `expiresAt` field, or `null` when expired or absent.
+- `deleteOidcSession(sessionHash)`: delete the session and return a boolean.
+- `saveOidcIdentity(subject, record)` and `getOidcIdentity(subject)`: persist and retrieve the tenant-scoped identity snapshot.
+
+The remote service must enforce expiry when reading sessions, not only during cleanup. DII independently checks the returned session expiry before contacting the identity provider. State consumption must be atomic across all customer-service replicas.
+
 For `oauthState/isTokenRevoked`, `result` must be a JSON boolean.
 
 ## Readiness
