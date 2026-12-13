@@ -54,7 +54,7 @@ function validateTrustedModulePath(errors, name, value, trustedOwnerUid) {
 }
 
 function isPlaceholder(value) {
-  return typeof value !== 'string' || !value.trim() || /^(?:replace|inject|change[-_ ]?me|placeholder|todo)(?:[-_:]|$)/i.test(value.trim()) || /\\.example\\.(?:com|net|org|test)$/i.test(value.trim());
+  return typeof value !== 'string' || !value.trim() || /^(?:replace|inject|change[-_ ]?me|placeholder|todo)(?:[-_:]|$)/i.test(value.trim()) || /\.example\.(?:com|net|org|test)$/i.test(value.trim());
 }
 
 function validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid) {
@@ -258,13 +258,9 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const result = validateSelfHostedEnvironment();
   if (!result.ok) {
-    process.stderr.write('Self-hosted preflight failed:
-' + result.errors.map(error => '- ' + error).join('
-') + '
-');
+    process.stderr.write('Self-hosted preflight failed:\\n' + result.errors.map(error => '- ' + error).join('\\n') + '\\n');
     process.exitCode = 1;
   } else {
-    process.stdout.write('Self-hosted staging preflight passed. No provider modules were executed.
-');
+    process.stdout.write('Self-hosted staging preflight passed. No provider modules were executed.\\n');
   }
 }
