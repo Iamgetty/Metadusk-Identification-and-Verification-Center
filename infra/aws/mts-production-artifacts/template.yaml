@@ -335,6 +335,7 @@ Resources:
           - DeviceIndex: 0
             SubnetId: !Ref MtsHostSubnet
             AssociatePublicIpAddress: false
+            Ipv6AddressCount: 1
             DeleteOnTermination: true
             Groups:
               - !Ref MtsSecurityGroupId

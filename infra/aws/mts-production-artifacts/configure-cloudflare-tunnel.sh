@@ -15,6 +15,8 @@ command -v systemctl >/dev/null
 command -v curl >/dev/null
 curl --fail --silent http://172.21.0.5:8080/health/ready >/dev/null
 cloudflared tunnel run --help 2>&1 | grep -q -- '--token-file'
+cloudflared tunnel run --help 2>&1 | grep -q -- '--edge-ip-version'
+cloudflared tunnel run --help 2>&1 | grep -q -- '--protocol'
 CLOUDFLARED_BIN="$(command -v cloudflared)"
 
 install -d -o root -g root -m 0700 /etc/cloudflared
@@ -42,7 +44,7 @@ After=network-online.target
 Type=simple
 User=root
 Group=root
-ExecStart=@CLOUDFLARED_BIN@ tunnel --no-autoupdate run --token-file /etc/cloudflared/tunnel-token
+ExecStart=@CLOUDFLARED_BIN@ tunnel --no-autoupdate --protocol http2 --edge-ip-version 6 run --token-file /etc/cloudflared/tunnel-token
 Restart=always
 RestartSec=5
 TimeoutStopSec=30
