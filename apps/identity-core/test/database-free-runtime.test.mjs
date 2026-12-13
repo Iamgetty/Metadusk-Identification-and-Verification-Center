@@ -510,3 +510,70 @@ export async function createCustomerDatabaseAuthenticationProvider() {
   }
   assert.equal(ready, true, 'generic customer database authentication runtime failed: ' + stderr);
 });
+
+test('standalone production starts without database or customer services and disables token issuance', async t => {
+  const port = await unusedPort();
+  const child = spawn(process.execPath, ['src/index.mjs'], {
+    cwd: new URL('..', import.meta.url),
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      IDENTITY_RUNTIME_PROFILE: 'standalone',
+      IDENTITY_PRODUCTION_RELEASE_APPROVED: 'true',
+      IDENTITY_PRODUCTION_RELEASE_ID: 'dii-standalone-test-release',
+      IDENTITY_AUTHORITY: 'customer',
+      IDENTITY_PERSISTENCE: 'memory',
+      IDENTITY_AUTO_MIGRATE: 'false',
+      IDENTITY_STANDALONE_NON_DURABLE_ACKNOWLEDGE: 'true',
+      IDENTITY_STANDALONE_SINGLE_INSTANCE: 'true',
+      IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: 'true',
+      IDENTITY_SELF_HOSTED_NETWORK_MODE: 'systemd',
+      HOST: '127.0.0.1',
+      PORT: String(port),
+      IDENTITY_ISSUER: 'https://identity.customer.example',
+      IDENTITY_TOKEN_AUDIENCES: 'customer-api',
+      IDENTITY_CUSTOMER_PROVIDER_MODULE: '',
+      IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: '',
+      IDENTITY_CUSTOMER_METADATA_STORE_MODULE: '',
+      IDENTITY_SIGNING_KEY_PROVIDER_MODULE: '',
+      IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: '',
+      DATABASE_URL: '',
+      IDENTITY_DATABASE_URL: '',
+      IDENTITY_CUSTOMER_DATABASE_URL: '',
+    },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  let stderr = '';
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', chunk => { stderr += chunk; });
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
+    if (child.exitCode === null && child.signalCode === null) {
+      await Promise.race([once(child, 'exit'), new Promise(resolve => setTimeout(resolve, 3000))]);
+    }
+  });
+
+  const base = 'http://127.0.0.1:' + port;
+  let ready = false;
+  for (let attempt = 0; attempt < 80; attempt += 1) {
+    if (child.exitCode !== null) break;
+    try {
+      const response = await fetch(base + '/health/ready');
+      if (response.status === 200) { ready = true; break; }
+    } catch {}
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+  assert.equal(ready, true, 'standalone DII failed readiness: ' + stderr);
+
+  const discovery = await fetch(base + '/.well-known/openid-configuration');
+  assert.equal(discovery.status, 404, 'standalone mode must not advertise OIDC without durable protocol state');
+  const jwks = await fetch(base + '/oauth2/jwks');
+  assert.equal(jwks.status, 404, 'standalone mode must not expose process-local signing keys');
+  const token = await fetch(base + '/oauth2/token', {
+    method: 'POST',
+    headers: { 'content-type': 'application/x-www-form-urlencoded' },
+    body: 'grant_type=client_credentials',
+  });
+  assert.equal(token.status, 400, 'standalone mode must disable OAuth token issuance');
+});
+
