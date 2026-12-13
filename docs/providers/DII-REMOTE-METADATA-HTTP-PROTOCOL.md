@@ -42,10 +42,10 @@ The `args` array contains the operation's positional arguments in their original
 Successful responses use:
 
 ```json
-{ "result": null }
+{ "tenantId": "tenant-a", "result": null }
 ```
 
-Replace `null` with the operation result. The adapter rejects non-2xx responses, redirects, non-JSON responses, malformed envelopes, oversized responses and transport failures. It exposes only a generic provider-unavailable error to DII callers.
+Replace `null` with the operation result. The response tenant identifier is mandatory and must exactly match the tenant in the request; the adapter rejects missing or mismatched tenant identifiers. The adapter also rejects non-2xx responses, redirects, non-JSON responses, malformed envelopes, oversized responses and transport failures. It exposes only a generic provider-unavailable error to DII callers.
 
 ## Required operation routes
 
