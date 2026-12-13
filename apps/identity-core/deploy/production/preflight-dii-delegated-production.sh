@@ -39,12 +39,35 @@ for expected in \
   'IDENTITY_PERSISTENCE=memory' \
   'IDENTITY_AUTO_MIGRATE=false' \
   'IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true' \
+  'IDENTITY_SELF_HOSTED_NETWORK_MODE=container' \
+  'HOST=0.0.0.0' \
   'IDENTITY_CUSTOMER_PROVIDER_MODULE=builtin:oidc' \
   'IDENTITY_CUSTOMER_METADATA_STORE_MODULE=builtin:remote-http' \
   'IDENTITY_SIGNING_KEY_PROVIDER_MODULE=builtin:cloudflare-remote' \
   'IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE=builtin:redis'; do
   grep -Fxq "$expected" "$identity_env" || fail "Required delegated-production setting is absent: ${expected%%=*}"
 done
+
+for name in IDENTITY_ISSUER IDENTITY_TOKEN_AUDIENCES IDENTITY_CUSTOMER_TENANT_ID IDENTITY_OIDC_ISSUER IDENTITY_OIDC_CLIENT_ID IDENTITY_OIDC_CLIENT_SECRET IDENTITY_OIDC_REDIRECT_URI IDENTITY_OIDC_SESSION_ENCRYPTION_KEY IDENTITY_CUSTOMER_METADATA_API_URL IDENTITY_CUSTOMER_METADATA_API_TOKEN IDENTITY_SIGNER_URL IDENTITY_SIGNER_SHARED_SECRET IDENTITY_SIGNING_PUBLIC_KEYS_JSON IDENTITY_RATE_LIMIT_REDIS_URL IDENTITY_RATE_LIMIT_TENANT_ID IDENTITY_RATE_LIMIT_HMAC_KEY; do
+  value="$(sed -n "s/^$name=//p" "$identity_env" | tail -n 1)"
+  [[ -n "$value" ]] || fail "Required delegated-production setting is absent: $name"
+  case "$value" in
+    *replace-with*|*inject-from-secret-manager*|*inject-32-byte*|*inject-public-only*|*example.com*|*example.workers.dev*|*your-customer-application*|*username:password*)
+      fail "Delegated-production setting still contains a template placeholder: $name"
+      ;;
+  esac
+done
+
+tenant_id="$(sed -n 's/^IDENTITY_CUSTOMER_TENANT_ID=//p' "$identity_env" | tail -n 1)"
+rate_tenant_id="$(sed -n 's/^IDENTITY_RATE_LIMIT_TENANT_ID=//p' "$identity_env" | tail -n 1)"
+[[ "$tenant_id" == "$rate_tenant_id" ]] || fail "Identity and distributed rate-limiter tenant IDs must match"
+
+metadata_url="$(sed -n 's/^IDENTITY_CUSTOMER_METADATA_API_URL=//p' "$identity_env" | tail -n 1)"
+signer_url="$(sed -n 's/^IDENTITY_SIGNER_URL=//p' "$identity_env" | tail -n 1)"
+oidc_issuer="$(sed -n 's/^IDENTITY_OIDC_ISSUER=//p' "$identity_env" | tail -n 1)"
+[[ "$metadata_url" == https://* && "$signer_url" == https://* && "$oidc_issuer" == https://* ]] || fail "OIDC, metadata and signer endpoints must use HTTPS"
+redis_url="$(sed -n 's/^IDENTITY_RATE_LIMIT_REDIS_URL=//p' "$identity_env" | tail -n 1)"
+[[ "$redis_url" == rediss://* ]] || fail "Remote Redis rate-limiter endpoint must use TLS (rediss://)"
 
 for forbidden in DATABASE_URL IDENTITY_DATABASE_URL TRADEMATE_IDENTITY_DATABASE_URL IDENTITY_CUSTOMER_DATABASE_URL; do
   if grep -Eq "^(${forbidden})=.+$" "$identity_env"; then
