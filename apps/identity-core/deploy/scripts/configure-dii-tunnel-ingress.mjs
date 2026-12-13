@@ -29,7 +29,7 @@ export function buildDiiTunnelConfig(hostname) {
         { hostname: issuer, service: "http://127.0.0.1:8788" },
         { service: "http_status:404" },
       ],
-      warp-routing: { enabled: false },
+      "warp-routing": { enabled: false },
     },
   };
 }
@@ -41,7 +41,7 @@ function assertDedicatedTunnelConfig(current, desired) {
       Object.hasOwn(ingress[0] ?? {}, "hostname")) {
     throw new Error("Dedicated DII tunnel has unexpected ingress; refusing to overwrite it.");
   }
-  if (current?.config?.warp-routing?.enabled === true) {
+  if (current?.config?.["warp-routing"]?.enabled === true) {
     throw new Error("Dedicated DII tunnel has WARP routing enabled; refusing configuration change.");
   }
   return desired;
