@@ -5,6 +5,10 @@ on:
     paths:
       - ".github/workflows/dii-vpc-foundation-verifier.yml"
       - "apps/identity-core/deploy/production/verify-dii-vpc-foundation.py"
+      - "apps/identity-core/deploy/production/verify-dii-runtime-launch-template.py"
+      - "apps/identity-core/deploy/production/dii-runtime-launch-template-2026-12-13.json"
+      - "apps/identity-core/deploy/production/bootstrap-dii-host.sh"
+      - "apps/identity-core/test/test_verify_dii_runtime_launch_template.py"
       - "apps/identity-core/test/test_verify_dii_vpc_foundation.py"
       - "apps/identity-core/deploy/docker-compose.delegated-production.yml"
       - "apps/identity-core/deploy/production/identity.env.example"
@@ -51,7 +55,7 @@ jobs:
           python3 --version
           python3 -m unittest discover \
             --start-directory apps/identity-core/test \
-            --pattern 'test_verify_dii_vpc_foundation.py' \
+            --pattern 'test_verify_dii_*.py' \
             --verbose
       - name: Set up Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -62,4 +66,5 @@ jobs:
       - name: Validate deployment shell and Compose YAML syntax
         run: |
           bash -n apps/identity-core/deploy/production/preflight-dii-delegated-production.sh
+          bash -n apps/identity-core/deploy/production/bootstrap-dii-host.sh
           ruby -e 'require "yaml"; YAML.load_file("apps/identity-core/deploy/docker-compose.delegated-production.yml")'
