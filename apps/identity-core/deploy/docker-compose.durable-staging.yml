@@ -10,7 +10,8 @@ services:
       IDENTITY_DATABASE_OWNER: customer
       IDENTITY_AUTO_MIGRATE: "false"
       IDENTITY_MFA_ENCRYPTION_KEY_FILE: /var/lib/metadusk-identity/mfa-encryption-key
-      IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE: builtin:resend
+      IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE: builtin:cloudflare-relay
+      IDENTITY_EMAIL_RELAY_URL: http://dii-email-egress:8080/send
       IDENTITY_POSTGRES_SSL_CA_FILE: /etc/metadusk-identity/rds-eu-north-1-bundle.pem
     volumes:
       - /etc/metadusk-identity/rds-eu-north-1-bundle.pem:/etc/metadusk-identity/rds-eu-north-1-bundle.pem:ro
