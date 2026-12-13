@@ -1,0 +1,27 @@
+# Dedicated immutable production image for the database-free delegated DII profile.
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
+
+ENV NODE_ENV=production \
+    PORT=8788 \
+    HOST=0.0.0.0 \
+    IDENTITY_PERSISTENCE=memory \
+    IDENTITY_AUTO_MIGRATE=false \
+    IDENTITY_SELF_HOSTED_NETWORK_MODE=container \
+    IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true
+
+WORKDIR /app
+
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
+
+COPY src ./src
+COPY scripts ./scripts
+COPY adapters ./adapters
+
+USER node
+EXPOSE 8788
+
+HEALTHCHECK --interval=20s --timeout=6s --start-period=30s --retries=3 \
+  CMD ["node", "scripts/verify-self-hosted-health.mjs"]
+
+ENTRYPOINT ["sh", "scripts/start-runtime.sh"]

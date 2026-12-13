@@ -1,0 +1,151 @@
+name: DII production image publisher
+
+on:
+  pull_request:
+    paths:
+      - "apps/identity-core/**"
+      - ".github/workflows/dii-production-image-publisher.yml"
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: "Approved release identifier (8-128 characters)"
+        required: true
+        type: string
+      publish_approval:
+        description: "Explicitly authorize publishing this DII production image"
+        required: true
+        type: choice
+        options:
+          - NO
+          - PUBLISH-DII-PRODUCTION-IMAGE
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dii-production-image-publisher
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/identity-core/package-lock.json
+
+      - name: Install locked dependencies
+        working-directory: apps/identity-core
+        run: npm ci --no-audit --no-fund
+
+      - name: Run complete DII test suite
+        working-directory: apps/identity-core
+        run: npm test
+
+      - name: Validate production Compose configuration
+        working-directory: apps/identity-core
+        env:
+          DII_IMAGE: 661406600284.dkr.ecr.eu-north-1.amazonaws.com/metadusk/dii-production@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          DII_BIND_ADDRESS: 10.82.7.98
+        run: |
+          sudo install -d -m 0750 /etc/metadusk-dii
+          sudo install -m 0600 /dev/null /etc/metadusk-dii/identity.env
+          sudo env DII_IMAGE="$DII_IMAGE" DII_BIND_ADDRESS="$DII_BIND_ADDRESS" docker compose -f deploy/docker-compose.production.yml config --quiet
+
+      - name: Build and inspect production image
+        working-directory: apps/identity-core
+        run: |
+          set -euo pipefail
+          docker build --pull --file deploy/Dockerfile.production --tag metadusk-dii-production:qualification .
+          test "$(docker image inspect metadusk-dii-production:qualification --format '{{.Config.User}}')" = "node"
+          test "$(docker image inspect metadusk-dii-production:qualification --format '{{.Config.WorkingDir}}')" = "/app"
+          test "$(docker image inspect metadusk-dii-production:qualification --format '{{json .Config.Entrypoint}}')" = '["sh","scripts/start-runtime.sh"]'
+          ! docker image inspect metadusk-dii-production:qualification --format '{{json .Config.Env}}' | grep -Eqi '(DATABASE_URL|RESEND_API_KEY|IDENTITY_SIGNER_SHARED_SECRET|CUSTOMER_METADATA_API_TOKEN)='
+
+  publish:
+    needs: qualify
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/main' &&
+          inputs.publish_approval == 'PUBLISH-DII-PRODUCTION-IMAGE' &&
+          inputs.release_id != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: dii-production-release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: eu-north-1
+      AWS_ACCOUNT_ID: "661406600284"
+      ECR_REPOSITORY: metadusk/dii-production
+      RELEASE_ID: ${{ inputs.release_id }}
+    steps:
+      - name: Validate release identifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_ID" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$ ]] || {
+            echo "Invalid release_id; use 8-128 alphanumeric, dot, underscore or hyphen characters." >&2
+            exit 1
+          }
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Configure AWS credentials using dedicated DII publisher role
+        uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df # v4.2.1
+        with:
+          role-to-assume: arn:aws:iam::661406600284:role/MetaduskDIIProductionArtifactPublisher
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: dii-ecr-publish-${{ github.run_id }}
+
+      - name: Login to dedicated DII ECR repository
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws ecr get-login-password --region "$AWS_REGION" |
+            docker login --username AWS --password-stdin "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
+
+      - name: Build and publish immutable production image
+        id: publish
+        working-directory: apps/identity-core
+        shell: bash
+        run: |
+          set -euo pipefail
+          registry="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
+          image="$registry/$ECR_REPOSITORY"
+          tag="release-$RELEASE_ID"
+          docker build --pull --file deploy/Dockerfile.production --tag "$image:$tag" .
+          docker push "$image:$tag"
+          digest="$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$tag" --query 'imageDetails[0].imageDigest' --output text)"
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          echo "image_uri=$image@$digest" >> "$GITHUB_OUTPUT"
+          echo "image_tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Wait for ECR scan and retain release evidence
+        shell: bash
+        run: |
+          set -euo pipefail
+          status=""
+          for _ in $(seq 1 30); do
+            status="$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="${{ steps.publish.outputs.image_tag }}" --query 'imageDetails[0].imageScanStatus.status' --output text)"
+            [[ "$status" == "FAILED" ]] && { echo "ECR image scan failed." >&2; exit 1; }
+            [[ "$status" == "COMPLETE" ]] && break
+            sleep 10
+          done
+          [[ "$status" == "COMPLETE" ]] || { echo "ECR image scan did not complete." >&2; exit 1; }
+          aws ecr describe-image-scan-findings --repository-name "$ECR_REPOSITORY" --image-id imageTag="${{ steps.publish.outputs.image_tag }}" --query 'imageScanFindings.findingSeverityCounts' --output table
+          {
+            echo "## DII production image published"
+            echo ""
+            echo "- Image: ${{ steps.publish.outputs.image_uri }}"
+            echo "- Immutable tag: ${{ steps.publish.outputs.image_tag }}"
+            echo "- Source commit: $GITHUB_SHA"
+            echo "- Release ID: $RELEASE_ID"
+            echo "- ECR scan: COMPLETE"
+          } >> "$GITHUB_STEP_SUMMARY"
