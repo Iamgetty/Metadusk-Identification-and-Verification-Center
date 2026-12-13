@@ -208,13 +208,15 @@ function validateStandaloneProductionEnvironment(env, nodeVersion) {
   } catch { errors.push('IDENTITY_ISSUER must be a valid HTTPS URL.'); }
   const audiences = String(env.IDENTITY_TOKEN_AUDIENCES ?? '').split(',').map(value => value.trim()).filter(Boolean);
   if (!audiences.length || audiences.some(value => /^(replace|inject|placeholder|todo)/i.test(value))) errors.push('IDENTITY_TOKEN_AUDIENCES must contain real audience values.');
+  // Standalone does not expose OAuth/OIDC/federation token issuance, so a
+  // signing provider is not a universal dependency. If explicitly configured,
+  // validate the managed signer; local ephemeral keys are never exposed.
   const signerModule = env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE;
-  if (signerModule !== 'builtin:cloudflare-remote') {
-    errors.push('Standalone production requires a managed signing-key provider; process-local signing keys are forbidden.');
-  } else {
-    validateTrustedModulePath(errors, 'IDENTITY_SIGNING_KEY_PROVIDER_MODULE', signerModule, 0, ['builtin:cloudflare-remote']);
+  if (signerModule && signerModule !== 'builtin:cloudflare-remote') {
+    errors.push('Standalone supports only the optional managed Cloudflare signing adapter.');
   }
   if (signerModule === 'builtin:cloudflare-remote') {
+    validateTrustedModulePath(errors, 'IDENTITY_SIGNING_KEY_PROVIDER_MODULE', signerModule, 0, ['builtin:cloudflare-remote']);
     try {
       const signerUrl = new URL(env.IDENTITY_SIGNER_URL ?? '');
       if (signerUrl.protocol !== 'https:' || signerUrl.username || signerUrl.password || signerUrl.search || signerUrl.hash || signerUrl.pathname !== '/') errors.push('IDENTITY_SIGNER_URL must be an HTTPS Worker origin.');
