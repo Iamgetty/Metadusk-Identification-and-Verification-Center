@@ -94,3 +94,45 @@ test('DII SDK exposes password and MFA lifecycle endpoints',async()=>{
  await client.disableMfa({method:'totp',response:'123456',challengeId:'challenge-1'});
  assert.deepEqual(seen.map(x=>x.path),['/v1/account/password','/v1/mfa/enrollments','/v1/mfa/enrollments/confirm','/v1/mfa/disable/challenges','/v1/mfa/disable']);
 });
+
+test('DII SDK manages applications, organisation members and service identities',async()=>{
+ const calls=[];
+ const client=new DiiClient({baseUrl:'https://identity.example',getAccessToken:()=>token,fetcher:async(input,init)=>{
+  const url=new URL(String(input)),path=url.pathname; calls.push({path,method:init.method,body:init.body});
+  if(path.endsWith('/scopes'))return new Response(JSON.stringify({application:{id:'mdi_app_'+'a'.repeat(32),scopes:['openid']},serviceIdentity:{id:'svc-1',scopes:['organisation:read']}}),{status:200});
+  if(path.endsWith('/secret/rotate'))return new Response(JSON.stringify({application:{id:'app-1'},clientSecret:'rotated-secret'}),{status:200});
+  if(path.endsWith('/members')&&init.method==='GET')return new Response(JSON.stringify({members:[{identityId:'mdi_identity_1',role:'member'}]}),{status:200});
+  if(path.endsWith('/members')&&init.method==='POST')return new Response(JSON.stringify({membership:{identityId:'mdi_identity_2',role:'admin'}}),{status:201});
+  if(path.includes('/members/')&&init.method==='PATCH')return new Response(JSON.stringify({membership:{identityId:'mdi_identity_2',role:'owner'}}),{status:200});
+  if(path.endsWith('/service-identities')&&init.method==='GET')return new Response(JSON.stringify({serviceIdentities:[{id:'svc-1'}]}),{status:200});
+  if(path.endsWith('/service-identities')&&init.method==='POST')return new Response(JSON.stringify({id:'svc-2',clientSecret:'one-time-secret'}),{status:201});
+  if(path.includes('/secret/rotate'))return new Response(JSON.stringify({clientSecret:'rotated'}),{status:200});
+  if(init.method==='DELETE')return new Response(null,{status:204});
+  return new Response(JSON.stringify({revoked:true}),{status:200});
+ }});
+ const appId='mdi_app_'+'a'.repeat(32),orgId='mdi_org_'+'b'.repeat(32);
+ await client.updateApplicationScopes(appId,['openid']);
+ const rotated=await client.rotateApplicationSecret(appId);
+ assert.equal(rotated.clientSecret,'rotated-secret');
+ await client.revokeApplication(appId);
+ assert.equal((await client.listOrganisationMembers(orgId)).length,1);
+ await client.addOrganisationMember({organisationId:orgId,identityId:'mdi_identity_2',role:'admin'});
+ await client.updateOrganisationMemberRole({organisationId:orgId,identityId:'mdi_identity_2',role:'owner'});
+ await client.removeOrganisationMember(orgId,'mdi_identity_2');
+ assert.equal((await client.listServiceIdentities(orgId)).length,1);
+ await client.createServiceIdentity({organisationId:orgId,name:'Build agent',scopes:['organisation:read']});
+ await client.updateServiceIdentityScopes({organisationId:orgId,serviceIdentityId:'svc-1',scopes:['organisation:read']});
+ await client.rotateServiceIdentitySecret(orgId,'svc-1');
+ await client.revokeServiceIdentity(orgId,'svc-1');
+ assert.equal(calls.length,11);
+ assert.equal(calls[0].path,`/v1/applications/${appId}/scopes`);
+ assert.equal(calls[4].method,'GET');
+});
+test('DII SDK rejects malformed organisation and application identifiers before network access',async()=>{
+ let calls=0;
+ const client=new DiiClient({baseUrl:'https://identity.example',getAccessToken:()=>token,fetcher:async()=>{calls++;return new Response('{}');}});
+ await assert.rejects(client.listOrganisationMembers('bad'),/organisation ID/);
+ await assert.rejects(client.revokeApplication('bad'),/application ID/);
+ await assert.rejects(client.removeOrganisationMember('mdi_org_'+'b'.repeat(32),'bad/name'),/identity IDs/);
+ assert.equal(calls,0);
+});
