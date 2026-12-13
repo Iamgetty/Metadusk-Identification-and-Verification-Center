@@ -165,8 +165,8 @@ export async function qualifyAndCutoverDiiVpc({
   };
   let updated = false;
   try {
-    await cloudflareRequest(diiPath, { method: 'PUT', body: target, token, fetchImpl });
     updated = true;
+    await cloudflareRequest(diiPath, { method: 'PUT', body: target, token, fetchImpl });
     const afterDii = await cloudflareRequest(diiPath, { token, fetchImpl });
     if (!isExpectedDiiTarget(afterDii)) throw new Error('DII VPC service target did not match the approved dedicated origin.');
     const afterMts = await cloudflareRequest(mtsPath, { token, fetchImpl });
