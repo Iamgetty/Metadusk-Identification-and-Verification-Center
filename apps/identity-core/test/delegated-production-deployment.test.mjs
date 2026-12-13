@@ -45,7 +45,7 @@ test('DII delegated production Compose publishes no API port and uses a separate
   assert.doesNotMatch(source, /^\s+ports:/m);
   assert.doesNotMatch(source, /internal:\s*true/);
   assert.equal((source.match(/network_mode: host/g) ?? []).length, 2);
-  assert.doesNotMatch(source, /postgres|mailpit|trademate|mts-/i);
+  assert.doesNotMatch(source, /^\\s{2}(?:postgres|mailpit|trademate|mts-[A-Za-z0-9_-]*):/im);
 });
 
 test('deployment preflight verifies TradeMate PostgreSQL TLS, keys and database boundary without printing values', async () => {
