@@ -131,6 +131,8 @@ def validate(bundle):
 
 
 def env_quote(value):
+    if re.fullmatch(r"[A-Za-z0-9_./:@,+-]+", value):
+        return value
     return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
@@ -151,7 +153,11 @@ def main():
         )
         bundle = json.loads(result.stdout)
         validate(bundle)
-        content = "".join(key + "=" + env_quote(bundle[key]) + "\n" for key in REQUIRED_KEYS)
+        content = (
+            "IDENTITY_PRODUCTION_RELEASE_APPROVED=false\\n"
+            "IDENTITY_PRODUCTION_RELEASE_ID=qualification-only\\n"
+            + "".join(key + "=" + env_quote(bundle[key]) + "\\n" for key in REQUIRED_KEYS)
+        )
         fd, temp_name = tempfile.mkstemp(prefix=".identity.env.", dir=str(DESTINATION.parent))
         try:
             os.fchmod(fd, 0o600)
