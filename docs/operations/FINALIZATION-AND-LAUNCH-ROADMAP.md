@@ -390,3 +390,6 @@ Added `apps/identity-core/scripts/installation-plan-selector.mjs`, exposed as `n
 - Tests cover catalogue completeness, standalone handoff, unavailable Customer Database/MIS plans, unknown selections and prevention of invented prices/allowances.
 - CI must be checked at the latest branch head before treating the selector as verified.
 
+
+
+- Corrected the standalone installation guide to match the implemented runtime: no signing provider or signer secret is required because OAuth/OIDC token issuance, JWKS publication and federation are disabled in standalone mode. The health-check description now reflects the built-in local limiter rather than a managed signer.
