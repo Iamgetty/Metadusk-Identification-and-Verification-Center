@@ -4,12 +4,16 @@ on:
   pull_request:
     paths:
       - "apps/identity-core/deploy/scripts/deploy-dii-production.sh"
+      - "apps/identity-core/deploy/scripts/configure-dii-tunnel-ingress.mjs"
+      - "apps/identity-core/test/dii-tunnel-ingress-config.test.mjs"
       - ".github/workflows/dii-production-deploy-helper.yml"
   push:
     branches:
       - "feat/dii-production-deploy-automation"
     paths:
       - "apps/identity-core/deploy/scripts/deploy-dii-production.sh"
+      - "apps/identity-core/deploy/scripts/configure-dii-tunnel-ingress.mjs"
+      - "apps/identity-core/test/dii-tunnel-ingress-config.test.mjs"
       - ".github/workflows/dii-production-deploy-helper.yml"
 
 permissions:
@@ -21,7 +25,10 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Validate Bash syntax
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate deployment helper Bash syntax
         run: bash -n apps/identity-core/deploy/scripts/deploy-dii-production.sh
       - name: Verify fail-closed deployment invariants
         shell: bash
@@ -38,3 +45,5 @@ jobs:
             echo "Unexpected infrastructure mutation or image push in deployment helper" >&2
             exit 1
           fi
+      - name: Test dedicated DII tunnel configuration
+        run: node --test apps/identity-core/test/dii-tunnel-ingress-config.test.mjs
