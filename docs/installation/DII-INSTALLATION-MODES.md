@@ -4,7 +4,7 @@ DII is one product with three selectable deployment modes. Customers select a mo
 
 ## 1. Standalone DII — no database
 
-**Implementation status:** an explicit `standalone` production profile now has a release-gated startup preflight, managed signing requirement, bounded built-in process-local rate limiter, single-instance acknowledgement and non-durability acknowledgement. Its dedicated environment template and installation guide are in `apps/identity-core/deploy/`. It remains subject to exact-head CI and security review before release approval.
+**Implementation status:** an explicit `standalone` production profile has a release-gated startup preflight, managed signing requirement, bounded built-in process-local rate limiter, single-instance acknowledgement and non-durability acknowledgement. Its environment template and installation guide are in `apps/identity-core/deploy/`. The full Identity Core tests and required CI checks passed at code commit `20cc9a5c953f94e74529ab022aaa9a72a78556d9`; release approval and security review remain separate.
 
 - No customer database connection is configured.
 - DII uses its built-in in-memory identity/session and registry implementations.
@@ -31,6 +31,8 @@ The customer applies the versioned schema from the installation package using it
 The customer may choose the same PostgreSQL cluster for metadata and rate-limit state, using separate least-privilege roles and schemas/permissions as documented. The URLs are separate configuration fields so the customer can isolate them if desired.
 
 ## 3. DII with Metadusk MIS
+
+See [DII ↔ MIS persistence integration contract](../integration/DII-MIS-PERSISTENCE-INTEGRATION-CONTRACT.md) for the target provider semantics and qualification gates.
 
 MIS is under development. This mode is planned, not available for production installation.
 
