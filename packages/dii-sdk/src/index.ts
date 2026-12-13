@@ -120,6 +120,35 @@ export class DiiClient {
   async listFederationResources():Promise<DiiFederationResource[]> {
     return (await this.request<{resources:DiiFederationResource[]}>('/v1/federation/resources')).resources;
   }
+  async listSessions():Promise<Array<Record<string,unknown>>> {
+    return (await this.request<{sessions:Array<Record<string,unknown>>}>('/v1/sessions')).sessions;
+  }
+  async revokeAllSessions():Promise<{revoked:number}> {
+    return this.request('/v1/sessions/revoke-all','POST',{});
+  }
+  async logout():Promise<void> {
+    await this.request('/v1/sessions/current','DELETE');
+  }
+  async changePassword(input:{currentPassword:string;newPassword:string}):Promise<Record<string,unknown>> {
+    if (typeof input.currentPassword !== 'string' || !input.currentPassword || typeof input.newPassword !== 'string' || !input.newPassword || input.newPassword.length > 128) throw new TypeError('Current and new passwords are required; the new password must not exceed 128 characters.');
+    return this.request('/v1/account/password','POST',input);
+  }
+  async beginMfaEnrollment(method:'totp'|'webauthn'='totp'):Promise<Record<string,unknown>> {
+    if (method !== 'totp' && method !== 'webauthn') throw new TypeError('MFA method must be totp or webauthn.');
+    return this.request('/v1/mfa/enrollments','POST',{method});
+  }
+  async confirmMfaEnrollment(input:{challengeId:string;response:string|Record<string,unknown>}):Promise<Record<string,unknown>> {
+    if (typeof input.challengeId !== 'string' || !input.challengeId || !input.response) throw new TypeError('MFA enrollment challenge and response are required.');
+    return this.request('/v1/mfa/enrollments/confirm','POST',input);
+  }
+  async beginMfaDisable(method:'totp'|'webauthn'='totp'):Promise<Record<string,unknown>> {
+    if (method !== 'totp' && method !== 'webauthn') throw new TypeError('MFA method must be totp or webauthn.');
+    return this.request('/v1/mfa/disable/challenges','POST',{method});
+  }
+  async disableMfa(input:{method:'totp'|'webauthn';response:string|Record<string,unknown>;challengeId?:string}):Promise<Record<string,unknown>> {
+    if ((input.method !== 'totp' && input.method !== 'webauthn') || !input.response) throw new TypeError('A valid MFA method and proof are required.');
+    return this.request('/v1/mfa/disable','POST',input);
+  }
   async decidePermission(organisationId:string,permission:string):Promise<DiiPermissionDecision> {
     if(!ORG.test(organisationId)||typeof permission!=='string'||!permission.trim()) throw new TypeError('Valid organisation ID and permission are required.');
     return (await this.request<{decision:DiiPermissionDecision}>('/v1/authorization/decisions','POST',{organisationId,permission})).decision;
