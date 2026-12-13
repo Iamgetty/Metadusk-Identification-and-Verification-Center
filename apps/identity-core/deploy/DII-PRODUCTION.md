@@ -46,7 +46,7 @@ image, runs production preflight, updates the image digest atomically, starts
 the service, and verifies container health plus the local readiness endpoint.
 If the replacement fails and a previous immutable image is running, it
 restores that image digest and attempts to restart it. The helper never
-activates Cloudflare Tunnel, changes DNS, or modifies IAM.
+changes the shared Cloudflare Worker gateway, its hostname, or MTS routing.
 
 ## Safety invariants
 
@@ -56,9 +56,10 @@ activates Cloudflare Tunnel, changes DNS, or modifies IAM.
   mandatory and health-checked before serving traffic.
 - IDENTITY_PERSISTENCE=memory; automatic migrations are disabled.
 - Database connection variables are forbidden in this profile.
-- The container binds only to host loopback. Cloudflare Tunnel is the only
-   public ingress and must route to 127.0.0.1:8788.
-- Do not point this service at MTS resources or share the MTS host/profile.
+- The container binds only to host loopback. Public requests enter through the
+  existing shared Cloudflare Worker gateway.
+- DII and MTS keep separate backend bindings and service origins. Do not point
+  DII at MTS resources or change the MTS binding, service, host, or profile.
 - Rollback means restoring the previous immutable image digest and its
   matching provider configuration.
 
@@ -91,50 +92,41 @@ customer endpoints and inject all tokens, OIDC secrets, encryption material,
 and signer credentials from AWS Secrets Manager. Do not use the placeholder
 values as production credentials.
 
-## Cloudflare Tunnel activation
+## Shared Cloudflare Worker gateway
 
-The host's cloudflared package and hardened systemd unit are installed separately
-from the application container. Before starting the connector, install the
-credential from the existing AWS Secrets Manager secret without printing it:
+DII and MTS are published through the existing shared Worker hostname:
+`https://metadusk-identity.metadusk.workers.dev`.
 
-    sudo bash deploy/scripts/install-cloudflare-tunnel-credential.sh
-    sudo systemctl daemon-reload
-    sudo systemctl enable cloudflared-dii.service
+The Worker is the public gateway and already has two distinct VPC service
+bindings: `DII_BACKEND` and `MTS_BACKEND`. Keep this hostname and Worker
+script in place. Requests are dispatched by the Worker to the corresponding
+backend; the DII application must remain behind its DII backend binding.
 
-The current remote tunnel configuration intentionally returns HTTP 404 for
-all hostnames. After the DII issuer hostname is assigned in the correct
-Metadusk-owned DNS zone, update the remotely managed tunnel ingress to route
-that exact hostname to http://127.0.0.1:8788, retain a final http_status:404
-rule, create/verify its proxied CNAME to the tunnel, then start the connector:
+Before enabling the new DII runtime, qualify the existing `DII_BACKEND`
+binding against the dedicated DII origin and verify end-to-end routing through
+the shared Worker hostname. Preserve `MTS_BACKEND` exactly as configured and
+run an MTS health/smoke check before and after any DII binding change. Do not
+create a second public issuer hostname, add a separate customer-facing
+Cloudflare Tunnel route, change DNS, or modify MTS routing as part of DII
+deployment.
 
-    sudo systemctl start cloudflared-dii.service
-    sudo systemctl status cloudflared-dii.service --no-pager
+The dedicated DII tunnel and its fail-closed configuration are separate
+infrastructure and are not the public gateway for this shared-hostname
+architecture. Leave that connector stopped unless a separately approved
+operational requirement explicitly needs it. The existing Cloudflare remote
+signer Worker is also separate from the public gateway.
 
-Do not use a TradeMate hostname for the general Metadusk DII issuer. Keep the
-connector stopped until the DII container is healthy and the approved public
-hostname and DNS route are configured.
+## Release verification
 
-### Dedicated DII tunnel configuration
+A launch is complete only after all of the following pass:
 
-The dedicated tunnel ingress configurator is
-`deploy/scripts/configure-dii-tunnel-ingress.mjs`. It is pinned in code to
-the dedicated DII production tunnel ID and cannot target the existing shared
-DII/MTS OIDC tunnel. It only configures the DII hostname to the loopback
-application origin and retains a final 404 catch-all. It rejects TradeMate
-hostnames and refuses to overwrite any unexpected existing ingress or enabled
-WARP routing. It does not create DNS records or change IAM/Access policies.
-
-Set `DII_ISSUER_HOSTNAME`, `CLOUDFLARE_ACCOUNT_ID`, and a narrowly scoped
-`CLOUDFLARE_API_TOKEN` in the operator environment. The token must be scoped
-to edit tunnel configuration for the dedicated tunnel only.
-
-- `node deploy/scripts/configure-dii-tunnel-ingress.mjs --check` reads the
-  current dedicated tunnel configuration and validates the proposed route
-  without changing Cloudflare.
-- Applying requires both `--apply` and
-  `DII_TUNNEL_CONFIG_APPROVED=true`.
-
-The hostname must already belong to an approved Metadusk-owned DNS zone.
-Configure and verify its proxied CNAME separately; this helper intentionally
-does not modify DNS. Keep the connector stopped until the DII app is healthy
-and the public hostname/DNS route has been approved and verified.
+1. The exact reviewed source commit is built, scanned, tested, and published
+   to the dedicated immutable DII ECR repository.
+2. The dedicated DII host passes production preflight and reports healthy.
+3. The existing shared Worker's `DII_BACKEND` binding reaches that DII runtime.
+4. Public DII health and OIDC discovery checks pass through the shared Worker
+   hostname, including the intended DII route.
+5. MTS health and representative routes continue to pass through the same
+   hostname with no regression.
+6. The release digest, source commit, test results, and smoke-test evidence
+   are recorded. No placeholder provider values may remain in production.
