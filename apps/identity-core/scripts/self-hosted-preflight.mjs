@@ -115,6 +115,17 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
   validateTrustedModulePath(errors, 'IDENTITY_CUSTOMER_METADATA_STORE_MODULE', env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE, trustedOwnerUid, ['builtin:remote-http']);
   validateTrustedModulePath(errors, 'IDENTITY_SIGNING_KEY_PROVIDER_MODULE', env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE, trustedOwnerUid, ['builtin:cloudflare-remote', 'builtin:aws-kms']);
   validateTrustedModulePath(errors, 'IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE', env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE, trustedOwnerUid, ['builtin:redis']);
+  if (env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE === 'builtin:redis') {
+    if (env.IDENTITY_RATE_LIMIT_TENANT_ID !== env.IDENTITY_CUSTOMER_TENANT_ID) errors.push('IDENTITY_RATE_LIMIT_TENANT_ID must exactly match IDENTITY_CUSTOMER_TENANT_ID.');
+    try {
+      const redisUrl = new URL(env.IDENTITY_RATE_LIMIT_REDIS_URL ?? '');
+      if (!['redis:', 'rediss:'].includes(redisUrl.protocol) || !redisUrl.hostname) errors.push('IDENTITY_RATE_LIMIT_REDIS_URL must be a valid Redis URL.');
+      else if (redisUrl.protocol !== 'rediss:' && !['localhost', '127.0.0.1', '[::1]'].includes(redisUrl.hostname)) errors.push('Remote Redis rate-limit endpoints must use rediss:// TLS.');
+    } catch { errors.push('IDENTITY_RATE_LIMIT_REDIS_URL must be a valid Redis URL.'); }
+    const hmac = env.IDENTITY_RATE_LIMIT_HMAC_KEY;
+    const decodedHmac = typeof hmac === 'string' ? Buffer.from(hmac, 'base64url') : Buffer.alloc(0);
+    if (decodedHmac.length !== 32 || decodedHmac.toString('base64url') !== hmac) errors.push('IDENTITY_RATE_LIMIT_HMAC_KEY must be a canonical 32-byte base64url key.');
+  }
   return Object.freeze({ ok: errors.length === 0, errors: Object.freeze(errors) });
 }
 
