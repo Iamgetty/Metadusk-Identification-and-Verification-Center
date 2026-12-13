@@ -1,0 +1,40 @@
+name: DII production deploy helper validation
+
+on:
+  pull_request:
+    paths:
+      - "apps/identity-core/deploy/scripts/deploy-dii-production.sh"
+      - ".github/workflows/dii-production-deploy-helper.yml"
+  push:
+    branches:
+      - "feat/dii-production-deploy-automation"
+    paths:
+      - "apps/identity-core/deploy/scripts/deploy-dii-production.sh"
+      - ".github/workflows/dii-production-deploy-helper.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Bash syntax
+        run: bash -n apps/identity-core/deploy/scripts/deploy-dii-production.sh
+      - name: Verify fail-closed deployment invariants
+        shell: bash
+        run: |
+          set -euo pipefail
+          script="apps/identity-core/deploy/scripts/deploy-dii-production.sh"
+          grep -Fq 'MODE="${1:---check}"' "$script"
+          grep -Fq 'DII_PRODUCTION_DEPLOY_APPROVED=true' "$script"
+          grep -Fq 'metadusk/dii-production@sha256:' "$script"
+          grep -Fq 'docker compose --env-file "$CANDIDATE"' "$script"
+          grep -Fq 'trap rollback EXIT' "$script"
+          grep -Fq 'health/ready' "$script"
+          if grep -Eq 'docker (push|system prune)|aws (ec2|cloudformation) ' "$script"; then
+            echo "Unexpected infrastructure mutation or image push in deployment helper" >&2
+            exit 1
+          fi
