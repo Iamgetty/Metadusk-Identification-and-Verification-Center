@@ -53,7 +53,7 @@ function validateTrustedModulePath(errors, name, value, trustedOwnerUid) {
   }
 }
 
-function validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid) {
+function isPlaceholder(value) {\n  return typeof value !== 'string' || !value.trim() || /^(?:replace|inject|change[-_ ]?me|placeholder|todo)(?:[-_:]|$)/i.test(value.trim()) || /\\.example\\.(?:com|net|org|test)$/i.test(value.trim());\n}\n\nfunction validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid) {
   const errors = [];
   const major = Number(String(nodeVersion).split('.')[0]);
   if (!Number.isInteger(major) || major < 24) errors.push('Node.js 24 or later is required.');
@@ -74,14 +74,14 @@ function validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid) {
   }
   try {
     const issuer = new URL(env.IDENTITY_ISSUER ?? '');
-    if (issuer.protocol !== 'https:' || issuer.username || issuer.password || issuer.search || issuer.hash) {
+    if (issuer.protocol !== 'https:' || issuer.username || issuer.password || issuer.search || issuer.hash || isPlaceholder(issuer.hostname)) {
       errors.push('IDENTITY_ISSUER must be a canonical HTTPS URL without credentials, query or fragment.');
     }
   } catch {
     errors.push('IDENTITY_ISSUER must be a valid HTTPS URL.');
   }
   const audiences = String(env.IDENTITY_TOKEN_AUDIENCES ?? '').split(',').map(value => value.trim()).filter(Boolean);
-  if (!audiences.length) errors.push('IDENTITY_TOKEN_AUDIENCES must contain at least one configured audience.');
+  if (!audiences.length || audiences.some(isPlaceholder)) errors.push('IDENTITY_TOKEN_AUDIENCES must contain real, non-placeholder audience values.');
 
   if (env.IDENTITY_STAGING_DURABLE === 'true') {
     const durable = validateDurableStagingEnvironment(env);
@@ -134,7 +134,7 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
   const production = env.NODE_ENV === 'production';
   if (!production && env.NODE_ENV !== 'staging') errors.push('Set NODE_ENV=staging or production.');
   if (production) {
-    if (env.IDENTITY_PRODUCTION_RELEASE_APPROVED !== 'true') errors.push('Production requires IDENTITY_PRODUCTION_RELEASE_APPROVED=true.');
+    if (env.IDENTITY_PRODUCTION_RELEASE_APPROVED !== 'true') errors.push('Production requires IDENTITY_PRODUCTION_RELEASE_APPROVED=true.');\n    if (isPlaceholder(env.IDENTITY_PRODUCTION_RELEASE_ID)) errors.push('Production release ID must not be a placeholder.');
     if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(env.IDENTITY_PRODUCTION_RELEASE_ID ?? '')) errors.push('Production requires a valid IDENTITY_PRODUCTION_RELEASE_ID.');
     if (env.IDENTITY_AUTHORITY === 'metadusk') errors.push('Production delegated profile cannot use first-party Metadusk identity authority.');
     for (const name of ['DATABASE_URL','IDENTITY_DATABASE_URL','IDENTITY_CUSTOMER_DATABASE_URL','TRADEMATE_IDENTITY_DATABASE_URL']) {
@@ -175,12 +175,12 @@ export function validateSelfHostedEnvironment(env = process.env, nodeVersion = p
     } catch { errors.push(name + ' must be a valid HTTPS URL.'); }
   };
   const requireSecret = (name, value, minimum = 32) => {
-    if (typeof value !== 'string' || value.length < minimum || value.length > 4096) errors.push(name + ' must be injected from the approved secret manager.');
+    if (typeof value !== 'string' || value.length < minimum || value.length > 4096 || isPlaceholder(value)) errors.push(name + ' must be a real value injected from the approved secret manager.');
   };
   if (env.IDENTITY_CUSTOMER_PROVIDER_MODULE === 'builtin:oidc') {
     requireHttpsUrl('IDENTITY_OIDC_ISSUER', env.IDENTITY_OIDC_ISSUER);
     requireHttpsUrl('IDENTITY_OIDC_REDIRECT_URI', env.IDENTITY_OIDC_REDIRECT_URI);
-    if (typeof env.IDENTITY_OIDC_CLIENT_ID !== 'string' || !env.IDENTITY_OIDC_CLIENT_ID || env.IDENTITY_OIDC_CLIENT_ID.length > 256) errors.push('IDENTITY_OIDC_CLIENT_ID is required.');
+    if (typeof env.IDENTITY_OIDC_CLIENT_ID !== 'string' || !env.IDENTITY_OIDC_CLIENT_ID || env.IDENTITY_OIDC_CLIENT_ID.length > 256 || isPlaceholder(env.IDENTITY_OIDC_CLIENT_ID)) errors.push('IDENTITY_OIDC_CLIENT_ID is required.');
     requireSecret('IDENTITY_OIDC_CLIENT_SECRET', env.IDENTITY_OIDC_CLIENT_SECRET, 1);
     const key = env.IDENTITY_OIDC_SESSION_ENCRYPTION_KEY;
     const decoded = typeof key === 'string' ? Buffer.from(key, 'base64url') : Buffer.alloc(0);
