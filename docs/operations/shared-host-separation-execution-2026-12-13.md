@@ -140,3 +140,12 @@ The new DII VPC intentionally has no NAT Gateway or Internet Gateway. It also ha
 - pull its application and connector images from a registry.
 
 The image and token deployment assets are now prepared, but the host cannot be bootstrapped safely under the current network boundary without either pre-baking all required components and separately handling secret retrieval, or adding private AWS service endpoints / another approved egress mechanism. Paid endpoints or NAT are not created because recurring cost has not been approved. No EC2 instance, endpoint, image registry, tunnel route, Worker, DNS record or production workload was provisioned or changed.
+
+
+## Provider egress gate discovered — 2026-12-13
+
+Added `docs/operations/DII-PRODUCTION-NETWORK-EGRESS-REQUIREMENTS.md`.
+
+The live DII security group is correctly restricted to Cloudflare tunnel TCP/UDP 7844, but this is not enough for the delegated DII process itself to reach its customer OIDC provider, metadata API, remote signer, Redis/Valkey rate limiter, or optional email API. It also cannot reach SSM, Secrets Manager, or a container registry through the current egress policy.
+
+No provider endpoints or stable destination CIDRs have been qualified yet. Do not broaden egress to all IPv4/IPv6 destinations. The deployment remains blocked until exact endpoint destinations and an approved management/image bootstrap path are available. Any approved egress expansion must be explicit and added to the VPC verifier's expected rules before rollout.
