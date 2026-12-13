@@ -100,7 +100,7 @@ test('DII SDK manages applications, organisation members and service identities'
  const client=new DiiClient({baseUrl:'https://identity.example',getAccessToken:()=>token,fetcher:async(input,init)=>{
   const url=new URL(String(input)),path=url.pathname; calls.push({path,method:init.method,body:init.body});
   if(path.endsWith('/scopes'))return new Response(JSON.stringify({application:{id:'mdi_app_'+'a'.repeat(32),scopes:['openid']},serviceIdentity:{id:'svc-1',scopes:['organisation:read']}}),{status:200});
-  if(path.endsWith('/secret/rotate'))return new Response(JSON.stringify({application:{id:'app-1'},clientSecret:'rotated-secret'}),{status:200});
+  if(path.startsWith('/v1/applications/')&&path.endsWith('/secret/rotate'))return new Response(JSON.stringify({application:{id:'app-1'},clientSecret:'rotated-secret'}),{status:200});
   if(path.endsWith('/members')&&init.method==='GET')return new Response(JSON.stringify({members:[{identityId:'mdi_identity_1',role:'member'}]}),{status:200});
   if(path.endsWith('/members')&&init.method==='POST')return new Response(JSON.stringify({membership:{identityId:'mdi_identity_2',role:'admin'}}),{status:201});
   if(path.includes('/members/')&&init.method==='PATCH')return new Response(JSON.stringify({membership:{identityId:'mdi_identity_2',role:'owner'}}),{status:200});
@@ -124,7 +124,7 @@ test('DII SDK manages applications, organisation members and service identities'
  await client.updateServiceIdentityScopes({organisationId:orgId,serviceIdentityId:'svc-1',scopes:['organisation:read']});
  const rotatedService=await client.rotateServiceIdentitySecret(orgId,'svc-1');\n assert.equal(rotatedService.clientSecret,'rotated');
  await client.revokeServiceIdentity(orgId,'svc-1');
- assert.equal(calls.length,11);
+ assert.equal(calls.length,12);
  assert.equal(calls[0].path,`/v1/applications/${appId}/scopes`);
  assert.equal(calls[4].method,'GET');
 });
