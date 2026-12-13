@@ -165,8 +165,9 @@ export async function qualifyDiiProviderEgress({
   ]) {
     const url = parseHttpsUrl(raw, name, { originOnly: true });
     const addresses = await resolvePublicIpv6(url.hostname, resolver);
-    endpoints.push({ name, hostname: url.hostname, port: 443, ipv6: addresses });
-    addRules(rules, name, url.hostname, 443, addresses);
+    const port = Number(url.port || 443);
+    endpoints.push({ name, hostname: url.hostname, port, ipv6: addresses });
+    addRules(rules, name, url.hostname, port, addresses);
   }
 
   let redis;
