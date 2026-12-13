@@ -9,6 +9,7 @@
 - Persona sandbox integration is complete (user-confirmed); do not repeat it.
 - Smile ID is excluded from the current launch scope.
 - The dedicated Cloudflare DII signer Worker is already configured; do not reopen key provisioning.
+- DII transactional email uses Resend through the existing Cloudflare relay, not AWS SES. The Resend API key belongs only in the Cloudflare Worker secret; the DII process must not call Resend directly. Verify the sender domain and active Worker version before enabling first-party email delivery.
 - The current evidence-backed route, Worker, CI and runtime status is recorded in [DII and MTS Launch Readiness Evidence — 2026-12-12](../release/CURRENT-LAUNCH-EVIDENCE-2026-12-12.md).
 - The 2026-12-12 read-only snapshot found the active email relay stale and test-only, and AWS runtime verification was blocked by the connected role's Organizations SCP. PR #229 now hardens the Resend relay source, but this is not evidence of a deployed Worker. DII production startup remains fail-closed; MTS production verification remains separately disabled. No production deployment or activation is authorized by this roadmap.
 - Initial DII launch uses the delegated-production profile. Metadusk first-party identity authority/account lifecycle and its PostgreSQL-coupled account-security implementation are deferred; that separate profile gap is not a blocker to the delegated-only launch.
