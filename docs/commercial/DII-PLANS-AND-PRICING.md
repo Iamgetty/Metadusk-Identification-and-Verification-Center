@@ -1,0 +1,97 @@
+# DII plans, pricing and commercial entitlements
+
+**Status:** commercial architecture defined; prices, allowances, billing provider and launch availability require approval. This document does not authorize charging customers or activating MIS.
+
+## 1. Commercial model
+
+DII is one product with three selectable installation modes. Each mode maps to a distinct plan because the persistence responsibility, supported capabilities and operating costs differ.
+
+Use a subscription (monthly or annual) with clearly disclosed usage allowances. Usage-based charges may be added only for defined, measurable billable activity. Do not charge for internal health checks, retries, maintenance, failed requests caused by DII, or customer-owned infrastructure.
+
+The machine-readable plan catalogue is `apps/identity-core/config/commercial-plans.json`. It is a product/commercial definition, not a payment processor integration. All prices and quantitative allowances are intentionally unset until approved.
+
+## 2. Plans
+
+### DII Standalone — entry
+
+- Database-free installation with built-in runtime components.
+- Single-instance volatile identity/session state.
+- No durable identity/session persistence, OAuth/OIDC token issuance, JWKS publication or federation in this mode.
+- Clearly disclose that restart or replacement loses volatile state.
+- Do not market it as durable production identity infrastructure.
+- Price should be the lowest tier because Metadusk does not operate a durable persistence service for this deployment.
+
+### DII Customer Database — professional
+
+- Customer connects a PostgreSQL database they own and control.
+- DII package includes the supported driver, adapters, versioned schema/migration bundle, preflight validation and conformance tooling.
+- Durable capabilities are available only where the selected adapters pass qualification.
+- Customer is responsible for database hosting, credentials, schema application, backups, retention, access policy, availability and recovery.
+- Price DII licensing and defined DII usage. Do not bundle or charge for database hosting that Metadusk does not provide.
+
+### DII with Metadusk MIS — premium, future
+
+- MIS is the future managed persistence/data-management option.
+- MIS is under development and is not available for sale or production selection.
+- The installer may show this option as **Coming soon**, with no activation, endpoint configuration or checkout.
+- Before pricing or launch, qualify the DII adapter and define storage, operation, availability, recovery, retention, support and service-level costs.
+- MIS is not a DII launch dependency.
+
+## 3. Pricing dimensions
+
+The initial commercial structure should support:
+
+1. **Subscription:** monthly and annual billing, with annual discount only after commercial approval.
+2. **Monthly active identities:** distinct identities completing an authenticated or identity-management action in the billing month.
+3. **Billable identity operations:** explicitly enumerated lifecycle/security operations. Exclude health checks, internal retries and maintenance.
+4. **Managed storage:** applicable only to the future MIS-managed plan, not customer-owned databases or standalone volatile memory.
+
+Each plan must define included allowances, measurement windows, overage rates, alerts and any hard caps before checkout is enabled. No surprise overages and no silent plan upgrades.
+
+## 4. Global pricing and tax
+
+- Use USD as the initial catalogue reference currency.
+- Add local currencies only when supported by the payment provider and approved finance/tax rules.
+- Show the currency, billing interval, included usage, overage policy, taxes and renewal terms before payment.
+- Calculate applicable taxes and regional pricing at checkout; do not hardcode a Nigeria-only price or market assumption.
+- Keep prices in server-controlled commercial configuration, not in installer source code or customer-editable environment files.
+
+## 5. Installer and entitlement behavior
+
+The installer must present the three technical modes and their commercial plans together:
+
+| Installation mode | Plan | Selection behavior |
+|---|---|---|
+| Standalone | DII Standalone | Selectable subject to release approval; disclose non-durability and disabled protocol features. |
+| Customer-owned PostgreSQL | DII Customer Database | Selectable only after the database adapter and required features are qualified. |
+| Metadusk MIS | DII with Metadusk MIS | Coming soon; disabled until MIS and the DII adapter are released and qualified. |
+
+The installer must not collect payment credentials or create a subscription. Checkout and subscription management belong to a separate billing boundary.
+
+At activation, the commercial entitlement and technical runtime configuration must both be validated:
+- A paid entitlement cannot enable a runtime feature that the selected persistence mode does not support.
+- A runtime mode cannot be enabled merely because a customer has a subscription to a different plan.
+- A plan change requires explicit customer consent.
+- A persistence-mode change requires a reviewed migration/cutover plan; changing one environment variable must never switch a live tenant's data authority.
+- If billing authority is unavailable, follow the documented subscription grace/suspension policy; never corrupt or delete customer identity data as a billing enforcement mechanism.
+
+## 6. Approval gates before charging
+
+Do not enable checkout or represent prices as approved until Metadusk has approved:
+- Exact monthly and annual prices by plan and currency.
+- Included active identities and billable operation allowances.
+- Overage rates, caps, alerts and grace periods.
+- Payment provider, invoicing, refunds, cancellation and tax handling.
+- Trial policy, if any.
+- Enterprise pricing and support/SLA commitments.
+- Privacy, retention and metering data minimization.
+
+MIS additionally requires a released and qualified MIS service and adapter before it can be sold.
+
+## 7. Non-goals
+
+- No price points or usage limits are invented in this version.
+- No payment gateway, checkout, subscription database, billing webhook or invoice workflow is implemented here.
+- No customer database is provisioned by Metadusk through this commercial definition.
+- No MIS runtime dependency, endpoint, secret or deployment resource is introduced.
+- No production infrastructure or customer data is changed.
