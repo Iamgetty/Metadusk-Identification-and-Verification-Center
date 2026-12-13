@@ -130,15 +130,13 @@ IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true
 The PostgreSQL URL, OIDC client secret, encryption key, KMS identifiers, Redis URL and HMAC key must be supplied through the customer's secret manager at deployment time. Never commit real values. Provider conformance must be run against isolated synthetic staging resources before the providers are qualified. Unit tests and a green CI run do not constitute real-provider qualification.
 
 
-## 9. First-party email delivery providers
+## 9. First-party email delivery
 
-Email delivery is an optional first-party capability; it is not a dependency of the delegated-OIDC DII launch profile. Configure `IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE` with one of the supported built-ins:
+Email delivery is optional and is not a dependency of the delegated-OIDC DII launch profile. The current first-party integration uses `builtin:cloudflare-relay` only. DII sends to the fixed Cloudflare relay endpoint; the Resend API key is held exclusively as the Cloudflare Worker secret `RESEND_API_KEY`. Do not configure a Resend API key in the DII process or host, and do not select `builtin:resend` or `builtin:aws-ses`: those direct provider modules are not part of the current runtime.
 
-- `builtin:cloudflare-relay` for the configured Metadusk relay.
-- `builtin:resend` for the Resend API.
-- `builtin:aws-ses` for AWS SES v2.
+The Worker requires an explicit `DII_EMAIL_FROM` sender in the `Metadusk Identity <address@verified-domain>` format. The domain must be verified with Resend before live delivery. DII's signed relay assertion binds the SHA-256 digest of the exact serialized request body; the Worker verifies it before forwarding. This protects recipient and message content from modification. The Worker also applies Resend idempotency for safe retries.
 
-For AWS SES, set `AWS_REGION` and `IDENTITY_EMAIL_FROM`. The sender must be verified in SES. In production, use an isolated ECS task role and the ECS container credential endpoint; static AWS access keys are rejected and the provider never falls back to EC2 instance metadata. The provider signs SES requests with SigV4, sends only account-security messages, and exposes a non-sending account health check. No AWS resources, sender identities or IAM policies are created by DII.
+Source configuration and CI validation do not prove the live Worker version, bindings, sender-domain verification, or end-to-end delivery. Verify those through authorized read-only release evidence; deploy only through a separately approved release.
 
 ## 10. First-party durable DII staging profile
 
