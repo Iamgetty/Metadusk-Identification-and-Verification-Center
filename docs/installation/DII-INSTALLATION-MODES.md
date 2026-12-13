@@ -4,13 +4,13 @@ DII is one product with three selectable deployment modes. Customers select a mo
 
 ## 1. Standalone DII — no database
 
-**Current qualification status:** the core supports its in-memory repositories, but the dedicated production installation/release profile for standalone mode is not yet complete. Treat this mode as development, sandbox or explicitly non-durable use until its production startup guard, rate controls and security conformance are implemented and tested. Do not mistake the existing delegated-production profile for this mode; that profile still requires its configured OIDC and durable state providers.
+**Implementation status:** an explicit `standalone` production profile now has a release-gated startup preflight, managed signing requirement, bounded built-in process-local rate limiter, single-instance acknowledgement and non-durability acknowledgement. Its dedicated environment template and installation guide are in `apps/identity-core/deploy/`. It remains subject to exact-head CI and security review before release approval.
 
 - No customer database connection is configured.
 - DII uses its built-in in-memory identity/session and registry implementations.
 - This is a single-instance, non-durable mode: process restart or replacement loses local identities, sessions, OAuth state, application registrations and other in-memory records.
 - Do not use this mode where durable account lifecycle, cross-instance sessions, revocation guarantees, recovery or audit retention are required.
-- The target production runtime must fail closed or return an explicit unavailable/not-configured response for features whose security contract requires durable shared state. It must not silently claim that process memory is durable.
+- The runtime must never represent this process-local state as durable. Features that require configured external delivery or durable authority must remain unavailable; the built-in local repositories are explicitly volatile.
 - Signing remains through the approved managed signing provider in production. Edge protections must be configured at the deployment boundary.
 
 ## 2. DII with a customer-owned PostgreSQL database
