@@ -113,7 +113,7 @@ test('OIDC provider uses authorization code PKCE, nonce validation and customer-
       revocation_endpoint: issuer + '/revoke', response_types_supported: ['code'],
       code_challenge_methods_supported: ['S256'],
     }), { status: 200, headers: { 'content-type': 'application/json' } });
-    if (url === issuer + '/jwks') return new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'signing-key-1', use: 'sig', alg: 'RS256' }] }), { status: 200 });
+    if (url === issuer + '/jwks') return new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'signing-key-1', use: 'sig', alg: 'RS256' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
     if (url === issuer + '/token') {
       const form = new URLSearchParams(options.body);
       assert.equal(form.get('grant_type'), 'authorization_code');
@@ -122,11 +122,11 @@ test('OIDC provider uses authorization code PKCE, nonce validation and customer-
       const claims = b64(JSON.stringify({ iss: issuer, aud: 'client-1', sub: 'oidc-subject-1', exp: now + 600, iat: now, auth_time: now, nonce: expectedNonce }));
       const input = header + '.' + claims;
       const signature = b64(signBytes('RSA-SHA256', Buffer.from(input), privateKey));
-      return new Response(JSON.stringify({ token_type: 'Bearer', access_token: 'opaque-customer-access-token', expires_in: 300, id_token: input + '.' + signature }), { status: 200 });
+      return new Response(JSON.stringify({ token_type: 'Bearer', access_token: 'opaque-customer-access-token', expires_in: 300, id_token: input + '.' + signature }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
     if (url === issuer + '/userinfo') {
       assert.equal(options.headers.authorization, 'Bearer opaque-customer-access-token');
-      return new Response(JSON.stringify({ sub: 'oidc-subject-1', email: 'user@example.test', name: 'OIDC User' }), { status: 200 });
+      return new Response(JSON.stringify({ sub: 'oidc-subject-1', email: 'user@example.test', name: 'OIDC User' }), { status: 200, headers: { 'content-type': 'application/json' } });
     }
     if (url === issuer + '/revoke') return new Response(null, { status: 200 });
     throw new Error('Unexpected OIDC URL');
