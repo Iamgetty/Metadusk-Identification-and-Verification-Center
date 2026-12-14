@@ -345,8 +345,15 @@ function validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerU
     if (relay.protocol !== 'https:' || !relay.hostname || relay.pathname !== '/send' || relay.username || relay.password || relay.search || relay.hash) errors.push('IDENTITY_EMAIL_RELAY_URL must be the HTTPS Cloudflare relay /send endpoint.');
   } catch { errors.push('IDENTITY_EMAIL_RELAY_URL must be a valid HTTPS Cloudflare relay endpoint.'); }
   for (const name of ['IDENTITY_AWS_WORKLOAD_ISSUER','IDENTITY_AWS_WORKLOAD_SIGNING_PRIVATE_KEY_FILE','IDENTITY_AWS_WORKLOAD_ACCESS_AUD','IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT']) if (typeof env[name] !== 'string' || !env[name].trim()) errors.push(name + ' is required for workload-identity email delivery.');
+  if (typeof env.IDENTITY_AWS_WORKLOAD_SIGNING_PRIVATE_KEY_FILE === 'string' && !isAbsolute(env.IDENTITY_AWS_WORKLOAD_SIGNING_PRIVATE_KEY_FILE)) errors.push('IDENTITY_AWS_WORKLOAD_SIGNING_PRIVATE_KEY_FILE must be an absolute protected file path.');
+  if (typeof env.IDENTITY_AWS_WORKLOAD_ACCESS_AUD === 'string' && !/^[A-Za-z0-9_-]{32,128}$/.test(env.IDENTITY_AWS_WORKLOAD_ACCESS_AUD)) errors.push('IDENTITY_AWS_WORKLOAD_ACCESS_AUD must be a 32 to 128 character base64url audience.');
+  let workloadIssuer = null;
+  if (env.IDENTITY_AWS_WORKLOAD_ISSUER) {
+    try { workloadIssuer = new URL(env.IDENTITY_AWS_WORKLOAD_ISSUER); if (workloadIssuer.protocol !== 'https:' || workloadIssuer.username || workloadIssuer.password || workloadIssuer.pathname !== '/aws-email-oidc' || workloadIssuer.search || workloadIssuer.hash) errors.push('IDENTITY_AWS_WORKLOAD_ISSUER must be the canonical HTTPS /aws-email-oidc issuer.'); }
+    catch { errors.push('IDENTITY_AWS_WORKLOAD_ISSUER must be a valid HTTPS URL.'); }
+  }
   if (env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT) {
-    try { const u = new URL(env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT); if (u.protocol !== 'https:' || u.username || u.password || u.hash) errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must use HTTPS.'); }
+    try { const u = new URL(env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT); if (u.protocol !== 'https:' || u.username || u.password || u.pathname !== '/aws-email-oidc/token' || u.search || u.hash || (workloadIssuer && u.origin !== workloadIssuer.origin)) errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must be the matching HTTPS /aws-email-oidc/token endpoint.'); }
     catch { errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must be a valid HTTPS URL.'); }
   }
   if (env.IDENTITY_CUSTOMER_PROVIDER_MODULE || env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE || env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE || env.IDENTITY_CUSTOMER_TENANT_ID) errors.push('First-party production cannot load delegated customer identity or metadata authority adapters.');
