@@ -485,7 +485,7 @@ The owner confirmed that DII must launch with **both** delegated identity and fi
 - Requires known runner IDs, UUID run IDs, recognized per-runner check IDs and boolean results. Missing evidence remains incomplete; unmapped capabilities are explicit.
 - Output is redacted and marked `evidenceAuthenticated: false`; observed passes are `observed-pass-unverified`. The normalizer does not execute runners or establish provenance and cannot qualify production.
 - Added focused tests and `npm run conformance:storage-mode-evidence`.
-- Registration, proofing, identity lifecycle, session expiry, audit/history, privacy export and privacy deletion remain unmapped. Interactive OIDC output also needs a common run-ID/check-object envelope.
+- Registration, proofing, identity lifecycle, session expiry, audit/history, privacy export and privacy deletion remain unmapped. The interactive OIDC runner output has since been standardized and mapped; it remains an explicitly approved staging/test operation.
 - No provider, database, infrastructure or live identity processing was activated.
 
 
