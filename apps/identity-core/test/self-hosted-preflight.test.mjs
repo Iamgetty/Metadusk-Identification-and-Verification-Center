@@ -8,6 +8,9 @@ import { validateSelfHostedEnvironment } from '../scripts/self-hosted-preflight.
 const root = resolve(new URL('..', import.meta.url).pathname);
 const provider = resolve(root, 'src/customer-identity-provider.mjs');
 const databaseAuth = resolve(root, 'src/customer-database-authentication.mjs');
+const trademateDatabaseAuth = resolve(root, 'adapters/trademate-customer-database-auth.mjs');
+const trademateMetadata = resolve(root, 'src/trademate-postgres-metadata-store.mjs');
+const trademateRateLimiter = resolve(root, 'src/trademate-postgres-rate-limiter.mjs');
 const metadata = resolve(root, 'src/customer-metadata-store.mjs');
 const signing = resolve(root, 'src/managed-signing-key-store.mjs');
 const limiter = resolve(root, 'src/runtime-readiness.mjs');
@@ -379,6 +382,47 @@ test('delegated production preflight requires explicit release identity and appr
 
 test('delegated production preflight accepts the explicit database-free customer-provider profile', () => {
   assert.deepEqual(validate(validDelegatedProductionEnvironment(), '24.0.0'), { ok: true, errors: [] });
+});
+
+test('delegated production preflight accepts TradeMate customer-owned PostgreSQL authority with KMS workload signing', () => {
+  const workloadKid = 'aws-email-' + 'a'.repeat(24);
+  const env = validDelegatedProductionEnvironment({
+    IDENTITY_CUSTOMER_PROVIDER_MODULE: '',
+    IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: trademateDatabaseAuth,
+    IDENTITY_CUSTOMER_TENANT_ID: 'trademate-staging',
+    IDENTITY_CUSTOMER_METADATA_STORE_MODULE: trademateMetadata,
+    IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: trademateRateLimiter,
+    IDENTITY_SIGNING_KEY_PROVIDER_MODULE: 'builtin:aws-kms',
+    IDENTITY_KMS_TENANT_ID: 'trademate-production',
+    IDENTITY_KMS_KEY_NAMESPACE: 'trademate-production',
+    IDENTITY_KMS_ACTIVE_KEY_ID: '00000000-0000-0000-0000-000000000001',
+    IDENTITY_KMS_NEXT_KEY_ID: '00000000-0000-0000-0000-000000000002',
+    IDENTITY_KMS_VERIFY_KEY_IDS: '00000000-0000-0000-0000-000000000001,00000000-0000-0000-0000-000000000002',
+    IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN: 'arn:aws:iam::661406600284:role/MetaduskDIIProductionKmsSigningRole',
+    IDENTITY_KMS_STS_PROXY_URL: 'http://dii-db-egress:8443/sts/AssumeRoleWithWebIdentity',
+    IDENTITY_KMS_API_PROXY_URL: 'http://dii-db-egress:8443/kms',
+    AWS_REGION: 'eu-north-1',
+    AWS_EC2_METADATA_DISABLED: 'true',
+    AWS_USE_DUALSTACK_ENDPOINT: 'true',
+    IDENTITY_AWS_WORKLOAD_ISSUER: 'https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc',
+    IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT: 'https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token',
+    IDENTITY_AWS_WORKLOAD_ACCESS_AUD: 'a'.repeat(32),
+    IDENTITY_AWS_WORKLOAD_ACCESS_KEYS_URL: 'http://dii-email-egress:8080/access/certs',
+    IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL: 'http://dii-db-egress:8443/oidc/sign',
+    IDENTITY_AWS_WORKLOAD_KMS_KEY_ID: '00000000-0000-0000-0000-000000000003',
+    IDENTITY_AWS_WORKLOAD_KMS_KID: workloadKid,
+    IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON: JSON.stringify({ keys: [{
+      kty: 'EC', crv: 'P-384', x: 'A'.repeat(64), y: 'A'.repeat(64),
+      use: 'sig', alg: 'ES384', kid: workloadKid,
+    }] }),
+    TRADEMATE_IDENTITY_DATABASE_URL: 'postgresql://trademate_identity_login:synthetic@dii-db-egress:5432/trademate',
+    TRADEMATE_IDENTITY_PGSSLMODE: 'verify-full',
+    TRADEMATE_IDENTITY_PGSSL_SERVERNAME: 'trademate-db.cnoaequa8k6z.eu-north-1.rds.amazonaws.com',
+    TRADEMATE_IDENTITY_PGSSLROOTCERT: '/etc/metadusk-dii/certs/rds-global-bundle.pem',
+    IDENTITY_CUSTOMER_TOTP_ENCRYPTION_KEY: 'a'.repeat(64),
+    TRADEMATE_IDENTITY_RATE_LIMIT_HMAC_KEY: 'A'.repeat(43),
+  });
+  assert.deepEqual(validate(env, '24.0.0'), { ok: true, errors: [] });
 });
 
 test('delegated production preflight rejects first-party authority, databases and local fallback profiles', () => {
