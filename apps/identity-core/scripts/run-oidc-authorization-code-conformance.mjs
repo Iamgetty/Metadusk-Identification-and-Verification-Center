@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { randomUUID } from 'node:crypto';
 import { createPostgresCustomerMetadataStore } from '../src/postgres-customer-metadata-store.mjs';
 import { createOidcAuthorizationCodeProvider } from '../src/oidc-authorization-code-provider.mjs';
 
@@ -8,6 +9,7 @@ function requireEnv(name) {
   return value.trim();
 }
 async function main() {
+  const runId = randomUUID();
   const env = process.env;
   if (!['staging','test'].includes(env.NODE_ENV) || env.IDENTITY_OIDC_CONFORMANCE_APPROVED !== 'true' ||
       env.IDENTITY_OIDC_ALLOW_LOOPBACK_REDIRECT !== 'true') {
@@ -90,11 +92,20 @@ async function main() {
     await metadata.oauthState.deleteOidcIdentity(expectedSubject);
     verifiedSubject = null;
     process.stdout.write(JSON.stringify({
-      status: 'passed',
-      provider: 'oidc-authorization-code-pkce',
-      tenantId,
-      checks: ['authorization-code', 'pkce-s256', 'state-single-use', 'nonce', 'id-token-signature', 'userinfo-subject', 'durable-session', 'session-revocation'],
-    }, null, 2) + '\n');
+      runId,
+      runnerContractVersion: '1.0.0',
+      passed: true,
+      checks: [
+        'authorization-code',
+        'pkce-s256',
+        'state-single-use',
+        'nonce',
+        'id-token-signature',
+        'userinfo-subject',
+        'durable-session',
+        'session-revocation',
+      ].map(id => ({ id, passed: true })),
+    }, null, 2) + '\\n');
   } finally {
     if (callbackTimer) clearTimeout(callbackTimer);
     if (server?.listening) await new Promise(resolve => server.close(resolve));
@@ -104,7 +115,7 @@ async function main() {
     await metadata.close();
   }
 }
-main().catch(error => {
-  process.stderr.write(JSON.stringify({ status: 'failed', error: error.message }) + '\n');
+main().catch(() => {
+  process.stderr.write(JSON.stringify({ status: 'failed', error: 'OIDC conformance failed; inspect redacted provider logs.' }) + '\n');
   process.exitCode = 1;
 });
