@@ -261,6 +261,15 @@ test('first-party production preflight rejects local database, insecure relay an
 });
 
 
+test('first-party production preflight rejects connection-string TLS overrides',()=>{
+ for (const option of ['sslmode=disable','sslmode=require','sslrootcert=%2Ftmp%2Fca.pem','sslcert=%2Ftmp%2Fclient.pem','sslkey=%2Ftmp%2Fclient.key','sslpassword=secret']) {
+  const r=validate(validFirstPartyProductionEnvironment({
+   IDENTITY_CUSTOMER_DATABASE_URL:'postgresql://runtime:secret@db.customer.internal:5432/dii_identity?'+option,
+  }));
+  assert.ok(r.errors.some(e=>e.includes('must not contain')&&e.includes(option.split('=')[0])),option);
+ }
+});
+
 test('first-party production preflight rejects staging profiles and database URL aliases',()=>{
  const r=validate(validFirstPartyProductionEnvironment({
   IDENTITY_STAGING_DURABLE:'true',
