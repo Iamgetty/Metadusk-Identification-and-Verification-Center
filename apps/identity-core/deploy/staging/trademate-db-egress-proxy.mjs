@@ -69,7 +69,7 @@ export function createTradeMateDbEgressProxy({ env = process.env, fetchImpl = gl
       headers, signal: AbortSignal.timeout(2000), redirect: 'error',
     });
     if (!roleResponse.ok) throw new Error('DII instance profile role is unavailable.');
-    const role = (await roleResponse.text()).trim().split('\\n')[0];
+    const role = (await roleResponse.text()).trim().split('\n')[0];
     if (!/^[A-Za-z0-9+=,.@_-]{1,256}$/.test(role)) throw new Error('DII instance profile role name is invalid.');
     const credentialsResponse = await fetchImpl(base + '/meta-data/iam/security-credentials/' + encodeURIComponent(role), {
       headers, signal: AbortSignal.timeout(2000), redirect: 'error',
@@ -98,7 +98,7 @@ export function createTradeMateDbEgressProxy({ env = process.env, fetchImpl = gl
     const endpoint = 'https://' + host + '/';
     const body = JSON.stringify(input);
     const payloadHash = sha256(body);
-    const amzDate = new Date().toISOString().replace(/[:-]|\\.\\d{3}/g, '');
+    const amzDate = new Date().toISOString().replace(/[:-]|\.\d{3}/g, '');
     const dateStamp = amzDate.slice(0, 8);
     const headers = {
       host,
@@ -109,10 +109,10 @@ export function createTradeMateDbEgressProxy({ env = process.env, fetchImpl = gl
       'x-amz-security-token': credentials.sessionToken,
     };
     const signedHeaders = Object.keys(headers).sort().join(';');
-    const canonicalHeaders = Object.keys(headers).sort().map(key => key + ':' + String(headers[key]).trim() + '\\n').join('');
-    const canonicalRequest = 'POST\\n/\\n\\n' + canonicalHeaders + '\\n' + signedHeaders + '\\n' + payloadHash;
+    const canonicalHeaders = Object.keys(headers).sort().map(key => key + ':' + String(headers[key]).trim() + '\n').join('');
+    const canonicalRequest = 'POST\n/\n\n' + canonicalHeaders + '\n' + signedHeaders + '\n' + payloadHash;
     const scope = dateStamp + '/' + region + '/kms/aws4_request';
-    const stringToSign = 'AWS4-HMAC-SHA256\\n' + amzDate + '\\n' + scope + '\\n' + sha256(canonicalRequest);
+    const stringToSign = 'AWS4-HMAC-SHA256\n' + amzDate + '\n' + scope + '\n' + sha256(canonicalRequest);
     const kDate = hmac('AWS4' + credentials.secretAccessKey, dateStamp);
     const kRegion = hmac(kDate, region);
     const kService = hmac(kRegion, 'kms');
