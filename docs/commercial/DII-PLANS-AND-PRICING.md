@@ -112,3 +112,7 @@ The selector reads the versioned commercial catalogue and returns a machine-read
 Only plans whose catalogue availability is explicitly approved for selection can be selected. Customer Database and MIS remain visible in the catalogue but fail closed until their commercial release status is approved. MIS remains unavailable while its implementation and adapter qualification are incomplete.
 
 The selector's output is not a billing entitlement or proof of a paid subscription. A future installer must verify a server-issued entitlement separately before provisioning a commercial deployment.
+
+## Entitlement enforcement boundary
+
+The future server-side entitlement trust and verification contract is documented in [DII entitlement verification](./DII-ENTITLEMENT-VERIFICATION-CONTRACT.md). DII currently has no commercial entitlement issuer or trusted commercial signing key, so plan selection is not proof of payment and cannot unlock paid capabilities. Do not accept client-supplied plan IDs or environment variables as entitlements. Runtime enforcement remains disabled until the commercial authority, key custody/rotation, tenant mapping, revocation and usage-counter authority are approved.
