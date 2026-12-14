@@ -54,7 +54,7 @@ test('DII workload OIDC signer uses the instance profile and dual-stack KMS endp
     }
     if (target.endsWith('/latest/meta-data/iam/security-credentials/MetaduskDIIProductionRuntimeRole')) {
       return Response.json({
-        AccessKeyId: 'ASIAEXAMPLEACCESSKEY',
+        AccessKeyId: 'SYNTHETIC-NOT-AWS-ACCESS-KEY',
         SecretAccessKey: 'synthetic-secret-key',
         Token: 'synthetic-instance-session-token',
         Expiration: new Date(Date.now() + 3600_000).toISOString(),
