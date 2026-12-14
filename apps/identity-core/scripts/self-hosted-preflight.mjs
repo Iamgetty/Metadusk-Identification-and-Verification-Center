@@ -72,7 +72,7 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
   if (env.IDENTITY_STAGING_DURABLE === 'true' || env.IDENTITY_STAGING_EPHEMERAL_PREVIEW === 'true') errors.push('Staging runtime profiles cannot be enabled in delegated production.');
   const hasOidcProvider = typeof env.IDENTITY_CUSTOMER_PROVIDER_MODULE === 'string' && env.IDENTITY_CUSTOMER_PROVIDER_MODULE.trim() !== '';
   const hasDatabaseAuthProvider = typeof env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE === 'string' && env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE.trim() !== '';
-  if (!hasOidcProvider || hasDatabaseAuthProvider) errors.push('Delegated production requires exactly one customer OIDC identity provider; database-auth adapters are not part of the DII launch profile.');
+  if (hasOidcProvider === hasDatabaseAuthProvider) errors.push('Delegated production requires exactly one customer authority provider: OIDC or customer database authentication.');
   if (env.IDENTITY_CUSTOMER_PROVIDER_MODULE === 'builtin:oidc') {
     for (const name of ['IDENTITY_OIDC_ISSUER', 'IDENTITY_OIDC_CLIENT_ID', 'IDENTITY_OIDC_CLIENT_SECRET', 'IDENTITY_OIDC_REDIRECT_URI', 'IDENTITY_OIDC_SESSION_ENCRYPTION_KEY']) {
       if (typeof env[name] !== 'string' || !env[name].trim()) errors.push(name + ' is required by the delegated OIDC identity provider.');
@@ -120,6 +120,87 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
   if (!audiences.length) errors.push('IDENTITY_TOKEN_AUDIENCES must contain at least one configured audience.');
   if (hasOidcProvider) validateTrustedModulePath(errors, 'IDENTITY_CUSTOMER_PROVIDER_MODULE', env.IDENTITY_CUSTOMER_PROVIDER_MODULE, trustedOwnerUid, ['builtin:oidc']);
   if (hasDatabaseAuthProvider) validateTrustedModulePath(errors, 'IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE', env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE, trustedOwnerUid);
+  if (hasDatabaseAuthProvider) {
+    try {
+      const databaseUrl = new URL(env.TRADEMATE_IDENTITY_DATABASE_URL ?? '');
+      if (!['postgres:', 'postgresql:'].includes(databaseUrl.protocol) ||
+          databaseUrl.hostname !== 'dii-db-egress' || databaseUrl.port !== '5432' ||
+          databaseUrl.pathname !== '/trademate' || databaseUrl.username !== 'trademate_identity_login' ||
+          !databaseUrl.password || databaseUrl.search || databaseUrl.hash) {
+        errors.push('TRADEMATE_IDENTITY_DATABASE_URL must use the fixed private DII-to-TradeMate PostgreSQL egress endpoint.');
+      }
+    } catch { errors.push('TRADEMATE_IDENTITY_DATABASE_URL must be a valid TradeMate PostgreSQL URL.'); }
+    if (env.TRADEMATE_IDENTITY_PGSSLMODE !== 'verify-full' ||
+        !/^[A-Za-z0-9.-]+\.rds\.amazonaws\.com$/.test(env.TRADEMATE_IDENTITY_PGSSL_SERVERNAME ?? '') ||
+        !isAbsolute(env.TRADEMATE_IDENTITY_PGSSLROOTCERT ?? '')) {
+      errors.push('TradeMate customer PostgreSQL requires TLS verify-full, the exact RDS certificate hostname, and an absolute CA bundle path.');
+    }
+    if (!/^[a-f0-9]{64}$/i.test(env.IDENTITY_CUSTOMER_TOTP_ENCRYPTION_KEY ?? '')) {
+      errors.push('IDENTITY_CUSTOMER_TOTP_ENCRYPTION_KEY must be a 32-byte hexadecimal key.');
+    }
+    const rateLimitKey = env.TRADEMATE_IDENTITY_RATE_LIMIT_HMAC_KEY;
+    const decodedRateLimitKey = typeof rateLimitKey === 'string' ? Buffer.from(rateLimitKey, 'base64url') : Buffer.alloc(0);
+    if (decodedRateLimitKey.length !== 32 || decodedRateLimitKey.toString('base64url') !== rateLimitKey) {
+      errors.push('TRADEMATE_IDENTITY_RATE_LIMIT_HMAC_KEY must be a canonical 32-byte base64url key.');
+    }
+    if (env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE !== 'builtin:aws-kms') {
+      errors.push('TradeMate customer database authority requires the AWS KMS identity signing provider.');
+    }
+    if (env.AWS_REGION !== 'eu-north-1' || env.AWS_EC2_METADATA_DISABLED !== 'true' || env.AWS_USE_DUALSTACK_ENDPOINT !== 'true') {
+      errors.push('DII production AWS calls must use eu-north-1 dual-stack endpoints with EC2 metadata disabled inside the identity container.');
+    }
+    for (const name of ['IDENTITY_KMS_TENANT_ID', 'IDENTITY_KMS_KEY_NAMESPACE', 'IDENTITY_KMS_ACTIVE_KEY_ID', 'IDENTITY_KMS_NEXT_KEY_ID', 'IDENTITY_KMS_VERIFY_KEY_IDS', 'IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN']) {
+      if (typeof env[name] !== 'string' || !env[name].trim()) errors.push(name + ' is required for the TradeMate production signing key set.');
+    }
+    if (env.IDENTITY_KMS_ACTIVE_KEY_ID && env.IDENTITY_KMS_ACTIVE_KEY_ID === env.IDENTITY_KMS_NEXT_KEY_ID) {
+      errors.push('IDENTITY_KMS_ACTIVE_KEY_ID and IDENTITY_KMS_NEXT_KEY_ID must be distinct.');
+    }
+    const verifyIds = String(env.IDENTITY_KMS_VERIFY_KEY_IDS ?? '').split(',').map(value => value.trim()).filter(Boolean);
+    if (env.IDENTITY_KMS_ACTIVE_KEY_ID && !verifyIds.includes(env.IDENTITY_KMS_ACTIVE_KEY_ID)) errors.push('IDENTITY_KMS_VERIFY_KEY_IDS must include the active signing key.');
+    if (env.IDENTITY_KMS_NEXT_KEY_ID && !verifyIds.includes(env.IDENTITY_KMS_NEXT_KEY_ID)) errors.push('IDENTITY_KMS_VERIFY_KEY_IDS must include the next signing key.');
+    if (!/^arn:aws:iam::[0-9]{12}:role\/[A-Za-z0-9+=,.@_-]{1,64}$/.test(env.IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN ?? '')) {
+      errors.push('IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN must be a valid IAM role ARN.');
+    }
+    const expectedProxyUrls = {
+      IDENTITY_KMS_STS_PROXY_URL: 'http://dii-db-egress:8443/sts/AssumeRoleWithWebIdentity',
+      IDENTITY_KMS_API_PROXY_URL: 'http://dii-db-egress:8443/kms',
+      IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL: 'http://dii-db-egress:8443/oidc/sign',
+      IDENTITY_AWS_WORKLOAD_ACCESS_KEYS_URL: 'http://dii-email-egress:8080/access/certs',
+    };
+    for (const [name, expected] of Object.entries(expectedProxyUrls)) {
+      if (env[name] !== expected) errors.push(name + ' must use the DII-only internal egress proxy endpoint.');
+    }
+    if (!/^[0-9a-f-]{36}$/i.test(env.IDENTITY_AWS_WORKLOAD_KMS_KEY_ID ?? '') ||
+        !/^aws-email-[0-9a-f]{24}$/.test(env.IDENTITY_AWS_WORKLOAD_KMS_KID ?? '')) {
+      errors.push('DII workload OIDC KMS key identifiers are invalid.');
+    }
+    try {
+      const issuer = new URL(env.IDENTITY_AWS_WORKLOAD_ISSUER ?? '');
+      if (issuer.protocol !== 'https:' || issuer.hostname !== 'dii-aws-oidc-prod.trademate.cfd' || issuer.pathname !== '/aws-email-oidc' || issuer.username || issuer.password || issuer.search || issuer.hash) {
+        errors.push('IDENTITY_AWS_WORKLOAD_ISSUER must use the dedicated DII production OIDC issuer.');
+      }
+    } catch { errors.push('IDENTITY_AWS_WORKLOAD_ISSUER must be a valid HTTPS URL.'); }
+    try {
+      const tokenEndpoint = new URL(env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT ?? '');
+      if (tokenEndpoint.protocol !== 'https:' || tokenEndpoint.hostname !== 'dii-aws-oidc-token.trademate.cfd' || tokenEndpoint.pathname !== '/aws-email-oidc/token' || tokenEndpoint.username || tokenEndpoint.password || tokenEndpoint.search || tokenEndpoint.hash) {
+        errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must use the protected DII production token endpoint.');
+      }
+    } catch { errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must be a valid HTTPS URL.'); }
+    const accessAudience = env.IDENTITY_AWS_WORKLOAD_ACCESS_AUD;
+    if (typeof accessAudience !== 'string' || accessAudience.length < 32 || accessAudience.length > 256 || /[\\r\\n]/.test(accessAudience)) {
+      errors.push('IDENTITY_AWS_WORKLOAD_ACCESS_AUD must be a valid Cloudflare Access audience.');
+    }
+    try {
+      const jwks = JSON.parse(env.IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON ?? '');
+      const key = jwks?.keys?.[0];
+      if (!Array.isArray(jwks?.keys) || jwks.keys.length !== 1 || !key ||
+          key.kty !== 'EC' || key.crv !== 'P-384' || key.alg !== 'ES384' || key.use !== 'sig' ||
+          key.kid !== env.IDENTITY_AWS_WORKLOAD_KMS_KID || typeof key.x !== 'string' || !/^[A-Za-z0-9_-]{64}$/.test(key.x) ||
+          typeof key.y !== 'string' || !/^[A-Za-z0-9_-]{64}$/.test(key.y) || Object.hasOwn(key, 'd')) {
+        errors.push('IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON must contain the matching public-only ES384 workload key.');
+      }
+    } catch { errors.push('IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON must contain valid public-only JWKS JSON.'); }
+  }
   validateTrustedModulePath(errors, 'IDENTITY_CUSTOMER_METADATA_STORE_MODULE', env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE, trustedOwnerUid, ['builtin:remote-http', 'builtin:postgres']);
   validateTrustedModulePath(errors, 'IDENTITY_SIGNING_KEY_PROVIDER_MODULE', env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE, trustedOwnerUid, ['builtin:cloudflare-remote', 'builtin:aws-kms']);
   validateTrustedModulePath(errors, 'IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE', env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE, trustedOwnerUid, ['builtin:redis', 'builtin:postgres']);
