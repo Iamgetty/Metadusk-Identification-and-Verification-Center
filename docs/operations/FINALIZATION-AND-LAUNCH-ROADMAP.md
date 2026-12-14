@@ -393,3 +393,16 @@ Added `apps/identity-core/scripts/installation-plan-selector.mjs`, exposed as `n
 
 
 - Corrected the standalone installation guide to match the implemented runtime: no signing provider or signer secret is required because OAuth/OIDC token issuance, JWKS publication and federation are disabled in standalone mode. The health-check description now reflects the built-in local limiter rather than a managed signer.
+
+
+## 2026-12-14 — DII installation configuration handoff
+
+Added `apps/identity-core/scripts/installation-config-generator.mjs`, exposed as `npm run configure:plan`, with focused tests in `apps/identity-core/test/installation-config-generator.test.mjs`.
+
+- The selected Standalone plan now produces a concrete, non-secret environment configuration draft from the approved plan catalogue.
+- The generated draft explicitly selects the standalone runtime, built-in memory persistence and local bounded rate limiter; it does not add a database, customer OIDC provider, metadata API, distributed limiter or signer dependency.
+- The generator validates the HTTPS issuer and non-placeholder token audiences, writes with owner-only file permissions, refuses to overwrite an existing file, and never accepts credentials or prints secrets.
+- The draft deliberately keeps production release approval false and uses a qualification-only release ID. It is not a deployable production authorization; a separately approved release process must replace those values.
+- Customer Database and MIS configuration generation remain blocked while their commercial/release availability gates are closed. No automatic migrations, billing, checkout, entitlement issuance, deployment or infrastructure changes were added.
+- Exact-head GitHub Actions for commit `3755249c9f5b24177b3e89c3332bb47be41316b7` passed all six workflows: Verification Platform CI, staging runtime smoke, provider/VPC qualification, production image publisher validation, production provider configuration validation and signer Worker configuration validation.
+- This confirms the branch workflows passed; it does not authorize PR merge or production release. The PR remains open and unmerged.
