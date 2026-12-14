@@ -103,8 +103,7 @@ test('MIS persistence provider selection fails closed and never falls back to me
   child.stderr.on('data', chunk => { stderr += chunk; });
   const [code] = await once(child, 'exit');
   assert.notEqual(code, 0, 'unqualified MIS mode must not start');
-  assert.match(stderr, /MIS persistence provider is not implemented or qualified/);
-  assert.match(stderr, /refusing fallback to memory or customer PostgreSQL/);
+  assert.match(stderr, /MIS_PERSISTENCE_NOT_AVAILABLE/);
 });
 
 test('Metadusk first-party authority fails closed when database-free persistence is requested', async () => {
