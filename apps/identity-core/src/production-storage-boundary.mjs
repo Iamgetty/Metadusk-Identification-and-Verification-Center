@@ -53,7 +53,6 @@ export function assertProductionStorageBoundary({
   return Object.freeze({
     profile,
     authority,
-    storageMode: persistenceMode === 'postgres' ? 'customer-database' : 'standalone-no-database',
     databaseOwner: persistenceMode === 'postgres' ? 'customer' : null,
     diiOwnsDatabase: false,
   });
