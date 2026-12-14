@@ -122,3 +122,16 @@ The customer provider remains authoritative for credential verification, identit
 When no customer metadata provider is configured, application, organisation, service-identity and federation registries use the explicitly selected in-memory development adapters. Those metadata records are process-local, are not durable across restarts or replicas, and must not be treated as production-grade OAuth client registration, organisation governance or federation state. Configure a customer-owned metadata provider for those durable capabilities. The database-free profile does not claim that volatile metadata is durable.
 
 This mode supports delegated authentication and customer-owned identity/session lifecycle without a database. It is distinct from the optional customer-PostgreSQL first-party staging profile above. A customer may choose a database-backed provider, but DII does not require or provision that database.
+
+## Owner-approved three-mode storage requirement
+
+DII is zero-database itself and supports three customer choices: standalone with no connected database, customer-owned database, and Metadusk MIS when released. All three must pass the same identification capability and assurance conformance suite. TradeMate explicitly selects the customer-owned database mode with its existing PostgreSQL; it does not use standalone or MIS.
+
+The current implementation is not yet compliant with full parity:
+
+- The `standalone` production profile uses process-local identity/session and metadata state, is single-instance/non-durable, and disables OAuth/OIDC issuance and federation.
+- The first-party ephemeral preview is a staging-only memory profile and returns HTTP 501 for durable MFA.
+- The first-party account-security implementation currently depends on PostgreSQL-backed state; this does not authorize DII to own a database.
+
+These are implementation gaps, not approved capability limitations. Do not present these profiles as full-parity production options. Implement the no-database credential/authority and lifecycle/revocation design, the customer-owned adapter contract, and the MIS adapter under [the storage-mode parity and state contract](../../docs/architecture/DII-STORAGE-MODE-PARITY-AND-STATE-CONTRACT.md). Run the same synthetic conformance suite for each mode before production qualification. Do not add hidden persistence or weaken the zero-database boundary.
+
