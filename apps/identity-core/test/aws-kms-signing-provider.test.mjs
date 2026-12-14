@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { generateKeyPairSync, createPublicKey, sign, verify } from 'node:crypto';
 import { createAwsKmsSigningKeyProvider, createKmsRestClient, createSigningKeyProvider } from '../src/aws-kms-signing-provider.mjs';
 
 function staticTestEnv(overrides = {}) {
@@ -11,6 +12,104 @@ function staticTestEnv(overrides = {}) {
     ...overrides,
   };
 }
+
+
+function kmsFixtureEnv(overrides = {}) {
+  const active = 'arn:aws:kms:eu-north-1:123456789012:key/11111111-1111-4111-8111-111111111111';
+  const next = 'arn:aws:kms:eu-north-1:123456789012:key/22222222-2222-4222-8222-222222222222';
+  return {
+    AWS_REGION: 'eu-north-1',
+    IDENTITY_KMS_ACTIVE_KEY_ID: active,
+    IDENTITY_KMS_NEXT_KEY_ID: next,
+    IDENTITY_KMS_VERIFY_KEY_IDS: active + ',' + next,
+    IDENTITY_KMS_TENANT_ID: 'metadusk-dii-production',
+    IDENTITY_KMS_KEY_NAMESPACE: 'dii-production',
+    ...overrides,
+  };
+}
+
+function mockKmsClient({ env = kmsFixtureEnv(), wrongTag = null } = {}) {
+  const activePair = generateKeyPairSync('ed25519');
+  const nextPair = generateKeyPairSync('ed25519');
+  const keys = new Map([
+    [env.IDENTITY_KMS_ACTIVE_KEY_ID, activePair],
+    [env.IDENTITY_KMS_NEXT_KEY_ID, nextPair],
+  ]);
+  const calls = [];
+  const client = {
+    async send({ operation, input }) {
+      calls.push({ operation, input });
+      const pair = keys.get(input.KeyId);
+      if (operation === 'DescribeKey') return { KeyMetadata: {
+        KeySpec: 'ECC_NIST_EDWARDS25519', KeyUsage: 'SIGN_VERIFY',
+        Enabled: true, KeyState: 'Enabled',
+      } };
+      if (operation === 'GetPublicKey') return {
+        KeySpec: 'ECC_NIST_EDWARDS25519',
+        PublicKey: pair.publicKey.export({ type: 'spki', format: 'der' }),
+      };
+      if (operation === 'ListResourceTags') return { Tags: [
+        { TagKey: 'metadusk:tenant-id', TagValue: wrongTag === 'tenant' ? 'another-tenant' : env.IDENTITY_KMS_TENANT_ID },
+        { TagKey: 'metadusk:key-namespace', TagValue: wrongTag === 'namespace' ? 'another-namespace' : env.IDENTITY_KMS_KEY_NAMESPACE },
+        { TagKey: 'metadusk:purpose', TagValue: 'identity-signing' },
+      ] };
+      if (operation === 'Sign') return {
+        Signature: sign(null, Buffer.from(input.Message), pair.privateKey),
+      };
+      throw new Error('Unexpected synthetic KMS operation: ' + operation);
+    },
+    destroy() { calls.push({ operation: 'Destroy' }); },
+  };
+  return { client, keys, calls, env };
+}
+
+test('AWS KMS signer verifies tenant-tagged Ed25519 keys, signs JWT inputs and rotates to a preloaded next key', async () => {
+  const fixture = mockKmsClient();
+  const provider = await createAwsKmsSigningKeyProvider({ env: fixture.env, client: fixture.client });
+  const active = provider.getActiveKey();
+  assert.equal(active.kid, fixture.env.IDENTITY_KMS_ACTIVE_KEY_ID);
+  assert.equal(provider.getPublicKeys().length, 2);
+
+  const input = 'eyJhbGciOiJFZERTQSJ9.eyJzdWIiOiJzeW50aGV0aWMifQ';
+  const signature = Buffer.from(await provider.sign({ kid: active.kid, signingInput: input }), 'base64url');
+  const activePublicKey = createPublicKey({ key: active.publicJwk, format: 'jwk' });
+  assert.equal(verify(null, Buffer.from(input), activePublicKey, signature), true);
+  assert.ok(fixture.calls.some(call => call.operation === 'Sign' &&
+    call.input.SigningAlgorithm === 'ED25519_SHA_512' && call.input.MessageType === 'RAW'));
+
+  const rotated = await provider.rotate();
+  assert.equal(rotated.kid, fixture.env.IDENTITY_KMS_NEXT_KEY_ID);
+  assert.equal(provider.getActiveKey().kid, fixture.env.IDENTITY_KMS_NEXT_KEY_ID);
+  const rotatedSignature = Buffer.from(await provider.sign({ kid: rotated.kid, signingInput: input }), 'base64url');
+  assert.equal(verify(null, Buffer.from(input),
+    createPublicKey({ key: rotated.publicJwk, format: 'jwk' }), rotatedSignature), true);
+  assert.equal(await provider.healthCheck(), true);
+  await provider.close();
+  assert.equal(await provider.healthCheck(), false);
+  assert.throws(() => provider.getActiveKey(), /closed/);
+});
+
+test('AWS KMS signer rejects keys outside the configured tenant and namespace tags', async () => {
+  for (const wrongTag of ['tenant', 'namespace']) {
+    const fixture = mockKmsClient({ wrongTag });
+    await assert.rejects(
+      createAwsKmsSigningKeyProvider({ env: fixture.env, client: fixture.client }),
+      /outside the approved tenant signing namespace/,
+    );
+  }
+});
+
+test('AWS KMS signer rejects missing active verification key and invalid next-key rotation configuration', async () => {
+  const fixture = mockKmsClient();
+  await assert.rejects(createAwsKmsSigningKeyProvider({
+    env: kmsFixtureEnv({ IDENTITY_KMS_VERIFY_KEY_IDS: 'arn:aws:kms:eu-north-1:123456789012:key/33333333-3333-4333-8333-333333333333' }),
+    client: fixture.client,
+  }), /must contain the active key/);
+  await assert.rejects(createAwsKmsSigningKeyProvider({
+    env: kmsFixtureEnv({ IDENTITY_KMS_NEXT_KEY_ID: 'arn:aws:kms:eu-north-1:123456789012:key/44444444-4444-4444-8444-444444444444' }),
+    client: fixture.client,
+  }), /Next KMS key must be included/);
+});
 
 test('self-hosted provider factory alias resolves to the managed AWS KMS signer', () => {
   assert.equal(createSigningKeyProvider, createAwsKmsSigningKeyProvider);
