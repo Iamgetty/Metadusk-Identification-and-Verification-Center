@@ -24,8 +24,8 @@ services:
     security_opt:
       - no-new-privileges:true
     pids_limit: 96
-    mem_limit: 256m
-    cpus: 0.5
+    mem_limit: 128m
+    cpus: 0.25
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://172.18.0.1:8443/oidc/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
       interval: 30s
@@ -133,6 +133,7 @@ services:
       IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: "true"
       HOST: 0.0.0.0
       PORT: "8788"
+      NODE_OPTIONS: --max-old-space-size=320
     extra_hosts:
       - "dii-db-egress:172.18.0.1"
       - "dii-email-egress:172.18.0.1"
@@ -155,8 +156,8 @@ services:
     security_opt:
       - no-new-privileges:true
     pids_limit: 256
-    mem_limit: 768m
-    cpus: 1.5
+    mem_limit: 512m
+    cpus: 0.75
     ulimits:
       nofile:
         soft: 4096
