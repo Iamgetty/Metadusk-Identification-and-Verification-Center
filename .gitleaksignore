@@ -51,3 +51,11 @@ e9d324ad63ccddadc7cfd5a4f677a6393d529044:apps/identity-core/deploy/bootstrap-tra
 
 # Exact false positive: public Cloudflare Access application audience identifier in DII runtime configuration, not a credential.
 5e1a1200a163985fed19ff25a26fef7e48e97dbb:apps/identity-core/deploy/trademate-customer-production.env.example:generic-api-key:33
+
+# Exact false positives in the merged launch docs: AWS KMS key-spec names and VPC endpoint IDs are public resource identifiers, not credentials.
+e9e74126c9a5b328f7afbcfc38ae568a4b711899:apps/identity-core/deploy/DII-FIRST-PARTY-PRODUCTION-INSTALLATION.md:generic-api-key:30
+e9e74126c9a5b328f7afbcfc38ae568a4b711899:apps/identity-core/deploy/FIRST-PARTY-PRODUCTION-QUALIFICATION.md:generic-api-key:19
+e7ee59e6a34b2eefbdf2e574fe62fb594ed614e2:docs/release/FIRST-PARTY-PROVIDER-QUALIFICATION-RECHECK-2026-12-14.md:generic-api-key:133
+e7ee59e6a34b2eefbdf2e574fe62fb594ed614e2:docs/release/FIRST-PARTY-PROVIDER-QUALIFICATION-RECHECK-2026-12-14.md:generic-api-key:135
+e9e74126c9a5b328f7afbcfc38ae568a4b711899:docs/release/FIRST-PARTY-PROVIDER-QUALIFICATION-RECHECK-2026-12-14.md:generic-api-key:133
+e9e74126c9a5b328f7afbcfc38ae568a4b711899:docs/release/FIRST-PARTY-PROVIDER-QUALIFICATION-RECHECK-2026-12-14.md:generic-api-key:135
