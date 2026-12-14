@@ -97,10 +97,12 @@ test('managed signing store accepts AWS KMS key ARNs and verifies signatures thr
   const token = await store.signClaims({ iss: 'https://identity.example.test', sub: 'synthetic-dii-test' });
   assert.equal(store.verifyToken(token)?.sub, 'synthetic-dii-test');
   assert.equal(store.jwks().keys.length, 2);
-  const activeKid = store.getActiveKey?.()?.kid;
-  assert.equal(activeKid, undefined, 'managed signer does not expose private provider internals');
+  const activeHeader = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8'));
+  assert.equal(activeHeader.kid, fixture.env.IDENTITY_KMS_ACTIVE_KEY_ID);
   await store.rotate();
   const rotatedToken = await store.signClaims({ iss: 'https://identity.example.test', sub: 'after-kms-rotation' });
+  const rotatedHeader = JSON.parse(Buffer.from(rotatedToken.split('.')[0], 'base64url').toString('utf8'));
+  assert.equal(rotatedHeader.kid, fixture.env.IDENTITY_KMS_NEXT_KEY_ID);
   assert.equal(store.verifyToken(rotatedToken)?.sub, 'after-kms-rotation');
   assert.equal(store.verifyToken(token)?.sub, 'synthetic-dii-test',
     'the prior public key remains published so existing tokens can still be verified');
