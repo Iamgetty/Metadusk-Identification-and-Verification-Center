@@ -30,6 +30,7 @@ import { createRuntimeReadinessCheck } from './runtime-readiness.mjs';
 import { createGracefulShutdown, safeStartupErrorCode } from './runtime-lifecycle.mjs';
 import { configureHttpServerPolicy } from './http-runtime-policy.mjs';
 import { validateSelfHostedEnvironment } from '../scripts/self-hosted-preflight.mjs';
+import { createRuntimeCapabilityDocument } from './runtime-capabilities.mjs';
 import { createEphemeralAccountSecurityRateLimiter } from './ephemeral-account-security-rate-limiter.mjs';
 
 async function loadCustomerIdentityServices(metadataStore = null) {
@@ -381,11 +382,40 @@ async function main() {
     registry: federationRegistry, applications: applicationRegistry, identities: identityService,
     oidcServer, signingKeys, issuer, revocationStore: customerMetadata?.revocationStore ?? persistence?.revocationStore,
   });
+  const activeAccountSecurityService = customerServices?.accountSecurityService ?? firstPartyAccountSecurity;
+  const capabilityDocument = createRuntimeCapabilityDocument({
+    storageMode: process.env.IDENTITY_STORAGE_MODE ?? 'unselected',
+    authority,
+    profile: process.env.IDENTITY_RUNTIME_PROFILE ?? (process.env.NODE_ENV === 'production' ? 'production' : 'development'),
+    services: {
+      registration: typeof identityService?.register === 'function',
+      proofing: false,
+      authentication: typeof authenticationService?.authenticate === 'function',
+      lifecycle: typeof identityService?.updateProfile === 'function' && typeof identityService?.setStatus === 'function',
+      mfaEnrollment: typeof activeAccountSecurityService?.beginMfaEnrollment === 'function' &&
+        typeof activeAccountSecurityService?.confirmMfaEnrollment === 'function',
+      mfaChallenge: typeof authenticationService?.completeMfaLogin === 'function',
+      mfaRecovery: typeof activeAccountSecurityService?.requestPasswordReset === 'function' &&
+        typeof activeAccountSecurityService?.completePasswordReset === 'function',
+      sessionValidation: typeof authenticationService?.authenticate === 'function',
+      sessionRevocation: typeof activeAccountSecurityService?.revokeSession === 'function' ||
+        typeof activeAccountSecurityService?.revokeAllSessions === 'function',
+      oidc: Boolean(oidcServer),
+      auditHistory: false,
+      privacyExport: false,
+      privacyDeletion: Boolean(accountDeletionService),
+      tenantIsolation: Boolean((customerServices && customerMetadata) || persistence),
+      rateLimiting: typeof accountSecurityRateLimiter === 'function',
+      signing: Boolean(signingKeys),
+      keyRotation: typeof signingKeys?.rotate === 'function',
+    },
+  });
   const server = createIdentityHttpServer({
     federationRegistry, federationService, identityService, authenticationService,
     applicationRegistry, organisationRegistry, organisationService, serviceIdentityRegistry,
     readinessCheck,
-    accountSecurityService: customerServices?.accountSecurityService ?? firstPartyAccountSecurity,
+    capabilityDocument,
+    accountSecurityService: activeAccountSecurityService,
     accountDeletionService,
     accountSecurityRateLimiter,
     oidcLoginProvider: customerServices?.oidcLoginProvider,
