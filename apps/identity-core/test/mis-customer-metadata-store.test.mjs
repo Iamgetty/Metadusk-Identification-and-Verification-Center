@@ -75,6 +75,6 @@ test('rejects tenant mismatch and unhealthy MIS rather than falling back', async
     fetchImpl: async () => jsonResponse({ ready: false, tenantId }),
   });
   assert.equal(await provider.healthCheck({ tenantId }), false);
-  await assert.rejects(() => provider.applications.list({}, { tenantId: 'other-tenant' }),
+  assert.throws(() => provider.applications.list({}, { tenantId: 'other-tenant' }),
     /tenant context mismatch/);
 });
