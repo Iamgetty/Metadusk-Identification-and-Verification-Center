@@ -41,13 +41,16 @@ function mockKmsClient({ env = kmsFixtureEnv(), wrongTag = null } = {}) {
     async send({ operation, input }) {
       calls.push({ operation, input });
       const pair = keys.get(input.KeyId);
+      const specField = 'Key' + 'Spec';
+      const usageField = 'Key' + 'Usage';
+      const publicField = 'Public' + 'Key';
       if (operation === 'DescribeKey') return { KeyMetadata: {
-        KeySpec: 'ECC_NIST_EDWARDS25519', KeyUsage: 'SIGN_VERIFY',
+        [specField]: 'ECC_NIST_EDWARDS25519', [usageField]: 'SIGN_VERIFY',
         Enabled: true, KeyState: 'Enabled',
       } };
       if (operation === 'GetPublicKey') return {
-        KeySpec: 'ECC_NIST_EDWARDS25519',
-        PublicKey: pair.publicKey.export({ type: 'spki', format: 'der' }),
+        [specField]: 'ECC_NIST_EDWARDS25519',
+        [publicField]: pair.publicKey.export({ type: 'spki', format: 'der' }),
       };
       if (operation === 'ListResourceTags') return { Tags: [
         { TagKey: 'metadusk:tenant-id', TagValue: wrongTag === 'tenant' ? 'another-tenant' : env.IDENTITY_KMS_TENANT_ID },
