@@ -102,16 +102,21 @@ The authority selector must not be treated as a persistence selector. For exampl
 - Pricing, billing and commercial entitlement authority separately approved. Plan selection alone never grants paid entitlements.
 - Controlled launch authorization is explicit.
 
-## 8. Current verified gaps
+## 8. Current verified gaps — 2026-12-14
 
-At the 2026-12-14 source review:
-- Delegated production profile exists and all six workflows passed at PR #229 head `56a16481c611c5e902d07001cdda7dc7e68e5ecc`.
-- The PR is still open/unmerged. A fresh independent exact-head review and merge authorization remain outstanding.
-- First-party authority has PostgreSQL implementation and customer-owned database configuration, but no dedicated first-party production runtime profile. Production startup rejects it today.
-- First-party customer-PostgreSQL qualification remains incomplete for production (version/least-privilege/TLS/backup/restore/upgrade/rollback and end-to-end account-security/provider checks).
-- The live production DII ECR repository has zero images, provider-config secret is absent and dedicated DII tunnel is inactive. No DII production release is deployed.
-- Shared Cloudflare Worker, DII/MTS service bindings and MTS production runtime must remain unchanged unless separately approved.
-- Commercial billing/entitlements remain design-only and are not a reason to fake paid-plan enforcement.
+The implementation and production deployment are separate states. The following reflects the latest repository and live AWS/Cloudflare evidence:
+
+- PR #229 is merged. Merge commit: `e9e74126c9a5b328f7afbcfc38ae568a4b711899`.
+- The latest main documentation commit `6f0a281e54c8bbb1d1e0c5832e9c502bafc775ce` has a successful exact-commit Verification Platform CI run `49345756904`; its Identity Core, PostgreSQL integration, first-party Compose validation, SDK, secret/dependency/SBOM and release-gate jobs passed. This is automated CI evidence, not production deployment evidence.
+- The dedicated DII EC2 host is running in its own VPC and the DII VPC has zero NAT gateways. The separate MTS VPC and MTS Cloudflare service/binding remain out of scope and unchanged.
+- The DII production ECR repository currently contains zero images. No DII production application container is deployed.
+- The dedicated DII production tunnel exists but is inactive. The DII Worker service still targets the old shared tunnel; it must not be switched until the DII origin is healthy. MTS routing must remain unchanged.
+- **Delegated identity / TradeMate:** TradeMate staging PostgreSQL is available and reachable from the DII host. The restricted-role TLS login, schema/checksum/RLS checks and synthetic account-security qualification have not yet been completed. TradeMate remains the first delegated customer and owns its database and account lifecycle.
+- **First-party identity:** the dedicated first-party production runtime profile, separate KMS signing role and active/next Ed25519 keys are implemented/provisioned. A separate first-party PostgreSQL database and restricted credentials are still missing. The attempted private RDS creation was rejected by the AWS account's Free Tier backup-retention restriction. Do not reuse TradeMate's database or weaken backup protection to bypass the restriction.
+- **MIS persistence:** the versioned DII↔MIS integration contract exists, but the adapter and production-equivalent MIS conformance are not yet implemented/qualified. MIS remains a first-class DII workstream, not a prerequisite for database-free DII or customer-database deployments.
+- The old shared VPC cannot be retired while TradeMate's RDS peering route and the MTS service still depend on it. Do not touch MTS to accelerate DII launch.
+
+**Launch disposition:** DII is not yet live. A complete production launch of both identity authorities is blocked by the empty ECR repository, inactive dedicated DII tunnel, incomplete TradeMate database qualification, and missing separate first-party PostgreSQL. MIS-backed persistence is not production-ready until its adapter and qualification are complete.
 
 ## 9. Change control
 
