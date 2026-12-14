@@ -260,6 +260,26 @@ test('first-party production preflight rejects local database, insecure relay an
  assert.ok(r.errors.some(e=>e.includes('MFA encryption key')));
 });
 
+
+test('first-party production preflight rejects staging profiles and database URL aliases',()=>{
+ const r=validate(validFirstPartyProductionEnvironment({
+  IDENTITY_STAGING_DURABLE:'true',
+  DATABASE_URL:'postgresql://migration-role:secret@db.internal:5432/dii',
+  IDENTITY_DATABASE_URL:'postgresql://other:secret@db.internal:5432/dii',
+ }));
+ assert.ok(r.errors.some(e=>e.includes('Staging runtime profiles')));
+ assert.ok(r.errors.some(e=>e.includes('DATABASE_URL')));
+ assert.ok(r.errors.some(e=>e.includes('IDENTITY_DATABASE_URL')));
+});
+test('first-party production preflight enforces the AWS workload issuer path and matching token endpoint',()=>{
+ const r=validate(validFirstPartyProductionEnvironment({
+  IDENTITY_AWS_WORKLOAD_ISSUER:'https://identity.example.test/wrong-path',
+  IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://different.example.test/token',
+ }));
+ assert.ok(r.errors.some(e=>e.includes('canonical HTTPS /aws-email-oidc issuer')));
+ assert.ok(r.errors.some(e=>e.includes('matching HTTPS /aws-email-oidc/token endpoint')));
+});
+
 function validDelegatedProductionEnvironment(overrides = {}) {
   return {
     NODE_ENV: 'production',
