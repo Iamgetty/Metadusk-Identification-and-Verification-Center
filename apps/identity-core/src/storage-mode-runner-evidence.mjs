@@ -65,6 +65,10 @@ const RUNNER_CHECKS = Object.freeze({
     'signing-provider-outage-fails-closed', 'malformed-signature-rejected',
     'key-rotation-overlap',
   ]),
+  'oidc-provider': Object.freeze([
+    'authorization-code', 'pkce-s256', 'state-single-use', 'nonce',
+    'id-token-signature', 'userinfo-subject', 'durable-session', 'session-revocation',
+  ]),
   'webauthn': Object.freeze([
     'synthetic-webauthn-fixtures', 'provider-contract', 'registration-challenge-expiry',
     'registration-options', 'registration-tenant-subject-binding',
@@ -96,15 +100,18 @@ const SHARED_CHECK_SOURCES = Object.freeze({
   ],
   'sessions.validation': [
     ['identity-provider', ['session-verification', 'invalid-session-rejection']],
+    ['oidc-provider', ['durable-session', 'userinfo-subject']],
   ],
   'sessions.expiry': [],
   'sessions.revocation': [
     ['identity-provider', ['session-revocation', 'revocation-enforcement']],
     ['account-security', ['password-reset-session-revocation', 'mfa-disable-session-revocation']],
     ['webauthn', ['session-revocation-after-disable']],
+    ['oidc-provider', ['session-revocation']],
   ],
   'oauth.oidc.state-and-consent': [
     ['metadata', ['consent-roundtrip', 'oidc-state-nonce-binding', 'pkce-challenge-binding', 'pending-consent-single-use', 'pending-consent-expiry', 'authorization-code-single-use', 'authorization-code-expiry', 'token-revocation-persistence', 'consent-revocation-cascade']],
+    ['oidc-provider', ['authorization-code', 'pkce-s256', 'state-single-use', 'nonce', 'id-token-signature']],
   ],
   'audit.history': [],
   'privacy.export': [],
