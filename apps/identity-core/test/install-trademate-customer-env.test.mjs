@@ -36,24 +36,28 @@ function customerSecret(overrides = {}) {
   };
 }
 
-test('TradeMate DII secret reader maps the STS Token field to AWS_SESSION_TOKEN', () => {
+test('TradeMate DII secret reader signs a private Secrets Manager request with STS credentials', async () => {
   let observed;
-  const result = defaultReadSecret({
+  const result = await defaultReadSecret({
     credentials: {
       AccessKeyId: 'ASIAEXAMPLE',
       SecretAccessKey: 'synthetic-secret',
       Token: 'synthetic-session-token',
     },
-    spawn: (command, args, options) => {
-      observed = { command, args, env: options.env };
-      return { status: 0, stdout: '{"synthetic":"secret"}', stderr: '' };
+    clock: () => new Date('2026-12-14T16:00:00.000Z'),
+    fetchImpl: async (url, options) => {
+      observed = { url, options };
+      return Response.json({ SecretString: '{"synthetic":"secret"}' });
     },
   });
   assert.equal(result, '{"synthetic":"secret"}');
-  assert.equal(observed.command, 'aws');
-  assert.equal(observed.env.AWS_SESSION_TOKEN, 'synthetic-session-token');
-  assert.equal(observed.env.AWS_ACCESS_KEY_ID, 'ASIAEXAMPLE');
-  assert.equal(observed.env.AWS_SECRET_ACCESS_KEY, 'synthetic-secret');
+  assert.equal(observed.url, 'https://secretsmanager.eu-north-1.amazonaws.com/');
+  assert.equal(observed.options.method, 'POST');
+  assert.equal(observed.options.headers.host, 'secretsmanager.eu-north-1.amazonaws.com');
+  assert.equal(observed.options.headers['x-amz-target'], 'secretsmanager.GetSecretValue');
+  assert.equal(observed.options.headers['x-amz-security-token'], 'synthetic-session-token');
+  assert.match(observed.options.headers.authorization, /^AWS4-HMAC-SHA256 Credential=ASIAEXAMPLE\/20261214\/eu-north-1\/secretsmanager\/aws4_request/);
+  assert.equal(observed.options.body, JSON.stringify({ SecretId: 'trademate/staging/dii-identity' }));
 });
 
 test('TradeMate DII secret sync writes four required fields with root-only permissions', async () => {
