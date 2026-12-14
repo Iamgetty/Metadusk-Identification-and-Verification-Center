@@ -82,13 +82,14 @@ export function createPortableIdentityCredentialService({
     throw new TypeError('A WebAuthn/passkey holder-proof verifier is required.');
   }
   const allowedOrigins = Array.isArray(expectedOrigins) ? [...new Set(expectedOrigins)] : [];
-  if (allowedOrigins.length === 0 || allowedOrigins.some(origin => {
+  if (allowedOrigins.length !== 1 || allowedOrigins.some(origin => {
     try {
       const url = new URL(origin);
-      return url.protocol !== 'https:' || url.origin !== origin || url.username || url.password || url.pathname !== '/' || url.search || url.hash;
+      return url.protocol !== 'https:' || url.origin !== origin || url.username || url.password || url.pathname !== '/' || url.search || url.hash ||
+        (url.hostname !== rpId && !url.hostname.endsWith('.' + rpId));
     } catch { return true; }
   }) || typeof rpId !== 'string' || !/^[a-z0-9.-]{1,253}$/.test(rpId)) {
-    throw new TypeError('At least one HTTPS WebAuthn origin and a valid relying-party ID must be configured by the service operator.');
+    throw new TypeError('Exactly one HTTPS WebAuthn origin and a matching relying-party ID must be configured by the service operator.');
   }
   if (typeof issuer !== 'string' || !issuer.startsWith('https://') ||
       typeof audience !== 'string' || !audience.trim() ||
@@ -508,7 +509,7 @@ export function createPortableIdentityCredentialService({
   }
 
   async function deleteIdentity({
-    credential, tenantId, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+    credential, tenantId, challengeId, challenge, assertion,
     idempotencyKey,
   }) {
     const claims = credentialClaims(credential, { tenantId, allowExpired: true });
@@ -516,7 +517,7 @@ export function createPortableIdentityCredentialService({
       throw fail('A stable idempotency key is required.', 'PORTABLE_IDEMPOTENCY_KEY_INVALID');
     }
     const proofAuditReceipt = await proveHolder({
-      claims, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+      claims, challengeId, challenge, assertion,
       allowedStatuses: ['active', 'suspended'],
       auditEvent: 'identity.delete-authorized',
     });

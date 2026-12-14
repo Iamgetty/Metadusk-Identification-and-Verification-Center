@@ -29,6 +29,8 @@ function fixture(overrides = {}) {
     challenges: new Map(),
     consumed: new Set(),
     deleted: false,
+    lastExpectedOrigin: null,
+    lastExpectedRpId: null,
   };
   const authority = {
     contractVersion: PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION,
@@ -125,6 +127,8 @@ function fixture(overrides = {}) {
   };
   const holderProofVerifier = {
     async verifyAssertion(input) {
+      state.lastExpectedOrigin = input.expectedOrigin;
+      state.lastExpectedRpId = input.expectedRpId;
       assert.equal(input.requireUserVerification, true);
       assert.deepEqual(input.credentialPublicJwk, holderPublicJwk);
       return true;
@@ -191,6 +195,26 @@ test('creates a one-time holder challenge and verifies proof of possession again
     expectedOrigin: 'https://client.example.test',
     expectedRpId: 'example.test',
   }), { code: 'PORTABLE_CHALLENGE_REPLAY' });
+});
+
+test('uses only the operator-configured WebAuthn origin and RP ID', async () => {
+  const fx = fixture();
+  const issuedCredential = await issued(fx);
+  const challenge = await fx.service.createHolderChallenge({
+    credential: issuedCredential.credential,
+    tenantId,
+  });
+  await fx.service.verifyPresentation({
+    credential: issuedCredential.credential,
+    tenantId,
+    challengeId: challenge.challengeId,
+    challenge: challenge.challenge,
+    assertion: { type: 'synthetic-webauthn-assertion' },
+    expectedOrigin: 'https://attacker.example',
+    expectedRpId: 'attacker.example',
+  });
+  assert.equal(fx.state.lastExpectedOrigin, 'https://client.example.test');
+  assert.equal(fx.state.lastExpectedRpId, 'example.test');
 });
 
 test('rejects revoked credentials before accepting holder proof', async () => {
