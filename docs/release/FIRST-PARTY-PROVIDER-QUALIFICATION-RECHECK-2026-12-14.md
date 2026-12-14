@@ -29,6 +29,7 @@ Read-only AWS inspection in account `661406600284`, region `eu-north-1`, found:
 - The existing `MetaduskDIITradeMateKmsSignerRole` policy permits metadata inspection and signing only against those two TradeMate staging keys. Its trust and resource scope are not an approved first-party production configuration.
 - A separate first-party staging Ed25519 key is pending deletion. It is not a production key and must not be reused.
 - No dedicated first-party DII production KMS signing role or production-tagged Ed25519 active/next key pair was found.
+- The only DII AWS OIDC provider found is tagged `Environment=NonProduction` and `Purpose=Cloudflare SES relay workload identity`; its client ID is `sts.amazonaws.com`. It is not a production issuer registration and must not be treated as one.
 
 The current first-party production preflight and environment template now require an explicit `IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN` and `AWS_EC2_METADATA_DISABLED=true`. This prevents accidental fallback to the EC2 instance profile. The qualification harness now verifies the KMS signature locally against the returned public JWK. The real KMS probe will exercise the actual STS `AssumeRoleWithWebIdentity` exchange and effective IAM/key-policy permissions when the approved role and keys exist.
 
