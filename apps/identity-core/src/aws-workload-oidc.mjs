@@ -84,17 +84,66 @@ export function createAwsWorkloadOidc({
   if (issuerUrl.protocol !== 'https:' || !issuerUrl.hostname || issuerUrl.username || issuerUrl.password || issuerUrl.search || issuerUrl.hash ||
       issuerUrl.pathname !== SHARED_OIDC_PATH || issuerUrl.href !== issuerUrl.origin + SHARED_OIDC_PATH) throw new TypeError('AWS workload OIDC issuer must be a canonical HTTPS URL with the approved path.');
   const issuer = issuerUrl.href;
-  const privateBytes = protectedFile(env.IDENTITY_AWS_WORKLOAD_SIGNING_PRIVATE_KEY_FILE, 'AWS workload signing key', {
-    uid, allowRootReadServiceOwnedKey, serviceUid,
-  });
-  let privateKey;
-  try {
-    privateKey = createPrivateKey(privateBytes);
-  } finally {
-    privateBytes.fill(0);
-  }
-  if (privateKey.asymmetricKeyType !== 'ec' || privateKey.asymmetricKeyDetails?.namedCurve !== 'secp384r1') {
-    throw new TypeError('AWS workload signing key must use ECDSA P-384.');
+  const kmsSignerValue = env.IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL;
+  const workloadKmsKeyId = env.IDENTITY_AWS_WORKLOAD_KMS_KEY_ID;
+  const workloadKmsKid = env.IDENTITY_AWS_WORKLOAD_KMS_KID;
+  let kmsSignerUrl = null;
+  let privateKey = null;
+  let jwk;
+  let kid;
+  if (kmsSignerValue) {
+    const signerUrl = new URL(kmsSignerValue);
+    if (signerUrl.protocol !== 'http:' || signerUrl.hostname !== 'dii-db-egress' ||
+        signerUrl.port !== '8443' || signerUrl.pathname !== '/oidc/sign' ||
+        signerUrl.username || signerUrl.password || signerUrl.search || signerUrl.hash) {
+      throw new TypeError('AWS workload KMS signer must use the fixed internal DII egress proxy.');
+    }
+    if (typeof workloadKmsKeyId !== 'string' || !/^[0-9a-f-]{36}$/i.test(workloadKmsKeyId) ||
+        typeof workloadKmsKid !== 'string' || !/^aws-email-[0-9a-f]{24}$/.test(workloadKmsKid)) {
+      throw new TypeError('AWS workload KMS key identifiers are invalid.');
+    }
+    let parsed;
+    try { parsed = JSON.parse(env.IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON ?? ''); }
+    catch { throw new TypeError('AWS workload public JWKS is invalid.'); }
+    const candidate = parsed?.keys?.[0];
+    if (!Array.isArray(parsed?.keys) || parsed.keys.length !== 1 || !candidate ||
+        Object.keys(candidate).some(key => !['kty', 'crv', 'x', 'y', 'use', 'alg', 'kid'].includes(key)) ||
+        candidate.kty !== 'EC' || candidate.crv !== 'P-384' || candidate.alg !== 'ES384' ||
+        candidate.use !== 'sig' || candidate.kid !== workloadKmsKid ||
+        typeof candidate.x !== 'string' || !/^[A-Za-z0-9_-]{64}$/.test(candidate.x) ||
+        typeof candidate.y !== 'string' || !/^[A-Za-z0-9_-]{64}$/.test(candidate.y)) {
+      throw new TypeError('AWS workload public JWKS must contain the matching public-only ES384 key.');
+    }
+    let publicKey;
+    try { publicKey = createPublicKey({ key: candidate, format: 'jwk' }); }
+    catch { throw new TypeError('AWS workload public JWK is invalid.'); }
+    if (publicKey.asymmetricKeyType !== 'ec' || publicKey.asymmetricKeyDetails?.namedCurve !== 'secp384r1') {
+      throw new TypeError('AWS workload public key must use ECDSA P-384.');
+    }
+    const derivedKid = 'aws-email-' + createHash('sha256')
+      .update(Buffer.from(candidate.x, 'base64url')).update(Buffer.from(candidate.y, 'base64url'))
+      .digest('hex').slice(0, 24);
+    if (derivedKid !== candidate.kid) throw new TypeError('AWS workload public key identifier does not match its coordinates.');
+    jwk = Object.freeze({ kty: 'EC', crv: 'P-384', x: candidate.x, y: candidate.y, use: 'sig', alg: 'ES384', kid: candidate.kid });
+    kid = candidate.kid;
+    kmsSignerUrl = signerUrl.href;
+  } else {
+    const privateBytes = protectedFile(env.IDENTITY_AWS_WORKLOAD_SIGNING_PRIVATE_KEY_FILE, 'AWS workload signing key', {
+      uid, allowRootReadServiceOwnedKey, serviceUid,
+    });
+    try { privateKey = createPrivateKey(privateBytes); }
+    finally { privateBytes.fill(0); }
+    if (privateKey.asymmetricKeyType !== 'ec' || privateKey.asymmetricKeyDetails?.namedCurve !== 'secp384r1') {
+      throw new TypeError('AWS workload signing key must use ECDSA P-384.');
+    }
+    const publicKey = createPublicKey(privateKey).export({ format: 'jwk' });
+    kid = 'aws-email-' + createHash('sha256')
+      .update(Buffer.from(publicKey.x, 'base64url')).update(Buffer.from(publicKey.y, 'base64url'))
+      .digest('hex').slice(0, 24);
+    jwk = Object.freeze({
+      kty: 'EC', crv: 'P-384', x: publicKey.x, y: publicKey.y,
+      use: 'sig', alg: 'ES384', kid,
+    });
   }
   const accessAudience = env.IDENTITY_AWS_WORKLOAD_ACCESS_AUD;
   if (typeof accessAudience !== 'string' || !/^[A-Za-z0-9_-]{32,128}$/.test(accessAudience)) {
@@ -105,14 +154,7 @@ export function createAwsWorkloadOidc({
   if (tokenUrl.protocol !== 'https:' || !tokenUrl.hostname || tokenUrl.username || tokenUrl.password || tokenUrl.pathname !== SHARED_OIDC_PATH + '/token' || tokenUrl.search || tokenUrl.hash) {
     throw new TypeError('AWS workload token endpoint must be a canonical HTTPS URL with the approved path.');
   }
-  const publicKey = createPublicKey(privateKey).export({ format: 'jwk' });
-  const kid = 'aws-email-' + createHash('sha256')
-    .update(Buffer.from(publicKey.x, 'base64url')).update(Buffer.from(publicKey.y, 'base64url'))
-    .digest('hex').slice(0, 24);
-  const jwk = Object.freeze({
-    kty: 'EC', crv: 'P-384', x: publicKey.x, y: publicKey.y,
-    use: 'sig', alg: 'ES384', kid,
-  });
+
   const previousPublicKeys = parsePreviousPublicKeys(env.IDENTITY_AWS_WORKLOAD_PREVIOUS_PUBLIC_KEYS_JSON, kid);
   const basePath = issuerUrl.pathname.replace(/\/$/, '');
   const discoveryPath = basePath + '/.well-known/openid-configuration';
@@ -248,8 +290,32 @@ export function createAwsWorkloadOidc({
     finally { signature.fill(0); }
   }
 
-  function signClaims(claims) {
+  async function signClaims(claims) {
     const input = b64({ alg: 'ES384', typ: 'JWT', kid }) + '.' + b64(claims);
+    if (kmsSignerUrl) {
+      let response;
+      try {
+        response = await fetchImpl(kmsSignerUrl, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ signingInput: input }),
+          signal: AbortSignal.timeout(5000),
+          redirect: 'error',
+        });
+      } catch {
+        throw Object.assign(new Error('AWS workload KMS signing proxy is unavailable.'), { code: 'KMS_SIGNER_UNAVAILABLE', status: 503 });
+      }
+      if (!response.ok) throw Object.assign(new Error('AWS workload KMS signing failed.'), { code: 'KMS_SIGNER_UNAVAILABLE', status: 503 });
+      let result;
+      try { result = await response.json(); } catch {
+        throw Object.assign(new Error('AWS workload KMS signing response is invalid.'), { code: 'KMS_SIGNER_UNAVAILABLE', status: 503 });
+      }
+      if (!result || typeof result.signature !== 'string' || !/^[A-Za-z0-9_-]{128}$/.test(result.signature) ||
+          Buffer.from(result.signature, 'base64url').length !== 96) {
+        throw Object.assign(new Error('AWS workload KMS signature has an invalid format.'), { code: 'KMS_SIGNER_UNAVAILABLE', status: 503 });
+      }
+      return input + '.' + result.signature;
+    }
     const signer = createSign('SHA384');
     signer.update(input);
     signer.end();
@@ -257,9 +323,7 @@ export function createAwsWorkloadOidc({
     try {
       if (signature.length !== 96) throw new Error('AWS workload JWT signature has an invalid length.');
       return input + '.' + signature.toString('base64url');
-    } finally {
-      signature.fill(0);
-    }
+    } finally { signature.fill(0); }
   }
 
   return Object.freeze({
@@ -318,7 +382,7 @@ export function createAwsWorkloadOidc({
       const now = clock();
       if (!Number.isSafeInteger(now) || now < 1) throw new Error('AWS workload token clock is invalid.');
       return {
-        id_token: signClaims({
+        id_token: await signClaims({
           iss: issuer, sub: SUBJECT, aud: AUDIENCE,
           iat: now, exp: now + TOKEN_TTL_SECONDS,
           jti: randomBytes(24).toString('base64url'),
@@ -327,8 +391,17 @@ export function createAwsWorkloadOidc({
       };
     },
     async healthCheck() {
-      try { await loadAccessKeys(); return true; }
-      catch { return false; }
+      try {
+        await loadAccessKeys();
+        if (kmsSignerUrl) {
+          const healthUrl = kmsSignerUrl.replace(/\\/oidc\\/sign$/, '/oidc/health');
+          const response = await fetchImpl(healthUrl, { method: 'GET', signal: AbortSignal.timeout(5000), redirect: 'error' });
+          if (!response.ok) return false;
+          const result = await response.json();
+          if (result?.ok !== true || result?.key_id !== workloadKmsKeyId || result?.kid !== kid) return false;
+        }
+        return true;
+      } catch { return false; }
     },
   });
 }
