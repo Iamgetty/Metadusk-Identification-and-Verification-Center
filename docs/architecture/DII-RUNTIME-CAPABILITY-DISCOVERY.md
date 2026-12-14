@@ -15,4 +15,4 @@ Each capability is reported as `configured` or `not-configured` based on runtime
 
 Proofing, audit/history, privacy export and key rotation remain `not-configured` until their runtime services are explicitly wired. Do not mark them configured by environment flag or documentation assertion alone.
 
-The endpoint reports `diiOwnsDatabase: false) in every mode. The three storage choices are independent of delegated versus first-party identity authority.
+The endpoint reports `diiOwnsDatabase: false in every mode. The three storage choices are independent of delegated versus first-party identity authority.
