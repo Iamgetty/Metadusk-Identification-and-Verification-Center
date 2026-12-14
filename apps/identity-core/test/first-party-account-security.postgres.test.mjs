@@ -266,6 +266,8 @@ test('first-party account security persists MFA, recovery, password reset and em
         'a replacement token must not survive family-wide replay revocation');
     } finally {
       if (identity?.id) {
+        // Remove the synthetic OAuth client before its owner identity; the owner FK is restrictive.
+        await pool.query('DELETE FROM applications WHERE owner_identity_id=$1', [identity.id]);
         await pool.query('DELETE FROM identities WHERE id=$1', [identity.id]);
       }
       await pool.end();
