@@ -160,6 +160,22 @@ test('AWS KMS client sends signed requests through the fixed private proxy witho
   client.destroy();
 });
 
+test('AWS KMS client selects the dual-stack api.aws endpoint when explicitly enabled', async () => {
+  let call;
+  const client = createKmsRestClient({
+    region: 'eu-north-1',
+    env: staticTestEnv({ AWS_USE_DUALSTACK_ENDPOINT: 'true' }),
+    fetchImpl: async (url, options) => {
+      call = { url: String(url), options };
+      return Response.json({ KeyMetadata: { KeyState: 'Enabled' } });
+    },
+  });
+  await client.send({ operation: 'DescribeKey', input: { KeyId: 'synthetic-key-a' } });
+  assert.equal(call.url, 'https://kms.eu-north-1.api.aws/');
+  assert.equal(call.options.headers.host, 'kms.eu-north-1.api.aws');
+  client.destroy();
+});
+
 test('AWS KMS client rejects any proxy endpoint other than the fixed internal DII route', () => {
   assert.throws(() => createKmsRestClient({
     region: 'eu-north-1',
