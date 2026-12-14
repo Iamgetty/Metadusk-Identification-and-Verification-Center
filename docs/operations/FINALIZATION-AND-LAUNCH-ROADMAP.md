@@ -477,3 +477,13 @@ The owner confirmed that DII must launch with **both** delegated identity and fi
 - Identified explicit missing executable evidence for registration, proofing, session expiry, audit/history, privacy export and privacy deletion; documented other checks that require normalization across all six cells.
 - Recorded current mode status: standalone and MIS have no complete shared-matrix runners identified; customer-owned delegated and first-party implementations exist but are not yet adapted to the shared contract. None is qualified by this inventory.
 - Defined integration safeguards: reports must come from executed synthetic runners, missing evidence fails closed, and the shared evaluator remains non-qualifying. No production infrastructure, customer database or live identity data was changed.
+
+
+## 2026-12-14 — runner evidence normalizer implementation
+
+- Added `storage-mode-runner-evidence.mjs` to normalize known granular runner outputs against explicit shared capability mappings.
+- Requires known runner IDs, UUID run IDs, recognized per-runner check IDs and boolean results. Missing evidence remains incomplete; unmapped capabilities are explicit.
+- Output is redacted and marked `evidenceAuthenticated: false`; observed passes are `observed-pass-unverified`. The normalizer does not execute runners or establish provenance and cannot qualify production.
+- Added focused tests and `npm run conformance:storage-mode-evidence`.
+- Registration, proofing, identity lifecycle, session expiry, audit/history, privacy export and privacy deletion remain unmapped. Interactive OIDC output also needs a common run-ID/check-object envelope.
+- No provider, database, infrastructure or live identity processing was activated.
