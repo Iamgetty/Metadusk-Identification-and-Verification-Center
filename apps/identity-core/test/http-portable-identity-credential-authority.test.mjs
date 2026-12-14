@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Readable } from 'node:stream';
 import { createHttpPortableIdentityCredentialAuthority } from '../adapters/http-portable-identity-credential-authority.mjs';
-import { PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION } from '../src/portable-identity-credential-authority-contract.mjs';
+import {
+  PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION,
+  PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES,
+} from '../src/portable-identity-credential-authority-contract.mjs';
 
 const env = {
   IDENTITY_PORTABLE_CREDENTIAL_AUTHORITY_URL: 'https://authority.example.test',
@@ -41,12 +44,12 @@ test('implements every authority operation over bounded no-redirect HTTPS reques
     'production guarantees must not be declared before live readiness');
   assert.equal(await authority.healthCheck({ tenantId: 'tenant-a' }), true);
   assert.equal(authority.guarantees.durableState, true);
-  await authority.registerCredential({ tenantId: 'tenant-a', idempotencyKey: 'issue-test-123456' });
+  await authority.registerCredential({ tenantId: 'tenant-a', idempotencyKey: 'case-0001' });
   assert.equal(calls.length, 2);
   assert.match(calls[1].url, /registerCredential$/);
   assert.equal(calls[1].options.redirect, 'error');
   assert.equal(calls[1].options.headers.authorization, 'Bearer ' + env.IDENTITY_PORTABLE_CREDENTIAL_AUTHORITY_TOKEN);
-  assert.equal(calls[1].options.headers['idempotency-key'], 'issue-test-123456');
+  assert.equal(calls[1].options.headers['idempotency-key'], 'case-0001');
 });
 
 test('fails closed on tenant omission, HTTP errors, invalid envelopes and transport failures', async () => {
