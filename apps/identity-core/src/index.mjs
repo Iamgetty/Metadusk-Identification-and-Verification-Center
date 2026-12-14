@@ -400,10 +400,12 @@ async function main() {
       mfaEnrollment: accountSecurityCapability('beginMfaEnrollment', typeof activeAccountSecurityService?.beginMfaEnrollment === 'function') &&
         accountSecurityCapability('confirmMfaEnrollment', typeof activeAccountSecurityService?.confirmMfaEnrollment === 'function'),
       mfaChallenge: accountSecurityCapability('completeMfaLogin', typeof authenticationService?.completeMfaLogin === 'function'),
-      mfaRecovery: accountSecurityCapability('requestPasswordReset', typeof activeAccountSecurityService?.requestPasswordReset === 'function') &&
+      mfaRecovery: accountSecurityCapability('completeMfaLogin', typeof authenticationService?.completeMfaLogin === 'function'),
+      accountRecovery: accountSecurityCapability('requestPasswordReset', typeof activeAccountSecurityService?.requestPasswordReset === 'function') &&
         accountSecurityCapability('completePasswordReset', typeof activeAccountSecurityService?.completePasswordReset === 'function'),
       sessionValidation: typeof authenticationService?.authenticate === 'function',
-      sessionRevocation: accountSecurityCapability('revokeSession', typeof activeAccountSecurityService?.revokeSession === 'function') ||
+      sessionRevocation: typeof authenticationService?.logout === 'function' ||
+        accountSecurityCapability('revokeSession', typeof activeAccountSecurityService?.revokeSession === 'function') ||
         accountSecurityCapability('revokeAllSessions', typeof activeAccountSecurityService?.revokeAllSessions === 'function'),
       oidc: Boolean(oidcServer),
       auditHistory: false,
