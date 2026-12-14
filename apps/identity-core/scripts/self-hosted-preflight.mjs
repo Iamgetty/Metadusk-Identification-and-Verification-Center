@@ -322,6 +322,9 @@ function validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerU
       const url = new URL(env.IDENTITY_CUSTOMER_DATABASE_URL);
       if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || !url.pathname || url.pathname === '/' || !url.username || !url.password ||
           ['localhost','127.0.0.1','[::1]'].includes(url.hostname) || /replace|inject|placeholder|todo/i.test(url.hostname + url.username + url.password) || url.hostname.includes('.example.')) errors.push('IDENTITY_CUSTOMER_DATABASE_URL must be a remote PostgreSQL URL with protected credentials.');
+      for (const option of ['sslmode','sslrootcert','sslcert','sslkey','sslpassword']) {
+        if (url.searchParams.has(option)) errors.push('IDENTITY_CUSTOMER_DATABASE_URL must not contain ' + option + '; configure certificate verification through DII PostgreSQL TLS settings.');
+      }
     } catch { errors.push('IDENTITY_CUSTOMER_DATABASE_URL must be a valid PostgreSQL URL.'); }
   }
   for (const name of ['DATABASE_URL','IDENTITY_DATABASE_URL']) if (typeof env[name] === 'string' && env[name].trim()) errors.push(name + ' must not be set; use IDENTITY_CUSTOMER_DATABASE_URL.');
