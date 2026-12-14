@@ -112,14 +112,14 @@ export async function defaultReadSecret({
     'x-amz-target:secretsmanager.GetSecretValue',
     '',
   ].join('\n');
-  const canonicalRequest = ['POST', '/', '', canonicalHeaders, signedHeaders, payloadHash].join('\\n');
+  const canonicalRequest = ['POST', '/', '', canonicalHeaders, signedHeaders, payloadHash].join('\n');
   const scope = dateStamp + '/' + REGION + '/secretsmanager/aws4_request';
   const stringToSign = [
     'AWS4-HMAC-SHA256',
     amzDate,
     scope,
     createHash('sha256').update(canonicalRequest).digest('hex'),
-  ].join('\\n');
+  ].join('\n');
   const hmac = (key, value) => createHmac('sha256', key).update(value).digest();
   const dateKey = hmac(Buffer.from('AWS4' + credentials.SecretAccessKey, 'utf8'), dateStamp);
   const regionKey = hmac(dateKey, REGION);
