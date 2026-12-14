@@ -400,7 +400,8 @@ async function main() {
       mfaEnrollment: accountSecurityCapability('beginMfaEnrollment', typeof activeAccountSecurityService?.beginMfaEnrollment === 'function') &&
         accountSecurityCapability('confirmMfaEnrollment', typeof activeAccountSecurityService?.confirmMfaEnrollment === 'function'),
       mfaChallenge: accountSecurityCapability('completeMfaLogin', typeof authenticationService?.completeMfaLogin === 'function'),
-      mfaRecovery: accountSecurityCapability('completeMfaLogin', typeof authenticationService?.completeMfaLogin === 'function'),
+      mfaRecovery: activeAccountSecurityService?.capabilities?.recoveryCodes === true ||
+        activeAccountSecurityService?.capabilities?.mfaRecovery === true,
       accountRecovery: accountSecurityCapability('requestPasswordReset', typeof activeAccountSecurityService?.requestPasswordReset === 'function') &&
         accountSecurityCapability('completePasswordReset', typeof activeAccountSecurityService?.completePasswordReset === 'function'),
       sessionValidation: typeof authenticationService?.authenticate === 'function',
