@@ -8,10 +8,10 @@ import { createAwsWorkloadOidc } from '../../src/aws-workload-oidc.mjs';
 import { createAwsWebIdentityCredentialProvider } from '../../src/aws-web-identity-credentials.mjs';
 
 const SECRET_ID = 'trademate/staging/dii-identity';
-const SECRET_READER_ROLE_ARN = 'arn:aws:iam::661406600284:role/MetaduskDIITradeMateCustomerSecretReaderRole';
+const SECRET_READER_ROLE_ARN = 'arn:aws:iam::661406600284:role/MetaduskDIIProductionTradeMateCustomerSecretReaderRole';
 const REGION = 'eu-north-1';
-const IDENTITY_ENV_FILE = '/etc/metadusk-identity/identity.env';
-const CUSTOMER_ENV_FILE = '/etc/metadusk-identity/trademate-customer.env';
+const IDENTITY_ENV_FILE = '/etc/metadusk-dii/identity.env';
+const CUSTOMER_ENV_FILE = '/etc/metadusk-dii/trademate-customer.env';
 
 function parseEnvFile(content) {
   const values = {};
@@ -76,7 +76,7 @@ function defaultCredentialProvider({ env, fetchImpl }) {
   const oidc = createAwsWorkloadOidc({ env, fetchImpl, allowRootReadServiceOwnedKey: true });
   return createAwsWebIdentityCredentialProvider({
     region: REGION,
-    roleArn: SECRET_READER_ROLE_ARN,
+    roleArn: env.TRADEMATE_CUSTOMER_SECRET_READER_ROLE_ARN || SECRET_READER_ROLE_ARN,
     oidc,
     fetchImpl,
   });
@@ -131,7 +131,10 @@ export async function installTradeMateCustomerEnv({
   const identityEnv = parseEnvFile(readFile(identityEnvFile, 'utf8'));
   required(identityEnv.IDENTITY_AWS_WORKLOAD_ISSUER, 'DII workload OIDC issuer');
   required(identityEnv.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT, 'DII workload token endpoint');
-  required(identityEnv.IDENTITY_AWS_WORKLOAD_SIGNING_PRIVATE_KEY_FILE, 'DII workload signing key path');
+  required(identityEnv.IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL, 'DII workload KMS signing proxy URL');
+  required(identityEnv.IDENTITY_AWS_WORKLOAD_KMS_KEY_ID, 'DII workload KMS signing key ID');
+  required(identityEnv.IDENTITY_AWS_WORKLOAD_KMS_KID, 'DII workload KMS signing key identifier');
+  required(identityEnv.IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON, 'DII workload public JWKS');
   const accessAudience = required(identityEnv.IDENTITY_AWS_WORKLOAD_ACCESS_AUD, 'Cloudflare Access audience');
 
   const credentials = await credentialProviderFactory({ env: identityEnv, fetchImpl })();
@@ -147,7 +150,7 @@ export async function installTradeMateCustomerEnv({
     '',
   ].join('\n');
 
-  const directory = customerEnvFile.slice(0, customerEnvFile.lastIndexOf('/')) || '/etc/metadusk-identity';
+  const directory = customerEnvFile.slice(0, customerEnvFile.lastIndexOf('/')) || '/etc/metadusk-dii';
   mkdir(directory, { recursive: true, mode: 0o750 });
   const tempDirectory = mkdtemp(join(directory, '.trademate-customer-env-'));
   const tempFile = join(tempDirectory, 'customer.env');
