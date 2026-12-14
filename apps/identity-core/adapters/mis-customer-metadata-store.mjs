@@ -52,7 +52,7 @@ export function createMisCustomerMetadataStore({
     }
     return fetchImpl(url, options);
   };
-  const provider = createRemoteCustomerMetadataStore({
+  const remote = createRemoteCustomerMetadataStore({
     tenantId,
     env: {
       ...env,
@@ -61,7 +61,18 @@ export function createMisCustomerMetadataStore({
     },
     fetchImpl: guardedFetch,
   });
-  return provider;
+  const provider = { ...remote };
+  for (const group of ['applications', 'organisations', 'serviceIdentities', 'federation', 'oauthState']) {
+    provider[group] = Object.fromEntries(Object.entries(remote[group]).map(([method, operation]) => [
+      method,
+      (...args) => {
+        assertNoCredentialMaterial(args);
+        return operation(...args);
+      },
+    ]));
+    Object.freeze(provider[group]);
+  }
+  return Object.freeze(provider);
 }
 
 export default createMisCustomerMetadataStore;

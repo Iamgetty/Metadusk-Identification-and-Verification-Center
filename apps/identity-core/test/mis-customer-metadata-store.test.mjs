@@ -61,7 +61,7 @@ test('rejects authentication secrets and credential verifiers before sending the
     tenantId, env,
     fetchImpl: async () => { requests += 1; return jsonResponse({ tenantId, result: true }); },
   });
-  await assert.rejects(() => provider.applications.create({
+  assert.throws(() => provider.applications.create({
     name: 'Synthetic client', type: 'confidential',
     secretHash: 'sha256:synthetic-verifier',
   }, { tenantId }), /separate approved secret provider/);
