@@ -207,6 +207,59 @@ test('first-party durable Metadusk staging preflight delegates to the durable co
 });
 
 
+
+function validFirstPartyProductionEnvironment(overrides = {}) {
+  return {
+    NODE_ENV:'production', IDENTITY_RUNTIME_PROFILE:'first-party-production',
+    IDENTITY_PRODUCTION_RELEASE_APPROVED:'true', IDENTITY_PRODUCTION_RELEASE_ID:'dii-first-party-prod-2026-12',
+    IDENTITY_AUTHORITY:'metadusk', IDENTITY_PERSISTENCE:'postgres', IDENTITY_DATABASE_OWNER:'customer',
+    IDENTITY_CUSTOMER_DATABASE_URL:'postgresql://dii_runtime:synthetic@db.customer.internal:5432/dii_identity',
+    IDENTITY_AUTO_MIGRATE:'false', IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK:'true',
+    IDENTITY_SELF_HOSTED_NETWORK_MODE:'container', HOST:'0.0.0.0', PORT:'8788',
+    IDENTITY_ISSUER:'https://identity.metadusk.example', IDENTITY_TOKEN_AUDIENCES:'metadusk-platform',
+    IDENTITY_KMS_TENANT_ID:'metadusk-first-party', IDENTITY_RATE_LIMIT_TENANT_ID:'metadusk-first-party',
+    IDENTITY_KMS_KEY_NAMESPACE:'dii-production', AWS_REGION:'eu-north-1',
+    IDENTITY_KMS_ACTIVE_KEY_ID:'arn:aws:kms:eu-north-1:000000000000:key/00000000-0000-0000-0000-000000000001',
+    IDENTITY_KMS_VERIFY_KEY_IDS:'arn:aws:kms:eu-north-1:000000000000:key/00000000-0000-0000-0000-000000000001',
+    IDENTITY_SIGNING_KEY_PROVIDER_MODULE:'builtin:aws-kms',
+    IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE:'builtin:postgres',
+    IDENTITY_RATE_LIMIT_HMAC_KEY:Buffer.alloc(32,12).toString('base64url'),
+    IDENTITY_MFA_ENCRYPTION_KEY:Buffer.alloc(32,7).toString('base64url'),
+    IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE:'builtin:cloudflare-relay',
+    IDENTITY_EMAIL_RELAY_URL:'https://email-relay.metadusk.example/send',
+    IDENTITY_AWS_WORKLOAD_ISSUER:'https://identity.metadusk.example/aws-email-oidc',
+    IDENTITY_AWS_WORKLOAD_SIGNING_PRIVATE_KEY_FILE:'/run/secrets/aws-workload-signing-key.pem',
+    IDENTITY_AWS_WORKLOAD_ACCESS_AUD:Buffer.alloc(32,9).toString('hex'),
+    IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://identity.metadusk.example/aws-email-oidc/token',
+    ...overrides,
+  };
+}
+test('first-party production preflight accepts release-gated customer PostgreSQL and managed providers',()=>{
+ assert.deepEqual(validate(validFirstPartyProductionEnvironment()),{ok:true,errors:[]});
+});
+test('first-party production preflight rejects missing approval and automatic migrations',()=>{
+ const r=validate(validFirstPartyProductionEnvironment({IDENTITY_PRODUCTION_RELEASE_APPROVED:'false',IDENTITY_AUTO_MIGRATE:'true'}));
+ assert.ok(r.errors.some(e=>e.includes('IDENTITY_PRODUCTION_RELEASE_APPROVED')));
+ assert.ok(r.errors.some(e=>e.includes('IDENTITY_AUTO_MIGRATE')));
+});
+test('first-party production preflight rejects memory and process-local provider fallback',()=>{
+ const r=validate(validFirstPartyProductionEnvironment({IDENTITY_PERSISTENCE:'memory',IDENTITY_SIGNING_KEY_PROVIDER_MODULE:'',IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE:''}));
+ assert.ok(r.errors.some(e=>e.includes('durable PostgreSQL')));
+ assert.ok(r.errors.some(e=>e.includes('AWS KMS')));
+ assert.ok(r.errors.some(e=>e.includes('distributed account-security')));
+});
+test('first-party production preflight rejects delegated authority and tenant mismatch',()=>{
+ const r=validate(validFirstPartyProductionEnvironment({IDENTITY_AUTHORITY:'customer',IDENTITY_RATE_LIMIT_TENANT_ID:'other-tenant'}));
+ assert.ok(r.errors.some(e=>e.includes('IDENTITY_AUTHORITY=metadusk')));
+ assert.ok(r.errors.some(e=>e.includes('must match')));
+});
+test('first-party production preflight rejects local database, insecure relay and weak MFA key',()=>{
+ const r=validate(validFirstPartyProductionEnvironment({IDENTITY_CUSTOMER_DATABASE_URL:'postgresql://user:password@localhost:5432/db',IDENTITY_EMAIL_RELAY_URL:'http://relay.invalid/send',IDENTITY_MFA_ENCRYPTION_KEY:'weak'}));
+ assert.ok(r.errors.some(e=>e.includes('remote PostgreSQL')));
+ assert.ok(r.errors.some(e=>e.includes('HTTPS Cloudflare relay')));
+ assert.ok(r.errors.some(e=>e.includes('MFA encryption key')));
+});
+
 function validDelegatedProductionEnvironment(overrides = {}) {
   return {
     NODE_ENV: 'production',
