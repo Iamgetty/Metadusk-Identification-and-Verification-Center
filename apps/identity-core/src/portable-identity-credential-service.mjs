@@ -65,6 +65,8 @@ export function createPortableIdentityCredentialService({
   holderProofVerifier,
   issuer,
   audience,
+  expectedOrigins,
+  rpId,
   credentialTtlSeconds = DEFAULT_CREDENTIAL_TTL_SECONDS,
   clock = () => Date.now(),
 }) {
@@ -78,6 +80,15 @@ export function createPortableIdentityCredentialService({
   }
   if (!holderProofVerifier || typeof holderProofVerifier.verifyAssertion !== 'function') {
     throw new TypeError('A WebAuthn/passkey holder-proof verifier is required.');
+  }
+  const allowedOrigins = Array.isArray(expectedOrigins) ? [...new Set(expectedOrigins)] : [];
+  if (allowedOrigins.length === 0 || allowedOrigins.some(origin => {
+    try {
+      const url = new URL(origin);
+      return url.protocol !== 'https:' || url.origin !== origin || url.username || url.password || url.pathname !== '/' || url.search || url.hash;
+    } catch { return true; }
+  }) || typeof rpId !== 'string' || !/^[a-z0-9.-]{1,253}$/.test(rpId)) {
+    throw new TypeError('At least one HTTPS WebAuthn origin and a valid relying-party ID must be configured by the service operator.');
   }
   if (typeof issuer !== 'string' || !issuer.startsWith('https://') ||
       typeof audience !== 'string' || !audience.trim() ||
@@ -253,6 +264,8 @@ export function createPortableIdentityCredentialService({
         purpose,
         expectedStatusVersion: claims.status_version,
         allowedStatuses: purpose === 'sensitive-operation' ? ['active', 'suspended'] : ['active'],
+        allowedOrigins,
+        rpId,
         idempotencyKey: randomUUID(),
       });
     } catch {
@@ -278,7 +291,7 @@ export function createPortableIdentityCredentialService({
   }
 
   async function proveHolder({
-    claims, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+    claims, challengeId, challenge, assertion,
     allowedStatuses = ['active'], auditEvent = 'credential.presented',
   }) {
     await credentialStatus(claims, allowedStatuses);
@@ -293,8 +306,8 @@ export function createPortableIdentityCredentialService({
         assertion,
         challenge,
         credentialPublicJwk: claims.cnf.jwk,
-        expectedOrigin,
-        expectedRpId,
+        expectedOrigin: allowedOrigins[0],
+        expectedRpId: rpId,
         requireUserVerification: true,
       });
       proofValid = proofResult === true || proofResult?.verified === true;
@@ -315,6 +328,8 @@ export function createPortableIdentityCredentialService({
         challenge,
         expectedStatusVersion: claims.status_version,
         allowedStatuses,
+        allowedOrigins,
+        rpId,
         auditEvent,
         authenticatorSignCount: proofResult === true ? null : proofResult.signCount,
         idempotencyKey: randomUUID(),
@@ -335,11 +350,11 @@ export function createPortableIdentityCredentialService({
   }
 
   async function verifyPresentation({
-    credential, tenantId, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+    credential, tenantId, challengeId, challenge, assertion,
   }) {
     const claims = credentialClaims(credential, { tenantId });
     const auditReceipt = await proveHolder({
-      claims, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+      claims, challengeId, challenge, assertion,
       allowedStatuses: ['active'],
       auditEvent: 'credential.presented',
     });
@@ -355,7 +370,7 @@ export function createPortableIdentityCredentialService({
   }
 
   async function revokeCredential({
-    credential, tenantId, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+    credential, tenantId, challengeId, challenge, assertion,
     reason, idempotencyKey,
   }) {
     const claims = credentialClaims(credential, { tenantId, allowExpired: true });
@@ -365,7 +380,7 @@ export function createPortableIdentityCredentialService({
       throw fail('Credential revocation request is invalid.', 'PORTABLE_REVOCATION_REQUEST_INVALID');
     }
     const proofAuditReceipt = await proveHolder({
-      claims, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+      claims, challengeId, challenge, assertion,
       allowedStatuses: ['active', 'suspended'],
       auditEvent: 'credential.revocation-authorized',
     });
@@ -462,7 +477,7 @@ export function createPortableIdentityCredentialService({
   }
 
   async function exportIdentity({
-    credential, tenantId, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+    credential, tenantId, challengeId, challenge, assertion,
     idempotencyKey,
   }) {
     const claims = credentialClaims(credential, { tenantId, allowExpired: true });
@@ -470,7 +485,7 @@ export function createPortableIdentityCredentialService({
       throw fail('A stable idempotency key is required.', 'PORTABLE_IDEMPOTENCY_KEY_INVALID');
     }
     const proofAuditReceipt = await proveHolder({
-      claims, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+      claims, challengeId, challenge, assertion,
       allowedStatuses: ['active', 'suspended'],
       auditEvent: 'identity.export-authorized',
     });

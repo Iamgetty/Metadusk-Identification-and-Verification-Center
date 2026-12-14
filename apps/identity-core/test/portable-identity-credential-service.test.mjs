@@ -137,6 +137,8 @@ function fixture(overrides = {}) {
     holderProofVerifier: overrides.holderProofVerifier ?? holderProofVerifier,
     issuer,
     audience,
+    expectedOrigins: ['https://client.example.test'],
+    rpId: 'example.test',
     clock: () => now,
   });
   return { service, authority, state, holderPublicJwk, proofingVerifier, holderProofVerifier };
@@ -176,8 +178,6 @@ test('creates a one-time holder challenge and verifies proof of possession again
     challengeId: challenge.challengeId,
     challenge: challenge.challenge,
     assertion: { type: 'synthetic-webauthn-assertion' },
-    expectedOrigin: 'https://client.example.test',
-    expectedRpId: 'example.test',
   });
   assert.equal(verified.subject, subject);
   assert.equal(verified.credentialId, issuedCredential.credentialId);
