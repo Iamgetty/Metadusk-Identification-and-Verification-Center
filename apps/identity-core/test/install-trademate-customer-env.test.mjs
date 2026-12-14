@@ -15,9 +15,12 @@ function setup() {
   const identityEnvFile = join(root, 'identity.env');
   const customerEnvFile = join(root, 'trademate-customer.env');
   writeFileSync(identityEnvFile, [
-    'IDENTITY_AWS_WORKLOAD_ISSUER=https://dii-aws-oidc.trademate.cfd/aws-email-oidc',
+    'IDENTITY_AWS_WORKLOAD_ISSUER=https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc',
     'IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT=https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token',
-    'IDENTITY_AWS_WORKLOAD_SIGNING_PRIVATE_KEY_FILE=/var/lib/metadusk-identity/aws-workload-signing-key.pem',
+    'IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL=http://dii-db-egress:8443/oidc/sign',
+    'IDENTITY_AWS_WORKLOAD_KMS_KEY_ID=00000000-0000-0000-0000-000000000003',
+    'IDENTITY_AWS_WORKLOAD_KMS_KID=aws-email-aaaaaaaaaaaaaaaaaaaaaaaa',
+    'IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON={"keys":[{"kty":"EC","crv":"P-384","x":"' + 'A'.repeat(64) + '","y":"' + 'A'.repeat(64) + '","use":"sig","alg":"ES384","kid":"aws-email-aaaaaaaaaaaaaaaaaaaaaaaa"}]}',
     'IDENTITY_AWS_WORKLOAD_ACCESS_AUD=' + accessAudience,
     '',
   ].join('\n'));
@@ -63,7 +66,7 @@ test('TradeMate DII secret sync writes four required fields with root-only permi
       uid: 0,
       chown: (file, uid, gid) => ownershipRequests.push({ file, uid, gid }),
       credentialProviderFactory: ({ env }) => {
-        assert.equal(env.IDENTITY_AWS_WORKLOAD_ISSUER, 'https://dii-aws-oidc.trademate.cfd/aws-email-oidc');
+        assert.equal(env.IDENTITY_AWS_WORKLOAD_ISSUER, 'https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc');
         return async () => ({ AccessKeyId: 'ASIAEXAMPLE', SecretAccessKey: 'secret', SessionToken: 'session' });
       },
       readSecret: ({ credentials, secretId }) => {
