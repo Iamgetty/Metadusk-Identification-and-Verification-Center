@@ -14,6 +14,8 @@ c5a860d27adcad2cde6a6896268b78932801da2e:packages/mts-sdk/test/client.test.mjs:g
 # Synthetic AWS KMS test response field names only; the values are public algorithm identifiers and mock DER key data.
 e317fcabfe714079a5b41f5cda5f627a9596ee44:apps/identity-core/test/aws-kms-signing-provider.test.mjs:generic-api-key:44
 e317fcabfe714079a5b41f5cda5f627a9596ee44:apps/identity-core/test/aws-kms-signing-provider.test.mjs:generic-api-key:48
+# Exact documentation false positive: AWS KMS public algorithm and usage enum names, not credentials or key material.
+1a4d4dbb71f7edf9c202adbaac478ac785ef552c:apps/identity-core/deploy/DII-FIRST-PARTY-PRODUCTION-INSTALLATION.md:generic-api-key:30
 dd73d04eec9f3d92e4ceb56bdda58a195fa84fc7:apps/identity-core/test/managed-provider-adapters.test.mjs:generic-api-key:60
 dd73d04eec9f3d92e4ceb56bdda58a195fa84fc7:apps/identity-core/test/managed-provider-adapters.test.mjs:generic-api-key:61
 15412edde1d7c09f38e2f3c9e6f423a73035d656:apps/identity-core/test/managed-provider-adapters.test.mjs:generic-api-key:59
