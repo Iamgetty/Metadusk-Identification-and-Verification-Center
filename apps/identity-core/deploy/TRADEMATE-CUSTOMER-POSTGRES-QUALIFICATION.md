@@ -35,7 +35,7 @@ The metadata adapter's read-only health probe now requires:
 - All six metadata/OAuth tables have RLS enabled and the expected tenant-isolation policy.
 - TradeMate migration records 063–067 exist, and migration 067 has a SHA-256 checksum record.
 
-The current TradeMate migration ledger predates checksum recording. Existing 063–066 rows are legacy name-only records; migration 067 introduces SHA-256 checksums for new migrations. The qualification does not claim historical checksums for 063–066. Structural and runtime RLS checks remain mandatory.
+The current TradeMate migration ledger predates checksum recording. Existing 063–066 rows are legacy name-only records; migration 067 introduces SHA-256 checksums for new migrations. The qualification pins migration 067's exact SHA-256 (`6eb2ba8ecfd1f3fd41ad23f28c1b33b09c8a8402c805814efe5a9b3dcf0e6528`) and verifies it against the database ledger. It does not claim historical checksums for 063–066. Structural and runtime RLS checks remain mandatory.
 
 ## Real database test
 

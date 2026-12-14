@@ -110,7 +110,7 @@ test('metadata and OAuth state operations are tenant-scoped and use hashed proto
     assert.match(readinessQuery.sql, /relrowsecurity/);
     assert.match(readinessQuery.sql, /customer_identity_tenant_isolation/);
     assert.match(readinessQuery.sql, /schema_migrations/);
-    assert.match(readinessQuery.sql, /checksum/);
+    assert.match(readinessQuery.sql, /checksum = '6eb2ba8ecfd1f3fd41ad23f28c1b33b09c8a8402c805814efe5a9b3dcf0e6528'/);
     for (const table of [
       'customer_identity_metadata',
       'customer_identity_oauth_consents',
