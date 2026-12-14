@@ -31,6 +31,7 @@ import { createGracefulShutdown, safeStartupErrorCode } from './runtime-lifecycl
 import { configureHttpServerPolicy } from './http-runtime-policy.mjs';
 import { validateSelfHostedEnvironment } from '../scripts/self-hosted-preflight.mjs';
 import { createEphemeralAccountSecurityRateLimiter } from './ephemeral-account-security-rate-limiter.mjs';
+import { assertProductionStorageBoundary } from './production-storage-boundary.mjs';
 
 async function loadCustomerIdentityServices(metadataStore = null) {
   const modulePath = process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE;
@@ -196,6 +197,15 @@ async function main() {
   if (!['memory', 'postgres'].includes(mode)) throw new Error('IDENTITY_PERSISTENCE must be memory or postgres.');
   const ephemeralPreview = process.env.IDENTITY_STAGING_EPHEMERAL_PREVIEW === 'true';
   const durableStaging = process.env.IDENTITY_STAGING_DURABLE === 'true';
+  if (process.env.NODE_ENV === 'production') {
+    assertProductionStorageBoundary({
+      profile: process.env.IDENTITY_RUNTIME_PROFILE,
+      authority,
+      persistenceMode: mode,
+      databaseOwner: process.env.IDENTITY_DATABASE_OWNER,
+      ephemeralPreview,
+    });
+  }
   if (ephemeralPreview && durableStaging) {
     throw new Error('Choose exactly one DII staging profile: ephemeral preview or durable staging.');
   }
