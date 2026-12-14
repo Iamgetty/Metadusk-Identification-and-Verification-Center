@@ -718,3 +718,13 @@ Remaining Gate 2 work: run metadata and signing commands against actual customer
 
 ### Documentation PR tracking
 - Draft documentation PR #219 was opened from `docs/dii-mts-launch-readiness-2026-12-12` at exact initial head `b8fa3ba3e4099bc3591553814c1b6e7fbf3d8e5a`, based on main `5335423811f296b81fc1cb4231e227623a027849`. It contains three documentation files only; no merge or production action is authorized. The live PR metadata is authoritative for the latest branch head and check state.
+
+
+## 2026-12-14 — TradeMate customer-owned PostgreSQL RLS qualification (in progress)
+
+- Reviewed the actual TradeMate customer migrations 063–066. The six DII metadata/OAuth tables contain `tenant_id` columns and the runtime role has scoped access, but migration 065 does not enable PostgreSQL row-level security on those tables. This was a real gap, not an absent DII adapter.
+- Opened implementation work in TradeMate branch `feat/dii-customer-metadata-rls`: migration 067 adds a customer-administered role-to-tenant mapping, RLS policies on all six metadata/OAuth tables, read-only access to the migration ledger, and SHA-256 checksums for newly applied migrations. Existing 063–066 migration records remain explicitly legacy name-only records; no retroactive checksum claim is made.
+- Added an isolated loopback-only real PostgreSQL qualification script `npm run test:dii-customer-rls`. It creates synthetic tenants and a temporary login role, tests cross-tenant reads/writes, confirms the DII role cannot alter its tenant mapping, and restores any previous mapping. It refuses generic `DATABASE_URL`, non-loopback hosts and non-test database names.
+- Opened DII branch `feat/dii-trademate-postgres-rls-qualification`: metadata readiness now requires verified TLS on the live backend, a restricted non-owner runtime/login role, no broad data-role memberships or direct access to authentication secrets, the configured tenant mapping, RLS enabled plus the expected policies, required customer migrations, and the exact pinned SHA-256 for migration 067.
+- No customer migration was applied, no TradeMate credentials were accessed, and no DII/TradeMate production runtime was changed. The migration must be reviewed and applied by the customer through its own approved process before the DII provider can report ready.
+- Exact-head CI for the DII branch is pending. The real PostgreSQL RLS qualification script is an explicit isolated-database operation and has not been run against any live database.
