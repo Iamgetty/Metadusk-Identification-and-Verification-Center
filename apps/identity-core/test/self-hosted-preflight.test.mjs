@@ -235,10 +235,15 @@ function validFirstPartyProductionEnvironment(overrides = {}) {
     IDENTITY_MFA_ENCRYPTION_KEY:Buffer.alloc(32,7).toString('base64url'),
     IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE:'builtin:cloudflare-relay',
     IDENTITY_EMAIL_RELAY_URL:'https://email-relay.metadusk.example/send',
-    IDENTITY_AWS_WORKLOAD_ISSUER:'https://identity.metadusk.example/aws-email-oidc',
-    IDENTITY_AWS_WORKLOAD_SIGNING_PRIVATE_KEY_FILE:'/run/secrets/aws-workload-signing-key.pem',
+    IDENTITY_AWS_WORKLOAD_ISSUER:'https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc',
+    IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL:'http://dii-db-egress:8443/oidc/sign',
+    IDENTITY_AWS_WORKLOAD_KMS_KEY_ID:'00000000-0000-0000-0000-000000000003',
+    IDENTITY_AWS_WORKLOAD_KMS_KID:'aws-email-aaaaaaaaaaaaaaaaaaaaaaaa',
+    IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON:JSON.stringify({keys:[{kty:'EC',crv:'P-384',x:'A'.repeat(64),y:'A'.repeat(64),use:'sig',alg:'ES384',kid:'aws-email-aaaaaaaaaaaaaaaaaaaaaaaa'}]}),
     IDENTITY_AWS_WORKLOAD_ACCESS_AUD:Buffer.alloc(32,9).toString('hex'),
-    IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://identity.metadusk.example/aws-email-oidc/token',
+    IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token',
+    IDENTITY_AWS_WORKLOAD_ACCESS_KEYS_URL:'http://dii-email-egress:8080/access/certs',
+    AWS_USE_DUALSTACK_ENDPOINT:'true',
     ...overrides,
   };
 }
@@ -288,7 +293,7 @@ test('first-party production preflight rejects delegated authority and tenant mi
 test('first-party production preflight rejects local database, insecure relay and weak MFA key',()=>{
  const r=validate(validFirstPartyProductionEnvironment({IDENTITY_CUSTOMER_DATABASE_URL:'postgresql://user:password@localhost:5432/db',IDENTITY_EMAIL_RELAY_URL:'http://relay.invalid/send',IDENTITY_MFA_ENCRYPTION_KEY:'weak'}));
  assert.ok(r.errors.some(e=>e.includes('remote PostgreSQL')));
- assert.ok(r.errors.some(e=>e.includes('HTTPS Cloudflare relay')));
+ assert.ok(r.errors.some(e=>e.includes('HTTPS or the fixed internal DII email egress endpoint')));
  assert.ok(r.errors.some(e=>e.includes('MFA encryption key')));
 });
 
@@ -317,8 +322,8 @@ test('first-party production preflight enforces the AWS workload issuer and toke
   IDENTITY_AWS_WORKLOAD_ISSUER:'https://identity.example.test/wrong-path',
   IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://different.example.test/token',
  }));
- assert.ok(r.errors.some(e=>e.includes('canonical HTTPS /aws-email-oidc issuer')));
- assert.ok(r.errors.some(e=>e.includes('canonical HTTPS /aws-email-oidc/token endpoint')));
+ assert.ok(r.errors.some(e=>e.includes('dedicated DII production OIDC issuer')));
+ assert.ok(r.errors.some(e=>e.includes('protected DII production token endpoint')));
 });
 test('first-party production preflight permits a separate Access-protected token endpoint hostname',()=>{
  const r=validate(validFirstPartyProductionEnvironment({
