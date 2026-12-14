@@ -301,7 +301,71 @@ function validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid) {
   return Object.freeze({ ok: errors.length === 0, errors: Object.freeze(errors) });
 }
 
+
+function validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerUid) {
+  const errors = [];
+  const major = Number(String(nodeVersion).split('.')[0]);
+  if (!Number.isInteger(major) || major < 24) errors.push('Node.js 24 or later is required.');
+  if (env.NODE_ENV !== 'production') errors.push('Set NODE_ENV=production for first-party production.');
+  if (env.IDENTITY_RUNTIME_PROFILE !== 'first-party-production') errors.push('IDENTITY_RUNTIME_PROFILE must be first-party-production.');
+  if (env.IDENTITY_PRODUCTION_RELEASE_APPROVED !== 'true') errors.push('Production requires IDENTITY_PRODUCTION_RELEASE_APPROVED=true.');
+  const releaseId = env.IDENTITY_PRODUCTION_RELEASE_ID ?? '';
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(releaseId) || /^(?:replace|inject|placeholder|todo)(?:[-_:]|$)/i.test(releaseId)) errors.push('Production requires a valid, non-placeholder IDENTITY_PRODUCTION_RELEASE_ID.');
+  if (env.IDENTITY_AUTHORITY !== 'metadusk') errors.push('First-party production requires IDENTITY_AUTHORITY=metadusk.');
+  if (env.IDENTITY_PERSISTENCE !== 'postgres') errors.push('First-party production requires durable PostgreSQL persistence.');
+  if (env.IDENTITY_DATABASE_OWNER !== 'customer') errors.push('First-party production requires IDENTITY_DATABASE_OWNER=customer.');
+  if (env.IDENTITY_AUTO_MIGRATE !== 'false') errors.push('Customer-owned production migrations require IDENTITY_AUTO_MIGRATE=false.');
+  if (env.IDENTITY_STAGING_DURABLE === 'true' || env.IDENTITY_STAGING_EPHEMERAL_PREVIEW === 'true') errors.push('Staging runtime profiles cannot be enabled in first-party production.');
+  if (typeof env.IDENTITY_CUSTOMER_DATABASE_URL !== 'string' || !env.IDENTITY_CUSTOMER_DATABASE_URL.trim()) errors.push('IDENTITY_CUSTOMER_DATABASE_URL is required for first-party production.');
+  else {
+    try {
+      const url = new URL(env.IDENTITY_CUSTOMER_DATABASE_URL);
+      if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || !url.pathname || url.pathname === '/' || !url.username || !url.password ||
+          ['localhost','127.0.0.1','[::1]'].includes(url.hostname) || /replace|inject|placeholder|todo/i.test(url.hostname + url.username + url.password) || url.hostname.includes('.example.')) errors.push('IDENTITY_CUSTOMER_DATABASE_URL must be a remote PostgreSQL URL with protected credentials.');
+    } catch { errors.push('IDENTITY_CUSTOMER_DATABASE_URL must be a valid PostgreSQL URL.'); }
+  }
+  for (const name of ['DATABASE_URL','IDENTITY_DATABASE_URL']) if (typeof env[name] === 'string' && env[name].trim()) errors.push(name + ' must not be set; use IDENTITY_CUSTOMER_DATABASE_URL.');
+  if (env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE !== 'builtin:aws-kms') errors.push('First-party production requires the managed AWS KMS Ed25519 signer (builtin:aws-kms).');
+  if (env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE !== 'builtin:postgres') errors.push('First-party production requires the DII PostgreSQL distributed account-security rate limiter.');
+  if (env.IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE !== 'builtin:cloudflare-relay') errors.push('First-party production requires the health-checked Cloudflare email relay.');
+  if (env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK !== 'true') errors.push('Set IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true for every production dependency.');
+  if (!env.IDENTITY_KMS_TENANT_ID || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(env.IDENTITY_KMS_TENANT_ID)) errors.push('A valid IDENTITY_KMS_TENANT_ID is required.');
+  if (env.IDENTITY_RATE_LIMIT_TENANT_ID !== env.IDENTITY_KMS_TENANT_ID) errors.push('IDENTITY_RATE_LIMIT_TENANT_ID must match IDENTITY_KMS_TENANT_ID.');
+  if (!env.IDENTITY_KMS_KEY_NAMESPACE || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(env.IDENTITY_KMS_KEY_NAMESPACE)) errors.push('A valid IDENTITY_KMS_KEY_NAMESPACE is required.');
+  for (const name of ['AWS_REGION','IDENTITY_KMS_ACTIVE_KEY_ID','IDENTITY_KMS_VERIFY_KEY_IDS']) if (typeof env[name] !== 'string' || !env[name].trim()) errors.push(name + ' is required for the managed AWS KMS signer.');
+  if (typeof env.IDENTITY_KMS_ACTIVE_KEY_ID === 'string' && !String(env.IDENTITY_KMS_VERIFY_KEY_IDS ?? '').split(',').map(v => v.trim()).includes(env.IDENTITY_KMS_ACTIVE_KEY_ID)) errors.push('IDENTITY_KMS_VERIFY_KEY_IDS must include IDENTITY_KMS_ACTIVE_KEY_ID.');
+  const hmac = env.IDENTITY_RATE_LIMIT_HMAC_KEY;
+  const decodedHmac = typeof hmac === 'string' ? Buffer.from(hmac, 'base64url') : Buffer.alloc(0);
+  if (decodedHmac.length !== 32 || decodedHmac.toString('base64url') !== hmac) errors.push('IDENTITY_RATE_LIMIT_HMAC_KEY must be a canonical 32-byte base64url key.');
+  try {
+    const { loadMfaEncryptionKey } = await import('../src/staging-durability.mjs');
+    loadMfaEncryptionKey(env).fill(0);
+  } catch { errors.push('A protected canonical 32-byte MFA encryption key or owner-only key file is required.'); }
+  try {
+    const relay = new URL(env.IDENTITY_EMAIL_RELAY_URL ?? '');
+    if (relay.protocol !== 'https:' || !relay.hostname || relay.pathname !== '/send' || relay.username || relay.password || relay.search || relay.hash) errors.push('IDENTITY_EMAIL_RELAY_URL must be the HTTPS Cloudflare relay /send endpoint.');
+  } catch { errors.push('IDENTITY_EMAIL_RELAY_URL must be a valid HTTPS Cloudflare relay endpoint.'); }
+  for (const name of ['IDENTITY_AWS_WORKLOAD_ISSUER','IDENTITY_AWS_WORKLOAD_SIGNING_PRIVATE_KEY_FILE','IDENTITY_AWS_WORKLOAD_ACCESS_AUD','IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT']) if (typeof env[name] !== 'string' || !env[name].trim()) errors.push(name + ' is required for workload-identity email delivery.');
+  if (env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT) {
+    try { const u = new URL(env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT); if (u.protocol !== 'https:' || u.username || u.password || u.hash) errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must use HTTPS.'); }
+    catch { errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must be a valid HTTPS URL.'); }
+  }
+  if (env.IDENTITY_CUSTOMER_PROVIDER_MODULE || env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE || env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE || env.IDENTITY_CUSTOMER_TENANT_ID) errors.push('First-party production cannot load delegated customer identity or metadata authority adapters.');
+  for (const name of ['IDENTITY_SIGNING_KEY_PROVIDER_MODULE','IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE','IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE']) validateTrustedModulePath(errors,name,env[name],trustedOwnerUid);
+  const port = Number(env.PORT ?? 8788);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) errors.push('PORT must be an integer between 1 and 65535.');
+  const networkMode = env.IDENTITY_SELF_HOSTED_NETWORK_MODE ?? 'container';
+  if (!['systemd','container'].includes(networkMode)) errors.push('IDENTITY_SELF_HOSTED_NETWORK_MODE must be systemd or container.');
+  const hosts = networkMode === 'container' ? ['0.0.0.0','::'] : ['127.0.0.1','::1'];
+  if (!hosts.includes(env.HOST ?? (networkMode === 'container' ? '0.0.0.0' : '127.0.0.1')) ) errors.push('HOST is incompatible with the selected production network mode.');
+  try { const issuer = new URL(env.IDENTITY_ISSUER ?? ''); if (issuer.protocol !== 'https:' || issuer.username || issuer.password || issuer.search || issuer.hash) errors.push('IDENTITY_ISSUER must be a canonical HTTPS URL.'); }
+  catch { errors.push('IDENTITY_ISSUER must be a valid HTTPS URL.'); }
+  if (!String(env.IDENTITY_TOKEN_AUDIENCES ?? '').split(',').map(v=>v.trim()).filter(Boolean).length) errors.push('IDENTITY_TOKEN_AUDIENCES must contain at least one configured audience.');
+  return Object.freeze({ok:errors.length===0,errors:Object.freeze(errors)});
+}
+
 export function validateSelfHostedEnvironment(env = process.env, nodeVersion = process.versions.node, trustedOwnerUid = 0) {
+  if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-production') return validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerUid);
   if (env.IDENTITY_RUNTIME_PROFILE === 'delegated-production') {
     return validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUid);
   }
