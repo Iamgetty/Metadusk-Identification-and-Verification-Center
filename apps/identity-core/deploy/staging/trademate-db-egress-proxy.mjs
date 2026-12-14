@@ -266,9 +266,9 @@ export function createTradeMateDbEgressProxy({ env = process.env, fetchImpl = gl
     if (request.method === 'POST' && request.url === '/secretsmanager') {
       const authorization = String(request.headers.authorization || '');
       const signedHeadersExpected = 'content-type;host;x-amz-content-sha256;x-amz-date;x-amz-security-token;x-amz-target';
-      const authMatch = authorization.match(/^AWS4-HMAC-SHA256 Credential=([A-Z0-9]+)\\/(\\d{8})\\/([a-z0-9-]+)\\/secretsmanager\\/aws4_request, SignedHeaders=([a-z0-9;-]+), Signature=([a-f0-9]{64})$/);
+      const authMatch = authorization.match(/^AWS4-HMAC-SHA256 Credential=([A-Z0-9]+)\/(\d{8})\/([a-z0-9-]+)\/secretsmanager\/aws4_request, SignedHeaders=([a-z0-9;-]+), Signature=([a-f0-9]{64})$/);
       const amzDate = String(request.headers['x-amz-date'] || '');
-      const dateMatch = amzDate.match(/^(\\d{4})(\\d{2})(\\d{2})T(\\d{2})(\\d{2})(\\d{2})Z$/);
+      const dateMatch = amzDate.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
       const target = String(request.headers['x-amz-target'] || '');
       const contentType = String(request.headers['content-type'] || '').toLowerCase();
       const securityToken = String(request.headers['x-amz-security-token'] || '');
