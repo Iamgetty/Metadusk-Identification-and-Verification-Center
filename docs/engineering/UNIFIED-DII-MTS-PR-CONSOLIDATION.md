@@ -718,3 +718,12 @@ Remaining Gate 2 work: run metadata and signing commands against actual customer
 
 ### Documentation PR tracking
 - Draft documentation PR #219 was opened from `docs/dii-mts-launch-readiness-2026-12-12` at exact initial head `b8fa3ba3e4099bc3591553814c1b6e7fbf3d8e5a`, based on main `5335423811f296b81fc1cb4231e227623a027849`. It contains three documentation files only; no merge or production action is authorized. The live PR metadata is authoritative for the latest branch head and check state.
+
+
+## 2026-12-14 — portable no-database identity authority contract (in progress)
+
+- Added `apps/identity-core/src/portable-identity-credential-authority-contract.mjs` and focused validator tests. The contract requires atomic challenge consumption, durable credential status, recovery/key rotation, immediate revocation, cross-instance consistency, append-only audit receipts, privacy export/deletion, OAuth/OIDC state where enabled, idempotency and no DII-owned persistence.
+- Added the standalone portable-credential architecture document: DII signs holder-bound credentials; users hold passkeys/private keys; an explicitly selected external authority owns durable status/recovery/revocation/audit. This preserves DII's zero-database boundary and avoids claiming that short-lived stateless tokens alone solve revocation.
+- Reclassified the existing memory-backed standalone installation as a development/CI preview, not a production implementation. The no-DB mode remains a required product choice, but first-party standalone cannot qualify until a real authority adapter and full parity tests exist.
+- No actual credential issuer, holder proof verifier or external state-authority adapter has been wired yet. The contract and architecture are the first implementation tranche, not completion.
+- MIS is still a separate future storage facility; no MIS service API or implementation repository was found in the DII integration context. The existing DII↔MIS document remains a target contract. Do not invent endpoints or make MIS a Choice 1/2 dependency.
