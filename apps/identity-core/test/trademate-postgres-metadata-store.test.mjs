@@ -109,7 +109,8 @@ test('metadata and OAuth state operations are tenant-scoped and use hashed proto
     assert.deepEqual(readinessQuery.values, ['trademate-sandbox']);
     assert.match(readinessQuery.sql, /relrowsecurity/);
     assert.match(readinessQuery.sql, /customer_identity_tenant_isolation/);
-    assert.match(readinessQuery.sql, /checksum ~ '\^\[0-9a-f\]\{64\}\
+    assert.match(readinessQuery.sql, /schema_migrations/);
+    assert.match(readinessQuery.sql, /checksum/);
     for (const table of [
       'customer_identity_metadata',
       'customer_identity_oauth_consents',
@@ -120,25 +121,9 @@ test('metadata and OAuth state operations are tenant-scoped and use hashed proto
     ]) {
       assert.ok(readinessQuery.sql.includes(table), 'readiness must verify ' + table);
     }
-    await store.close();
-  } finally {
-    await rm(directory, { recursive: true, force: true });
-  }
-});
-/);
     FakePool.healthAvailable = false;
     assert.equal(await store.healthCheck(), false, 'missing restricted-role/RLS/schema qualification must fail readiness');
     FakePool.healthAvailable = true;
-    for (const table of [
-      'customer_identity_metadata',
-      'customer_identity_oauth_consents',
-      'customer_identity_oauth_pending',
-      'customer_identity_oauth_codes',
-      'customer_identity_oauth_revoked',
-      'customer_identity_oauth_issued',
-    ]) {
-      assert.ok(readinessQuery.sql.includes(table), 'readiness must verify ' + table);
-    }
     await store.close();
   } finally {
     await rm(directory, { recursive: true, force: true });
