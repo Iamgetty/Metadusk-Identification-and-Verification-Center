@@ -79,6 +79,7 @@ function defaultCredentialProvider({ env, fetchImpl }) {
     roleArn: env.TRADEMATE_CUSTOMER_SECRET_READER_ROLE_ARN || SECRET_READER_ROLE_ARN,
     oidc,
     fetchImpl,
+    stsEndpoint: env.IDENTITY_KMS_STS_PROXY_URL,
   });
 }
 
