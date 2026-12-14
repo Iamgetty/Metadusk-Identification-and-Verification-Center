@@ -1,4 +1,4 @@
-import { randomUUID, createPublicKey } from 'node:crypto';
+import { randomUUID, createPublicKey, createHash } from 'node:crypto';
 import {
   assertPortableIdentityCredentialAuthority,
 } from './portable-identity-credential-authority-contract.mjs';
@@ -47,6 +47,15 @@ function validReceipt(receipt) {
 
 function validIdempotencyKey(value) {
   return typeof value === 'string' && /^[A-Za-z0-9._:-]{8,128}$/.test(value);
+}
+
+function stableUuid(value) {
+  const bytes = createHash('sha256').update(value, 'utf8').digest().subarray(0, 16);
+  bytes[6] = (bytes[6] & 0x0f) | 0x50;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.toString('hex');
+  return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-' + hex.slice(12, 16) + '-' +
+    hex.slice(16, 20) + '-' + hex.slice(20);
 }
 
 export function createPortableIdentityCredentialService({
@@ -105,28 +114,38 @@ export function createPortableIdentityCredentialService({
   }
 
   function credentialClaims(token, { tenantId, allowExpired = false } = {}) {
-    const claims = signingKeyStore.verifyToken(token);
+    let claims;
+    try {
+      claims = signingKeyStore.verifyToken(token);
+    } catch {
+      claims = null;
+    }
     const now = nowSeconds();
     if (!claims || claims.iss !== issuer || claims.aud !== audience ||
+        claims.credential_type !== 'portable-identity' ||
         typeof claims.sub !== 'string' || !SUBJECT.test(claims.sub) ||
         typeof claims.tenant_id !== 'string' || !TENANT.test(claims.tenant_id) ||
         (tenantId !== undefined && claims.tenant_id !== tenantId) ||
         typeof claims.credential_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(claims.credential_id) ||
         typeof claims.jti !== 'string' || !/^[0-9a-f-]{36}$/i.test(claims.jti) ||
         !Number.isInteger(claims.iat) || !Number.isInteger(claims.nbf) ||
-        !Number.isInteger(claims.exp) || (!allowExpired && claims.exp <= now) ||
+        !Number.isInteger(claims.exp) || claims.exp <= claims.iat ||
+        claims.exp - claims.iat > credentialTtlSeconds ||
+        (!allowExpired && claims.exp <= now) ||
         claims.nbf > now || claims.iat > now + 30 ||
         !Number.isInteger(claims.status_version) || claims.status_version < 1 ||
         typeof claims.assurance_level !== 'string' ||
-        typeof claims.proofing_reference !== 'string' ||
+        typeof claims.proofing_reference !== 'string' || !REFERENCE.test(claims.proofing_reference) ||
+        !Number.isInteger(claims.proofed_at) ||
         !claims.cnf || typeof claims.cnf !== 'object' || !claims.cnf.jwk) {
       throw fail('Portable identity credential is invalid, expired or not intended for this tenant.',
         'PORTABLE_CREDENTIAL_INVALID');
     }
-    return claims;
+    const holderJwk = publicHolderJwk(claims.cnf.jwk);
+    return Object.freeze({ ...claims, cnf: Object.freeze({ jwk: holderJwk }) });
   }
 
-  async function activeStatus(claims) {
+  async function credentialStatus(claims, allowedStatuses = ['active']) {
     let status;
     try {
       status = await authority.getCredentialStatus({
@@ -137,7 +156,7 @@ export function createPortableIdentityCredentialService({
       throw fail('Credential status authority is unavailable; verification fails closed.',
         'PORTABLE_CREDENTIAL_STATUS_UNAVAILABLE');
     }
-    if (!status || status.status !== 'active' ||
+    if (!status || !allowedStatuses.includes(status.status) ||
         status.statusVersion !== claims.status_version) {
       throw fail('Portable identity credential is not active or its status version is stale.',
         'PORTABLE_CREDENTIAL_NOT_ACTIVE');
@@ -198,8 +217,7 @@ export function createPortableIdentityCredentialService({
     }
     const holderJwk = publicHolderJwk(holderPublicJwk);
     const proofing = await verifyProofing({ tenantId, proofingReference });
-    const credentialId = randomUUID();
-    let registered = false;
+    const credentialId = stableUuid('dii-portable-credential:' + tenantId + ':' + idempotencyKey);
     try {
       const record = await authority.registerCredential({
         tenantId,
@@ -217,7 +235,6 @@ export function createPortableIdentityCredentialService({
         throw fail('Credential authority returned an invalid registration result.',
           'PORTABLE_CREDENTIAL_REGISTRATION_INVALID');
       }
-      registered = true;
       const credential = await signCredential({
         tenantId, subject: proofing.subject, credentialId, holderJwk,
         proofingReference, assuranceLevel: proofing.assuranceLevel,
@@ -235,15 +252,6 @@ export function createPortableIdentityCredentialService({
         auditReceipt,
       });
     } catch (error) {
-      if (registered) {
-        await authority.revokeCredential({
-          tenantId, credentialId, reason: 'issuance-compensation',
-          idempotencyKey: idempotencyKey + ':compensate',
-        }).catch(() => {});
-        await authority.revokeAllSessions({
-          tenantId, credentialId, idempotencyKey: idempotencyKey + ':compensate-sessions',
-        }).catch(() => {});
-      }
       if (error?.code?.startsWith('PORTABLE_')) throw error;
       throw fail('Portable credential issuance failed; no credential was returned.',
         'PORTABLE_CREDENTIAL_ISSUANCE_FAILED');
@@ -251,11 +259,11 @@ export function createPortableIdentityCredentialService({
   }
 
   async function createHolderChallenge({ credential, tenantId, purpose = 'authenticate' }) {
-    const claims = credentialClaims(credential, { tenantId });
-    await activeStatus(claims);
     if (!['authenticate', 'session-refresh', 'sensitive-operation'].includes(purpose)) {
       throw fail('Holder challenge purpose is invalid.', 'PORTABLE_CHALLENGE_PURPOSE_INVALID');
     }
+    const claims = credentialClaims(credential, { tenantId, allowExpired: purpose === 'sensitive-operation' });
+    await credentialStatus(claims, purpose === 'sensitive-operation' ? ['active', 'suspended'] : ['active']);
     let challenge;
     try {
       challenge = await authority.createHolderChallenge({
@@ -287,17 +295,11 @@ export function createPortableIdentityCredentialService({
     });
   }
 
-  async function verifyPresentation({
-    credential,
-    tenantId,
-    challengeId,
-    challenge,
-    assertion,
-    expectedOrigin,
-    expectedRpId,
+  async function proveHolder({
+    claims, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+    allowedStatuses = ['active'], auditEvent = 'credential.presented',
   }) {
-    const claims = credentialClaims(credential, { tenantId });
-    await activeStatus(claims);
+    await credentialStatus(claims, allowedStatuses);
     if (typeof challengeId !== 'string' || challengeId.length < 8 ||
         typeof challenge !== 'string' || !/^[A-Za-z0-9_-]{32,256}$/.test(challenge)) {
       throw fail('A valid single-use holder challenge is required.', 'PORTABLE_CHALLENGE_INVALID');
@@ -318,7 +320,6 @@ export function createPortableIdentityCredentialService({
     if (!proofValid) {
       throw fail('Holder proof-of-possession failed.', 'PORTABLE_HOLDER_PROOF_INVALID');
     }
-
     let consumed;
     try {
       consumed = await authority.consumeHolderChallenge({
@@ -336,13 +337,22 @@ export function createPortableIdentityCredentialService({
       throw fail('Holder challenge was already consumed, expired or mismatched.',
         'PORTABLE_CHALLENGE_REPLAY');
     }
-
-    const auditReceipt = await appendAudit({
+    return appendAudit({
       tenantId: claims.tenant_id,
       credentialId: claims.credential_id,
-      eventType: 'credential.presented',
+      eventType: auditEvent,
       idempotencyKey: randomUUID(),
       occurredAt: nowSeconds(),
+    });
+  }
+
+  async function verifyPresentation({
+    credential, tenantId, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+  }) {
+    const claims = credentialClaims(credential, { tenantId });
+    const auditReceipt = await proveHolder({
+      claims, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+      allowedStatuses: ['active'],
     });
     return Object.freeze({
       subject: claims.sub,
@@ -355,13 +365,21 @@ export function createPortableIdentityCredentialService({
     });
   }
 
-  async function revokeCredential({ tenantId, credentialId, reason, idempotencyKey }) {
-    if (typeof tenantId !== 'string' || !TENANT.test(tenantId) ||
-        typeof credentialId !== 'string' || !/^[0-9a-f-]{36}$/i.test(credentialId) ||
-        !validIdempotencyKey(idempotencyKey) ||
+  async function revokeCredential({
+    credential, tenantId, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+    reason, idempotencyKey,
+  }) {
+    const claims = credentialClaims(credential, { tenantId, allowExpired: true });
+    const credentialId = claims.credential_id;
+    if (!validIdempotencyKey(idempotencyKey) ||
         typeof reason !== 'string' || !/^[A-Za-z0-9._:-]{1,64}$/.test(reason)) {
       throw fail('Credential revocation request is invalid.', 'PORTABLE_REVOCATION_REQUEST_INVALID');
     }
+    await proveHolder({
+      claims, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+      allowedStatuses: ['active', 'suspended'],
+      auditEvent: 'credential.revocation-authorized',
+    });
     let result;
     try {
       result = await authority.revokeCredential({ tenantId, credentialId, reason, idempotencyKey });
@@ -402,7 +420,10 @@ export function createPortableIdentityCredentialService({
         'PORTABLE_RECOVERY_SUBJECT_MISMATCH');
     }
     const holderJwk = publicHolderJwk(newHolderPublicJwk);
-    const newCredentialId = randomUUID();
+    const newCredentialId = stableUuid('dii-portable-recovery:' + previous.tenant_id + ':' + idempotencyKey);
+    if (JSON.stringify(holderJwk) === JSON.stringify(previous.cnf.jwk)) {
+      throw fail('Recovery must bind a different holder key.', 'PORTABLE_RECOVERY_KEY_NOT_ROTATED');
+    }
     let recovered;
     try {
       recovered = await authority.recoverCredential({
@@ -452,11 +473,19 @@ export function createPortableIdentityCredentialService({
     return Object.freeze({ credential, credentialId: newCredentialId, auditReceipt });
   }
 
-  async function exportIdentity({ credential, tenantId, idempotencyKey }) {
+  async function exportIdentity({
+    credential, tenantId, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+    idempotencyKey,
+  }) {
     const claims = credentialClaims(credential, { tenantId, allowExpired: true });
     if (!validIdempotencyKey(idempotencyKey)) {
       throw fail('A stable idempotency key is required.', 'PORTABLE_IDEMPOTENCY_KEY_INVALID');
     }
+    await proveHolder({
+      claims, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+      allowedStatuses: ['active', 'suspended'],
+      auditEvent: 'identity.export-authorized',
+    });
     let exported;
     try {
       exported = await authority.exportIdentity({
@@ -482,11 +511,19 @@ export function createPortableIdentityCredentialService({
     return Object.freeze({ ...exported, auditReceipt });
   }
 
-  async function deleteIdentity({ credential, tenantId, idempotencyKey }) {
+  async function deleteIdentity({
+    credential, tenantId, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+    idempotencyKey,
+  }) {
     const claims = credentialClaims(credential, { tenantId, allowExpired: true });
     if (!validIdempotencyKey(idempotencyKey)) {
       throw fail('A stable idempotency key is required.', 'PORTABLE_IDEMPOTENCY_KEY_INVALID');
     }
+    await proveHolder({
+      claims, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
+      allowedStatuses: ['active', 'suspended'],
+      auditEvent: 'identity.delete-authorized',
+    });
     let deletion;
     try {
       deletion = await authority.deleteIdentity({
