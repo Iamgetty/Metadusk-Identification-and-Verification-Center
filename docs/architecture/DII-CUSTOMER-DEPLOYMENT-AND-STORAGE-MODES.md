@@ -2,15 +2,15 @@
 
 **Owner-approved architecture decision — 2026-12-14**
 
-DII is a complete identity infrastructure product. It does not require every customer to connect a database, and it does not require Metadusk MIS to operate. Customers choose the deployment/storage arrangement that fits their needs.
+DII is a complete identity infrastructure product and is deliberately **zero-database itself**. DII does not own, operate, bundle, or require its own database as a product dependency. Database and storage are customer-selected integrations, not a database belonging to DII.
 
 ## The three customer choices
 
-### 1. DII standalone — no customer database
+### 1. DII standalone — no database
 
-A customer may use DII without connecting or supplying a database. DII remains a fully usable identity infrastructure product in this mode. Do not describe this option as a limited trial, a temporary fallback, or a mode that requires the customer to provide another database.
+A customer may use DII without connecting any database: no customer-owned DB and no MIS. DII remains a fully usable identity infrastructure product in this mode. This is a first-class supported customer choice, not a trial, temporary fallback, or incomplete setup.
 
-The product must accurately implement and document the capabilities available in this mode. Do not silently claim that data is durable when it is not; persistence behaviour and any operational limits must be explicit and truthful.
+DII must not quietly introduce an internal database or make this mode depend on one.
 
 ### 2. DII + customer-owned database
 
@@ -20,23 +20,33 @@ A customer may connect a database that the customer owns and controls. DII integ
 
 A customer may choose DII together with Metadusk's MIS storage facility. This is the Metadusk-managed storage option. **MIS integration is under development and is not currently an available production customer option.** Do not present it as implemented, qualified, or required for DII operation.
 
+## Zero-database DII boundary
+
+- DII itself remains database-free in all three modes.
+- DII does not provision or operate a default DII-owned database for customer identity data.
+- In Choice 1, no customer database or MIS is connected.
+- In Choice 2, the connected database belongs to the customer.
+- In Choice 3, storage is provided by MIS, a separate Metadusk facility integrated with DII; MIS is not a database owned by DII.
+- Database adapters and storage integrations must not turn DII into the owner/operator of the connected storage facility.
+- Product documentation and deployment configuration must state clearly which customer-selected mode is active.
+
 ## Customer selection is independent
 
-These are customer-selectable deployment/storage choices. They are not DII identity-authority pillars, and they must not be conflated with delegated identity or first-party identity. DII must support its identity capabilities according to the selected mode and its documented contract.
+These are customer-selectable deployment/storage choices. They are not DII identity-authority pillars, and they must not be conflated with delegated identity or first-party identity. DII provides identity infrastructure; customers decide whether to connect no database, their own database, or (when available) Metadusk MIS.
 
 ## TradeMate — first customer integration
 
-TradeMate may be integrated as DII's first customer using either:
+TradeMate has selected **Choice 2: DII + TradeMate-owned PostgreSQL database**.
 
-- **Choice 1:** DII standalone, with no TradeMate database connected; or
-- **Choice 2:** DII integrated with TradeMate's own database.
-
-**Choice 3 (MIS) is not available for TradeMate now**, because MIS is still under development. Do not select or implement a TradeMate mode by assumption: the integration plan must explicitly record whether TradeMate is using Choice 1 or Choice 2 before configuring or qualifying that customer deployment.
-
-If Choice 2 is selected, TradeMate retains ownership of its database and its customer identity/account lifecycle. DII must not create shadow Metadusk accounts or take over TradeMate's password, MFA, recovery or deletion authority. If Choice 1 is selected, do not introduce a TradeMate database dependency.
+- DII integrates with TradeMate's existing PostgreSQL through the supported customer DB adapter and versioned schema contract.
+- TradeMate retains ownership and control of its database and its customer identity/account lifecycle.
+- DII must not create shadow Metadusk accounts or take over TradeMate's password, MFA, recovery or deletion authority.
+- TradeMate does not use Choice 1 for this integration.
+- TradeMate does not use Choice 3; MIS is still under development and is not available for this production integration.
 
 ## Non-negotiable implementation rules
 
+- DII must remain zero-database itself.
 - DII must not require MIS in order to run.
 - DII must not require every customer to bring a database.
 - Customer-owned database integration is optional, not universal.
@@ -45,4 +55,4 @@ If Choice 2 is selected, TradeMate retains ownership of its database and its cus
 - Document each customer's selected mode in its deployment configuration and customer runbook.
 - Keep identity authority, customer deployment mode and storage ownership as distinct concepts.
 
-This decision supersedes any earlier repository wording that describes the three choices as DII architecture pillars, makes a customer database universally mandatory, makes MIS a prerequisite for DII, or assumes TradeMate must use Choice 2.
+This decision supersedes any earlier repository wording that describes the three choices as DII architecture pillars, makes a customer database universally mandatory, makes MIS a prerequisite for DII, or assumes DII itself owns or requires a database.
