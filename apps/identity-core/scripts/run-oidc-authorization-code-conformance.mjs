@@ -105,7 +105,7 @@ async function main() {
         'durable-session',
         'session-revocation',
       ].map(id => ({ id, passed: true })),
-    }, null, 2) + '\\n');
+    }, null, 2) + '\n');
   } finally {
     if (callbackTimer) clearTimeout(callbackTimer);
     if (server?.listening) await new Promise(resolve => server.close(resolve));
