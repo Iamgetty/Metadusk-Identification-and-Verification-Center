@@ -1,7 +1,10 @@
 import { createPublicKey, verify } from 'node:crypto';
 
 const b64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
-const safeKid = value => typeof value === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(value);
+const safeKid = value => typeof value === 'string' && (
+  /^[A-Za-z0-9._-]{1,128}$/.test(value) ||
+  /^arn:aws(?:-[a-z0-9-]+)?:kms:[a-z0-9-]+:\\d{12}:key\\/[A-Za-z0-9-]{1,128}$/.test(value)
+);
 const validPublicJwk = (jwk, kid) => {
   if (!jwk || typeof jwk !== 'object' || Array.isArray(jwk) ||
       Object.keys(jwk).some(key => !['kty', 'crv', 'x', 'use', 'alg', 'kid'].includes(key)) ||
