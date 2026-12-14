@@ -119,3 +119,60 @@ These are fail-closed qualification improvements. They do not provision producti
 **Do not approve first-party production, publish an image, deploy, activate a tunnel/route, or process live identity data.**
 
 Re-run `npm run qualify:first-party-production` only after the customer PostgreSQL endpoint/CA/SAN and approved production KMS role/key configuration are supplied through the approved secret/configuration channel. Preserve the sanitized output with the exact commit and change record. Then complete the Cloudflare token/relay test, isolated recovery exercise, and independent security/privacy review.
+
+
+## 9. Owner-directed DII launch continuation — 2026-12-14
+
+This section supersedes the older inventory statements above where later live evidence is available. It records the current DII-only launch work; it does not claim that DII is deployed or that first-party production is qualified.
+
+### DII VPC and NAT-free AWS service access
+
+- DII remains in VPC `vpc-0f70c1ea3d369e288` (`10.82.0.0/16`), on EC2 `i-0886162025ac685f4` (`10.82.7.98`). The MTS VPC `10.81.0.0/16` was not changed.
+- AWS reports zero NAT Gateways. The temporary DII NAT retirement in section 6 remains complete.
+- Added DII-only interface endpoints, all `available`, in DII subnet `subnet-07c038b441fa7ae4b`:
+  - ECR API: `vpce-0883fc1d6e40b5ce8`
+  - ECR Docker: `vpce-0e79125e8c563fad0`
+  - Secrets Manager: `vpce-03bee99ba4c79b753`
+  - S3 gateway endpoint: `vpce-0346ad07ce76e6048`, associated with DII private route tables `rtb-0bb1ea40d272ec6c6` and `rtb-0699b7a73aa3922f8`.
+- Endpoint security group `sg-0a41562aa777c85b6` allows inbound TCP 443 only from the DII host egress group `sg-0907fa2bd5ea355f2`; its egress rules are empty. The DII host has a matching egress rule to that endpoint security group.
+- From the DII host, ECR API, ECR registry and Secrets Manager names resolve to private endpoint addresses and complete HTTPS exchanges. KMS and STS dual-stack endpoints also complete HTTPS exchanges. This proves network reachability only, not API authorization or successful image pull.
+- The existing DII Docker network `metadusk-dii-production` is present with gateway `172.18.0.1`. Docker is active; no DII application/proxy containers are running and the DII ECR repository still has zero images.
+
+### TradeMate delegated-customer connectivity
+
+- TradeMate staging RDS is `trademate-db.cnoaequa8k6z.eu-north-1.rds.amazonaws.com`. The DII host resolves it and a TCP connection to port 5432 succeeds through the existing DII-to-old-shared-VPC peering route. The RDS CA bundle is present on the DII host.
+- The restricted customer secret metadata exists at `trademate/staging/dii-identity`; its value was not read. The dedicated secret-reader role is `MetaduskDIIProductionTradeMateCustomerSecretReaderRole`, scoped to that secret path. The installer now obtains its temporary credentials through the DII workload OIDC/STS proxy and reads the secret through the private Secrets Manager endpoint; it writes a root-only customer environment file. No customer password or database secret is stored in Git.
+- TCP reachability and CA-file presence are not a TLS/database qualification. The actual restricted-role TLS connection, schema/checksum verification, RLS and account-security conformance run have not yet completed. TradeMate is the delegated customer; its database must not be reused for Metadusk first-party identity records.
+
+### Production KMS/OIDC resources
+
+- The production workload OIDC ES384 KMS key `60fd0805-953d-4b3f-81b4-90c869ae0871` is enabled and tagged for DII workload OIDC signing.
+- The production AWS OIDC provider for `https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc` exists with audience `sts.amazonaws.com`.
+- TradeMate's separate Ed25519 active/next keys remain:
+  - active: `798c775f-d648-4fb9-8d4b-d7acf9021fd0`
+  - next: `ae671698-f0ab-4fa2-a986-f57338712884`
+  - role: `MetaduskDIIProductionKmsSigningRole`
+- Provisioned a separate first-party Metadusk Ed25519 active/next pair:
+  - active: `970d63ca-900f-444e-a32e-054533811195`, alias `alias/metadusk-dii-first-party-active`
+  - next: `5cda247f-a56c-40e4-bcdf-e071b0742d45`, alias `alias/metadusk-dii-first-party-next`
+  - both are enabled, `ECC_NIST_EDWARDS25519`, `SIGN_VERIFY`, and tagged with tenant `metadusk-first-party`, namespace `dii-production`, purpose `identity-signing`.
+  - role: `MetaduskDIIProductionFirstPartyKmsSigningRole`, trusted by the exact production OIDC provider, audience `sts.amazonaws.com`, and subject `metadusk-dii-identity`; its inline policy is scoped to the two first-party keys and Ed25519 signing.
+- The DII STS egress proxy now allowlists only the TradeMate signing role, TradeMate secret-reader role, and the separate first-party signing role. Unit tests cover the two customer-specific roles and reject other role ARNs. The proxy's KMS key allowlist contains the TradeMate and first-party active/next keys.
+- These IAM/KMS resources have not yet been exercised by an end-to-end DII OIDC token exchange from the deployed runtime.
+
+### Cloudflare placement and preserved boundaries
+
+- The existing Worker VPC Service `metadusk-dii-identity-api` (service ID `01a24093-3777-7cd0-9dc0-e818b99174e2`) still points to old shared tunnel `2223bd35-8b99-424b-961b-7c1e32d46ffb`, target `172.22.0.10:8788`. It must be updated to the dedicated DII tunnel and private host `10.82.7.98:8788` only after the DII service is healthy.
+- The separate MTS Worker VPC Service (ID `01a24093-3b3f-7492-8339-6ad95914c235`) also still points to the old shared tunnel, target `172.21.0.5:8080`. It was not modified. The MTS VPC, Worker binding and service must remain untouched.
+- The dedicated `metadusk-dii-production-vpc` tunnel (ID `47b5d02d-9106-4357-b6d2-5978cc84a4bb`) remains inactive with catch-all 404 ingress. Its token secret exists in AWS Secrets Manager, but the host token file is not installed and the tunnel has not been activated.
+- The Access application for `dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token` remains service-token-only. The email relay Worker's `DII_OIDC_ISSUER` still points to the old Workers.dev issuer and must be aligned to the production issuer before live STS/relay qualification. No Cloudflare Worker, DNS, tunnel, route or VPC Service was changed in this continuation.
+
+### Remaining launch blockers
+
+1. **Image publication and deployment:** CI qualification is green at the latest completed candidate head recorded on PR #229, but the production image publisher's `publish` job is intentionally skipped on pull requests. It only runs from `main` after the explicit `PUBLISH-DII-PRODUCTION-IMAGE` dispatch approval. ECR still has zero images and no DII service is running.
+2. **Dedicated tunnel cutover:** install the already-provisioned tunnel credential on the DII host using the approved secret-handling path, start the DII tunnel, validate private origin health, then update only the DII VPC Service and DII OIDC hostname routes. Do not touch the MTS VPC Service or shared MTS tunnel.
+3. **TradeMate delegated qualification:** complete TLS-verified DB authentication using the restricted role, read-only migration/checksum/RLS checks, and synthetic account/security conformance before any pilot traffic.
+4. **First-party database:** the TradeMate database is the delegated customer database and is not the first-party Metadusk database. First-party production still needs its own customer-owned PostgreSQL endpoint, migration role and restricted runtime role, CA/SAN, backup/restore evidence and runtime secret configuration. The new first-party KMS role and keys do not replace this database requirement.
+5. **Shared VPC retirement:** the old shared VPC is still a live dependency for the TradeMate RDS peering path and the MTS VPC Service's old shared tunnel target. It cannot safely be deleted while either dependency remains. Because MTS is explicitly out of scope, do not migrate or alter its service; keep the old shared VPC until its remaining customer/MTS dependencies are separately moved and approved.
+
+No live identity account was created, no email was sent, no production image was published, no DII tunnel was activated, no DII VPC Service or DNS route was switched, and no MTS resource was changed.
