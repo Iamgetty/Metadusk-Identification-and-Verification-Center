@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
 import { createPostgresPool, PostgresIdentityRepository, PostgresSessionService, PostgresApplicationRegistry, PostgresOAuthStateStore } from '../src/postgres-persistence.mjs';
+import { assertLeastPrivilegeRuntimeRole } from '../src/postgres-runtime-role.mjs';
 import { migrate } from '../src/migrations.mjs';
 import { createFirstPartyAccountSecurityService } from '../src/first-party-account-security.mjs';
 import { createPostgresAccountSecurityRateLimiter } from '../src/postgres-account-security-rate-limiter.mjs';
@@ -274,6 +275,64 @@ test('first-party account security persists MFA, recovery, password reset and em
     }
   });
 
+
+
+test('first-party customer PostgreSQL runtime role is non-owner and supports durable identity sessions', {
+  skip: !databaseUrl ? 'Set TEST_DATABASE_URL to a dedicated disposable PostgreSQL test database.' : false,
+}, async () => {
+  const parsed = new URL(databaseUrl);
+  const databaseName = decodeURIComponent(parsed.pathname.replace(/^\\//, ''));
+  assert.match(databaseName, /(^|[_-])(test|testing)([_-]|$)/i,
+    'Refusing to create a runtime role unless the database name clearly identifies a test database.');
+  const admin = await createPostgresPool({ connectionString: databaseUrl, max: 3 });
+  const role = 'dii_first_party_runtime_' + randomBytes(8).toString('hex');
+  const password = randomBytes(24).toString('base64url');
+  let runtime = null;
+  let identityId = null;
+  const quoteIdentifier = value => '"' + value.replace(/"/g, '""') + '"';
+  try {
+    await migrate(admin);
+    await admin.query(`CREATE ROLE ${quoteIdentifier(role)} LOGIN PASSWORD '${password}' NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE`);
+    await admin.query(`GRANT CONNECT ON DATABASE ${quoteIdentifier(databaseName)} TO ${quoteIdentifier(role)}`);
+    await admin.query(`GRANT USAGE ON SCHEMA public TO ${quoteIdentifier(role)}`);
+    await admin.query(`GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO ${quoteIdentifier(role)}`);
+    await admin.query(`GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO ${quoteIdentifier(role)}`);
+
+    const runtimeUrl = new URL(databaseUrl);
+    runtimeUrl.username = role;
+    runtimeUrl.password = password;
+    runtime = await createPostgresPool({ connectionString: runtimeUrl.href, max: 3 });
+    assert.deepEqual(await assertLeastPrivilegeRuntimeRole(runtime), { roleName: role });
+
+    const identities = new PostgresIdentityRepository(runtime);
+    const identity = await identities.create({
+      email: 'runtime-role-' + randomBytes(8).toString('hex') + '@example.test',
+      displayName: 'Least Privilege Runtime',
+      passwordHash: await hashPassword('Runtime role integration password 2026!'),
+    });
+    identityId = identity.id;
+    const sessions = new PostgresSessionService(runtime, { ttlSeconds: 600 });
+    const session = await sessions.create(identity.id);
+    assert.equal((await sessions.get(session.token)).identityId, identity.id);
+    assert.equal(await sessions.revoke(session.token), true);
+    assert.equal(await sessions.get(session.token), null);
+
+    await assert.rejects(
+      runtime.query('CREATE TABLE public.dii_runtime_role_must_not_create (id integer)'),
+      error => error.code === '42501',
+    );
+    await assert.rejects(
+      runtime.query('ALTER TABLE identities ADD COLUMN dii_runtime_role_must_not_alter integer'),
+      error => error.code === '42501',
+    );
+  } finally {
+    if (runtime) await runtime.end();
+    if (identityId) await admin.query('DELETE FROM identities WHERE id=$1', [identityId]);
+    await admin.query(`DROP OWNED BY ${quoteIdentifier(role)}`).catch(() => {});
+    await admin.query(`DROP ROLE IF EXISTS ${quoteIdentifier(role)}`).catch(() => {});
+    await admin.end();
+  }
+});
 
 test('distributed account-security limits are atomic and persisted in PostgreSQL', {
   skip: !databaseUrl ? 'Set IDENTITY_ACCOUNT_SECURITY_TEST_DATABASE_URL to a disposable PostgreSQL database.' : false,
