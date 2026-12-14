@@ -336,6 +336,8 @@ function validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerU
   if (env.IDENTITY_RATE_LIMIT_TENANT_ID !== env.IDENTITY_KMS_TENANT_ID) errors.push('IDENTITY_RATE_LIMIT_TENANT_ID must match IDENTITY_KMS_TENANT_ID.');
   if (!env.IDENTITY_KMS_KEY_NAMESPACE || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(env.IDENTITY_KMS_KEY_NAMESPACE)) errors.push('A valid IDENTITY_KMS_KEY_NAMESPACE is required.');
   for (const name of ['AWS_REGION','IDENTITY_KMS_ACTIVE_KEY_ID','IDENTITY_KMS_VERIFY_KEY_IDS']) if (typeof env[name] !== 'string' || !env[name].trim()) errors.push(name + ' is required for the managed AWS KMS signer.');
+  if (typeof env.IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN !== 'string' || !/^arn:aws:iam::[0-9]{12}:role\/[A-Za-z0-9+=,.@_/-]{1,512}$/.test(env.IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN)) errors.push('IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN must identify the dedicated DII production KMS workload role.');
+  if (env.AWS_EC2_METADATA_DISABLED !== 'true') errors.push('AWS_EC2_METADATA_DISABLED=true is required; first-party production must use explicit DII workload web identity rather than EC2 role fallback.');
   if (typeof env.IDENTITY_KMS_ACTIVE_KEY_ID === 'string' && !String(env.IDENTITY_KMS_VERIFY_KEY_IDS ?? '').split(',').map(v => v.trim()).includes(env.IDENTITY_KMS_ACTIVE_KEY_ID)) errors.push('IDENTITY_KMS_VERIFY_KEY_IDS must include IDENTITY_KMS_ACTIVE_KEY_ID.');
   const hmac = env.IDENTITY_RATE_LIMIT_HMAC_KEY;
   const decodedHmac = typeof hmac === 'string' ? Buffer.from(hmac, 'base64url') : Buffer.alloc(0);
