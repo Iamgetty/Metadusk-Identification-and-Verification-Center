@@ -221,6 +221,8 @@ function validFirstPartyProductionEnvironment(overrides = {}) {
     IDENTITY_KMS_KEY_NAMESPACE:'dii-production', AWS_REGION:'eu-north-1',
     IDENTITY_KMS_ACTIVE_KEY_ID:'arn:aws:kms:eu-north-1:000000000000:key/00000000-0000-0000-0000-000000000001',
     IDENTITY_KMS_VERIFY_KEY_IDS:'arn:aws:kms:eu-north-1:000000000000:key/00000000-0000-0000-0000-000000000001',
+    IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN:'arn:aws:iam::000000000000:role/MetaduskDIIFirstPartyProductionKmsRole',
+    AWS_EC2_METADATA_DISABLED:'true',
     IDENTITY_SIGNING_KEY_PROVIDER_MODULE:'builtin:aws-kms',
     IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE:'builtin:postgres',
     IDENTITY_RATE_LIMIT_HMAC_KEY:Buffer.alloc(32,12).toString('base64url'),
@@ -236,6 +238,14 @@ function validFirstPartyProductionEnvironment(overrides = {}) {
 }
 test('first-party production preflight accepts release-gated customer PostgreSQL and managed providers',()=>{
  assert.deepEqual(validate(validFirstPartyProductionEnvironment()),{ok:true,errors:[]});
+});
+test('first-party production preflight requires an explicit workload-federated KMS role and disables EC2 credential fallback',()=>{
+ const missing=validate(validFirstPartyProductionEnvironment({IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN:''}));
+ assert.ok(missing.errors.some(e=>e.includes('IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN')));
+ const malformed=validate(validFirstPartyProductionEnvironment({IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN:'not-an-arn'}));
+ assert.ok(malformed.errors.some(e=>e.includes('IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN')));
+ const fallback=validate(validFirstPartyProductionEnvironment({AWS_EC2_METADATA_DISABLED:'false'}));
+ assert.ok(fallback.errors.some(e=>e.includes('AWS_EC2_METADATA_DISABLED')));
 });
 test('first-party production preflight rejects missing approval and automatic migrations',()=>{
  const r=validate(validFirstPartyProductionEnvironment({IDENTITY_PRODUCTION_RELEASE_APPROVED:'false',IDENTITY_AUTO_MIGRATE:'true'}));
