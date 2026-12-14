@@ -432,10 +432,12 @@ function validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerU
   try {
     loadMfaEncryptionKey(env).fill(0);
   } catch { errors.push('A protected canonical 32-byte MFA encryption key or owner-only key file is required.'); }
-  try {
-    const relay = new URL(env.IDENTITY_EMAIL_RELAY_URL ?? '');
-    if (relay.protocol !== 'https:' || !relay.hostname || relay.pathname !== '/send' || relay.username || relay.password || relay.search || relay.hash) errors.push('IDENTITY_EMAIL_RELAY_URL must be the HTTPS Cloudflare relay /send endpoint.');
-  } catch { errors.push('IDENTITY_EMAIL_RELAY_URL must be a valid HTTPS Cloudflare relay endpoint.'); }
+  if (env.IDENTITY_EMAIL_RELAY_URL !== 'http://dii-email-egress:8080/send') {
+    try {
+      const relay = new URL(env.IDENTITY_EMAIL_RELAY_URL ?? '');
+      if (relay.protocol !== 'https:' || !relay.hostname || relay.pathname !== '/send' || relay.username || relay.password || relay.search || relay.hash) errors.push('IDENTITY_EMAIL_RELAY_URL must be HTTPS or the fixed internal DII email egress endpoint.');
+    } catch { errors.push('IDENTITY_EMAIL_RELAY_URL must be a valid HTTPS Cloudflare relay endpoint.'); }
+  }
   for (const name of ['IDENTITY_AWS_WORKLOAD_ISSUER','IDENTITY_AWS_WORKLOAD_ACCESS_AUD','IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT','IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL','IDENTITY_AWS_WORKLOAD_KMS_KEY_ID','IDENTITY_AWS_WORKLOAD_KMS_KID','IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON','IDENTITY_AWS_WORKLOAD_ACCESS_KEYS_URL']) {
     if (typeof env[name] !== 'string' || !env[name].trim()) errors.push(name + ' is required for workload-identity signing.');
   }
