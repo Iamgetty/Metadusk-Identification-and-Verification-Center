@@ -169,7 +169,7 @@ test('DII egress proxy allows only the dedicated TradeMate customer secret-reade
     assert.equal(response.status, 200);
     assert.equal(new URLSearchParams(call.options.body).get('RoleArn'), secretReaderRoleArn);
     assert.equal(call.url, 'https://sts.eu-north-1.api.aws/');
-  });
+  }, { AWS_USE_DUALSTACK_ENDPOINT: 'true' });
 });
 
 test('DII egress proxy rejects other subjects, roles, duplicate parameters and open-proxy paths', async t => {
