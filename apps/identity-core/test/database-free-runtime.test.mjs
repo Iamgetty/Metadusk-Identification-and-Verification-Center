@@ -77,6 +77,36 @@ test('DII starts and serves identity operations without any database configurati
 });
 
 
+test('MIS persistence provider selection fails closed and never falls back to memory', async () => {
+  const child = spawn(process.execPath, ['src/index.mjs'], {
+    cwd: new URL('..', import.meta.url),
+    env: {
+      ...process.env,
+      NODE_ENV: 'test',
+      IDENTITY_AUTHORITY: 'customer',
+      IDENTITY_PERSISTENCE: 'memory',
+      IDENTITY_PERSISTENCE_PROVIDER: 'metadusk-mis',
+      IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: 'false',
+      IDENTITY_CUSTOMER_PROVIDER_MODULE: '',
+      IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: '',
+      IDENTITY_CUSTOMER_METADATA_STORE_MODULE: '',
+      IDENTITY_SIGNING_KEY_PROVIDER_MODULE: '',
+      IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: '',
+      DATABASE_URL: '',
+      IDENTITY_DATABASE_URL: '',
+      IDENTITY_CUSTOMER_DATABASE_URL: '',
+    },
+    stdio: ['ignore', 'ignore', 'pipe'],
+  });
+  let stderr = '';
+  child.stderr.setEncoding('utf8');
+  child.stderr.on('data', chunk => { stderr += chunk; });
+  const [code] = await once(child, 'exit');
+  assert.notEqual(code, 0, 'unqualified MIS mode must not start');
+  assert.match(stderr, /MIS persistence provider is not implemented or qualified/);
+  assert.match(stderr, /refusing fallback to memory or customer PostgreSQL/);
+});
+
 test('Metadusk first-party authority fails closed when database-free persistence is requested', async () => {
   const child = spawn(process.execPath, ['src/index.mjs'], {
     cwd: new URL('..', import.meta.url),

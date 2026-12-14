@@ -192,6 +192,16 @@ async function main() {
 
   const authority = process.env.IDENTITY_AUTHORITY ?? 'customer';
   if (!['customer', 'metadusk'].includes(authority)) throw new Error('IDENTITY_AUTHORITY must be customer or metadusk.');
+  const selectedPersistenceProvider = process.env.IDENTITY_PERSISTENCE_PROVIDER;
+  if (selectedPersistenceProvider === 'metadusk-mis') {
+    throw Object.assign(
+      new Error('MIS persistence provider is not implemented or qualified; refusing fallback to memory or customer PostgreSQL.'),
+      { code: 'MIS_PERSISTENCE_NOT_AVAILABLE' },
+    );
+  }
+  if (selectedPersistenceProvider !== undefined && selectedPersistenceProvider !== '') {
+    throw new Error('IDENTITY_PERSISTENCE_PROVIDER is unsupported by this runtime build.');
+  }
   const mode = process.env.IDENTITY_PERSISTENCE ?? 'memory';
   if (!['memory', 'postgres'].includes(mode)) throw new Error('IDENTITY_PERSISTENCE must be memory or postgres.');
   const ephemeralPreview = process.env.IDENTITY_STAGING_EPHEMERAL_PREVIEW === 'true';

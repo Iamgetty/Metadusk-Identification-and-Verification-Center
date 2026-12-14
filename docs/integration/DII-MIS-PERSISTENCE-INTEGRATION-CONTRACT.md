@@ -83,8 +83,16 @@ Qualification results must record the exact MIS API version, DII adapter commit,
 
 When MIS mode is eventually released, the installer will show three customer choices:
 
-1. Standalone DII — no database; explicitly non-durable and single-instance.
+1. Standalone DII — no DII-owned database; full identification capability parity is required. The current memory-backed preview is not production-qualified.
 2. DII + customer-owned database — DII-bundled drivers/adapters and schema/conformance tooling; customer owns the database and migrations.
 3. DII + Metadusk MIS — managed persistence through the qualified DII-to-MIS adapter.
 
 Until qualification is complete, option 3 must be marked unavailable/in development, not selectable for production. DII's current CI, image, staging and production deployment must not require MIS. A customer that does not select MIS must not be forced to create an MIS account, secret or endpoint.
+
+
+
+## 8.1 Current runtime guard and standalone parity correction
+
+The owner-approved [storage-mode parity and state contract](../architecture/DII-STORAGE-MODE-PARITY-AND-STATE-CONTRACT.md) supersedes the older non-durable/single-instance description above. Standalone must deliver the same identification capability and assurance quality as customer-owned and MIS modes; process-local memory is a preview only. See the portable credential and state-authority architecture for the no-DII-database implementation.
+
+The runtime now explicitly rejects `IDENTITY_PERSISTENCE_PROVIDER=metadusk-mis` until a versioned MIS adapter and production-equivalent qualification exist. It must not silently start with memory or customer PostgreSQL when MIS is selected.
