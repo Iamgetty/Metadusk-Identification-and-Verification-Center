@@ -78,6 +78,8 @@ test('invalid top-level input fails closed', () => {
   assert.equal(result.status, 'not-passed');
   assert.equal(result.evidenceAuthenticated, false);
   assert.equal(result.productionQualified, false);
+});
+
 
 test('normalizes the standardized OIDC runner envelope without tenant data', () => {
   const result = normalizeDiiRunnerEvidence([{
