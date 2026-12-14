@@ -1,3 +1,4 @@
+import { createPublicKey, verify } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
 import { createPostgresPool } from '../src/postgres-persistence.mjs';
@@ -60,16 +61,20 @@ export async function qualifyFirstPartyProduction({ env = process.env, fetchImpl
       });
     }
 
-    await probe(checks, 'aws-kms-iam-key-policy', 'Temporary AWS workload identity can describe, inspect and sign with tenant-tagged Ed25519 keys under effective IAM and key policies.', async () => {
+    await probe(checks, 'aws-kms-iam-key-policy', 'Dedicated DII workload federation can assume the approved AWS role and describe, inspect and sign with tenant-tagged Ed25519 keys under effective IAM and key policies.', async () => {
+      if (!env.IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN || env.AWS_EC2_METADATA_DISABLED !== 'true') {
+        throw new Error('First-party KMS qualification requires explicit web identity and disabled EC2 metadata fallback.');
+      }
       kms = await createAwsKmsSigningKeyProvider({ env, fetchImpl });
       const active = kms.getActiveKey();
       const input = Buffer.from('dii-production-provider-qualification:' + Date.now()).toString('base64url') +
         '.' + Buffer.from(JSON.stringify({ purpose: 'qualification', exp: Math.floor(Date.now()/1000)+60 })).toString('base64url');
       const signature = Buffer.from(await kms.sign({ kid: active.kid, signingInput: input }), 'base64url');
-      return signature.length === 64 && await kms.healthCheck();
+      const publicKey = createPublicKey({ key: active.publicJwk, format: 'jwk' });
+      return signature.length === 64 && verify(null, Buffer.from(input), publicKey, signature) && await kms.healthCheck();
     });
 
-    await probe(checks, 'cloudflare-workload-oidc', 'Cloudflare Access JWT validation, DII workload assertion signature, issuer, audience and JWKS health passed.', async () => {
+    await probe(checks, 'cloudflare-workload-oidc', 'Cloudflare Access signing-key discovery is healthy; the separate AWS KMS probe exercises actual DII workload token exchange and AWS STS role assumption.', async () => {
       oidc = createAwsWorkloadOidc({ env, fetchImpl });
       return await oidc.healthCheck() === true;
     });
