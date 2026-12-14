@@ -387,6 +387,12 @@ export async function createCustomerMetadataStore({ tenantId, env = process.env,
                 OR pg_catalog.pg_has_role(session_user,broad.oid,'MEMBER'))
           )
           AND NOT EXISTS (
+            SELECT 1 FROM pg_catalog.pg_namespace schema
+            JOIN pg_catalog.pg_roles owner ON owner.oid = schema.nspowner
+            WHERE schema.nspname IN ('public','trademate_private')
+              AND owner.rolname IN (current_user,session_user)
+          )
+          AND NOT EXISTS (
             SELECT 1
             FROM pg_catalog.pg_class object
             JOIN pg_catalog.pg_namespace schema ON schema.oid = object.relnamespace
@@ -467,7 +473,7 @@ export async function createCustomerMetadataStore({ tenantId, env = process.env,
           AND EXISTS (
             SELECT 1 FROM public.schema_migrations
             WHERE migration_name = '067_customer_identity_tenant_rls.sql'
-              AND checksum ~ '^[0-9a-f]{64}$'
+              AND checksum = '6eb2ba8ecfd1f3fd41ad23f28c1b33b09c8a8402c805814efe5a9b3dcf0e6528'
           ) AS available
       `);
       return result.rowCount === 1 && result.rows[0].available === true;
