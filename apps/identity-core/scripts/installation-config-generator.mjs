@@ -31,6 +31,10 @@ export function buildInstallationConfiguration(planId, settings = {}) {
   if (selection.installationMode !== 'standalone') {
     throw new Error('This installation mode has no released configuration generator.');
   }
+  throw Object.assign(
+    new Error('Standalone no-database production configuration is blocked until full identity, MFA/recovery, OAuth/OIDC, revocation and audit parity is implemented and conformance-tested.'),
+    { code: 'STANDALONE_PARITY_NOT_QUALIFIED' },
+  );
   const issuer = canonicalHttpsUrl(settings.issuer, 'Issuer');
   const audiences = validateAudience(settings.audiences);
   const lines = [
