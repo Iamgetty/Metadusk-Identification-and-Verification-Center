@@ -383,6 +383,11 @@ async function main() {
     oidcServer, signingKeys, issuer, revocationStore: customerMetadata?.revocationStore ?? persistence?.revocationStore,
   });
   const activeAccountSecurityService = customerServices?.accountSecurityService ?? firstPartyAccountSecurity;
+  const accountSecurityCapability = (name, fallback) =>
+    activeAccountSecurityService?.capabilities &&
+    typeof activeAccountSecurityService.capabilities[name] === 'boolean'
+      ? activeAccountSecurityService.capabilities[name]
+      : fallback;
   const capabilityDocument = createRuntimeCapabilityDocument({
     storageMode: process.env.IDENTITY_STORAGE_MODE ?? 'unselected',
     authority,
@@ -392,18 +397,20 @@ async function main() {
       proofing: false,
       authentication: typeof authenticationService?.authenticate === 'function',
       lifecycle: typeof identityService?.updateProfile === 'function' && typeof identityService?.setStatus === 'function',
-      mfaEnrollment: typeof activeAccountSecurityService?.beginMfaEnrollment === 'function' &&
-        typeof activeAccountSecurityService?.confirmMfaEnrollment === 'function',
-      mfaChallenge: typeof authenticationService?.completeMfaLogin === 'function',
-      mfaRecovery: typeof activeAccountSecurityService?.requestPasswordReset === 'function' &&
-        typeof activeAccountSecurityService?.completePasswordReset === 'function',
+      mfaEnrollment: accountSecurityCapability('beginMfaEnrollment', typeof activeAccountSecurityService?.beginMfaEnrollment === 'function') &&
+        accountSecurityCapability('confirmMfaEnrollment', typeof activeAccountSecurityService?.confirmMfaEnrollment === 'function'),
+      mfaChallenge: accountSecurityCapability('completeMfaLogin', typeof authenticationService?.completeMfaLogin === 'function'),
+      mfaRecovery: accountSecurityCapability('requestPasswordReset', typeof activeAccountSecurityService?.requestPasswordReset === 'function') &&
+        accountSecurityCapability('completePasswordReset', typeof activeAccountSecurityService?.completePasswordReset === 'function'),
       sessionValidation: typeof authenticationService?.authenticate === 'function',
-      sessionRevocation: typeof activeAccountSecurityService?.revokeSession === 'function' ||
-        typeof activeAccountSecurityService?.revokeAllSessions === 'function',
+      sessionRevocation: accountSecurityCapability('revokeSession', typeof activeAccountSecurityService?.revokeSession === 'function') ||
+        accountSecurityCapability('revokeAllSessions', typeof activeAccountSecurityService?.revokeAllSessions === 'function'),
       oidc: Boolean(oidcServer),
       auditHistory: false,
       privacyExport: false,
-      privacyDeletion: Boolean(accountDeletionService),
+      privacyDeletion: accountDeletionService?.capabilities
+        ? accountDeletionService.capabilities.request === true
+        : Boolean(accountDeletionService),
       tenantIsolation: Boolean((customerServices && customerMetadata) || persistence),
       rateLimiting: typeof accountSecurityRateLimiter === 'function',
       signing: Boolean(signingKeys),
