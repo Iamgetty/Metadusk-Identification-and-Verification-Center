@@ -32,7 +32,7 @@ The following are mandatory:
 - DII must not claim that process-local memory provides durable sessions, revocation, single-use redemption, or cross-instance consistency.
 - The API and feature documentation must state which capabilities are available in database-free mode and which require a configured customer authority/provider.
 - Database drivers must be isolated to the optional adapter/runtime dependency boundary where possible. A database driver in a lockfile does not by itself establish a required database, but the no-database profile must be testable without database connectivity or configuration.
-- A customer-specific adapter (including a TradeMate adapter) is not a DII default, not a Metadusk database, and not permission to use another product's infrastructure.
+- A customer-specific integration (including the planned post-launch TradeMate integration) is not a DII default, not a Metadusk database, and not permission to use another product's infrastructure.
 
 ## 3. DII state and capability contracts
 
@@ -140,3 +140,33 @@ The existing Metadusk-owned staging mode remains separate: `IDENTITY_DATABASE_OW
 
 This establishes the database ownership and migration boundary, not a complete customer deployment qualification. Before customer production use, qualify the supported PostgreSQL versions, customer role grants/least privilege, TLS CA/hostname verification, backup/restore, upgrade/rollback procedures, and cross-instance account-security conformance against a disposable customer-owned test database. The first-party runtime still requires PostgreSQL; database-free first-party durable account security is not claimed.
 
+
+
+## 11. Post-launch customer onboarding and production validation
+
+TradeMate is deferred as a DII customer integration until after the DII launch. This is a sequencing decision only; it does not change DII architecture or remove reusable provider capabilities.
+
+After launch:
+
+1. Onboard TradeMate through the same published provider contracts, customer-owned infrastructure boundary, tenant provisioning, documentation and conformance process available to every DII customer.
+2. Do not add a TradeMate-only runtime branch, privileged bypass, hidden configuration, special database ownership assumption or launch-time dependency.
+3. Qualify its integration in isolated staging first, including identity-provider conformance, metadata/OAuth state durability, distributed rate limiting, signing, tenant isolation, security controls, recovery and operational readiness.
+4. After explicit production authorization and customer approval, use TradeMate as a real customer integration to exercise DII production functionality through controlled canaries and end-to-end validation. Scope, monitoring, rollback, test accounts/data and success criteria must be approved before each production test.
+5. Treat findings as general DII product improvements. Fix the shared capability or provider contract rather than introducing customer-specific product behavior.
+
+TradeMate's future production validation is not permission to deploy, connect customer systems, run writes, or conduct production tests before launch approval. MIS remains optional and is not a DII launch dependency; any later MIS-backed mode requires its own qualification and change approval.
+
+
+## 12. Owner-confirmed DII deployment choices — 2026-12-13
+
+DII must be delivered as one product with three selectable deployment/integration modes. These are customer choices, not three separate products:
+
+1. **DII standalone (database-free):** install and operate DII without a customer database or MIS. The installation package supplies the supported runtime components and defaults. Capabilities that require durable shared state must use an explicitly supported authority or be reported as unavailable; DII must not claim process memory is durable.
+2. **DII with a customer-owned database:** the customer may connect an existing supported database. The DII installation package must include the database drivers, provider adapters, configuration/installation tooling, versioned schema/migration bundle, validation and conformance tooling. The customer remains the database owner and controls credentials, schema application, backups, retention, access policy and availability. Database configuration is optional; its absence must not block standalone mode.
+3. **DII with Metadusk MIS:** once MIS is developed, released and independently qualified for the required DII persistence contracts, customers may select MIS as the data-management/persistence layer. MIS is currently under development and is not an available production dependency or DII launch blocker.
+
+The customer-facing installation flow must present these choices explicitly. Do not require customers to build or separately operate metadata APIs, distributed rate-limiter services or other DII support services merely to install DII. Where a capability requires shared/durable state, provide a DII-bundled supported implementation/adapter or a clearly documented optional integration. Any external provider must be an explicit opt-in, not a hidden prerequisite.
+
+The implementation and release documentation must not describe the delegated HTTP metadata API and HTTP distributed rate limiter as universal mandatory customer dependencies. Reconcile the current delegated-production template, installer allowlist, preflight, production qualification, tests and deployment guide with these three modes. Preserve secure fail-closed behavior for stateful capabilities; do not replace durable guarantees with unsafe in-memory fallbacks.
+
+MIS integration is a future selectable mode. Do not add MIS dependencies to DII runtime, CI, deployment, AWS/Cloudflare infrastructure or launch gates while MIS is under development. Qualify the versioned DII-to-MIS contract and operational boundary before enabling it.

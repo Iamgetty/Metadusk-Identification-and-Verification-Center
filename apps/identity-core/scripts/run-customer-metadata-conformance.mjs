@@ -33,8 +33,8 @@ async function main() {
   const tenantId = process.env.IDENTITY_CUSTOMER_TENANT_ID;
   const testIdentityId = process.env.IDENTITY_CONFORMANCE_TEST_IDENTITY_ID;
   const testClientId = process.env.IDENTITY_CONFORMANCE_TEST_CLIENT_ID;
-  if (!modulePath || !isAbsolute(modulePath) || !tenantId || !testIdentityId || !testClientId) {
-    throw new Error('Conformance requires an absolute trusted provider module path and complete synthetic fixtures.');
+  if (!modulePath || (modulePath !== 'builtin:remote-http' && !isAbsolute(modulePath)) || !tenantId || !testIdentityId || !testClientId) {
+    throw new Error('Conformance requires builtin:remote-http or an absolute trusted provider module path and complete synthetic fixtures.');
   }
   if (!TENANT_PATTERN.test(tenantId) || !validSyntheticIdentity(testIdentityId, tenantId) ||
       !CLIENT_PATTERN.test(testClientId)) {
@@ -43,9 +43,13 @@ async function main() {
 
   let provider;
   try {
-    const loaded = await import(pathToFileURL(resolve(modulePath)).href);
-    const factory = loaded.createCustomerMetadataStore ?? loaded.default;
-    if (typeof factory !== 'function') throw new Error('Customer metadata module must export createCustomerMetadataStore() or a default factory.');
+    const loaded = modulePath === 'builtin:remote-http'
+      ? await import('../src/remote-customer-metadata-store.mjs')
+      : await import(pathToFileURL(resolve(modulePath)).href);
+    const factory = modulePath === 'builtin:remote-http'
+      ? loaded.createRemoteCustomerMetadataStore
+      : loaded.createCustomerMetadataStore ?? loaded.default;
+    if (typeof factory !== 'function') throw new Error('Customer metadata module must export its supported provider factory.');
     provider = await factory({ tenantId, env: process.env });
     const stateReport = await runCustomerMetadataStoreConformance({
       provider, tenantId, testIdentityId, testClientId, allowTestWrites: true, requireHealthCheck: true,

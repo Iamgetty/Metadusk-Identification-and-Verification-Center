@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
 
 /**
- * Bounded process-local throttling for the explicitly ephemeral staging preview.
- * This is deliberately not a distributed or production rate limiter.
+ * Bounded process-local throttling for explicitly non-durable standalone DII
+ * and ephemeral staging preview. It is single-instance only, not distributed.
  */
 export function createEphemeralAccountSecurityRateLimiter({ now = () => Date.now(), maxEntries = 10_000 } = {}) {
   if (typeof now !== 'function' || !Number.isSafeInteger(maxEntries) || maxEntries < 100 || maxEntries > 100_000) {

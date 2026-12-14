@@ -3,28 +3,55 @@
 **Status: active close-out plan — production is not yet approved.**  
 **Scope:** finish and launch the existing Metadusk Identity product. This roadmap replaces feature expansion as the immediate development priority; it does not authorize a merge, deployment, provider activation or production route activation.
 
-## 2026-12-12 — authoritative launch-scope correction
+## 2026-12-13 — standalone production profile and MIS contract
 
-- Initial launch scope is DII and MTS. TradeMate customer onboarding and its infrastructure are post-launch, not launch prerequisites.
-- Persona sandbox integration is complete (user-confirmed); do not repeat it.
-- Smile ID is excluded from the current launch scope.
-- The dedicated Cloudflare DII signer Worker is already configured; do not reopen key provisioning.
-- The current evidence-backed route, Worker, CI and runtime status is recorded in [DII and MTS Launch Readiness Evidence — 2026-12-12](../release/CURRENT-LAUNCH-EVIDENCE-2026-12-12.md).
-- The current blockers are release/readiness items: the active email relay is stale and test-only, AWS runtime verification is blocked by the connected role's Organizations SCP, DII production startup remains fail-closed, and MTS production verification remains disabled pending its separate approval. No production deployment or activation is authorized by this roadmap.
-- TradeMate-specific deployment and customer-integration entries later in this roadmap are historical; they do not create an initial DII/MTS launch dependency.
+- Added the explicit `standalone` production runtime profile with a release-gated preflight, bundled bounded process-local rate limiter, single-instance guard and explicit non-durability acknowledgement. OAuth/OIDC token issuance, JWKS publication and federation are disabled without durable protocol state; no signing service is required in this mode.
+- Added `apps/identity-core/deploy/identity-standalone-production.env.example` and `apps/identity-core/deploy/DII-STANDALONE-INSTALLATION.md`. Standalone data (identities, sessions, registrations, organisation records, OAuth state and revocations) is volatile and cleared on process restart. It must not be used for workloads requiring durable records, cross-instance consistency or HA.
+- Added `docs/integration/DII-MIS-PERSISTENCE-INTEGRATION-CONTRACT.md` defining the future MIS adapter contract and qualification requirements. MIS remains under development and is not wired into DII.
+- Identity Core full test suite, self-hosted container/Compose validation, SDK/CLI tests, secret/SBOM checks, staging runtime smoke, provider/VPC qualification, signer Worker validation, production provider configuration validation and image publisher qualification all passed at code commit `20cc9a5c953f94e74529ab022aaa9a72a78556d9`. The image publisher qualified but skipped publishing, as expected without release authorization.
+- PR #229 remains open and unmerged. The latest branch is based on main with 0 commits behind; it is 274 commits ahead. The latest branch head `5dbe81814d73e814edf425994088b0aff167fd8c` has all six required workflows completed successfully.
+- This CI evidence does not authorize merge, image publication, production deployment, IAM policy application, tunnel activation or VPC route cutover. Keep all production changes behind the explicit release gate.
+
+## 2026-12-13 — customer deployment modes and bundled database adapters
+
+- Owner-confirmed customer choices are: (1) standalone DII with no database, (2) DII with the customer's own database using DII-bundled drivers/adapters/schema and installation tooling, and (3) DII backed by Metadusk MIS after MIS is developed and separately qualified.
+- Added `docs/installation/DII-INSTALLATION-MODES.md` and `apps/identity-core/deploy/identity-customer-postgres.env.example`.
+- Production preflight, the Secrets Manager configuration installer and provider qualification now accept the bundled PostgreSQL metadata adapter and PostgreSQL account-security rate limiter. Customers do not need to build separate metadata HTTP or rate-limiter services when selecting the PostgreSQL mode.
+- Customer SQL remains customer-controlled; DII does not apply customer DDL or migrations automatically. Database URLs and credentials are validated, including rejection of placeholders.
+- Exact-head verification for `e499f808879d5593c70e511398a6dfa12e4b9739`: all six required workflows passed, including Identity Core tests, production configuration validation, staging runtime smoke, provider/VPC qualification, image qualification and signer Worker validation. This is CI evidence only.
+- MIS remains under development. No MIS endpoint, secret, dependency or production resource has been introduced into DII.
+
+## 2026-12-13 — current production-readiness correction
+
+- DII has three intended customer-selectable modes: standalone database-free, customer-owned database using DII-bundled adapters/install tooling, and Metadusk MIS-backed persistence once MIS is released and qualified. MIS is under development and is not a DII launch dependency. Persona sandbox integration is complete; Smile ID is out of scope; TradeMate onboarding is post-launch.
+- Provider integration and qualification are complete by owner confirmation. Gate 2 is closed; do not repeat provider qualification or synthetic conformance without concrete regression evidence.
+- Dedicated DII signer Worker provisioning is complete. DII email uses Resend through the Cloudflare relay; no SES dependency.
+- PR #229 is open, unmerged and GitHub reports it mergeable. Its feature branch is based on current main (0 commits behind; 286 commits ahead in the current compare result). Current head before the standalone additions: `e499f808879d5593c70e511398a6dfa12e4b9739`; see the newer standalone section above for the latest verified code commit.
+- Exact-head GitHub Actions: 6/6 workflows completed successfully at `5dbe81814d73e814edf425994088b0aff167fd8c` (Verification platform CI, DII provider/VPC qualification, signer Worker configuration validation, production image publisher qualification, production provider configuration validation, and GitHub-hosted staging runtime smoke). This is CI evidence only; it is not production deployment or independent release approval.
+- Current release gate remains closed: no production image has been published to the DII ECR repository; the real customer provider-config secret is absent; DII runtime and dedicated tunnel are not active; and the runtime secret-read IAM policy and DII-only VPC route cutover remain unapplied/unverified.
+- The live production host, DII ECR, Secrets Manager, tunnel and Cloudflare routing observations are recorded in [Production Readiness Recheck — 2026-12-13](../release/PRODUCTION-READINESS-RECHECK-2026-12-13.md). Do not reuse earlier snapshots where superseded.
+- Do not mutate AWS/Cloudflare production, merge PR #229, publish or deploy an image, activate a route/provider, or process live identity data without the required explicit authorization.
+- Keep MTS infrastructure untouched and verification execution disabled. Both delegated identity and first-party Metadusk identity authority are required launch tracks. DII's persistence modes remain standalone non-durable and customer-owned database; MIS is future-only until separately qualified.
+- No new staging environment is required or authorized. Use only the already-approved host/runtime and existing shared gateway/tunnel topology; preserve the shared hostname, Worker and MTS binding.
+
+## 2026-12-12 — historical launch-scope correction
+
+The December 12 evidence register is retained as a historical snapshot. Where its deployment, email-relay or AWS-access statements conflict with the December 13 recheck above, use the newer recheck.
 
 ## Product and architecture baseline
 
-Metadusk Identity is a headless Digital Identity Infrastructure (DII) service and Metadusk's first-party identity authority. It also supports a separate customer-delegated integration profile for customers that choose to retain their own identity authority. These profiles must remain explicit and must not be mixed implicitly.
+Metadusk Identity is a headless Digital Identity Infrastructure (DII) service with three customer-selectable operating modes: (1) standalone database-free DII; (2) DII connected to an optional customer-owned database using adapters, drivers, installation/configuration tooling and migration/validation assets supplied in the DII installation package; and (3) DII backed by Metadusk MIS after MIS is released and its integration is qualified. Customers must not be required to build metadata APIs, rate-limiter services or other supporting infrastructure to install DII. External providers remain optional integrations, not universal prerequisites. The database-free mode must remain usable without database configuration; stateful capabilities must fail safely when no supported authority is selected. MIS is under development and is not a DII launch dependency.
 
-- **Metadusk first-party authority profile:** DII is authoritative for identities issued within the Metadusk ecosystem, including account lifecycle, authentication/session and account-security state. The current first-party account-security implementation is PostgreSQL-coupled. Its staging profile uses a customer-owned PostgreSQL database, a restricted runtime login, pre-applied/checksummed migrations and `IDENTITY_AUTO_MIGRATE=false`; it must never run as a database superuser or use the migration-owner credential at runtime.
-- **Known first-party architecture gap:** the PostgreSQL-coupled first-party account-security service has not yet been fully adapted to the versioned, replaceable authority/provider contract required by the DII database-ownership architecture. Treat this as an explicit launch blocker, not as evidence that PostgreSQL is a universal DII requirement or that Metadusk owns the database. Before production approval, complete the provider-contract adaptation and conformance tests for atomic single-use operations, TOTP replay, recovery-code consumption, session revocation, password-reset invalidation, deletion lifecycle and OAuth token revocation.
-- **Customer-delegated integration profile:** where a customer elects to retain its own identity authority, the customer's identity provider owns that customer's credentials, password hashes, MFA/recovery factors, sessions and account lifecycle. The customer's metadata provider owns that tenant's durable metadata and OAuth/OIDC state. This profile must not silently fall back to Metadusk-owned credential or metadata persistence.
+- **First-party DII authority launch profile:** First-party authority is a required launch capability alongside delegated identity. It owns Metadusk identity registration, account lifecycle, password authentication, email verification, MFA/recovery, sessions, OAuth/OIDC and revocation. The dedicated release-gated `first-party-production` startup/preflight profile is now implemented on PR #229, with a customer-owned PostgreSQL environment template and installation/migration guide. It enforces customer-applied migrations, read-only checksum verification, least-privilege runtime role checks, managed AWS KMS signing, PostgreSQL-backed distributed rate limiting, protected MFA key material and health-checked Cloudflare email delivery.
+- **PostgreSQL concurrency and runtime-role qualification added:** the PostgreSQL 16 CI integration suite runs two independent account-security service instances against the same database. It verifies TOTP counter replay prevention, concurrent recovery-code single-use, exactly-one-winner password-reset redemption, peer-visible session invalidation, and concurrent refresh-token rotation where replay revokes the complete family and its issued access token. A separate real-PostgreSQL test creates a restricted non-owner runtime role, verifies the production role guard accepts it, exercises durable identity/session operations, and confirms it cannot create or alter schema objects. Both first-party production preflight and the PostgreSQL pool itself reject connection-string SSL options that could override DII-managed certificate verification. At candidate head `2d7e7d987e3118b151b1ae0a5592a88e7b6777b5`, identity-core CI passed **622/622 tests** and the dedicated first-party PostgreSQL integration passed **617 tests, 0 failures** (five tests skipped by that workflow's narrower test environment).
+- **Managed signing qualification added:** the KMS Ed25519 adapter now has CI coverage for tagged tenant/namespace enforcement, Ed25519 signature verification through the managed signer wrapper, AWS KMS key ARN identifiers, pre-provisioned key rotation, retained old-key verification, and rejection of invalid active/next-key sets. The production installation guide documents the required KMS tags, least-privilege IAM actions and controlled rotation sequence.
+- **Remaining first-party production qualification:** added `npm run qualify:first-party-production` and `apps/identity-core/deploy/FIRST-PARTY-PRODUCTION-QUALIFICATION.md`. The live, read-only harness now checks customer PostgreSQL TLS/CA/hostname connection, minimum server version, least-privilege runtime role, migration ledger/checksums and tenant-scoped RLS; it exercises actual AWS KMS Describe/GetPublicKey/ListTags/Sign operations using temporary workload credentials; and validates Cloudflare Access workload OIDC plus authenticated email-relay provider health without sending email. This harness is implemented but has not been run against customer-owned endpoints or production provider credentials. Still outstanding: live evidence from the customer database, actual AWS role/key policies and Cloudflare relay; isolated backup/restore and revocation-reconciliation exercise; independent security/privacy review and customer acceptance. Do not describe mocked CI as external provider qualification.
+- **Customer-owned database mode:** when selected, DII's installation package supplies the supported database drivers, adapters, setup/configuration tooling, migration bundle, validation and conformance tooling. The customer owns and administers the database and controls schema application, credentials, backups, retention and availability. DII must not require the customer to build a separate metadata API or rate-limiter service. Customer OIDC and other external identity providers remain optional integrations where the customer chooses delegated identity authority.
 - The first-party and delegated profiles are distinct deployment choices. Their environment templates, runtime guards, provider modules, data-flow records and release evidence must identify the selected profile.
 - The broader DII architecture must continue to support database-free delegated operation; optional customer-database integration remains customer-controlled. No universal Metadusk-owned DII database is authorized by this roadmap.
 - Customer-selected KMS/HSM or approved remote signing systems own private Ed25519 signing keys; private keys must not enter the Identity process.
 - A shared/distributed rate limiter or approved edge control is required for production.
-- Do not introduce an unreviewed schema, credential store, authentication mode, or TradeMate infrastructure to complete this release. Keep the first-party PostgreSQL staging deviation explicit until its provider-contract and conformance gates pass.
+- Do not introduce an unreviewed schema, credential store or TradeMate-specific infrastructure. Deliver both delegated and first-party authority launch tracks under the same DII platform, with separate runtime profiles and evidence gates.
 - The Cloudflare Worker is an edge gateway, not the Identity backend. Keep it fail-closed until a real, approved backend is qualified and connected.
 - The MTS verification route is a separate activation decision. Launching DII does not automatically authorize document/biometric verification or external evidence processing.
 
@@ -51,18 +78,11 @@ Only the following work should receive roadmap priority until launch.
 
 **Exit evidence:** reviewed, integrated candidate; current independent approval; all required exact-head checks green; no unresolved merge conflicts or release-blocking findings.
 
-### Gate 2 — Qualify the four real production integrations
+### Gate 2 — Provider integration and qualification (closed)
 
-Use one isolated, synthetic first-customer tenant. Do not use production customer data or credentials for qualification.
+**Closed by project-owner confirmation:** provider integration, provider conformance and the associated qualification work have already been completed. Do not repeat this work or treat synthetic conformance as a new launch blocker. Preserve the existing evidence and reopen this gate only if a concrete production-readiness test demonstrates a regression or missing acceptance artifact.
 
-- [ ] Customer identity provider: authentication, session verification/expiry/revocation, account-security delegation, tenant isolation, failure behavior and provider-side health.
-- [ ] Customer metadata store: application/organisation/service-identity/federation registries, OAuth/OIDC state, atomic single-use operations, consent cascade, token revocation, restart durability and cross-instance concurrency.
-- [ ] Signing provider: Ed25519 signing and verification, non-exportable key custody, key rotation/overlap, emergency revocation, least privilege, outage behavior and recovery.
-- [ ] Distributed rate limiter: atomic limits across instances, abuse/recovery coverage, outage behavior and fail-closed semantics.
-- [ ] Run the repository's real-provider conformance commands against the supplied non-production implementations; retain redacted reports and independent review.
-- [ ] Verify all four integrations use the same tenant boundary where required and no credential, token, recovery secret or private key is persisted by Metadusk Identity.
-
-**Exit evidence:** named providers and owners; versioned configurations; successful isolated conformance reports; restart/multi-instance tests; failure-mode evidence; approved key custody and rate-limit design.
+**Exit status:** completed per the existing project record and owner confirmation. The remaining work is production deployment readiness, end-to-end origin/routing verification, release review and the applicable security/privacy/operational release acceptance.
 
 ### Gate 3 — Qualify the actual deployment
 
@@ -72,7 +92,7 @@ Use one isolated, synthetic first-customer tenant. Do not use production custome
 - [ ] Verify Cloudflare WAF/DDoS/rate controls and origin protection for the actual zone and plan.
 - [ ] Verify liveness and readiness separately; readiness must fail if any required provider is unhealthy.
 - [ ] Inspect actual logs, traces, metrics, crash handling, swap, backups and support tooling for prohibited credentials, tokens, identity claims or customer evidence.
-- [ ] Complete load, restart, graceful shutdown, dependency outage and rollback tests in isolated staging.
+- [ ] Complete load, restart, graceful shutdown, dependency outage and rollback tests only in an already-approved non-production environment. Do not create a new staging environment; if no approved target exists, record the tests as outstanding rather than touching production.
 
 **Exit evidence:** deployed non-production topology, exact configuration revision, restricted origin, successful dependency readiness, no-persistence inspection and operational test report.
 
@@ -80,7 +100,7 @@ Use one isolated, synthetic first-customer tenant. Do not use production custome
 
 - [ ] Engage an independent assessor and sign scope, independence/conflict declaration, rules of engagement and exact candidate SHA/artifact scope.
 - [ ] Complete independent application, protocol, tenant-isolation, cryptography, supply-chain, infrastructure and deployment security testing.
-- [ ] Complete authorized dynamic testing/penetration testing in isolated staging with synthetic identities.
+- [ ] Complete dynamic testing/penetration testing only against an already-approved non-production target with synthetic identities and written rules of engagement. Do not create a new staging environment or run active tests against production under this roadmap.
 - [ ] Close all Critical and High findings; formally record authorized acceptance, mitigation and expiry for any residual Moderate findings.
 - [ ] Complete the data-flow/retention register and jurisdiction-by-jurisdiction controller/processor, lawful-basis, DPIA/TIA and international-transfer review as applicable.
 - [ ] Execute required customer/provider agreements, DPAs and subprocessor approvals; confirm retention, deletion, breach notification and support-access terms.
@@ -344,3 +364,72 @@ Installed official Node v24.22.1 Linux x64 on the non-production DII host after 
 - No production service, route, database schema, credential, IAM policy or paid infrastructure was changed. The previous DII preview container was preserved for rollback.
 
 **Launch interpretation:** the public staging preview is live and smoke-tested, but DII first-party durability, remote KMS signing, provider conformance, MTS verification, independent security/privacy acceptance, operational recovery and production authorization remain open.
+
+
+## 2026-12-13 — DII commercial plans and pricing foundation
+
+Added a versioned machine-readable catalogue at `apps/identity-core/config/commercial-plans.json` and commercial architecture at `docs/commercial/DII-PLANS-AND-PRICING.md`. The installation-mode guide now links the three technical modes to their corresponding commercial plans.
+
+- DII Standalone is the entry plan and must disclose volatile state and unavailable durable protocol capabilities.
+- DII Customer Database is the professional plan; customers pay for DII licensing and explicitly defined DII usage, not for database infrastructure they own and operate.
+- DII with Metadusk MIS is a future premium plan, marked unavailable and not sellable until MIS and its DII adapter are released and qualified.
+- Catalogue supports monthly/annual subscription structure and defined usage-meter identifiers for active identities, billable identity operations and (future MIS only) managed storage.
+- All price values and numeric allowances remain unset pending commercial approval. No checkout, payment provider, billing webhook, subscription enforcement, customer billing data or production infrastructure was implemented or changed.
+- Installer selection and billing remain separate boundaries. Entitlements cannot enable unsupported runtime capabilities; plan changes require customer consent; persistence-mode changes require reviewed data migration/cutover.
+- This is a commercial foundation only, not evidence of exact-head CI or independent review. Verify the current PR head and run the applicable validation before merge.
+
+
+
+## 2026-12-13 — DII plan selector implementation
+
+Added `apps/identity-core/scripts/installation-plan-selector.mjs`, exposed as `npm run plans`, with tests in `apps/identity-core/test/installation-plan-selector.test.mjs`.
+
+- Lists all three commercial plans from the versioned catalogue.
+- Resolves a plan ID into a structured handoff with installation mode, capabilities, exclusions and release-approval requirement.
+- Fails closed for unavailable plans; MIS cannot be selected while under development.
+- Customer Database remains visible but unavailable until commercial release approval is recorded.
+- Does not generate runtime configuration, collect payment details, create subscriptions, validate paid entitlements or deploy infrastructure. These are deliberate boundaries until the customer installer and billing authority are implemented.
+- Tests cover catalogue completeness, standalone handoff, unavailable Customer Database/MIS plans, unknown selections and prevention of invented prices/allowances.
+- CI must be checked at the latest branch head before treating the selector as verified.
+
+
+
+- Corrected the standalone installation guide to match the implemented runtime: no signing provider or signer secret is required because OAuth/OIDC token issuance, JWKS publication and federation are disabled in standalone mode. The health-check description now reflects the built-in local limiter rather than a managed signer.
+
+
+## 2026-12-14 — DII installation configuration handoff
+
+Added `apps/identity-core/scripts/installation-config-generator.mjs`, exposed as `npm run configure:plan`, with focused tests in `apps/identity-core/test/installation-config-generator.test.mjs`.
+
+- The selected Standalone plan now produces a concrete, non-secret environment configuration draft from the approved plan catalogue.
+- The generated draft explicitly selects the standalone runtime, built-in memory persistence and local bounded rate limiter; it does not add a database, customer OIDC provider, metadata API, distributed limiter or signer dependency.
+- The generator validates the HTTPS issuer and non-placeholder token audiences, writes with owner-only file permissions, refuses to overwrite an existing file, and never accepts credentials or prints secrets.
+- The draft deliberately keeps production release approval false and uses a qualification-only release ID. It is not a deployable production authorization; a separately approved release process must replace those values.
+- Customer Database and MIS configuration generation remain blocked while their commercial/release availability gates are closed. No automatic migrations, billing, checkout, entitlement issuance, deployment or infrastructure changes were added.
+- Exact-head GitHub Actions for commit `3755249c9f5b24177b3e89c3332bb47be41316b7` passed all six workflows: Verification Platform CI, staging runtime smoke, provider/VPC qualification, production image publisher validation, production provider configuration validation and signer Worker configuration validation.
+- This confirms the branch workflows passed; it does not authorize PR merge or production release. The PR remains open and unmerged.
+
+
+## 2026-12-14 — DII commercial entitlement trust contract
+
+Added `docs/commercial/DII-ENTITLEMENT-VERIFICATION-CONTRACT.md` and linked it from the plans/pricing document.
+
+- Defines the required signed claims, tenant binding, plan/mode matching, validity, status, usage limits, overage, key rotation, revocation freshness, auditing and mode-change controls.
+- Separates the future commercial entitlement authority from DII's identity-token signer. No implicit reuse of identity signing keys.
+- Establishes fail-closed behavior: plan selection and client-supplied plan IDs are not proof of payment; no commercial issuer or trusted entitlement key set exists today.
+- Runtime entitlement enforcement is intentionally not enabled until Metadusk approves the commercial system of record, issuer, signing/key custody, tenant mapping, revocation transport, validity window and durable usage-counter authority.
+- No payment provider, checkout, billing data, signing key, entitlement secret, runtime entitlement endpoint or infrastructure was added.
+
+
+## 2026-12-14 — owner decision: launch both identity authorities
+
+The owner confirmed that DII must launch with **both** delegated identity and first-party Metadusk identity authority. This decision supersedes older roadmap language describing first-party authority as deferred or out of scope for the initial delegated-only launch.
+
+- Added [DII Dual Identity Authority Launch Contract](../architecture/DII-DUAL-IDENTITY-AUTHORITY-LAUNCH-CONTRACT.md), separating the identity-authority dimension from the persistence/deployment dimension.
+- Delegated identity remains the existing `delegated-production` runtime path.
+- First-party Metadusk identity is a required parallel launch path. PR #229 now implements the dedicated release-gated `first-party-production` runtime/preflight profile and includes a customer environment template plus installation/migration guide.
+- The first-party path is configured for durable customer-owned PostgreSQL, customer-applied versioned migrations, read-only schema/checksum verification, least-privilege runtime access, TLS verification, AWS KMS Ed25519 signing, PostgreSQL distributed rate limiting, encrypted MFA secrets and health-checked Cloudflare email delivery.
+- This is an implementation milestone, not production acceptance. PostgreSQL 16 CI passes cross-instance TOTP/recovery, concurrent reset, peer-visible session invalidation, refresh-token replay/family revocation and real non-owner runtime-role tests; first-party production preflight rejects PostgreSQL URL TLS overrides. Real customer-database CA/hostname/schema qualification, managed signer/email provider qualification, operational recovery and independent security/privacy review remain open. Release approval remains false; no production artifact or infrastructure was activated.
+- Both authority tracks require separate staging and production acceptance evidence, tenant-isolation tests, account lifecycle and revocation checks, security/privacy/operations approval and controlled rollout.
+- MIS remains a future persistence option only; it is not a prerequisite for either authority.
+- This is an architecture and roadmap decision, not merge or production authorization. No production resources, routes, secrets, customer databases or live identity data were changed.

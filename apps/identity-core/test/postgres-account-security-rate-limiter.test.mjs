@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { createPostgresAccountSecurityRateLimiter } from '../src/postgres-account-security-rate-limiter.mjs';
+
+const hmacKey = Buffer.alloc(32, 7).toString('base64url');
+const limiterEnv = { IDENTITY_RATE_LIMIT_HMAC_KEY: hmacKey, IDENTITY_RATE_LIMIT_TENANT_ID: 'tenant-a' };
 
 function mockPool() {
   const buckets = new Map();
@@ -33,7 +36,7 @@ function mockPool() {
 test('PostgreSQL account-security limiter applies subject and IP windows and fails closed on missing context', async () => {
   const pool = mockPool();
   let time = Date.UTC(2026, 0, 1, 0, 0, 0);
-  const limiter = createPostgresAccountSecurityRateLimiter({ pool, now: () => time });
+  const limiter = await createPostgresAccountSecurityRateLimiter({ pool, env: limiterEnv, now: () => time });
   const request = { action: 'password_reset_request', subject: 'email:hashed-user', requestContext: { ipAddress: '192.0.2.4' } };
   for (let i = 0; i < 5; i++) assert.equal(await limiter(request), true);
   assert.equal(await limiter(request), false);
@@ -43,9 +46,9 @@ test('PostgreSQL account-security limiter applies subject and IP windows and fai
   assert.equal(await limiter.healthCheck(), true);
 });
 
-test('rate-limit keys are SHA-256 digests and do not expose subjects in SQL parameters', async () => {
+test('rate-limit keys are tenant-scoped HMAC digests and do not expose subjects in SQL parameters', async () => {
   const pool = mockPool();
-  const limiter = createPostgresAccountSecurityRateLimiter({ pool });
+  const limiter = await createPostgresAccountSecurityRateLimiter({ pool, env: limiterEnv });
   let observed;
   const original = pool.connect;
   pool.connect = async () => {
@@ -60,12 +63,12 @@ test('rate-limit keys are SHA-256 digests and do not expose subjects in SQL para
   await limiter({ action: 'mfa_login', subject: 'sensitive-subject', requestContext: { ipAddress: '203.0.113.8' } });
   assert.equal(observed.length, 32);
   assert.equal(observed.toString().includes('sensitive-subject'), false);
-  assert.equal(observed.equals(createHash('sha256').update(['mfa_login', 'ip', '203.0.113.8'].join('\0')).digest()), true);
+  assert.equal(observed.equals(createHmac('sha256', Buffer.from(hmacKey, 'base64url')).update(['tenant-a', 'mfa_login', 'ip', '203.0.113.8'].join('\0')).digest()), true);
 });
 
 
 test('authenticated password changes have independent subject and IP rate-limit buckets',async()=>{
- const limiter=createPostgresAccountSecurityRateLimiter({pool:mockPool(),now:()=>Date.UTC(2026,0,1)});
+ const limiter=await createPostgresAccountSecurityRateLimiter({pool:mockPool(),env:limiterEnv,now:()=>Date.UTC(2026,0,1)});
  const request={action:'password_change',subject:'identity:mdi_test',requestContext:{ipAddress:'192.0.2.44'}};
  for(let attempt=0;attempt<5;attempt++)assert.equal(await limiter(request),true);
  assert.equal(await limiter(request),false);
@@ -86,8 +89,36 @@ test('PostgreSQL rate limiter has a policy for every account-security HTTP actio
     release() {},
   };
   const pool = { connect: async () => client, query: async () => ({ rows: [{ ok: 1 }] }) };
-  const limiter = createPostgresAccountSecurityRateLimiter({ pool, now: () => 1_800_000_000_000 });
+  const limiter = await createPostgresAccountSecurityRateLimiter({ pool, env: limiterEnv, now: () => 1_800_000_000_000 });
   for (const action of actions) {
     assert.equal(await limiter({ action, subject: 'synthetic-subject', requestContext: { ipAddress: '127.0.0.1' } }), true, action);
   }
+});
+
+
+test('PostgreSQL rate limiter can connect directly to an optional customer-owned database', async () => {
+  const pool = mockPool();
+  let supplied;
+  let ended = false;
+  pool.end = async () => { ended = true; };
+  const limiter = await createPostgresAccountSecurityRateLimiter({
+    env: {
+      ...limiterEnv,
+      IDENTITY_RATE_LIMIT_POSTGRES_URL: 'postgresql://customer-db.example.test/identity',
+    },
+    poolFactory: async options => { supplied = options; return pool; },
+  });
+  assert.equal(supplied.connectionString, 'postgresql://customer-db.example.test/identity');
+  assert.equal(await limiter.healthCheck(), true);
+  assert.equal(await limiter({ action: 'mfa_login', subject: 'synthetic-subject', requestContext: { ipAddress: '192.0.2.9' } }), true);
+  await limiter.close();
+  assert.equal(ended, true);
+});
+
+test('PostgreSQL rate limiter requires tenant namespace and a protected HMAC key', async () => {
+  await assert.rejects(createPostgresAccountSecurityRateLimiter({ pool: mockPool(), env: {} }), /TENANT_ID/);
+  await assert.rejects(createPostgresAccountSecurityRateLimiter({
+    pool: mockPool(),
+    env: { IDENTITY_RATE_LIMIT_TENANT_ID: 'tenant-a', IDENTITY_RATE_LIMIT_HMAC_KEY: 'not-a-key' },
+  }), /32-byte base64url key/);
 });

@@ -1,4 +1,5 @@
 import { createHash, createPublicKey, randomBytes } from 'node:crypto';
+import { checkServerIdentity } from 'node:tls';
 import { constants as fsConstants, closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { createIdentityId } from './identity-id.mjs';
@@ -48,6 +49,13 @@ function readPostgresCaFile(path) {
 
 export function postgresTlsConfiguration(connectionString, env = process.env) {
   const parsed = new URL(connectionString);
+  if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-production') {
+    for (const option of ['sslmode','sslrootcert','sslcert','sslkey','sslpassword']) {
+      if (parsed.searchParams.has(option)) {
+        throw new Error('First-party production PostgreSQL URLs must not contain ' + option + '; configure certificate verification through DII PostgreSQL TLS settings.');
+      }
+    }
+  }
   const local = ['localhost', '127.0.0.1', '::1'].includes(parsed.hostname);
   const isolatedStaging = env.NODE_ENV === 'staging' &&
     env.IDENTITY_POSTGRES_SSL === 'false' &&
@@ -64,7 +72,19 @@ export function postgresTlsConfiguration(connectionString, env = process.env) {
     throw new Error('IDENTITY_POSTGRES_SSL_CA must contain a PEM-encoded CA certificate.');
   }
   const ca = caFile !== undefined ? readPostgresCaFile(caFile) : inlineCa;
-  return ca ? { rejectUnauthorized: true, ca } : { rejectUnauthorized: true };
+  const options = ca ? { rejectUnauthorized: true, ca } : { rejectUnauthorized: true };
+  const servername = env.IDENTITY_POSTGRES_SSL_SERVERNAME;
+  if (servername !== undefined) {
+    if (typeof servername !== 'string' || servername.length > 253 ||
+        !/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(servername) ||
+        servername.includes('..')) {
+      throw new Error('IDENTITY_POSTGRES_SSL_SERVERNAME must be a valid DNS hostname.');
+    }
+    options.servername = servername;
+    options.checkServerIdentity = (_proxyHostname, certificate) =>
+      checkServerIdentity(servername, certificate);
+  }
+  return options;
 }
 
 export async function createPostgresPool({connectionString=process.env.DATABASE_URL,max=10,env=process.env}={}) {

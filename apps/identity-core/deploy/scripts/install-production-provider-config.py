@@ -24,12 +24,17 @@ REQUIRED_KEYS = (
     "IDENTITY_CUSTOMER_TENANT_ID", "IDENTITY_CUSTOMER_PROVIDER_MODULE",
     "IDENTITY_CUSTOMER_METADATA_STORE_MODULE", "IDENTITY_SIGNING_KEY_PROVIDER_MODULE",
     "IDENTITY_SIGNER_URL", "IDENTITY_SIGNER_SHARED_SECRET", "IDENTITY_SIGNING_PUBLIC_KEYS_JSON",
-    "IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE", "IDENTITY_CUSTOMER_METADATA_API_URL",
-    "IDENTITY_CUSTOMER_METADATA_API_TOKEN", "IDENTITY_DISTRIBUTED_RATE_LIMITER_URL",
-    "IDENTITY_DISTRIBUTED_RATE_LIMITER_TOKEN", "IDENTITY_OIDC_ISSUER",
+    "IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE", "IDENTITY_OIDC_ISSUER",
     "IDENTITY_OIDC_CLIENT_ID", "IDENTITY_OIDC_CLIENT_SECRET",
     "IDENTITY_OIDC_REDIRECT_URI", "IDENTITY_OIDC_SESSION_ENCRYPTION_KEY",
     "IDENTITY_OIDC_SCOPES",
+)
+OPTIONAL_KEYS = (
+    "IDENTITY_CUSTOMER_METADATA_API_URL", "IDENTITY_CUSTOMER_METADATA_API_TOKEN",
+    "IDENTITY_CUSTOMER_METADATA_DATABASE_URL", "IDENTITY_DISTRIBUTED_RATE_LIMITER_URL",
+    "IDENTITY_DISTRIBUTED_RATE_LIMITER_TOKEN", "IDENTITY_RATE_LIMIT_POSTGRES_URL",
+    "IDENTITY_RATE_LIMIT_TENANT_ID", "IDENTITY_RATE_LIMIT_HMAC_KEY",
+    "IDENTITY_RATE_LIMIT_REDIS_URL",
 )
 PLACEHOLDER = re.compile(r"^(replace|inject|change[-_ ]?me|placeholder|todo)([-_:]|$)", re.I)
 
@@ -47,10 +52,10 @@ def validate(bundle):
     if not isinstance(bundle, dict):
         raise ValueError("Provider configuration secret must be a JSON object")
     missing = sorted(set(REQUIRED_KEYS) - set(bundle))
-    extra = sorted(set(bundle) - set(REQUIRED_KEYS))
+    extra = sorted(set(bundle) - set(REQUIRED_KEYS) - set(OPTIONAL_KEYS))
     if missing or extra:
         raise ValueError("Provider configuration has missing or unsupported keys")
-    for key in REQUIRED_KEYS:
+    for key in set(REQUIRED_KEYS) | (set(bundle) & set(OPTIONAL_KEYS)):
         value = bundle[key]
         if not isinstance(value, str) or not value or "\n" in value or "\r" in value or "\x00" in value:
             raise ValueError("Provider configuration contains an empty or invalid value")
@@ -64,10 +69,12 @@ def validate(bundle):
         raise ValueError("DII production port and dependency health checks must remain fixed")
     if bundle["IDENTITY_CUSTOMER_PROVIDER_MODULE"] != "builtin:oidc":
         raise ValueError("The approved launch profile requires customer-owned OIDC")
-    if bundle["IDENTITY_CUSTOMER_METADATA_STORE_MODULE"] != "/app/adapters/http-customer-metadata-store.mjs":
+    metadata_module = bundle["IDENTITY_CUSTOMER_METADATA_STORE_MODULE"]
+    if metadata_module not in ("/app/adapters/http-customer-metadata-store.mjs", "builtin:postgres"):
         raise ValueError("Unsupported customer metadata adapter")
-    if bundle["IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE"] != "/app/adapters/http-distributed-rate-limiter.mjs":
-        raise ValueError("Unsupported distributed rate-limiter adapter")
+    limiter_module = bundle["IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE"]
+    if limiter_module not in ("/app/adapters/http-distributed-rate-limiter.mjs", "builtin:redis", "builtin:postgres"):
+        raise ValueError("Unsupported account-security rate limiter")
     if bundle["IDENTITY_SIGNING_KEY_PROVIDER_MODULE"] != "builtin:cloudflare-remote":
         raise ValueError("Unsupported DII signing provider")
     if bundle["IDENTITY_SELF_HOSTED_NETWORK_MODE"] != "container" or bundle["HOST"] != "0.0.0.0":
@@ -79,8 +86,48 @@ def validate(bundle):
     require_https("IDENTITY_ISSUER", bundle["IDENTITY_ISSUER"])
     require_https("IDENTITY_OIDC_ISSUER", bundle["IDENTITY_OIDC_ISSUER"])
     require_https("IDENTITY_OIDC_REDIRECT_URI", bundle["IDENTITY_OIDC_REDIRECT_URI"])
-    require_https("IDENTITY_CUSTOMER_METADATA_API_URL", bundle["IDENTITY_CUSTOMER_METADATA_API_URL"], True)
-    require_https("IDENTITY_DISTRIBUTED_RATE_LIMITER_URL", bundle["IDENTITY_DISTRIBUTED_RATE_LIMITER_URL"])
+    if metadata_module == "/app/adapters/http-customer-metadata-store.mjs":
+        require_https("IDENTITY_CUSTOMER_METADATA_API_URL", bundle.get("IDENTITY_CUSTOMER_METADATA_API_URL", ""), True)
+        if len(bundle.get("IDENTITY_CUSTOMER_METADATA_API_TOKEN", "")) < 32:
+            raise ValueError("Customer metadata API token is too short")
+    elif metadata_module == "builtin:postgres":
+        db_url = urlparse(bundle.get("IDENTITY_CUSTOMER_METADATA_DATABASE_URL", ""))
+        if (db_url.scheme not in ("postgres", "postgresql") or not db_url.hostname or db_url.path in ("", "/") or
+                not db_url.username or not db_url.password or PLACEHOLDER.search(db_url.hostname + db_url.username + db_url.password) or ".example." in db_url.hostname):
+            raise ValueError("Customer metadata database URL must be a real PostgreSQL URL with protected credentials")
+    if limiter_module == "/app/adapters/http-distributed-rate-limiter.mjs":
+        require_https("IDENTITY_DISTRIBUTED_RATE_LIMITER_URL", bundle.get("IDENTITY_DISTRIBUTED_RATE_LIMITER_URL", ""))
+        if len(bundle.get("IDENTITY_DISTRIBUTED_RATE_LIMITER_TOKEN", "")) < 32:
+            raise ValueError("Distributed rate-limiter token is too short")
+    elif limiter_module == "builtin:redis":
+        redis_url = urlparse(bundle.get("IDENTITY_RATE_LIMIT_REDIS_URL", ""))
+        if redis_url.scheme not in ("redis", "rediss") or not redis_url.hostname:
+            raise ValueError("Rate-limit Redis URL must be valid")
+        if redis_url.scheme != "rediss" and redis_url.hostname not in ("localhost", "127.0.0.1", "::1"):
+            raise ValueError("Remote Redis rate limiting requires TLS")
+        if bundle.get("IDENTITY_RATE_LIMIT_TENANT_ID") != bundle["IDENTITY_CUSTOMER_TENANT_ID"]:
+            raise ValueError("Rate-limit tenant must match the customer tenant")
+        import base64
+        try:
+            hmac_key = base64.urlsafe_b64decode(bundle.get("IDENTITY_RATE_LIMIT_HMAC_KEY", "") + "=" * (-len(bundle.get("IDENTITY_RATE_LIMIT_HMAC_KEY", "")) % 4))
+        except Exception as exc:
+            raise ValueError("Rate-limit HMAC key is invalid") from exc
+        if len(hmac_key) != 32 or base64.urlsafe_b64encode(hmac_key).decode().rstrip("=") != bundle.get("IDENTITY_RATE_LIMIT_HMAC_KEY"):
+            raise ValueError("Rate-limit HMAC key must be canonical base64url for 32 bytes")
+    elif limiter_module == "builtin:postgres":
+        db_url = urlparse(bundle.get("IDENTITY_RATE_LIMIT_POSTGRES_URL", ""))
+        if (db_url.scheme not in ("postgres", "postgresql") or not db_url.hostname or db_url.path in ("", "/") or
+                not db_url.username or not db_url.password or PLACEHOLDER.search(db_url.hostname + db_url.username + db_url.password) or ".example." in db_url.hostname):
+            raise ValueError("Rate-limit database URL must be a real PostgreSQL URL with protected credentials")
+        if bundle.get("IDENTITY_RATE_LIMIT_TENANT_ID") != bundle["IDENTITY_CUSTOMER_TENANT_ID"]:
+            raise ValueError("Rate-limit tenant must match the customer tenant")
+        import base64
+        try:
+            hmac_key = base64.urlsafe_b64decode(bundle.get("IDENTITY_RATE_LIMIT_HMAC_KEY", "") + "=" * (-len(bundle.get("IDENTITY_RATE_LIMIT_HMAC_KEY", "")) % 4))
+        except Exception as exc:
+            raise ValueError("Rate-limit HMAC key is invalid") from exc
+        if len(hmac_key) != 32 or base64.urlsafe_b64encode(hmac_key).decode().rstrip("=") != bundle.get("IDENTITY_RATE_LIMIT_HMAC_KEY"):
+            raise ValueError("Rate-limit HMAC key must be canonical base64url for 32 bytes")
     require_https("IDENTITY_SIGNER_URL", bundle["IDENTITY_SIGNER_URL"], True)
     issuer = urlparse(bundle["IDENTITY_ISSUER"])
     callback = urlparse(bundle["IDENTITY_OIDC_REDIRECT_URI"])
@@ -97,10 +144,6 @@ def validate(bundle):
         raise ValueError("Customer token audiences must be real values")
     if len(bundle["IDENTITY_SIGNER_SHARED_SECRET"]) < 32:
         raise ValueError("Remote signer shared secret is too short")
-    if len(bundle["IDENTITY_CUSTOMER_METADATA_API_TOKEN"]) < 32:
-        raise ValueError("Customer metadata API token is too short")
-    if len(bundle["IDENTITY_DISTRIBUTED_RATE_LIMITER_TOKEN"]) < 32:
-        raise ValueError("Distributed rate-limiter token is too short")
     if not bundle["IDENTITY_OIDC_CLIENT_ID"] or len(bundle["IDENTITY_OIDC_CLIENT_ID"]) > 256:
         raise ValueError("Customer OIDC client ID is invalid")
     if len(bundle["IDENTITY_OIDC_CLIENT_SECRET"]) < 1:
@@ -140,6 +183,15 @@ def env_quote(value):
     return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
 
+def render_env(bundle):
+    return (
+        "IDENTITY_RUNTIME_PROFILE=delegated-production\n"
+        "IDENTITY_PRODUCTION_RELEASE_APPROVED=false\n"
+        "IDENTITY_PRODUCTION_RELEASE_ID=qualification-only\n"
+        + "".join(key + "=" + env_quote(bundle[key]) + "\n" for key in REQUIRED_KEYS)
+        + "".join(key + "=" + env_quote(bundle[key]) + "\n" for key in OPTIONAL_KEYS if key in bundle)
+    )
+
 def main():
     if os.geteuid() != 0:
         raise SystemExit("Run as root; provider configuration was not installed.")
@@ -157,11 +209,7 @@ def main():
         )
         bundle = json.loads(result.stdout)
         validate(bundle)
-        content = (
-            "IDENTITY_PRODUCTION_RELEASE_APPROVED=false\n"
-            "IDENTITY_PRODUCTION_RELEASE_ID=qualification-only\n"
-            + "".join(key + "=" + env_quote(bundle[key]) + "\n" for key in REQUIRED_KEYS)
-        )
+        content = render_env(bundle)
         fd, temp_name = tempfile.mkstemp(prefix=".identity.env.", dir=str(DESTINATION.parent))
         try:
             os.fchmod(fd, 0o600)

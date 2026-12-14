@@ -109,7 +109,7 @@ test('first-party staging templates use Metadusk Identity audience and no legacy
 const firstPartyDockerfilePath = fileURLToPath(new URL('../Dockerfile.metadusk', import.meta.url));
 const firstPartyComposePath = fileURLToPath(new URL('../deploy/docker-compose.metadusk.yml', import.meta.url));
 
-test('first-party DII staging image includes PostgreSQL and publishes no private service ports', async () => {
+test('first-party DII staging image uses the fixed-destination Resend relay without direct DII egress', async () => {
   const [dockerfile, compose] = await Promise.all([
     readFile(firstPartyDockerfilePath, 'utf8'),
     readFile(firstPartyComposePath, 'utf8'),
@@ -133,7 +133,12 @@ test('first-party DII staging image includes PostgreSQL and publishes no private
   assert.ok(compose.includes('cpus: 1.0'));
   assert.ok(compose.includes('image: postgres:17-alpine'));
   assert.ok(compose.includes('container_name: metadusk-dii-postgres'));
-  assert.ok(compose.includes('container_name: metadusk-dii-mailpit'));
+  assert.ok(compose.includes('container_name: metadusk-dii-email-egress'));
+  assert.ok(!compose.includes('container_name: metadusk-dii-mailpit'));
+  const identityService = compose.match(/  identity:\n([\s\S]*?)(?=\n  [a-z-]+:|\nnetworks:)/)?.[1] ?? '';
+  assert.ok(identityService.includes('IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE: builtin:cloudflare-relay'));
+  assert.match(identityService, /networks:\n      - identity-private/);
+  assert.doesNotMatch(identityService, /identity-egress/);
   assert.ok(compose.includes('internal: true'));
   assert.ok(compose.includes('IDENTITY_STAGING_SIGNING_PRIVATE_KEY_FILE'));
   assert.ok(compose.includes('container_name: metadusk-dii-staging-bootstrap'));

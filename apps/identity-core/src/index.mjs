@@ -79,17 +79,23 @@ async function loadCustomerMetadataRegistries(customerServices) {
   const modulePath = process.env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE;
   if (!modulePath) {
     // Customer identity, credentials and sessions remain owned by the customer provider.
-    // DII metadata persistence is optional; registries fall back to process-local memory
-    // when an integrator does not configure a metadata store.
+    // Process-local registries are permitted only for local development/tests or
+    // the explicitly acknowledged standalone production profile. All other
+    // production profiles are release-gated and validate their persistence providers.
     return null;
   }
   const tenantId = process.env.IDENTITY_CUSTOMER_TENANT_ID;
   if (!tenantId) throw new Error('IDENTITY_CUSTOMER_TENANT_ID is required for the customer metadata store.');
-  const loaded = modulePath === 'builtin:postgres'
-    ? await import('./postgres-customer-metadata-store.mjs')
+  const metadataProviderModule = modulePath === 'builtin:postgres'
+    ? { path: './postgres-customer-metadata-store.mjs', factory: 'createPostgresCustomerMetadataStore' }
+    : modulePath === 'builtin:remote-http'
+      ? { path: './remote-customer-metadata-store.mjs', factory: 'createRemoteCustomerMetadataStore' }
+      : null;
+  const loaded = metadataProviderModule
+    ? await import(metadataProviderModule.path)
     : await loadTrustedOperatorModule(modulePath, 'IDENTITY_CUSTOMER_METADATA_STORE_MODULE');
-  const factory = modulePath === 'builtin:postgres'
-    ? loaded.createPostgresCustomerMetadataStore
+  const factory = metadataProviderModule
+    ? loaded[metadataProviderModule.factory]
     : loaded.createCustomerMetadataStore ?? loaded.default;
   if (typeof factory !== 'function') throw new Error('Customer metadata store module must export createCustomerMetadataStore().');
   const provider = await factory({ tenantId, env: process.env });
@@ -104,9 +110,7 @@ async function loadFirstPartyEmailDelivery() {
   if (!modulePath) throw new Error('Metadusk authority requires IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE.');
   const loaded = modulePath === 'builtin:cloudflare-relay'
     ? await import('./cloudflare-email-delivery-provider.mjs')
-    : modulePath === 'builtin:aws-ses'
-      ? await import('./production-email-delivery-provider.mjs')
-      : await loadTrustedOperatorModule(modulePath, 'IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE');
+    : await loadTrustedOperatorModule(modulePath, 'IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE');
   const factory = loaded.createEmailDeliveryProvider ?? loaded.default;
   if (typeof factory !== 'function') throw new Error('Email delivery provider must export createEmailDeliveryProvider().');
   const provider = await factory({ env: process.env });
@@ -116,10 +120,10 @@ async function loadFirstPartyEmailDelivery() {
   return provider;
 }
 
-async function loadAccountSecurityRateLimiter(pool, { ephemeralPreview = false } = {}) {
+async function loadAccountSecurityRateLimiter(pool, { ephemeralPreview = false, standaloneProduction = false } = {}) {
   const modulePath = process.env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE;
   if (!modulePath) {
-    if (ephemeralPreview) return createEphemeralAccountSecurityRateLimiter();
+    if (ephemeralPreview || standaloneProduction) return createEphemeralAccountSecurityRateLimiter();
     if (process.env.IDENTITY_AUTHORITY === 'metadusk') throw new Error('Metadusk authority requires a distributed account-security rate limiter.');
     return undefined;
   }
@@ -169,9 +173,21 @@ async function loadSigningKeyStore({ ephemeralPreview = false } = {}) {
 }
 
 async function main() {
-  if (process.env.NODE_ENV === 'production' || process.env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK === 'true') {
-    const preflight = validateSelfHostedEnvironment();
+  if (process.env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK === 'true') {
+    const preflight = validateSelfHostedEnvironment(process.env, process.versions.node, process.getuid?.() ?? 0);
     if (!preflight.ok) throw Object.assign(new Error('Self-hosted runtime preflight failed.'), { code: 'SELF_HOSTED_PREFLIGHT_FAILED' });
+  }
+  const delegatedProduction = process.env.IDENTITY_RUNTIME_PROFILE === 'delegated-production';
+  const firstPartyProduction = process.env.IDENTITY_RUNTIME_PROFILE === 'first-party-production';
+  const standaloneProduction = process.env.IDENTITY_RUNTIME_PROFILE === 'standalone';
+  if (process.env.NODE_ENV === 'production') {
+    if (!delegatedProduction && !firstPartyProduction && !standaloneProduction) {
+      throw new Error('Production startup requires an explicit supported runtime profile.');
+    }
+    const preflight = validateSelfHostedEnvironment(process.env, process.versions.node, process.getuid?.() ?? 0);
+    if (!preflight.ok) throw Object.assign(new Error('Production runtime preflight failed.'), { code: 'PRODUCTION_PREFLIGHT_FAILED' });
+  } else if (delegatedProduction || firstPartyProduction || standaloneProduction) {
+    throw new Error('Production runtime profiles require NODE_ENV=production.');
   }
 
   const authority = process.env.IDENTITY_AUTHORITY ?? 'customer';
@@ -192,7 +208,7 @@ async function main() {
     );
   }
   if (ephemeralPreview) {
-    const databaseVariables = ['DATABASE_URL','IDENTITY_DATABASE_URL','TRADEMATE_IDENTITY_DATABASE_URL','IDENTITY_CUSTOMER_DATABASE_URL'];
+    const databaseVariables = ['DATABASE_URL','IDENTITY_DATABASE_URL','IDENTITY_CUSTOMER_DATABASE_URL'];
     if (process.env.NODE_ENV !== 'staging' || authority !== 'metadusk' || mode !== 'memory' ||
         process.env.IDENTITY_AUTO_MIGRATE === 'true' || process.env.IDENTITY_DATABASE_OWNER ||
         databaseVariables.some(name => process.env[name])) {
@@ -237,6 +253,15 @@ async function main() {
     }
     }
   } else {
+    // DII's delegated launch path uses customer-owned identity providers; DII itself remains database-free.
+    if (delegatedProduction && (
+      !process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE || process.env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE ||
+      !process.env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE ||
+      !process.env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE ||
+      !process.env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE
+    )) {
+      throw new Error('Delegated production requires customer identity, customer metadata, managed signing and distributed rate-limit providers.');
+    }
     const oidcLoginMode = process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE === 'builtin:oidc';
     if (oidcLoginMode) customerMetadata = await loadCustomerMetadataRegistries(null);
     const delegatedCustomerServices = await loadCustomerIdentityServices(customerMetadata);
@@ -250,6 +275,9 @@ async function main() {
     }
     customerAuthMode = oidcLoginMode ? 'oidc-authorization-code' : delegatedCustomerServices ? 'delegated-provider' : databaseCustomerServices ? 'customer-database' : 'development-local';
     if (!oidcLoginMode) customerMetadata = await loadCustomerMetadataRegistries(customerServices);
+    if (delegatedProduction && (!(delegatedCustomerServices || databaseCustomerServices) || !customerMetadata)) {
+      throw new Error('Delegated production cannot start without customer-owned OIDC identity and metadata/OAuth providers.');
+    }
     if (customerServices && mode === 'postgres') {
       throw new Error('Customer authentication mode cannot use the Metadusk PostgreSQL identity repository. Use customer-owned authentication and metadata adapters.');
     }
@@ -274,8 +302,8 @@ async function main() {
     persistence = createPostgresPersistence(pool);
   }
 
-  const identityRepository = persistence?.identityRepository ?? new InMemoryIdentityRepository();
-  const sessions = persistence?.sessions ?? new InMemorySessionService();
+  const identityRepository = delegatedProduction ? null : (persistence?.identityRepository ?? new InMemoryIdentityRepository());
+  const sessions = delegatedProduction ? null : (persistence?.sessions ?? new InMemorySessionService());
   const identityLifecycle = { revokeIdentityTokens: null };
   const identityService = customerServices?.identityService ?? (persistence
     ? new IdentityService(identityRepository)
@@ -292,7 +320,7 @@ async function main() {
       postgresProviderFactory: dependencies => createFirstPartyAccountSecurityService(dependencies),
       dependencies: {
         pool, identityRepository, sessions,
-        encryptionKey: durableStaging
+        encryptionKey: durableStaging || firstPartyProduction
           ? (await import('./staging-durability.mjs')).loadMfaEncryptionKey(process.env)
           : process.env.IDENTITY_MFA_ENCRYPTION_KEY,
         emailDelivery,
@@ -312,7 +340,24 @@ async function main() {
   const signingKeys = await loadSigningKeyStore({ ephemeralPreview });
   const awsWorkloadOidc = process.env.IDENTITY_AWS_WORKLOAD_ISSUER
     ? createAwsWorkloadOidc({ env: process.env }) : null;
-  const accountSecurityRateLimiter = await loadAccountSecurityRateLimiter(pool, { ephemeralPreview });
+  const accountSecurityRateLimiter = await loadAccountSecurityRateLimiter(pool, { ephemeralPreview, standaloneProduction });
+  if (delegatedProduction && (
+      !customerServices?.identityService ||
+      !customerMetadata?.applicationRegistry ||
+      !customerMetadata?.organisationRegistry ||
+      !customerMetadata?.serviceIdentityRegistry ||
+      !customerMetadata?.federationRegistry ||
+      !customerMetadata?.oauthStateStore ||
+      !customerMetadata?.revocationStore ||
+      typeof customerMetadata.healthCheck !== 'function' ||
+      typeof customerServices.healthCheck !== 'function' ||
+      typeof signingKeys.healthCheck !== 'function' ||
+      typeof accountSecurityRateLimiter?.healthCheck !== 'function')) {
+    throw new Error('Delegated production requires health-checked customer identity, metadata/OAuth, managed signing and distributed rate-limit providers.');
+  }
+  if (standaloneProduction && typeof accountSecurityRateLimiter?.healthCheck !== 'function') {
+    throw new Error('Standalone production requires the bundled bounded rate limiter.');
+  }
   const readinessChecks = [];
   if (customerServices?.healthCheck) readinessChecks.push(customerServices.healthCheck);
   if (firstPartyAccountSecurity) readinessChecks.push(() => firstPartyAccountSecurity.healthCheck());
@@ -323,13 +368,16 @@ async function main() {
   const readinessCheck = createRuntimeReadinessCheck({ checks: readinessChecks, databasePool: pool });
   const issuer = process.env.IDENTITY_ISSUER ?? 'http://localhost:8788';
   const audiences = (process.env.IDENTITY_TOKEN_AUDIENCES ?? 'metadusk-platform').split(',').map(value => value.trim()).filter(Boolean);
-  const oauthServer = new OAuthAuthorizationServer({ applicationRegistry, serviceIdentityRegistry, signingKeys, issuer, audiences, revocationStore: customerMetadata?.revocationStore ?? persistence?.revocationStore });
-  const oidcServer = new OpenIdConnectServer({ applicationRegistry, identityService, signingKeys, issuer, stateStore: customerMetadata?.oauthStateStore ?? persistence?.oauthStateStore });
-  if (!persistence && !customerServices && !customerMetadata) {
+  // Standalone memory mode deliberately exposes no OAuth/OIDC token issuance or
+  // federation: authorization codes, refresh tokens and revocation state need
+  // durable shared storage and must not be simulated with process memory.
+  const oauthServer = standaloneProduction ? null : new OAuthAuthorizationServer({ applicationRegistry, serviceIdentityRegistry, signingKeys, issuer, audiences, revocationStore: customerMetadata?.revocationStore ?? persistence?.revocationStore });
+  const oidcServer = standaloneProduction ? null : new OpenIdConnectServer({ applicationRegistry, identityService, signingKeys, issuer, stateStore: customerMetadata?.oauthStateStore ?? persistence?.oauthStateStore });
+  if (!standaloneProduction && !persistence && !customerServices && !customerMetadata) {
     identityLifecycle.revokeIdentityTokens = (identityId) => oidcServer.revokeIdentity(identityId);
   }
   const federationRegistry = customerMetadata?.federationRegistry ?? persistence?.federationRegistry ?? new InMemoryFederationRegistry();
-  const federationService = new ProductFederationService({
+  const federationService = standaloneProduction ? null : new ProductFederationService({
     registry: federationRegistry, applications: applicationRegistry, identities: identityService,
     oidcServer, signingKeys, issuer, revocationStore: customerMetadata?.revocationStore ?? persistence?.revocationStore,
   });
@@ -348,6 +396,7 @@ async function main() {
   const host = process.env.HOST ?? '127.0.0.1';
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be a valid TCP port.');
   if (typeof host !== 'string' || isIP(host) === 0) throw new Error('HOST must be a valid IPv4 or IPv6 address.');
+  if (standaloneProduction) process.stdout.write('DII standalone mode: single-instance and non-durable; process restart clears local identity, session, application and organisation state. OAuth/OIDC token issuance and federation are disabled until durable shared persistence is configured.\n');
   const shutdown = createGracefulShutdown({ server, pool, closeDependencies: [customerServices?.close, customerMetadata?.close, accountSecurityRateLimiter?.close, typeof signingKeys.close === 'function' ? signingKeys.close.bind(signingKeys) : null].filter(close => typeof close === 'function') });
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => {

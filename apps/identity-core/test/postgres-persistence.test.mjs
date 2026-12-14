@@ -121,6 +121,34 @@ test('PostgreSQL TLS may be disabled only for the explicit isolated DII staging 
   const customerDatabase = 'postgresql://customer:secret@db.example.com:5432/identity';
   assert.deepEqual(postgresTlsConfiguration(customerDatabase, { NODE_ENV: 'staging', IDENTITY_POSTGRES_SSL: 'false' }), { rejectUnauthorized: true });
   assert.equal(postgresTlsConfiguration('postgresql://user:pass@127.0.0.1:5432/db', { NODE_ENV: 'production' }), false);
+  const proxiedTls = postgresTlsConfiguration(customerDatabase, {
+    IDENTITY_POSTGRES_SSL_SERVERNAME: 'customer-db.cluster.example.com',
+  });
+  assert.equal(proxiedTls.rejectUnauthorized, true);
+  assert.equal(proxiedTls.servername, 'customer-db.cluster.example.com');
+  assert.equal(typeof proxiedTls.checkServerIdentity, 'function');
+  assert.throws(() => postgresTlsConfiguration(customerDatabase, {
+    IDENTITY_POSTGRES_SSL_SERVERNAME: 'invalid..hostname',
+  }), /valid DNS hostname/);
+});
+
+test('first-party production PostgreSQL pool rejects connection-string SSL overrides before driver parsing', () => {
+  const options = ['sslmode=disable','sslmode=require','sslrootcert=%2Ftmp%2Fca.pem',
+    'sslcert=%2Ftmp%2Fclient.pem','sslkey=%2Ftmp%2Fclient.key','sslpassword=secret'];
+  for (const option of options) {
+    assert.throws(
+      () => postgresTlsConfiguration('postgresql://customer:secret@db.customer.example:5432/identity?' + option, {
+        NODE_ENV: 'production',
+        IDENTITY_RUNTIME_PROFILE: 'first-party-production',
+      }),
+      /must not contain/,
+      option,
+    );
+  }
+  assert.deepEqual(postgresTlsConfiguration('postgresql://customer:secret@db.customer.example:5432/identity', {
+    NODE_ENV: 'production',
+    IDENTITY_RUNTIME_PROFILE: 'first-party-production',
+  }), { rejectUnauthorized: true });
 });
 
 test('customer PostgreSQL TLS supports an explicit PEM CA and rejects malformed CA configuration', () => {

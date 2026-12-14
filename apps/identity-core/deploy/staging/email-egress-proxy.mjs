@@ -2,7 +2,8 @@ import http from 'node:http';
 
 const WORKER_BASE = 'https://metadusk-dii-email-relay.metadusk.workers.dev';
 const MAX_BODY_BYTES = 16000;
-const PORT = 8080;
+const PORT = Number(process.env.DII_EMAIL_EGRESS_PORT || '8080');
+const BIND_HOST = process.env.DII_EMAIL_EGRESS_BIND_HOST || '0.0.0.0';
 
 async function readLimitedBody(request) {
   const chunks = [];
@@ -124,5 +125,5 @@ export function createEmailEgressProxy({ fetchImpl = globalThis.fetch } = {}) {
 
 if (process.argv[1] && import.meta.url === new URL('file://' + process.argv[1]).href) {
   const server = createEmailEgressProxy();
-  server.listen(PORT, '0.0.0.0', () => process.stdout.write('DII email egress proxy listening on ' + PORT + '\n'));
+  server.listen(PORT, BIND_HOST, () => process.stdout.write('DII email egress proxy listening on ' + PORT + '\n'));
 }

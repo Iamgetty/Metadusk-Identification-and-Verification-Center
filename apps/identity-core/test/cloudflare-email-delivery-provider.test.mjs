@@ -1,12 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { createEmailDeliveryProvider } from '../src/cloudflare-email-delivery-provider.mjs';
 
 test('DII email verification uses a purpose-bound assertion and stable idempotency key', async () => {
   const calls = [];
+  const signedDigests = [];
   const provider = createEmailDeliveryProvider({
     env: { IDENTITY_EMAIL_RELAY_URL: 'https://relay.example/send' },
-    oidcProvider: { signRelayAssertion: purpose => 'signed-' + purpose },
+    oidcProvider: { signRelayAssertion: (purpose, digest) => { signedDigests.push({ purpose, digest }); return 'signed-' + purpose; } },
     fetchImpl: async (url, options) => {
       calls.push({ url, options });
       return Response.json({ accepted: true, messageId: 'synthetic-message' });
@@ -22,6 +24,10 @@ test('DII email verification uses a purpose-bound assertion and stable idempoten
   assert.equal(body.purpose, 'email_verification');
   assert.match(body.idempotencyKey, /^dii-[a-f0-9]{64}$/);
   assert.match(body.text, /A{48}/);
+  assert.deepEqual(signedDigests[0], {
+    purpose: 'email_verification',
+    digest: createHash('sha256').update(calls[0].options.body).digest('hex'),
+  });
   await provider.sendEmailVerification(payload);
   assert.equal(JSON.parse(calls[1].options.body).idempotencyKey, body.idempotencyKey);
 });
@@ -39,6 +45,7 @@ test('DII password reset and readiness use separate purpose-bound assertions', a
   await provider.sendPasswordReset({ email: 'user@example.test', displayName: 'Test User', token: 'B'.repeat(48) });
   assert.equal(calls[0].options.headers.authorization, 'Bearer signed-password_reset');
   assert.equal(JSON.parse(calls[0].options.body).purpose, 'password_reset');
+  assert.equal(calls[0].options.body && createHash('sha256').update(calls[0].options.body).digest('hex').length, 64);
   assert.equal(await provider.healthCheck(), true);
   assert.equal(calls[1].url, 'http://dii-email-egress:8080/health/provider');
   assert.equal(calls[1].options.headers.authorization, 'Bearer signed-email_provider_check');

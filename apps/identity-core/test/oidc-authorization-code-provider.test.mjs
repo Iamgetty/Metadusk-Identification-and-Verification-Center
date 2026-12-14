@@ -16,14 +16,15 @@ function fixture(audience, azp) {
   const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'test-key', use: 'sig', alg: 'RS256' };
   const state = new Map();
   const calls = [];
+  const sessions = new Map();
   let savedNonce = null;
   const stateStore = {
     async saveOidcLoginState(key, record) { savedNonce = record.nonce; state.set(key, record); },
     async consumeOidcLoginState(key) { const value = state.get(key); state.delete(key); return value ?? null; },
     async saveOidcIdentity(subject, record) { calls.push(['identity', subject, record]); },
-    async saveOidcSession(key, record, expiresAt) { calls.push(['session', key, record, expiresAt]); },
-    async getOidcSession() { return null; },
-    async deleteOidcSession() { return true; },
+    async saveOidcSession(key, record, expiresAt) { calls.push(['session', key, record, expiresAt]); sessions.set(key, { ...record }); },
+    async getOidcSession(key) { return sessions.get(key) ?? null; },
+    async deleteOidcSession(key) { return sessions.delete(key); },
     async getOidcIdentity() { return null; },
   };
   const claims = {
@@ -67,7 +68,7 @@ function fixture(audience, azp) {
     IDENTITY_OIDC_SESSION_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64url'),
     IDENTITY_CUSTOMER_TENANT_ID: tenantId,
   };
-  return { env, stateStore, fetchImpl, calls };
+  return { env, stateStore, fetchImpl, calls, sessions };
 }
 
 async function runCallback(f) {
@@ -85,6 +86,11 @@ test('OIDC ID token accepts a single string audience matching the client', async
   const f = fixture(clientId);
   const result = await runCallback(f);
   assert.equal(result.identity.subject, 'synthetic-subject');
+  const savedSession = f.calls.find(call => call[0] === 'session');
+  assert.ok(savedSession, 'OIDC session must be persisted');
+  assert.ok(Number.isFinite(savedSession[2].expiresAt));
+  assert.ok(savedSession[2].expiresAt > Date.now());
+  assert.equal(savedSession[2].expiresAt, savedSession[3] * 1000);
 });
 
 test('OIDC ID token rejects a multi-audience claim with a non-string member', async () => {
@@ -103,6 +109,18 @@ test('OIDC ID token requires azp to identify this client for multiple audiences'
 });
 
 
+test('OIDC provider rejects non-JSON discovery responses', async () => {
+  const f = fixture(clientId);
+  f.fetchImpl = async () => new Response('{"issuer":"not-trusted"}', {
+    status: 200,
+    headers: { 'content-type': 'text/html' },
+  });
+  await assert.rejects(
+    createOidcAuthorizationCodeProvider(f),
+    /OIDC provider response must use application\/json/,
+  );
+});
+
 test('OIDC provider discovery response is rejected when its declared body exceeds the limit', async () => {
   const f = fixture(clientId);
   const bytes = 256 * 1024 + 1;
@@ -119,9 +137,88 @@ test('OIDC provider discovery response is rejected when its declared body exceed
 test('OIDC provider response stream is bounded even when content length is absent', async () => {
   const f = fixture(clientId);
   const bytes = 256 * 1024 + 1;
-  f.fetchImpl = async () => new Response('x'.repeat(bytes), { status: 200 });
+  f.fetchImpl = async () => new Response('x'.repeat(bytes), { status: 200, headers: { 'content-type': 'application/json' } });
   await assert.rejects(
     createOidcAuthorizationCodeProvider(f),
     /OIDC provider response exceeds the permitted size/,
   );
+});
+
+test('OIDC callback rejects login transactions without a valid creation timestamp', async () => {
+  const f = fixture(clientId);
+  const provider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    const login = await provider.beginLogin();
+    const state = new URL(login.authorizationUrl).searchParams.get('state');
+    f.stateStore.consumeOidcLoginState = async () => ({
+      tenantId,
+      nonce: 'synthetic-nonce',
+      encryptedVerifier: { iv: 'a', ciphertext: 'b', tag: 'c' },
+    });
+    await assert.rejects(
+      provider.completeLogin({ code: 'synthetic-code', state }),
+      { code: 'INVALID_OIDC_STATE' },
+    );
+  } finally {
+    await provider.close();
+  }
+});
+
+test('OIDC session verification enforces the persisted provider token expiry', async () => {
+  const f = fixture(clientId);
+  const provider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    const login = await provider.beginLogin();
+    const state = new URL(login.authorizationUrl).searchParams.get('state');
+    const completed = await provider.completeLogin({ code: 'synthetic-code', state });
+    assert.ok(await provider.verifySession(completed.sessionToken));
+
+    const sessionKey = [...f.sessions.keys()][0];
+    const session = f.sessions.get(sessionKey);
+    f.sessions.set(sessionKey, { ...session, expiresAt: Date.now() - 1000 });
+    assert.equal(await provider.verifySession(completed.sessionToken), null);
+  } finally {
+    await provider.close();
+  }
+});
+
+test('OIDC session verification fails closed when the stored encrypted token is corrupt', async () => {
+  const f = fixture(clientId);
+  const provider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    const login = await provider.beginLogin();
+    const state = new URL(login.authorizationUrl).searchParams.get('state');
+    const completed = await provider.completeLogin({ code: 'synthetic-code', state });
+    const sessionKey = [...f.sessions.keys()][0];
+    const session = f.sessions.get(sessionKey);
+    f.sessions.set(sessionKey, {
+      ...session,
+      encryptedAccessToken: { ...session.encryptedAccessToken, ciphertext: 'corrupt' },
+    });
+
+    assert.equal(await provider.verifySession(completed.sessionToken), null);
+  } finally {
+    await provider.close();
+  }
+});
+
+test('OIDC revocation deletes the local session even when its encrypted token is corrupt', async () => {
+  const f = fixture(clientId);
+  const provider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    const login = await provider.beginLogin();
+    const state = new URL(login.authorizationUrl).searchParams.get('state');
+    const completed = await provider.completeLogin({ code: 'synthetic-code', state });
+    const sessionKey = [...f.sessions.keys()][0];
+    const session = f.sessions.get(sessionKey);
+    f.sessions.set(sessionKey, {
+      ...session,
+      encryptedAccessToken: { ...session.encryptedAccessToken, ciphertext: 'corrupt' },
+    });
+
+    await assert.rejects(() => provider.revokeSession(completed.sessionToken));
+    assert.equal(f.sessions.has(sessionKey), false, 'corrupt local session must still be removed');
+  } finally {
+    await provider.close();
+  }
 });

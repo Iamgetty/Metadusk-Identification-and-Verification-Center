@@ -15,6 +15,11 @@ async function readJsonResponse(response) {
     await response.body?.cancel().catch(() => undefined);
     throw new Error('OIDC provider response exceeds the permitted size.');
   }
+  const contentType = response.headers?.get('content-type') ?? '';
+  if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
+    await response.body?.cancel().catch(() => undefined);
+    throw new Error('OIDC provider response must use application/json.');
+  }
   if (!response.body || typeof response.body.getReader !== 'function') {
     throw new Error('OIDC provider response body is unavailable.');
   }
@@ -204,7 +209,13 @@ export async function createOidcAuthorizationCodeProvider({ env = process.env, s
     async completeLogin({ code, state }) {
       if (typeof code !== 'string' || code.length < 1 || code.length > 4096 || !STATE.test(state ?? '')) throw fail('OIDC callback is invalid.', 'INVALID_OIDC_CALLBACK');
       const transaction = await stateStore.consumeOidcLoginState(sha(state));
-      if (!transaction || transaction.tenantId !== tenantId || Date.now() / 1000 - transaction.createdAt > 300 || !transaction.encryptedVerifier) {
+      const nowSeconds = Math.floor(Date.now() / 1000);
+      if (!transaction || transaction.tenantId !== tenantId ||
+          !Number.isInteger(transaction.createdAt) || transaction.createdAt > nowSeconds + 60 ||
+          nowSeconds - transaction.createdAt > 300 || !transaction.encryptedVerifier ||
+          typeof transaction.encryptedVerifier.iv !== 'string' ||
+          typeof transaction.encryptedVerifier.ciphertext !== 'string' ||
+          typeof transaction.encryptedVerifier.tag !== 'string') {
         throw fail('OIDC login state is invalid, expired or already used.', 'INVALID_OIDC_STATE');
       }
       let codeVerifier;
@@ -228,16 +239,17 @@ export async function createOidcAuthorizationCodeProvider({ env = process.env, s
       await stateStore.saveOidcIdentity(info.sub, { subject: identity.subject, email: identity.email, displayName: identity.displayName, status: 'active' });
       const authTime = new Date((Number.isInteger(idClaims.auth_time) ? idClaims.auth_time : idClaims.iat) * 1000).toISOString();
       const encrypted = encrypt(encryptionKey, tokenResponse.access_token);
-      await stateStore.saveOidcSession(sha(sessionToken), { tenantId, identity, authTime, encryptedAccessToken: encrypted }, expiresAt);
+      await stateStore.saveOidcSession(sha(sessionToken), { tenantId, identity, authTime, expiresAt: expiresAt * 1000, encryptedAccessToken: encrypted }, expiresAt);
       return { sessionToken, identity, authTime, expiresAt: new Date(expiresAt * 1000).toISOString() };
     },
     async authenticate() { throw fail('OIDC login requires authorization-code redirect flow.', 'OIDC_AUTHORIZATION_REQUIRED', 409); },
     async verifySession(sessionToken) {
       if (!SESSION.test(sessionToken ?? '')) return null;
-      const session = await stateStore.getOidcSession(sha(sessionToken));
-      if (!session || session.tenantId !== tenantId || !session.encryptedAccessToken) return null;
-      const accessToken = decrypt(encryptionKey, session.encryptedAccessToken);
       try {
+        const session = await stateStore.getOidcSession(sha(sessionToken));
+        if (!session || session.tenantId !== tenantId || !session.encryptedAccessToken ||
+            !session.identity || typeof session.identity.subject !== 'string') return null;
+        const accessToken = decrypt(encryptionKey, session.encryptedAccessToken);
         const introspection = await callIntrospection(accessToken);
         if (introspection && (introspection.active !== true || introspection.sub !== session.identity.subject ||
             !Number.isInteger(introspection.exp) || introspection.exp <= Math.floor(Date.now()/1000))) return null;
@@ -250,14 +262,13 @@ export async function createOidcAuthorizationCodeProvider({ env = process.env, s
         await stateStore.saveOidcIdentity(info.sub, identity);
         return { subject: info.sub, expiresAt, authTime: session.authTime, identity };
       } catch { return null; }
-      finally { /* JavaScript strings are immutable; the encrypted customer record is the durable secret boundary. */ }
     },
     async revokeSession(sessionToken) {
       if (!SESSION.test(sessionToken ?? '')) return false;
       const session = await stateStore.getOidcSession(sha(sessionToken));
       if (!session || session.tenantId !== tenantId) return false;
-      const accessToken = decrypt(encryptionKey, session.encryptedAccessToken);
       try {
+        const accessToken = decrypt(encryptionKey, session.encryptedAccessToken);
         if (revocationEndpoint) {
           const response = await fetchImpl(revocationEndpoint, {
             method: 'POST', headers: { authorization: basic, 'content-type': 'application/x-www-form-urlencoded', accept: 'application/json' },
@@ -265,8 +276,11 @@ export async function createOidcAuthorizationCodeProvider({ env = process.env, s
             signal: AbortSignal.timeout(8000), redirect: 'error',
           });
           if (!response.ok) throw fail('OIDC session revocation failed.', 'OIDC_PROVIDER_UNAVAILABLE', 503);
+          await response.body?.cancel().catch(() => undefined);
         }
       } finally {
+        // Local revocation must complete even when the encrypted provider token is corrupt
+        // or the upstream revocation endpoint is unavailable.
         await stateStore.deleteOidcSession(sha(sessionToken));
       }
       return true;

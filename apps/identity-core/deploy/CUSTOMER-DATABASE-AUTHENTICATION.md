@@ -1,25 +1,27 @@
 # Customer-database authentication integration
 
-**Status:** implemented as an optional Identity Core authentication mode, with a TradeMate-specific reference adapter and a staging-only real-database conformance runner. Actual TradeMate RDS qualification remains pending.
+**Status:** Optional, provider-neutral Identity Core capability. It is not a dependency of the delegated-OIDC DII launch profile.
 
-This mode lets Metadusk Identity perform the authentication flow while the customer remains the owner and system of record for its database. It does not create a Metadusk credential database, move customer rows, run customer migrations, or grant Identity ownership of customer accounts.
+This mode lets DII perform the shared authentication flow while a customer remains the owner and system of record for its credential, MFA and session data. It does not create a Metadusk credential database, move customer rows, run customer migrations, or grant DII ownership of customer accounts.
 
-## 1. The two supported customer authentication modes
+## 1. Supported customer authentication modes
 
-| Mode | Password verification | Credential/session authority | Identity's role |
+| Mode | Password verification | Credential/session authority | DII's role |
 | --- | --- | --- | --- |
-| Delegated customer provider | Customer's application/server | Customer systems | Delegates login, session verification and revocation |
-| Customer-database authentication | Metadusk Identity | Customer-owned database | Reads a narrowly scoped credential record, verifies its hash, and uses the customer's database for session persistence and validation |
+| Delegated customer identity provider | Customer's application or identity provider | Customer systems | Delegates login, session verification and revocation |
+| Customer-database authentication | DII, using the customer's approved credential verifier | Customer-owned database/provider | Verifies the submitted password and uses customer-owned operations for MFA and durable sessions |
 
-Exactly one mode must be configured for a self-hosted installation. Do not configure both. MAS is a separate future managed-authentication product with its own database; it is not part of either current customer-owned mode.
+Exactly one mode may be configured. Do not configure both. The delegated-OIDC production launch profile requires the customer OIDC provider and does not select database authentication. The database-authentication adapter remains an optional customer integration capability for separately qualified profiles and later customer onboarding.
 
-## 2. Provider contract
+DII itself remains database-free in this mode: set `IDENTITY_PERSISTENCE=memory`. Any database connection is created and controlled by the customer's trusted adapter. The absence of this optional adapter must not break database-free operation.
+
+## 2. Versioned provider contract
 
 Contract version: `1.0.0`.
 
-Configure `IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE` to an absolute path to a trusted ES module exporting `createCustomerDatabaseAuthenticationProvider({ tenantId, env })` (or a default factory).
+Configure `IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE` to an absolute path to a reviewed, trusted ES module exporting `createCustomerDatabaseAuthenticationProvider({ tenantId, env })` (or a default factory).
 
-The provider must declare:
+The returned provider must declare:
 
 - `contractVersion: "1.0.0"`
 - `sessionTtlSeconds`: integer from 300 to 2,592,000 seconds (5 minutes to 30 days)
@@ -30,9 +32,11 @@ The provider must declare:
 - `verifySession(tokenHash, context)`
 - `revokeSession(tokenHash, context)`
 - `getIdentity(subject, context)`
-- `healthCheck(context)`, returning exactly `true` only when the customer database and required auth operations are healthy
+- `healthCheck(context)`, returning exactly `true` only when the customer database and required authentication operations are healthy
 
-### Credential lookup result
+The provider must enforce tenant isolation in its own storage boundary. Every operation receives an immutable `{ tenantId }` context. The adapter must fail closed when its database or required authority is unavailable.
+
+### Credential lookup
 
 `findCredentialByEmail` returns either `null` or a private record containing:
 
@@ -48,13 +52,13 @@ The provider must declare:
 }
 ```
 
-Both `emailVerified` and `mfaEnabled` are required boolean policy fields; the adapter must derive them from the customer's authoritative account/MFA state. When MFA is enabled, Identity returns a short-lived first-factor challenge and does not issue a session or cookie. The customer adapter completes the second factor against customer-owned MFA state before any session is created. The password hash is used only in memory for verification and compare-and-swap session issuance. It must never be included in a public identity claim, API response, log, trace, error, metric label or telemetry record. Identity's public identity mapper allow-lists only the tenant-scoped ID, email, display name and account status.
+Both `emailVerified` and `mfaEnabled` are required boolean policy fields and must come from the customer's authoritative account/MFA state. The initial verifier supports the Identity scrypt formats declared in `src/customer-database-authentication.mjs`; unsupported schemes fail closed. Do not silently reinterpret another hash algorithm or weaken the customer's password policy.
 
-The initial verifier supports the existing Identity scrypt formats and the TradeMate-compatible encoding `scrypt$16384$8$1$<32 hex salt chars>$<128 hex derived-key chars>`, using scrypt N=16384, r=8, p=1 and a 64-byte derived key. Unsupported schemes fail closed. Do not silently reinterpret another hash algorithm or weaken the customer's password policy.
+Password hashes are used only in memory for verification and compare-and-swap session issuance. They must never be included in public identity claims, API responses, logs, traces, error messages, metric labels or telemetry.
 
 ### Session storage contract
 
-Identity generates a cryptographically random 32-byte opaque session token and computes its SHA-256 hex digest. Only the digest is sent to the customer database.
+DII generates a cryptographically random 32-byte opaque session token and computes its SHA-256 hex digest. Only the digest is sent to customer storage.
 
 `createSession(input, context)` receives:
 
@@ -69,111 +73,79 @@ Identity generates a cryptographically random 32-byte opaque session token and c
 }
 ```
 
-The provider must atomically re-check that the account is active, email verification requirements are satisfied, and the current password hash still equals `expectedPasswordHash` before inserting the session. Return `{ authTime, expiresAt }` using the timestamps read back from the committed customer session; return `false` when the compare-and-swap or account checks fail. Identity validates the persisted timestamps and rejects/revokes malformed results. This prevents a password reset or account suspension between credential lookup and session creation from minting a stale session, and ensures OIDC `auth_time` comes from durable customer session metadata.
+The provider must atomically re-check that the account is active, email-verification requirements are satisfied, and the current password hash still equals `expectedPasswordHash` before inserting the session. Return `{ authTime, expiresAt }` using timestamps read back from the committed customer session; return `false` when the compare-and-swap or account checks fail.
 
 - `verifySession(tokenHash, context)` returns `{ subject, authTime, expiresAt }` for a valid, unexpired customer-owned session, otherwise `null`.
 - `revokeSession(tokenHash, context)` revokes the current session and returns a boolean.
-- The customer database remains the durable source of truth for session state and revocation. Identity keeps no local copy of customer credentials or sessions.
+- The customer database remains the durable source of truth for session state and revocation. DII keeps no local copy of customer credentials or sessions.
 - The provider must enforce tenant scoping, active-account checks and atomicity in its own database operations.
 
 ### TOTP login challenge protocol
 
-The customer-database provider must implement these methods:
+When `mfaEnabled` is true, DII returns a short-lived first-factor challenge and does not issue a session or cookie until the customer provider confirms the second factor.
 
-`createMfaLoginChallenge({ subject, expectedPasswordHash, challengeTokenHash, request }, context)`:
+`createMfaLoginChallenge({ subject, expectedPasswordHash, challengeTokenHash, request }, context)` must:
+
 - Atomically re-check the active account, verified email, unchanged password hash and enabled TOTP state.
-- Create a random opaque challenge record in the customer's database, storing only the SHA-256 challenge digest.
-- Challenge lifetime must not exceed five minutes.
-- Return `{ expiresAt }`; return `false` if any account or credential precondition changed.
-- A password change, account suspension or MFA disable between password verification and challenge issuance must prevent challenge creation.
+- Store only the SHA-256 challenge digest.
+- Enforce a challenge lifetime of no more than five minutes.
+- Return `{ expiresAt }`, or `false` if any account or credential precondition changed.
 
-`completeMfaLogin({ challengeTokenHash, code, sessionTokenHash, requestedExpiresAt, request }, context)`:
+`completeMfaLogin({ challengeTokenHash, code, sessionTokenHash, requestedExpiresAt, request }, context)` must:
+
 - Resolve and lock a valid, unconsumed, unexpired challenge and its customer-owned MFA record.
-- Verify the submitted six-digit TOTP code using the customer's own encrypted authenticator secret and key custody. The adapter may use the customer's `TOTP_ENCRYPTION_KEY` or call a customer-controlled verification component; the key and decrypted secret must never be returned to Identity or logged.
-- Enforce the customer's attempt limit (TradeMate's current challenge policy is five challenge attempts), a distributed/IP/account rate limit, and monotonic TOTP counter replay prevention.
-- In one database transaction, consume the challenge, advance the last-used TOTP counter and create the customer-owned session. Invalid codes must increment the attempt counter; an expired, consumed or exhausted challenge must fail closed.
-- Store only the SHA-256 session-token digest. Return `{ subject, authTime, expiresAt }` read from the committed session.
-- A challenge can be completed once only. A failed or replayed code must never create a session.
+- Verify the submitted six-digit TOTP code using the customer's own encrypted authenticator secret and key custody, or call a customer-controlled verification component.
+- Enforce attempt limits, distributed/IP/account rate limits and monotonic TOTP counter replay prevention.
+- In one transaction, consume the challenge, advance the last-used TOTP counter and create the customer-owned session.
+- Store only the SHA-256 session-token digest and return committed `{ subject, authTime, expiresAt }` values.
 
-Identity generates both the challenge token and session token. Only their SHA-256 digests are sent to customer storage. The raw six-digit code is passed to the trusted customer adapter for verification but must not be written to logs, traces, metrics, telemetry or error messages. The public API is:
-- `POST /v1/sessions`: returns HTTP 202 with `requiresTwoFactor`, `challengeToken` and `expiresAt` when the account has TOTP enabled; it does not set a session cookie.
+The raw TOTP code, decrypted secret and encryption key must never be logged or returned to DII clients. If the customer's security policy does not permit its MFA key to enter the DII runtime, the adapter must call a customer-controlled verifier that keeps the key and plaintext secret inside the customer's boundary. If neither safe path is available, reject login rather than falling back to password-only authentication.
+
+The public API is:
+
+- `POST /v1/sessions`: returns HTTP 202 with `requiresTwoFactor`, `challengeToken` and `expiresAt` when MFA is enabled; it does not set a session cookie.
 - `POST /v1/sessions/mfa/verify`: accepts `challengeToken` and `code`; only after successful customer-side verification does it return HTTP 201, set the session cookie and return the identity.
 
-The generic Identity Core does not persist or expose customer TOTP secrets. In the included TradeMate reference adapter, the trusted adapter module temporarily reads the customer-owned encryption key and decrypts the TOTP secret inside the Identity runtime process; the key and plaintext secret therefore exist in that process's memory during verification. The customer controls the key and its secret injection. If a customer policy does not permit its MFA key to enter the Identity runtime, the adapter must call a customer-controlled verification component that keeps the key and plaintext secret entirely within the customer's boundary. If neither safe path is available, it must reject login rather than fall back to password-only authentication.
+### Account lifecycle and additional capabilities
 
-### Account lifecycle and security capabilities
+Registration, profile mutation, account suspension/closure, password reset, email verification, MFA enrollment, recovery codes and account deletion remain customer-owned unless a separately reviewed provider contract explicitly delegates those operations. If a capability is not implemented, DII must report it as not configured; it must not fall back to Metadusk-owned storage.
 
-Registration, profile mutation, account suspension/closure, password reset, email verification, MFA enrollment/verification, recovery codes and account deletion remain customer-owned. Existing account-security capabilities can be exposed by the adapter using the optional methods documented in the customer provider contract. If a capability is not implemented, Identity must report it as not configured; it must not fall back to Metadusk-owned storage.
-
-For session-list revocation, expose `revokeSessionById(subject, sessionId, context)` separately from the required `revokeSession(tokenHash, context)`. Do not confuse a session identifier with a bearer token or token digest.
+For session-list revocation, expose a separately named operation such as `revokeSessionById(subject, sessionId, context)`. Do not confuse a session identifier with a bearer token or token digest.
 
 ## 3. Database access and security requirements
 
-- Use a dedicated customer-owned database principal for Identity; do not reuse the application's broad runtime role or a database superuser.
+- Use a dedicated customer-owned database principal for DII; do not reuse the application's broad runtime role or a database superuser.
 - Grant only the minimum operations required by the adapter. Prefer narrowly scoped stored procedures/functions or views over broad table access.
 - Never grant direct reads of credential tables to an ordinary application role merely to make integration easier.
 - Credential lookup should return one matching account and only the fields needed for verification and public identity mapping.
-- Session creation must be a transactionally guarded compare-and-swap against the exact password hash that Identity verified.
+- Session creation must be a transactionally guarded compare-and-swap against the exact password hash DII verified.
 - Session verification and revocation must be tenant-bound, indexed and fail closed.
-- Require PostgreSQL TLS `verify-full` with the customer RDS CA certificate supplied through `TRADEMATE_IDENTITY_PGSSLROOTCERT`; the authentication, metadata and rate-limit adapters must use the same `TRADEMATE_IDENTITY_DATABASE_URL`, `TRADEMATE_IDENTITY_PGSSLMODE=verify-full` and CA path. Restrict network access to the Identity workload and inject connection credentials through a secret manager.
-- Do not store database connection strings, passwords or tokens in the adapter source or committed environment files.
-- Ensure query parameters, database driver diagnostics, APM and tracing do not capture password values, password hashes, raw session tokens or connection secrets.
-- The adapter owns its database driver dependency and connection pool. Identity Core does not provision a database or require customers to use PostgreSQL.
-- Do not run schema migrations automatically. Any customer-side SQL function, role or index change must be reviewed and applied through the customer's own database change process.
-- Readiness must fail closed when the customer database or any required auth operation is unavailable.
+- For PostgreSQL, require TLS certificate and hostname verification. Use `IDENTITY_POSTGRES_SSL_CA` or `IDENTITY_POSTGRES_SSL_CA_FILE` for a customer CA bundle. If a private TCP proxy hostname differs from the certificate hostname, set `IDENTITY_POSTGRES_SSL_SERVERNAME` to the certificate hostname. Never disable TLS verification for a remote database.
+- Inject connection credentials and encryption keys through the customer's protected secret manager. Never commit populated environment files or secrets.
+- Customer database migrations, schema changes, backups, retention, disaster recovery and access policies remain customer-controlled. DII must not run customer migrations.
 
-## 4. TradeMate reference integration
+## 4. Generic staging conformance
 
-The TradeMate repository currently stores account records in its own PostgreSQL database, password hashes in `user_credentials`, and hashed session tokens in `user_sessions`. Its current password hash format is scrypt with N=16384, r=8, p=1, a 16-byte hex salt and a 64-byte hex derived key.
+The generic runner is `npm run conformance:customer-database-auth`. It is restricted to `NODE_ENV=staging` or `test` and requires both:
 
-The current TradeMate schema also uses narrowly scoped `SECURITY DEFINER` functions for password credential resolution and guarded session issuance. The intended Identity adapter should map to these reviewed operations rather than grant broad direct access to `user_credentials` or bypass the existing runtime-role restrictions.
+- `IDENTITY_CUSTOMER_AUTH_CONFORMANCE_APPROVED=true`
+- `IDENTITY_ALLOW_CONFORMANCE_WRITES=true`
 
-The initial mapping to qualify is:
+Use a reserved synthetic tenant matching `dii-conformance-*`, a synthetic subject, an email ending in `.invalid`, and a protected test password. Configure:
 
-- Credential lookup: `trademate_private.resolve_password_login_credentials(email)`, returning the stable user ID, email, display name, country, status, email-verification timestamp and password hash.
-- Session creation: `trademate_private.issue_customer_identity_password_login_session(user_id, verified_password_hash, token_hash, expires_at, ip_address, user_agent)`, introduced by migration 063. It re-checks account status, email verification, unchanged password hash and MFA state before delegating to TradeMate's guarded session issuance operation.
-- Session verification/revocation: use the existing scoped presented-session resolution and logout/revocation operations, after verifying the exact current function signatures and grants for the dedicated Identity database role.
+- `IDENTITY_CUSTOMER_TENANT_ID`
+- `IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE`
+- `IDENTITY_CUSTOMER_AUTH_CONFORMANCE_EMAIL`
+- `IDENTITY_CUSTOMER_AUTH_CONFORMANCE_SUBJECT`
+- `IDENTITY_CUSTOMER_AUTH_CONFORMANCE_PASSWORD`
+- `IDENTITY_CUSTOMER_AUTH_CONFORMANCE_TOTP_CODE` only when the synthetic account has MFA enabled
 
-This is a source-level integration map, not evidence that the Identity adapter is connected to TradeMate. The dedicated database role, function grants, session verification/revocation mapping, MFA behavior, key delivery and end-to-end TradeMate client integration must be reviewed and tested in isolated staging before activation. Migrations 064 and 065 add the customer-owned distributed limiter and metadata/OAuth state used by the matching DII adapters; their applied status on the live staging RDS instance is not yet verified. Do not read production credentials or use production customer accounts for conformance.
+The runner checks provider health, synthetic account lookup and subject binding, active/verified policy, password verification, authoritative identity resolution, unknown-session rejection, session issuance, persisted verification and revocation. It also exercises the customer-owned MFA path when enabled. It revokes any issued synthetic session during cleanup and emits a redacted report. It refuses production before loading the provider.
 
-### TradeMate reference adapter
+Never use real customer credentials, production accounts or production databases for conformance. A green unit/CI run is not evidence that a real customer provider has been qualified.
 
-The repository includes a reference adapter at `apps/identity-core/adapters/trademate-customer-database-auth.mjs`. It uses only the reviewed `trademate_private` SECURITY DEFINER functions, never direct table access. It implements the TradeMate AES-256-GCM encrypted TOTP secret format and six-digit SHA-1 TOTP verification, then delegates replay protection, challenge consumption and atomic session creation to the customer's database functions.
+## 5. Launch and customer-onboarding boundary
 
-The adapter requires the customer's own:
-- Dedicated PostgreSQL connection authenticated as `trademate_identity_login`, which is a NOINHERIT member of the restricted `trademate_identity` capability role. The adapter sets `role=trademate_identity` at connection startup; the login principal has no direct table or function grants.
-- Existing TradeMate `TOTP_ENCRYPTION_KEY`, supplied to the trusted adapter as `IDENTITY_CUSTOMER_TOTP_ENCRYPTION_KEY` through protected secret injection. It is never committed to source control. Note that this places the key in the Identity runtime's process memory; use a customer-controlled remote verifier instead if that trust boundary is unacceptable.
-- Reviewed database migration `063_customer_identity_authentication_adapter.sql` and the updated security role bootstrap.
+The database-authentication provider is an optional generic capability. It is not a special first-customer implementation, and it is not required for DII launch. Each customer must use the same versioned provider contract, trusted-module review, tenant-isolation checks and conformance gates.
 
-The `trademate_identity` capability role is created as `NOLOGIN` with no elevated privileges. A separate `trademate_identity_login` principal is created with LOGIN but NOINHERIT, no elevated privileges and no direct table/function grants; it can only assume the capability role. The customer must separately provision its approved password/IAM authentication and connection secret after review. The adapter requires TLS certificate validation by default. It does not use TradeMate's broad `trademate_app` role.
-
-## 5. Installation configuration
-
-Use exactly one of:
-
-- `IDENTITY_CUSTOMER_PROVIDER_MODULE=/absolute/path/to/customer-provider.mjs`
-- `IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE=/absolute/path/to/customer-database-auth.mjs` (for TradeMate, point this to `apps/identity-core/adapters/trademate-customer-database-auth.mjs`)
-- `IDENTITY_CUSTOMER_DATABASE_URL`: customer-owned PostgreSQL connection string for `trademate_identity_login`, supplied from a secret manager. The adapter assumes the restricted `trademate_identity` role automatically.
-- `IDENTITY_CUSTOMER_TOTP_ENCRYPTION_KEY`: customer's 32-byte hex TOTP encryption key, supplied only to the trusted customer adapter through protected secret injection.
-
-Both modes also require the customer metadata store, signing-key provider and distributed account-security rate limiter in the self-hosted profile. Set `IDENTITY_PERSISTENCE=memory`; this disables Metadusk-owned identity persistence while the customer's adapters hold their own durable data.
-
-## 6. Qualification checklist
-
-Run `npm run conformance:trademate-auth` only with the explicit staging approval flags, a reserved `mdi-conformance-*` tenant, a synthetic account ending in `.invalid`, and protected test credentials. The runner checks password verification, active/verified identity policy, session issuance, persisted verification and revocation; it also exercises the customer-owned MFA path when the synthetic account has MFA enabled. It revokes the synthetic session and emits only a redacted report.
-
-- [ ] Dedicated synthetic customer tenant and synthetic account created by the customer.
-- [ ] Dedicated database principal has only reviewed least-privilege access.
-- [ ] Correct password authenticates; incorrect password is rejected.
-- [ ] Unknown accounts and unsupported hash formats fail closed without account enumeration.
-- [ ] Unverified, suspended and closed accounts cannot obtain sessions.
-- [ ] Password changes between lookup and session insertion prevent stale session issuance.
-- [ ] Only a token digest is persisted; raw session token is never sent to the database.
-- [ ] Session expiry, validation, revocation and revocation after restart are proven.
-- [ ] Tenant isolation and account-status enforcement are tested.
-- [ ] MFA enrollment, verification and recovery remain customer-owned. The login-time TOTP challenge protocol above is mandatory for accounts whose authoritative MFA flag is enabled.
-- [ ] Database outage, timeout, TLS failure and rate-limit failure all fail closed.
-- [ ] HTTP telemetry, database logs, traces and crash reports are inspected for secrets.
-- [ ] Real adapter conformance report and independent review are recorded.
-
-Passing unit tests or synthetic CI is not real-provider qualification. Production remains blocked until the exact customer adapter and database access controls have passed the launch gates.
+TradeMate is deferred until after launch. Its future integration must follow this document and the same standard onboarding process as every other customer. Do not add customer-specific runtime branches, default tenant values, special database assumptions or launch dependencies.

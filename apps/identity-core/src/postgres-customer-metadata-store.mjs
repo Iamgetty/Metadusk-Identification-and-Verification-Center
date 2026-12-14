@@ -2,6 +2,7 @@ import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypt
 import { CUSTOMER_METADATA_STORE_CONTRACT_VERSION, CUSTOMER_OAUTH_STATE_STORE_CONTRACT_VERSION } from './customer-metadata-store.mjs';
 import { validateRedirectUris } from './application-registry.mjs';
 import { ALL_PERMISSIONS } from './permissions.mjs';
+import { postgresTlsConfiguration } from './postgres-persistence.mjs';
 
 const digest = value => createHash('sha256').update(value).digest('hex');
 const id = prefix => prefix + randomBytes(18).toString('base64url');
@@ -70,13 +71,12 @@ export async function createPostgresCustomerMetadataStore({ tenantId, env = proc
   if (!pool) {
     const connectionString = env.IDENTITY_CUSTOMER_METADATA_DATABASE_URL;
     if (typeof connectionString !== 'string' || !connectionString) throw new TypeError('IDENTITY_CUSTOMER_METADATA_DATABASE_URL is required.');
-    if (typeof poolFactory === 'function') pool = await poolFactory({ connectionString, env });
+    const ssl = postgresTlsConfiguration(connectionString, env);
+    if (typeof poolFactory === 'function') pool = await poolFactory({ connectionString, env, ssl });
     else {
       const { Pool } = await import('pg');
-      const url = new URL(connectionString);
-      const local = ['localhost', '127.0.0.1', '::1'].includes(url.hostname);
       pool = new Pool({ connectionString, max: 10, connectionTimeoutMillis: 5000,
-        idleTimeoutMillis: 30000, ssl: local ? false : { rejectUnauthorized: true } });
+        idleTimeoutMillis: 30000, ssl });
     }
   }
   if (!pool || typeof pool.query !== 'function' || typeof pool.connect !== 'function') throw new TypeError('A customer-owned PostgreSQL pool is required.');

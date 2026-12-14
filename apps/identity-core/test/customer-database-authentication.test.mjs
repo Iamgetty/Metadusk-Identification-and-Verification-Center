@@ -97,7 +97,7 @@ test('customer database authentication adapts frozen provider objects without mu
   assert.equal(Object.getOwnPropertyDescriptor(frozenProvider, 'revokeSession').value, originalRevokeSession);
 });
 
-test('Identity verifies TradeMate-compatible scrypt hashes and stores only a token digest in customer storage', async () => {
+test('Identity verifies customer-compatible scrypt hashes and stores only a token digest in customer storage', async () => {
   const { provider, password, sessions } = fixture();
   const services = createCustomerDatabaseAuthenticationServices({ provider, tenantId: 'tenant-a' });
   const login = await services.authenticationService.login({ email: 'PERSON@example.com', password });

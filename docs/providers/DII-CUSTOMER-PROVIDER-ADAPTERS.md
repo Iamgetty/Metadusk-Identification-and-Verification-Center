@@ -42,30 +42,22 @@ GRANT SELECT ON dii_customer_metadata_tenant_access TO dii_runtime_tenant_a;
 GRANT SELECT, INSERT, UPDATE, DELETE ON dii_customer_metadata TO dii_runtime_tenant_a;
 ```
 
-Use a dedicated role restricted to the required schema/table, enforce tenant-specific access at the database boundary, and configure TLS with certificate verification. This generic schema applies only to generic customer adapters. TradeMate uses its own reviewed `trademate_private` schema and the TradeMate-specific adapters below; do not apply this generic DDL to TradeMate.
+Use a dedicated role restricted to the required schema/table, enforce tenant-specific access at the database boundary, and configure TLS with certificate verification. When a customer-managed TCP proxy hostname differs from the database certificate hostname, set `IDENTITY_POSTGRES_SSL_SERVERNAME` to the certificate hostname; DII keeps certificate verification enabled and validates against that explicit name. `IDENTITY_POSTGRES_SSL_CA` or `IDENTITY_POSTGRES_SSL_CA_FILE` can supply a customer trust bundle. This generic schema applies only to generic customer adapters. The generic schema and provider contracts are customer-neutral; each customer applies its own reviewed schema and grants.
 
 The schema enables and forces PostgreSQL row-level security. The policy checks both transaction-local `app.tenant_id` and a protected `dii_customer_metadata_tenant_access` mapping from `current_user` to one tenant. Runtime queries set the transaction-local value, but changing that value alone cannot cross the role-to-tenant mapping. Use a separate dedicated non-superuser runtime role for each tenant, without `BYPASSRLS`; the customer database owner must insert that role-to-tenant mapping and grant the role `SELECT` on the mapping table. Do not grant the runtime role permission to modify the mapping. The metadata adapter provides tenant-keyed registries, OAuth/OIDC protocol state, atomic single-use authorization-code/pending-state consumption, refresh-token rotation and revocation. The adapter exposes `cleanupExpired()` for customer-controlled retention scheduling; it deletes only expired rows for its tenant. Schedule it under the customer's retention policy. The DII database-free operating mode remains supported when this optional adapter is not configured; capabilities requiring durable state must fail closed without an authority.
 
-## 3. TradeMate first-customer PostgreSQL integration
+## 3. Customer-owned database authentication
 
-TradeMate is the selected first DII customer. Its existing PostgreSQL database remains customer-owned; DII does not create, own or automatically migrate it. The matching adapter modules are:
+For customers who choose to keep credentials and sessions in their own database, implement the versioned `CUSTOMER_DATABASE_AUTH_CONTRACT_VERSION` provider contract and configure:
 
-- Authentication: `apps/identity-core/adapters/trademate-customer-database-auth.mjs`
-- Metadata and OAuth/OIDC state: `apps/identity-core/src/trademate-postgres-metadata-store.mjs`
-- Distributed account-security rate limiting: `apps/identity-core/src/trademate-postgres-rate-limiter.mjs`
+- `IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE=<absolute path to reviewed provider module>`
+- `IDENTITY_CUSTOMER_TENANT_ID=<customer tenant>`
 
-The TradeMate repository contains customer-controlled migrations 063 (authentication functions and grants), 064 (initial atomic distributed rate-limit counters), 065 (customer-owned metadata/OAuth state) and 066 (additive rate-limit action-contract update). The database owner must review and apply them to isolated staging through TradeMate's migration process. The DII runtime must never apply them. The dedicated login is `trademate_identity_login`, which may assume the restricted `trademate_identity` capability role; do not use the broad `trademate_app` role. Confirm exact role attributes, function grants and network reachability before enabling the adapters.
+The module exports `createCustomerDatabaseAuthenticationProvider({ tenantId, env })` and returns the required credential lookup, session create/verify/revoke, MFA challenge/complete, identity lookup, `sessionTtlSeconds`, `contractVersion: 1.0.0`, and `healthCheck()` methods. DII verifies passwords and enforces the shared authentication/session policy; the customer provider owns credential records, MFA state and durable sessions. The provider must enforce tenant isolation and use a least-privilege customer-owned database role. DII never creates customer schema, runs migrations, or assumes a particular database schema.
 
-Configure the DII runtime with:
+This is an optional customer integration capability, not part of the delegated-OIDC DII launch profile. The launch profile continues to require the customer OIDC provider, durable customer metadata provider, managed signing and distributed rate limiting. A customer database-auth provider cannot be combined with the OIDC identity provider or Metadusk's identity repository.
 
-- `IDENTITY_PERSISTENCE=memory`
-- `IDENTITY_CUSTOMER_TENANT_ID=<TradeMate tenant>`
-- `IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE=/app/adapters/trademate-customer-database-auth.mjs`
-- `IDENTITY_CUSTOMER_METADATA_STORE_MODULE=/app/src/trademate-postgres-metadata-store.mjs`
-- `IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE=/app/src/trademate-postgres-rate-limiter.mjs`
-- `TRADEMATE_IDENTITY_DATABASE_URL`, `TRADEMATE_IDENTITY_PGSSLMODE=verify-full`, `TRADEMATE_IDENTITY_PGSSLROOTCERT`, `IDENTITY_CUSTOMER_TOTP_ENCRYPTION_KEY`, and `TRADEMATE_IDENTITY_RATE_LIMIT_HMAC_KEY` from the customer's approved secret manager.
-
-The included `npm run conformance:trademate-auth`, `npm run conformance:metadata` and `npm run conformance:rate-limiter` commands are restricted to staging/test and reserved synthetic fixtures. They must be run against the actual isolated TradeMate staging database before the customer integration is qualified. The PostgreSQL rate limiter is an accepted alternative to Redis/Valkey for this customer; no Redis deployment is required. Its `TRADEMATE_IDENTITY_RATE_LIMIT_HMAC_KEY` must be a dedicated random 32-byte base64url key, stored in the customer-owned `trademate/staging/dii-identity` secret and installed by the root-only staging environment installer. Generate it once in a trusted operator shell with `node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url') + '\\n')"`, then write it directly to the customer-owned secret without placing it in source control, CI logs or shell history. Do not reuse the database password, TOTP encryption key, Redis HMAC key or any signing key. The adapter HMACs the already opaque HTTP-layer subject/token digest (or IP fallback) before sending it to PostgreSQL; only the keyed digest is retained in the counter table. Missing or malformed key material fails startup. The PostgreSQL action policy and adapter must support every action invoked by the HTTP server; a parity regression test enforces this contract. This integration does not alter MTS, which remains database-free.
+Qualify only against staging/test with a reserved synthetic tenant and `.invalid` email. Set `IDENTITY_CUSTOMER_AUTH_CONFORMANCE_APPROVED=true`, `IDENTITY_ALLOW_CONFORMANCE_WRITES=true`, `IDENTITY_CUSTOMER_AUTH_CONFORMANCE_EMAIL`, `IDENTITY_CUSTOMER_AUTH_CONFORMANCE_SUBJECT`, and inject `IDENTITY_CUSTOMER_AUTH_CONFORMANCE_PASSWORD` (and the six-digit `IDENTITY_CUSTOMER_AUTH_CONFORMANCE_TOTP_CODE` when the synthetic account has MFA) through a protected operator environment. Run `npm run conformance:customer-database-auth`. The runner refuses production, requires explicit synthetic-write authorization, verifies password and MFA policy, session creation, verification and revocation, and redacts provider failures. Never use real customer credentials.
 
 ## 4. AWS KMS Ed25519 signing
 
@@ -102,15 +94,28 @@ Use TLS, private network access, and a dedicated ACL user limited to the require
 
 The PostgreSQL metadata schema is provided at `apps/identity-core/sql/customer-metadata-store.sql` for customer-controlled application. Runtime startup never runs this schema. Use a customer-owned staging database and a synthetic tenant when qualifying the adapter.
 
-## 6. OIDC provider conformance
+## 6. PostgreSQL distributed rate limiter (optional alternative)
+
+Set:
+
+- `IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE=builtin:postgres`
+- `IDENTITY_RATE_LIMIT_POSTGRES_URL=<customer-owned PostgreSQL URL>` (omit only when a trusted pool is injected by the hosting runtime)
+- `IDENTITY_RATE_LIMIT_TENANT_ID=<customer tenant>`
+- `IDENTITY_RATE_LIMIT_HMAC_KEY=<32-byte base64url key>`
+
+Apply `apps/identity-core/sql/customer-postgres-rate-limiter.sql` manually as the customer database owner. Grant the runtime role only the required table access; do not grant schema ownership or migration privileges. DII never creates this table or applies migrations. The adapter uses atomic transactional counter updates, HMACs tenant/action/scope/subject identifiers before storage, requires the rate-limit tenant to match the configured customer tenant, and fails closed on storage errors. Remote database connections retain TLS certificate and hostname verification; use `IDENTITY_POSTGRES_SSL_CA` or `IDENTITY_POSTGRES_SSL_CA_FILE` for the customer CA and `IDENTITY_POSTGRES_SSL_SERVERNAME` when a TCP proxy hostname differs from the certificate hostname. Schedule `limiter.cleanupExpired()` under the customer's retention policy. The customer owns backups, availability, credentials, grants and cleanup scheduling.
+
+Use either Redis/Valkey or PostgreSQL for distributed counters; do not configure both unless an explicit design requires separate controls. The PostgreSQL limiter is optional and does not change DII's database-free core or make a database a launch dependency.
+
+## 7. OIDC provider conformance
 
 Run `npm run conformance:oidc-provider` only against a staging/test issuer and a reserved synthetic tenant. Set `NODE_ENV=staging` (or `test`), `IDENTITY_OIDC_CONFORMANCE_APPROVED=true`, `IDENTITY_OIDC_ALLOW_LOOPBACK_REDIRECT=true`, `IDENTITY_CUSTOMER_TENANT_ID=mdi-conformance-<unique>`, `IDENTITY_OIDC_CONFORMANCE_EXPECTED_SUBJECT=<synthetic-subject>`, and `IDENTITY_OIDC_REDIRECT_URI=http://127.0.0.1:<port>/callback`. The normal HTTPS requirement remains in force outside this explicitly approved loopback conformance mode.
 
 The runner opens a local callback listener, prints the authorization URL, and waits for an operator to authenticate with the synthetic test account. It then checks authorization-code + PKCE, one-time state, nonce and ID-token signature, userinfo subject matching, durable session verification, and revocation. It revokes the test session and deletes the synthetic identity snapshot. Do not use a real user's account. The customer-owned metadata database must already have the supplied schema applied.
 
-## 7. Runtime mode
+## 8. Runtime mode
 
-The generic built-in provider module values above are opt-in. For TradeMate, use the customer-specific PostgreSQL adapter modules in section 3 rather than provisioning a second metadata database or Redis service. Example environment configuration for a separate delegated-OIDC customer:
+The generic built-in provider module values above are opt-in. For a delegated-OIDC customer, use the generic provider contracts above. Example environment configuration:
 
 ```dotenv
 IDENTITY_PERSISTENCE=memory
@@ -125,6 +130,14 @@ IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true
 The PostgreSQL URL, OIDC client secret, encryption key, KMS identifiers, Redis URL and HMAC key must be supplied through the customer's secret manager at deployment time. Never commit real values. Provider conformance must be run against isolated synthetic staging resources before the providers are qualified. Unit tests and a green CI run do not constitute real-provider qualification.
 
 
-## 7. First-party durable DII staging profile
+## 9. First-party email delivery
+
+Email delivery is optional and is not a dependency of the delegated-OIDC DII launch profile. The current first-party integration uses `builtin:cloudflare-relay` only. DII sends to the fixed Cloudflare relay endpoint; the Resend API key is held exclusively as the Cloudflare Worker secret `RESEND_API_KEY`. Do not configure a Resend API key in the DII process or host, and do not select `builtin:resend` or `builtin:aws-ses`: those direct provider modules are not part of the current runtime.
+
+The Worker requires an explicit `DII_EMAIL_FROM` sender in the `Metadusk Identity <address@verified-domain>` format. The domain must be verified with Resend before live delivery. DII's signed relay assertion binds the SHA-256 digest of the exact serialized request body; the Worker verifies it before forwarding. This protects recipient and message content from modification. The Worker also applies Resend idempotency for safe retries.
+
+Source configuration and CI validation do not prove the live Worker version, bindings, sender-domain verification, or end-to-end delivery. Verify those through authorized read-only release evidence; deploy only through a separately approved release.
+
+## 10. First-party durable DII staging profile
 
 For Metadusk's own DII authority, use the separate opt-in `IDENTITY_STAGING_DURABLE=true` profile documented in `apps/identity-core/README.md`. It requires customer-owned PostgreSQL, externally applied/checksummed migrations, a managed Ed25519 KMS key, a distributed PostgreSQL account-security limiter, a 32-byte externally managed MFA encryption key and an email-delivery provider. It does not use the delegated customer authentication modules above and does not enable production startup. For the Cloudflare relay, configure its fixed relay URL and the AWS workload OIDC signing-key file/audience/token endpoint; those dependencies are mandatory and readiness-checked.

@@ -52,6 +52,34 @@ class ProviderConfigInstallerTests(unittest.TestCase):
     def test_accepts_complete_database_free_delegated_provider_bundle(self):
         MODULE.validate(valid_bundle())
 
+
+    def test_accepts_bundled_customer_postgres_adapters_without_external_service_endpoints(self):
+        bundle = valid_bundle()
+        bundle["IDENTITY_CUSTOMER_METADATA_STORE_MODULE"] = "builtin:postgres"
+        bundle["IDENTITY_CUSTOMER_METADATA_DATABASE_URL"] = "postgresql://dii_runtime:synthetic@customer-db.internal:5432/customer_identity"
+        bundle.pop("IDENTITY_CUSTOMER_METADATA_API_URL")
+        bundle.pop("IDENTITY_CUSTOMER_METADATA_API_TOKEN")
+        bundle["IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE"] = "builtin:postgres"
+        bundle["IDENTITY_RATE_LIMIT_POSTGRES_URL"] = "postgresql://dii_runtime:synthetic@customer-db.internal:5432/customer_identity"
+        bundle["IDENTITY_RATE_LIMIT_TENANT_ID"] = bundle["IDENTITY_CUSTOMER_TENANT_ID"]
+        bundle["IDENTITY_RATE_LIMIT_HMAC_KEY"] = base64.urlsafe_b64encode(b"h" * 32).decode().rstrip("=")
+        bundle.pop("IDENTITY_DISTRIBUTED_RATE_LIMITER_URL")
+        bundle.pop("IDENTITY_DISTRIBUTED_RATE_LIMITER_TOKEN")
+        MODULE.validate(bundle)
+        rendered = MODULE.render_env(bundle)
+        self.assertIn("IDENTITY_CUSTOMER_METADATA_DATABASE_URL=", rendered)
+        self.assertIn("IDENTITY_RATE_LIMIT_POSTGRES_URL=", rendered)
+        self.assertNotIn("IDENTITY_CUSTOMER_METADATA_API_URL=", rendered)
+        self.assertNotIn("IDENTITY_DISTRIBUTED_RATE_LIMITER_URL=", rendered)
+
+    def test_rejects_customer_postgres_adapter_without_database_url(self):
+        bundle = valid_bundle()
+        bundle["IDENTITY_CUSTOMER_METADATA_STORE_MODULE"] = "builtin:postgres"
+        bundle.pop("IDENTITY_CUSTOMER_METADATA_API_URL")
+        bundle.pop("IDENTITY_CUSTOMER_METADATA_API_TOKEN")
+        with self.assertRaises(ValueError):
+            MODULE.validate(bundle)
+
     def test_rejects_missing_or_unexpected_keys(self):
         bundle = valid_bundle()
         del bundle["IDENTITY_OIDC_CLIENT_SECRET"]
@@ -92,6 +120,14 @@ class ProviderConfigInstallerTests(unittest.TestCase):
         })
         with self.assertRaises(ValueError):
             MODULE.validate(bundle)
+
+    def test_installed_environment_pins_delegated_profile_and_release_gate(self):
+        rendered = MODULE.render_env(valid_bundle())
+        self.assertTrue(rendered.startswith("IDENTITY_RUNTIME_PROFILE=delegated-production\n"))
+        self.assertIn("IDENTITY_PRODUCTION_RELEASE_APPROVED=false\n", rendered)
+        self.assertIn("IDENTITY_PRODUCTION_RELEASE_ID=qualification-only\n", rendered)
+        self.assertIn("IDENTITY_AUTHORITY=customer\n", rendered)
+        self.assertNotIn("DATABASE_URL", rendered)
 
     def test_env_file_serialization_preserves_simple_and_complex_values(self):
         self.assertEqual(MODULE.env_quote("false"), "false")

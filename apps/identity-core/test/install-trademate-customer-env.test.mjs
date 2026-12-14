@@ -15,9 +15,12 @@ function setup() {
   const identityEnvFile = join(root, 'identity.env');
   const customerEnvFile = join(root, 'trademate-customer.env');
   writeFileSync(identityEnvFile, [
-    'IDENTITY_AWS_WORKLOAD_ISSUER=https://dii-aws-oidc.trademate.cfd/aws-email-oidc',
+    'IDENTITY_AWS_WORKLOAD_ISSUER=https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc',
     'IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT=https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token',
-    'IDENTITY_AWS_WORKLOAD_SIGNING_PRIVATE_KEY_FILE=/var/lib/metadusk-identity/aws-workload-signing-key.pem',
+    'IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL=http://dii-db-egress:8443/oidc/sign',
+    'IDENTITY_AWS_WORKLOAD_KMS_KEY_ID=00000000-0000-0000-0000-000000000003',
+    'IDENTITY_AWS_WORKLOAD_KMS_KID=aws-email-aaaaaaaaaaaaaaaaaaaaaaaa',
+    'IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON={"keys":[{"kty":"EC","crv":"P-384","x":"' + 'A'.repeat(64) + '","y":"' + 'A'.repeat(64) + '","use":"sig","alg":"ES384","kid":"aws-email-aaaaaaaaaaaaaaaaaaaaaaaa"}]}',
     'IDENTITY_AWS_WORKLOAD_ACCESS_AUD=' + accessAudience,
     '',
   ].join('\n'));
@@ -33,24 +36,27 @@ function customerSecret(overrides = {}) {
   };
 }
 
-test('TradeMate DII secret reader maps the STS Token field to AWS_SESSION_TOKEN', () => {
+test('TradeMate DII secret reader signs a private Secrets Manager request with STS credentials', async () => {
   let observed;
-  const result = defaultReadSecret({
+  const result = await defaultReadSecret({
     credentials: {
       AccessKeyId: 'ASIAEXAMPLE',
       SecretAccessKey: 'synthetic-secret',
       Token: 'synthetic-session-token',
     },
-    spawn: (command, args, options) => {
-      observed = { command, args, env: options.env };
-      return { status: 0, stdout: '{"synthetic":"secret"}', stderr: '' };
+    clock: () => new Date('2026-12-14T16:00:00.000Z'),
+    fetchImpl: async (url, options) => {
+      observed = { url, options };
+      return Response.json({ SecretString: '{"synthetic":"secret"}' });
     },
   });
   assert.equal(result, '{"synthetic":"secret"}');
-  assert.equal(observed.command, 'aws');
-  assert.equal(observed.env.AWS_SESSION_TOKEN, 'synthetic-session-token');
-  assert.equal(observed.env.AWS_ACCESS_KEY_ID, 'ASIAEXAMPLE');
-  assert.equal(observed.env.AWS_SECRET_ACCESS_KEY, 'synthetic-secret');
+  assert.equal(observed.url, 'https://secretsmanager.eu-north-1.amazonaws.com/');
+  assert.equal(observed.options.method, 'POST');
+  assert.equal(observed.options.headers['x-amz-target'], 'secretsmanager.GetSecretValue');
+  assert.equal(observed.options.headers['x-amz-security-token'], 'synthetic-session-token');
+  assert.match(observed.options.headers.authorization, /^AWS4-HMAC-SHA256 Credential=ASIAEXAMPLE\/20261214\/eu-north-1\/secretsmanager\/aws4_request/);
+  assert.equal(observed.options.body, JSON.stringify({ SecretId: 'trademate/staging/dii-identity' }));
 });
 
 test('TradeMate DII secret sync writes four required fields with root-only permissions', async () => {
@@ -63,7 +69,7 @@ test('TradeMate DII secret sync writes four required fields with root-only permi
       uid: 0,
       chown: (file, uid, gid) => ownershipRequests.push({ file, uid, gid }),
       credentialProviderFactory: ({ env }) => {
-        assert.equal(env.IDENTITY_AWS_WORKLOAD_ISSUER, 'https://dii-aws-oidc.trademate.cfd/aws-email-oidc');
+        assert.equal(env.IDENTITY_AWS_WORKLOAD_ISSUER, 'https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc');
         return async () => ({ AccessKeyId: 'ASIAEXAMPLE', SecretAccessKey: 'secret', SessionToken: 'session' });
       },
       readSecret: ({ credentials, secretId }) => {

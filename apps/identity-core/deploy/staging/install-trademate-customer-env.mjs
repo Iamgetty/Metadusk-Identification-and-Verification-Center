@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { createHash, createHmac } from 'node:crypto';
 import {
   chmodSync, chownSync, mkdirSync, mkdtempSync, readFileSync, renameSync,
   rmSync, writeFileSync,
@@ -8,10 +8,10 @@ import { createAwsWorkloadOidc } from '../../src/aws-workload-oidc.mjs';
 import { createAwsWebIdentityCredentialProvider } from '../../src/aws-web-identity-credentials.mjs';
 
 const SECRET_ID = 'trademate/staging/dii-identity';
-const SECRET_READER_ROLE_ARN = 'arn:aws:iam::661406600284:role/MetaduskDIITradeMateCustomerSecretReaderRole';
+const SECRET_READER_ROLE_ARN = 'arn:aws:iam::661406600284:role/MetaduskDIIProductionTradeMateCustomerSecretReaderRole';
 const REGION = 'eu-north-1';
-const IDENTITY_ENV_FILE = '/etc/metadusk-identity/identity.env';
-const CUSTOMER_ENV_FILE = '/etc/metadusk-identity/trademate-customer.env';
+const IDENTITY_ENV_FILE = '/etc/metadusk-dii/identity.env';
+const CUSTOMER_ENV_FILE = '/etc/metadusk-dii/trademate-customer.env';
 
 function parseEnvFile(content) {
   const values = {};
@@ -76,39 +76,84 @@ function defaultCredentialProvider({ env, fetchImpl }) {
   const oidc = createAwsWorkloadOidc({ env, fetchImpl, allowRootReadServiceOwnedKey: true });
   return createAwsWebIdentityCredentialProvider({
     region: REGION,
-    roleArn: SECRET_READER_ROLE_ARN,
+    roleArn: env.TRADEMATE_CUSTOMER_SECRET_READER_ROLE_ARN || SECRET_READER_ROLE_ARN,
     oidc,
     fetchImpl,
+    stsEndpoint: env.IDENTITY_KMS_STS_PROXY_URL,
   });
 }
 
-export function defaultReadSecret({ credentials, secretId = SECRET_ID, spawn = spawnSync }) {
+export async function defaultReadSecret({
+  credentials,
+  secretId = SECRET_ID,
+  fetchImpl = globalThis.fetch,
+  clock = () => new Date(),
+}) {
   const sessionToken = credentials?.Token ?? credentials?.SessionToken;
   if (typeof credentials?.AccessKeyId !== 'string' || !credentials.AccessKeyId ||
       typeof credentials?.SecretAccessKey !== 'string' || !credentials.SecretAccessKey ||
       typeof sessionToken !== 'string' || !sessionToken) {
     throw new Error('Temporary AWS customer-secret reader credentials are incomplete.');
   }
-  const env = {
-    ...process.env,
-    AWS_REGION: REGION,
-    AWS_DEFAULT_REGION: REGION,
-    AWS_EC2_METADATA_DISABLED: 'true',
-    AWS_ACCESS_KEY_ID: credentials.AccessKeyId,
-    AWS_SECRET_ACCESS_KEY: credentials.SecretAccessKey,
-    AWS_SESSION_TOKEN: sessionToken,
-  };
-  const result = spawn('aws', [
-    'secretsmanager', 'get-secret-value',
-    '--region', REGION,
-    '--secret-id', secretId,
-    '--query', 'SecretString',
-    '--output', 'text',
-  ], { encoding: 'utf8', env, maxBuffer: 128 * 1024 });
-  if (result.error || result.status !== 0 || typeof result.stdout !== 'string') {
-    throw new Error('Could not read the dedicated TradeMate DII customer secret.');
+  if (typeof fetchImpl !== 'function') throw new Error('AWS Secrets Manager fetch implementation is unavailable.');
+  const host = 'secretsmanager.' + REGION + '.amazonaws.com';
+  const body = JSON.stringify({ SecretId: secretId });
+  const payloadHash = createHash('sha256').update(body).digest('hex');
+  const now = clock();
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new Error('AWS customer-secret request clock is invalid.');
+  const amzDate = now.toISOString().replace(/[-:.]/g, '');
+  const dateStamp = amzDate.slice(0, 8);
+  const signedHeaders = 'content-type;host;x-amz-content-sha256;x-amz-date;x-amz-security-token;x-amz-target';
+  const canonicalHeaders = [
+    'content-type:application/x-amz-json-1.1',
+    'host:' + host,
+    'x-amz-content-sha256:' + payloadHash,
+    'x-amz-date:' + amzDate,
+    'x-amz-security-token:' + sessionToken,
+    'x-amz-target:secretsmanager.GetSecretValue',
+    '',
+  ].join('\n');
+  const canonicalRequest = ['POST', '/', '', canonicalHeaders, signedHeaders, payloadHash].join('\n');
+  const scope = dateStamp + '/' + REGION + '/secretsmanager/aws4_request';
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    amzDate,
+    scope,
+    createHash('sha256').update(canonicalRequest).digest('hex'),
+  ].join('\n');
+  const hmac = (key, value) => createHmac('sha256', key).update(value).digest();
+  const dateKey = hmac(Buffer.from('AWS4' + credentials.SecretAccessKey, 'utf8'), dateStamp);
+  const regionKey = hmac(dateKey, REGION);
+  const serviceKey = hmac(regionKey, 'secretsmanager');
+  const signingKey = hmac(serviceKey, 'aws4_request');
+  const signature = hmac(signingKey, stringToSign).toString('hex');
+  dateKey.fill(0);
+  regionKey.fill(0);
+  serviceKey.fill(0);
+  signingKey.fill(0);
+  const authorization = 'AWS4-HMAC-SHA256 Credential=' + credentials.AccessKeyId + '/' + scope +
+    ', SignedHeaders=' + signedHeaders + ', Signature=' + signature;
+  const response = await fetchImpl('https://' + host + '/', {
+    method: 'POST',
+    headers: {
+      authorization,
+      'content-type': 'application/x-amz-json-1.1',
+      'x-amz-content-sha256': payloadHash,
+      'x-amz-date': amzDate,
+      'x-amz-security-token': sessionToken,
+      'x-amz-target': 'secretsmanager.GetSecretValue',
+    },
+    body,
+    redirect: 'error',
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error('Could not read the dedicated TradeMate DII customer secret.');
+  let result;
+  try { result = await response.json(); } catch { throw new Error('TradeMate DII customer secret response was invalid.'); }
+  if (typeof result?.SecretString !== 'string' || !result.SecretString) {
+    throw new Error('TradeMate DII customer secret is unavailable as a SecretString.');
   }
-  return result.stdout.trim();
+  return result.SecretString;
 }
 
 export async function installTradeMateCustomerEnv({
@@ -131,11 +176,14 @@ export async function installTradeMateCustomerEnv({
   const identityEnv = parseEnvFile(readFile(identityEnvFile, 'utf8'));
   required(identityEnv.IDENTITY_AWS_WORKLOAD_ISSUER, 'DII workload OIDC issuer');
   required(identityEnv.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT, 'DII workload token endpoint');
-  required(identityEnv.IDENTITY_AWS_WORKLOAD_SIGNING_PRIVATE_KEY_FILE, 'DII workload signing key path');
+  required(identityEnv.IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL, 'DII workload KMS signing proxy URL');
+  required(identityEnv.IDENTITY_AWS_WORKLOAD_KMS_KEY_ID, 'DII workload KMS signing key ID');
+  required(identityEnv.IDENTITY_AWS_WORKLOAD_KMS_KID, 'DII workload KMS signing key identifier');
+  required(identityEnv.IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON, 'DII workload public JWKS');
   const accessAudience = required(identityEnv.IDENTITY_AWS_WORKLOAD_ACCESS_AUD, 'Cloudflare Access audience');
 
   const credentials = await credentialProviderFactory({ env: identityEnv, fetchImpl })();
-  const secretString = await readSecret({ credentials, secretId: SECRET_ID });
+  const secretString = await readSecret({ credentials, secretId: SECRET_ID, fetchImpl });
   let secret;
   try { secret = JSON.parse(secretString); } catch { throw new Error('TradeMate DII customer secret is not valid JSON.'); }
   const values = validateCustomerSecret(secret, accessAudience);
@@ -147,7 +195,7 @@ export async function installTradeMateCustomerEnv({
     '',
   ].join('\n');
 
-  const directory = customerEnvFile.slice(0, customerEnvFile.lastIndexOf('/')) || '/etc/metadusk-identity';
+  const directory = customerEnvFile.slice(0, customerEnvFile.lastIndexOf('/')) || '/etc/metadusk-dii';
   mkdir(directory, { recursive: true, mode: 0o750 });
   const tempDirectory = mkdtemp(join(directory, '.trademate-customer-env-'));
   const tempFile = join(tempDirectory, 'customer.env');

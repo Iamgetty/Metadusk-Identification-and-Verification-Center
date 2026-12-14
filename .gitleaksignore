@@ -11,6 +11,11 @@ c5a860d27adcad2cde6a6896268b78932801da2e:packages/mts-sdk/test/client.test.mjs:g
 # Exact fingerprints for synthetic fixtures only.
 
 # Synthetic AWS KMS command fixtures: KeyId/KeyMetadata field names, not credentials or key material.
+# Synthetic AWS KMS test response field names only; the values are public algorithm identifiers and mock DER key data.
+e317fcabfe714079a5b41f5cda5f627a9596ee44:apps/identity-core/test/aws-kms-signing-provider.test.mjs:generic-api-key:44
+e317fcabfe714079a5b41f5cda5f627a9596ee44:apps/identity-core/test/aws-kms-signing-provider.test.mjs:generic-api-key:48
+# Exact documentation false positive: AWS KMS public algorithm and usage enum names, not credentials or key material.
+1a4d4dbb71f7edf9c202adbaac478ac785ef552c:apps/identity-core/deploy/DII-FIRST-PARTY-PRODUCTION-INSTALLATION.md:generic-api-key:30
 dd73d04eec9f3d92e4ceb56bdda58a195fa84fc7:apps/identity-core/test/managed-provider-adapters.test.mjs:generic-api-key:60
 dd73d04eec9f3d92e4ceb56bdda58a195fa84fc7:apps/identity-core/test/managed-provider-adapters.test.mjs:generic-api-key:61
 15412edde1d7c09f38e2f3c9e6f423a73035d656:apps/identity-core/test/managed-provider-adapters.test.mjs:generic-api-key:59
@@ -32,5 +37,17 @@ e9d324ad63ccddadc7cfd5a4f677a6393d529044:apps/identity-core/deploy/bootstrap-tra
 # Same AWS CLI vendor public verification key; exact fingerprint for the MTS host installer revision.
 155ff902bb42c0569cdbddbbd48b2f7932f308a6:infra/aws/mts-production-artifacts/packer/install-mts-host-runtime.sh:generic-api-key:97
 
-# Exact reviewed placeholder false positive: non-secret example text only, no credential material.
+# Exact false positive: non-secret placeholder URL in the TradeMate customer PostgreSQL environment template.
 4d89f58b0f8bf60ad02425ebb213cfbe45b30e9d:apps/identity-core/deploy/production/identity.env.example:generic-api-key:30
+
+# Exact false positive: non-secret customer PostgreSQL URL placeholder in the first-party qualification guide.
+99cd102a8d0c852617a9fb54f80a9a737258e94c:apps/identity-core/deploy/FIRST-PARTY-PRODUCTION-QUALIFICATION.md:generic-api-key:19
+
+# Exact false positive: generated-at-install-time placeholders in the TradeMate secret-file example; no credential value is committed.
+75a0d6a16aa906872eea5e74f6061f3f956ae6e6:apps/identity-core/deploy/trademate-customer-production-secret.env.example:generic-api-key:3
+
+# Exact false positive: synthetic AWS instance-role AccessKeyId in the KMS egress-proxy unit test; it is not a valid credential.
+818a3eba8ade55be9a97164ce73a33a27ebc595e:apps/identity-core/test/trademate-db-egress-proxy.test.mjs:aws-access-token:57
+
+# Exact false positive: public Cloudflare Access application audience identifier in DII runtime configuration, not a credential.
+5e1a1200a163985fed19ff25a26fef7e48e97dbb:apps/identity-core/deploy/trademate-customer-production.env.example:generic-api-key:33

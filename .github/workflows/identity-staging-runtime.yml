@@ -63,6 +63,8 @@ jobs:
         working-directory: apps/identity-core
         env:
           NODE_ENV: production
+          IDENTITY_RUNTIME_PROFILE: delegated-production
+          IDENTITY_AUTHORITY: customer
           PORT: "8788"
           HOST: 127.0.0.1
           IDENTITY_SELF_HOSTED_NETWORK_MODE: systemd
@@ -183,6 +185,8 @@ jobs:
         working-directory: apps/identity-core
         env:
           NODE_ENV: production
+          IDENTITY_RUNTIME_PROFILE: delegated-production
+          IDENTITY_AUTHORITY: customer
           PORT: "8788"
           HOST: 127.0.0.1
           IDENTITY_SELF_HOSTED_NETWORK_MODE: systemd

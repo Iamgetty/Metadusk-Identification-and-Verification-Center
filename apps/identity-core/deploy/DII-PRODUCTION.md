@@ -113,7 +113,7 @@ The launch profile fixes `NODE_ENV=production`, `IDENTITY_AUTHORITY=customer`,
 `IDENTITY_CUSTOMER_METADATA_STORE_MODULE=/app/adapters/http-customer-metadata-store.mjs`,
 `IDENTITY_SIGNING_KEY_PROVIDER_MODULE=builtin:cloudflare-remote`, and
 `IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE=/app/adapters/http-distributed-rate-limiter.mjs`.
-The issuer and callback must remain on the shared gateway hostname; the signer
+The installer also writes the fixed `IDENTITY_RUNTIME_PROFILE=delegated-production` value; it is not a customer secret and must not be omitted. The issuer and callback must remain on the shared gateway hostname; the signer
 must use the dedicated `metadusk-dii-signer` Worker. Customer OIDC, metadata,
 and rate-limiter endpoints and credentials must be real customer-owned values.
 The installer rejects placeholders, extra keys, database settings, invalid
@@ -200,3 +200,17 @@ same active key and key IDs as the configured public-key set.
 - Do not point this service at MTS resources or share the MTS host/profile.
 - Rollback means restoring the previous immutable image digest and its
   matching provider configuration.
+
+
+## Customer database installation alternative
+
+The delegated database-free profile above is one deployment option, not the only DII installation mode. Customers who choose to connect their own PostgreSQL database can use the adapters bundled with DII instead of implementing separate metadata and rate-limiter HTTP services.
+
+Supported module selections:
+
+- Metadata: `IDENTITY_CUSTOMER_METADATA_STORE_MODULE=builtin:postgres` with `IDENTITY_CUSTOMER_METADATA_DATABASE_URL`.
+- Account-security rate limiting: `IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE=builtin:postgres` with `IDENTITY_RATE_LIMIT_POSTGRES_URL`, `IDENTITY_RATE_LIMIT_TENANT_ID` and a protected 32-byte base64url `IDENTITY_RATE_LIMIT_HMAC_KEY`.
+
+The production preflight and Secrets Manager installer accept these built-in adapters. The installer writes only the selected optional settings. The DII package includes the PostgreSQL driver and SQL schema bundles; customers apply the schema under their own change-control process. DII never runs customer DDL or migrations automatically. The metadata and rate-limit URLs may point to the same customer database, but use least-privilege roles and the documented grants.
+
+For the complete mode selection, limitations and MIS status, see [DII customer installation modes](../../../docs/installation/DII-INSTALLATION-MODES.md). MIS is under development and must not be configured as a current runtime dependency.

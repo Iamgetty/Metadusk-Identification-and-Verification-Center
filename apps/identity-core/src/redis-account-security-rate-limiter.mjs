@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { createConnection } from 'node:net';
+import { createConnection, isIP } from 'node:net';
 import { connect as tlsConnect } from 'node:tls';
 
 export const REDIS_RATE_LIMITER_CONTRACT_VERSION = '1.0.0';
@@ -54,29 +54,57 @@ function respCommand(args) {
   }
   return Buffer.concat(parts);
 }
-function parseResp(buffer, offset = 0) {
+const MAX_RESP_BUFFER_BYTES = 64 * 1024;
+const MAX_RESP_BULK_BYTES = 16 * 1024;
+const MAX_RESP_ARRAY_ITEMS = 32;
+
+function parseResp(buffer, offset = 0, depth = 0) {
+  if (buffer.length > MAX_RESP_BUFFER_BYTES) throw new Error('Redis response exceeded the protocol buffer limit.');
   if (offset >= buffer.length) return null;
+  if (depth > 4) throw new Error('Redis response nesting is invalid.');
   const type = String.fromCharCode(buffer[offset]);
   const lineEnd = buffer.indexOf('\r\n', offset);
-  if (lineEnd < 0) return null;
+  if (lineEnd < 0) {
+    if (buffer.length - offset > 128) throw new Error('Redis response line is too long.');
+    return null;
+  }
+  if (lineEnd - offset > 128) throw new Error('Redis response line is too long.');
   const line = buffer.toString('utf8', offset + 1, lineEnd);
-  if (type === '+' || type === '-') return { value: line, error: type === '-', next: lineEnd + 2 };
-  if (type === ':') return { value: Number(line), next: lineEnd + 2 };
+  const nextLine = lineEnd + 2;
+  if (type === '+' || type === '-') return { value: line, error: type === '-', next: nextLine };
+  if (type === ':') {
+    if (!/^-?\d+$/.test(line)) throw new Error('Redis integer response is invalid.');
+    const value = Number(line);
+    if (!Number.isSafeInteger(value)) throw new Error('Redis integer response is out of range.');
+    return { value, next: nextLine };
+  }
   if (type === '$') {
+    if (!/^-?\d+$/.test(line)) throw new Error('Redis bulk length is invalid.');
     const length = Number(line);
-    if (length === -1) return { value: null, next: lineEnd + 2 };
-    const end = lineEnd + 2 + length;
+    if (length === -1) return { value: null, next: nextLine };
+    if (!Number.isSafeInteger(length) || length < 0 || length > MAX_RESP_BULK_BYTES) {
+      throw new Error('Redis bulk response length is out of range.');
+    }
+    const end = nextLine + length;
     if (end + 2 > buffer.length) return null;
-    return { value: buffer.toString('utf8', lineEnd + 2, end), next: end + 2 };
+    if (buffer[end] !== 13 || buffer[end + 1] !== 10) throw new Error('Redis bulk response terminator is invalid.');
+    return { value: buffer.toString('utf8', nextLine, end), next: end + 2 };
   }
   if (type === '*') {
-    const count = Number(line), values = [];
-    let cursor = lineEnd + 2;
+    if (!/^-?\d+$/.test(line)) throw new Error('Redis array length is invalid.');
+    const count = Number(line);
+    if (count === -1) return { value: null, next: nextLine };
+    if (!Number.isSafeInteger(count) || count < 0 || count > MAX_RESP_ARRAY_ITEMS) {
+      throw new Error('Redis array length is out of range.');
+    }
+    const values = [];
+    let cursor = nextLine;
     for (let i = 0; i < count; i++) {
-      const parsed = parseResp(buffer, cursor);
+      const parsed = parseResp(buffer, cursor, depth + 1);
       if (!parsed) return null;
       if (parsed.error) throw new Error('Redis command failed.');
-      values.push(parsed.value); cursor = parsed.next;
+      values.push(parsed.value);
+      cursor = parsed.next;
     }
     return { value: values, next: cursor };
   }
@@ -84,11 +112,14 @@ function parseResp(buffer, offset = 0) {
 }
 function createRedisRespClient(url) {
   const parsed = new URL(url);
-  const host = parsed.hostname, port = Number(parsed.port || (parsed.protocol === 'rediss:' ? 6380 : 6379));
+  const activeSockets = new Set();
+  let clientClosed = false;
+  const host = parsed.hostname.replace(/^\[|\]$/g, ''), port = Number(parsed.port || (parsed.protocol === 'rediss:' ? 6380 : 6379));
   const database = parsed.pathname.length > 1 ? Number(parsed.pathname.slice(1)) : 0;
   if (!Number.isInteger(port) || port < 1 || port > 65535 || !Number.isSafeInteger(database) || database < 0) throw new TypeError('Redis URL port or database is invalid.');
   const auth = parsed.password ? (parsed.username ? ['AUTH', decodeURIComponent(parsed.username), decodeURIComponent(parsed.password)] : ['AUTH', decodeURIComponent(parsed.password)]) : null;
   const command = async args => {
+    if (clientClosed) throw new Error('Redis client is closed.');
     const commands = [];
     if (auth) commands.push(auth);
     if (database > 0) commands.push(['SELECT', String(database)]);
@@ -97,15 +128,20 @@ function createRedisRespClient(url) {
     return new Promise((resolve, reject) => {
       let buffer = Buffer.alloc(0), completed = 0, finalValue;
       const socket = parsed.protocol === 'rediss:'
-        ? tlsConnect({ host, port, servername: host, rejectUnauthorized: true })
+        ? tlsConnect({ host, port, ...(isIP(host) === 0 ? { servername: host } : {}), rejectUnauthorized: true })
         : createConnection({ host, port });
       let settled = false;
+      activeSockets.add(socket);
       const finish = (error, value) => {
         if (settled) return; settled = true;
+        activeSockets.delete(socket);
         socket.destroy();
         if (error) reject(error); else resolve(value);
       };
       socket.setTimeout(5000, () => finish(new Error('Redis request timed out.')));
+      socket.once('close', () => {
+        if (!settled) finish(new Error('Redis connection closed before the response completed.'));
+      });
       socket.once(parsed.protocol === 'rediss:' ? 'secureConnect' : 'connect', () => {
         socket.write(Buffer.concat(commands.map(respCommand)));
       });
@@ -125,12 +161,18 @@ function createRedisRespClient(url) {
       socket.once('error', () => finish(new Error('Redis connection failed.')));
     });
   };
+  const close = async () => {
+    if (clientClosed) return;
+    clientClosed = true;
+    for (const socket of activeSockets) socket.destroy();
+    activeSockets.clear();
+  };
   return {
     async eval(script, options) { return command(['EVAL', script, String(options.keys.length), ...options.keys, ...options.arguments]); },
     async ping() { return command(['PING']); },
-    async quit() {},
-    async disconnect() {},
-    isOpen: true,
+    async quit() { await close(); },
+    async disconnect() { await close(); },
+    get isOpen() { return !clientClosed; },
   };
 }
 /**
@@ -141,7 +183,9 @@ export async function createRedisAccountSecurityRateLimiter({ env = process.env,
   const url = env.IDENTITY_RATE_LIMIT_REDIS_URL;
   if (typeof url !== 'string' || !/^rediss?:\/\//.test(url)) throw new TypeError('IDENTITY_RATE_LIMIT_REDIS_URL must be a redis:// or rediss:// URL.');
   const parsedUrl = new URL(url);
-  if (parsedUrl.protocol === 'redis:' && !['localhost','127.0.0.1','::1'].includes(parsedUrl.hostname)) {
+  if (parsedUrl.search || parsedUrl.hash) throw new TypeError('Redis URL must not include query parameters or fragments.');
+  const redisHost = parsedUrl.hostname.replace(/^\[|\]$/g, '');
+  if (parsedUrl.protocol === 'redis:' && !['localhost','127.0.0.1','::1'].includes(redisHost)) {
     throw new TypeError('Remote Redis rate-limit endpoints must use rediss:// TLS.');
   }
   const tenantId = env.IDENTITY_RATE_LIMIT_TENANT_ID;

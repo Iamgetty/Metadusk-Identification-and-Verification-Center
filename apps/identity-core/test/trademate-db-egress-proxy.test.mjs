@@ -1,11 +1,13 @@
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign, verify } from 'node:crypto';
 import net from 'node:net';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTradeMateDbEgressProxy, TRADEMATE_DB_EGRESS_IDLE_TIMEOUT_MS } from '../deploy/staging/trademate-db-egress-proxy.mjs';
 
-const roleArn = 'arn:aws:iam::661406600284:role/MetaduskDIITradeMateKmsSignerRole';
-const issuer = 'https://dii-aws-oidc.trademate.cfd/aws-email-oidc';
+const roleArn = 'arn:aws:iam::661406600284:role/MetaduskDIIProductionKmsSigningRole';
+const secretReaderRoleArn = 'arn:aws:iam::661406600284:role/MetaduskDIIProductionTradeMateCustomerSecretReaderRole';
+const firstPartyRoleArn = 'arn:aws:iam::661406600284:role/MetaduskDIIProductionFirstPartyKmsSigningRole';
+const issuer = 'https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc';
 function token(overrides = {}) {
   const now = Math.floor(Date.now() / 1000);
   const header = Buffer.from(JSON.stringify({
@@ -18,7 +20,7 @@ function token(overrides = {}) {
   const payload = Buffer.from(JSON.stringify(claims)).toString('base64url');
   return header + '.' + payload + '.synthetic-signature';
 }
-async function withProxy(t, fetchImpl, run) {
+async function withProxy(t, fetchImpl, run, envOverrides = {}) {
   const proxy = createTradeMateDbEgressProxy({
     env: {
       AWS_REGION: 'eu-north-1',
@@ -28,8 +30,11 @@ async function withProxy(t, fetchImpl, run) {
       IDENTITY_KMS_STS_PROXY_PORT: '0',
       DII_EGRESS_BIND_HOST: '127.0.0.1',
       IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN: roleArn,
+      TRADEMATE_CUSTOMER_SECRET_READER_ROLE_ARN: secretReaderRoleArn,
+      IDENTITY_FIRST_PARTY_KMS_WEB_IDENTITY_ROLE_ARN: firstPartyRoleArn,
       IDENTITY_AWS_WORKLOAD_ISSUER: issuer,
       IDENTITY_KMS_ALLOWED_KEY_IDS: 'synthetic-key-a,synthetic-key-b',
+      ...envOverrides,
     },
     fetchImpl,
   });
@@ -38,6 +43,80 @@ async function withProxy(t, fetchImpl, run) {
   const base = 'http://127.0.0.1:' + proxy.stsServer.address().port;
   await run(base);
 }
+
+test('DII workload OIDC signer uses the instance profile and dual-stack KMS endpoint', async t => {
+  const pair = generateKeyPairSync('ec', { namedCurve: 'secp384r1' });
+  const workloadKeyId = '00000000-0000-0000-0000-000000000003';
+  const workloadKid = 'aws-email-' + 'a'.repeat(24);
+  const calls = [];
+  const fetchImpl = async (url, options = {}) => {
+    const target = String(url);
+    calls.push({ target, options });
+    if (target === 'http://169.254.169.254/latest/api/token') return new Response('synthetic-imds-token');
+    if (target === 'http://169.254.169.254/latest/meta-data/iam/security-credentials/') {
+      return new Response('MetaduskDIIProductionRuntimeRole');
+    }
+    if (target.endsWith('/latest/meta-data/iam/security-credentials/MetaduskDIIProductionRuntimeRole')) {
+      return Response.json({
+        AccessKeyId: 'SYNTHETIC-NOT-AWS-ACCESS-KEY',
+        SecretAccessKey: 'synthetic-secret-key',
+        Token: 'synthetic-instance-session-token',
+        Expiration: new Date(Date.now() + 3600_000).toISOString(),
+      });
+    }
+    if (target === 'https://kms.eu-north-1.api.aws/') {
+      const operation = options.headers['x-amz-target'];
+      if (operation === 'TrentService.DescribeKey') {
+        return Response.json({ KeyMetadata: {
+          KeyState: 'Enabled', KeySpec: 'ECC_NIST_P384', KeyUsage: 'SIGN_VERIFY',
+        } });
+      }
+      if (operation === 'TrentService.GetPublicKey') {
+        return Response.json({
+          KeySpec: 'ECC_NIST_P384', KeyUsage: 'SIGN_VERIFY',
+          SigningAlgorithms: ['ECDSA_SHA_384'],
+        });
+      }
+      if (operation === 'TrentService.Sign') {
+        const request = JSON.parse(options.body);
+        assert.equal(request.KeyId, workloadKeyId);
+        assert.equal(request.MessageType, 'RAW');
+        assert.equal(request.SigningAlgorithm, 'ECDSA_SHA_384');
+        const signature = sign('sha384', Buffer.from(request.Message, 'base64'), pair.privateKey);
+        return Response.json({ Signature: signature.toString('base64') });
+      }
+    }
+    throw new Error('Unexpected proxy upstream: ' + target);
+  };
+  await withProxy(t, fetchImpl, async base => {
+    const health = await fetch(base + '/oidc/health');
+    assert.equal(health.status, 200);
+    assert.deepEqual(await health.json(), { ok: true, key_id: workloadKeyId, kid: workloadKid });
+    const now = Math.floor(Date.now() / 1000);
+    const header = Buffer.from(JSON.stringify({ alg: 'ES384', typ: 'JWT', kid: workloadKid })).toString('base64url');
+    const payload = Buffer.from(JSON.stringify({
+      iss: issuer, sub: 'metadusk-dii-identity', aud: 'sts.amazonaws.com',
+      iat: now, exp: now + 90, jti: 'synthetic-jti-value-1234567890',
+    })).toString('base64url');
+    const signingInput = header + '.' + payload;
+    const response = await fetch(base + '/oidc/sign', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ signingInput }),
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(typeof result.signature, 'string');
+    assert.equal(verify('sha384', Buffer.from(signingInput), {
+      key: pair.publicKey, dsaEncoding: 'ieee-p1363',
+    }, Buffer.from(result.signature, 'base64url')), true);
+  }, {
+    AWS_EC2_METADATA_DISABLED: 'false',
+    AWS_USE_DUALSTACK_ENDPOINT: 'true',
+    IDENTITY_AWS_WORKLOAD_KMS_KEY_ID: workloadKeyId,
+    IDENTITY_AWS_WORKLOAD_KMS_KID: workloadKid,
+  });
+  assert.ok(calls.some(call => call.target === 'https://kms.eu-north-1.api.aws/'));
+});
 
 test('DII egress proxy forwards only the fixed role web-identity request to regional STS', async t => {
   let call;
@@ -66,6 +145,60 @@ test('DII egress proxy forwards only the fixed role web-identity request to regi
     assert.equal(call.options.redirect, 'error');
     assert.equal(new URLSearchParams(call.options.body).get('RoleArn'), roleArn);
   });
+});
+
+test('DII egress proxy allows only the dedicated TradeMate customer secret-reader role in addition to the signing role', async t => {
+  let call;
+  await withProxy(t, async (url, options) => {
+    call = { url: String(url), options };
+    return new Response('<AssumeRoleWithWebIdentityResponse>ok</AssumeRoleWithWebIdentityResponse>', {
+      status: 200, headers: { 'content-type': 'text/xml' },
+    });
+  }, async base => {
+    const body = new URLSearchParams({
+      Action: 'AssumeRoleWithWebIdentity',
+      Version: '2011-06-15',
+      RoleArn: secretReaderRoleArn,
+      RoleSessionName: 'metadusk-dii-kms-signer',
+      DurationSeconds: '900',
+      WebIdentityToken: token(),
+    });
+    const response = await fetch(base + '/sts/AssumeRoleWithWebIdentity', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(new URLSearchParams(call.options.body).get('RoleArn'), secretReaderRoleArn);
+    assert.equal(call.url, 'https://sts.eu-north-1.api.aws/');
+  }, { AWS_USE_DUALSTACK_ENDPOINT: 'true' });
+});
+
+test('DII egress proxy allows the separately scoped first-party KMS signing role', async t => {
+  let call;
+  await withProxy(t, async (url, options) => {
+    call = { url: String(url), options };
+    return new Response('<AssumeRoleWithWebIdentityResponse>ok</AssumeRoleWithWebIdentityResponse>', {
+      status: 200, headers: { 'content-type': 'text/xml' },
+    });
+  }, async base => {
+    const body = new URLSearchParams({
+      Action: 'AssumeRoleWithWebIdentity',
+      Version: '2011-06-15',
+      RoleArn: firstPartyRoleArn,
+      RoleSessionName: 'metadusk-dii-kms-signer',
+      DurationSeconds: '900',
+      WebIdentityToken: token(),
+    });
+    const response = await fetch(base + '/sts/AssumeRoleWithWebIdentity', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(new URLSearchParams(call.options.body).get('RoleArn'), firstPartyRoleArn);
+    assert.equal(call.url, 'https://sts.eu-north-1.api.aws/');
+  }, { AWS_USE_DUALSTACK_ENDPOINT: 'true' });
 });
 
 test('DII egress proxy rejects other subjects, roles, duplicate parameters and open-proxy paths', async t => {

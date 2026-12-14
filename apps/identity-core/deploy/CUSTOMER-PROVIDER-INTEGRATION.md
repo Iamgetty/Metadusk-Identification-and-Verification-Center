@@ -135,5 +135,5 @@ The function must return exactly `true` to allow an operation. Any other result 
 - No vendor is selected by this contract.
 - No credentials, identity data, sessions, MFA secrets, OAuth state, or private signing keys are stored by Metadusk in delegated mode.
 - No customer provider is activated by CI fixtures or this documentation.
-- No TradeMate infrastructure is reused.
+- No other customer's infrastructure is reused; every customer supplies and controls its own providers and resources.
 - No new AWS resources, paid Cloudflare plan, database, or storage service is required by this contract.

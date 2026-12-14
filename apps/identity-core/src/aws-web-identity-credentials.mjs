@@ -31,7 +31,7 @@ export function createAwsWebIdentityCredentialProvider({ region, roleArn, oidc, 
     throw new TypeError('A DII workload OIDC token issuer is required.');
   }
   return async function getCredentials() {
-    const token = oidc.issueIdentityKmsToken();
+    const token = await oidc.issueIdentityKmsToken();
     if (typeof token !== 'string' || token.length < 100 || token.length > 8192) {
       throw new Error('DII workload identity token is invalid.');
     }
