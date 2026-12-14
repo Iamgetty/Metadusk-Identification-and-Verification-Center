@@ -79,3 +79,18 @@ TradeMate is the customer-owned PostgreSQL integration (Choice 2). This inventor
 5. Build standalone and MIS adapters and their synthetic test fixtures only when their actual persistence and lifecycle designs are ready.
 6. Execute the complete 3 × 2 matrix and retain exact-head CI/run provenance. Keep all PRs draft until reviewed and explicitly approved.
 
+
+
+## Runner evidence normalizer — implementation started
+
+Added `apps/identity-core/src/storage-mode-runner-evidence.mjs` and focused tests.
+
+- Accepts only the known runner IDs and their explicitly enumerated check IDs.
+- Requires a UUID run ID, a boolean runner result and boolean per-check results.
+- Maps only observed source checks to the shared 18 capability IDs. Missing runner/check output remains incomplete; capabilities with no executable mapping are labelled `no-runner-mapping`.
+- Emits only source runner IDs/run IDs and aggregate statuses; arbitrary report fields, tenant IDs, credentials, provider details and check details are not copied.
+- Labels positive observations `observed-pass-unverified`; explicitly sets `evidenceAuthenticated: false` and `productionQualified: false`.
+- This is not an execution orchestrator and does not authenticate report provenance. A caller must preserve the raw output from the actual runner process; a manually constructed JSON object is not trusted evidence. Do not use this normalizer as a production gate.
+- Dedicated test command: `npm run conformance:storage-mode-evidence`.
+
+The initial mapping deliberately leaves registration, proofing, identity lifecycle, session expiry, audit/history, privacy export and privacy deletion without executable sources. It also does not normalize the interactive OIDC browser runner, whose current output lacks the common run-ID/check-object envelope. These are explicit gaps, not inferred passes.
