@@ -2,7 +2,7 @@
 
 **Disposition: BLOCKED — no live first-party production provider has been qualified.**
 
-This is a read-only evidence snapshot for PR #229. It records configuration metadata only; no secret values, customer records, PostgreSQL credentials, or private key material were retrieved. No IAM, KMS, Cloudflare, DNS, tunnel, Worker, database, or production runtime resources were changed.
+This began as a read-only evidence snapshot for PR #229. Following the owner's request to retire the temporary NAT, the DII-only IPv6 egress cutover and NAT cleanup were performed on 2026-12-14 and are recorded in section 6. No secret values, customer records, PostgreSQL credentials, or private key material were retrieved. No IAM, KMS, Cloudflare, DNS, tunnel, Worker, database, application runtime, or MTS resources were changed.
 
 ## 1. Customer-owned PostgreSQL
 
@@ -75,7 +75,36 @@ Record the change ticket, dual approvals, recovery point, operator, timestamps, 
 
 An independent reviewer must assess the threat model, registration and account lifecycle, OAuth/OIDC, MFA and recovery, PostgreSQL privilege/RLS boundaries, tenant isolation, KMS and workload identity, email delivery, audit/log privacy, incident response, and recovery evidence. Critical/high findings block release. Metadusk implementation tests and internal review are not a substitute for an independent assessment.
 
-## 6. Code changes on PR #229
+## 6. Temporary DII NAT retirement and IPv6 egress cutover
+
+**Status: COMPLETED — NAT Gateway and its temporary supporting resources have been retired.**
+
+The live inventory identified the only NAT Gateway in the AWS account as a temporary DII resource in `vpc-0f70c1ea3d369e288` (`metadusk-dii-production-vpc`), not an MTS NAT. It was created on 2026-12-13 and tagged for retirement after IPv6 migration.
+
+### Evidence and cutover
+- The DII EC2 instance `i-0886162025ac685f4` already had a global IPv6 address and an active `::/0` route through egress-only Internet Gateway `eigw-0d1b0f9c50c12693f`.
+- Before cutover, its SSM agent used an IPv4 HTTPS connection through NAT. SSM Agent version `3.3.6133.0` supports dual-stack endpoints. The documented `Agent.UseDualStackEndpoint=true` setting was enabled in `/etc/amazon/ssm/amazon-ssm-agent.json` with Region `eu-north-1`.
+- Added security group `sg-0907fa2bd5ea355f2` (`metadusk-dii-production-ipv6-https-egress`) with outbound TCP 443 over IPv6. Existing Cloudflare Tunnel egress on TCP/UDP 7844 remains in the original production security group.
+- Removed the NAT default route from private route tables `rtb-0699b7a73aa3922f8` and `rtb-0bb1ea40d272ec6c6` before deleting the gateway.
+- After route removal, the SSM agent reconnected over IPv6 to AWS Systems Manager dual-stack endpoints; live established sockets showed the instance's IPv6 address communicating with IPv6 AWS endpoints on TCP 443. SSM remained **Online**, and a subsequent read-only SSM command completed successfully.
+- IPv6 HTTPS probes to SSM, SSM Messages, STS, KMS, Secrets Manager, ECR, and S3 dual-stack endpoints completed TLS/HTTP exchanges. The returned HTTP status codes were service-level unauthenticated responses (400/404/302/307), so this proves network reachability only—not successful AWS API authorization or KMS signing.
+- The DII host had no running Docker containers at the time of inspection. No DII application workload or live customer database connection was tested.
+- NAT CloudWatch metrics showed approximately 4.8 MB of traffic during the available post-creation observation window. VPC Flow Logs were not enabled, so historical NAT traffic cannot be conclusively attributed to a process. At the live socket inspection, the established IPv4 connection was the SSM agent; after the dual-stack change, its established connections were IPv6.
+
+### Resources retired and final verification
+- NAT Gateway `nat-086203c7d2c1471c6`: **deleted**.
+- Elastic IP allocation `eipalloc-012dff031edc5a4e9` (public address `51.20.158.17`): **released**.
+- Temporary NAT egress security group `sg-0db0b299a5e447d64`: detached and deleted.
+- NAT-only subnet `subnet-0de3b0f9c2dd08ccd` and its route table `rtb-0212f3309bebdc3fe`: deleted after confirming no network interfaces remained.
+- Both private route tables have no NAT default-route references.
+- Final AWS verification found no remaining allocated Elastic IPs, no temporary NAT subnet, no DII NAT route, and the DII SSM managed node remained Online.
+
+### Remaining IPv6-only constraint
+The customer PostgreSQL endpoint has not been supplied. This NAT-free DII VPC has no IPv4 internet egress. A customer database must therefore expose a reachable IPv6/dual-stack endpoint or be reachable through separately approved private connectivity. An IPv4-only customer database will not be reachable from this VPC in its current NAT-free state. Do not silently recreate NAT or introduce a paid NAT alternative; treat customer DB reachability as a first-party production qualification gate.
+
+The cutover did not modify the MTS VPC, the shared Cloudflare Worker, its bindings, any Cloudflare tunnel, DNS, IAM/KMS configuration, or customer data. The dedicated DII tunnel remains inactive and the first-party application is not deployed; production identity processing remains blocked.
+
+## 7. Code changes on PR #229
 
 The branch now:
 - requires a customer CA file and explicit PostgreSQL certificate SAN hostname in first-party production;
@@ -85,7 +114,7 @@ The branch now:
 
 These are fail-closed qualification improvements. They do not provision production resources or establish live provider readiness.
 
-## 7. Release decision
+## 8. Release decision
 
 **Do not approve first-party production, publish an image, deploy, activate a tunnel/route, or process live identity data.**
 
