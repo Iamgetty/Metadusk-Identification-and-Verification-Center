@@ -99,3 +99,8 @@ The initial mapping deliberately leaves registration, proofing, identity lifecyc
 ## OIDC runner output standardization
 
 The active package command `conformance:oidc-provider` invokes `run-oidc-authorization-code-conformance.mjs`. Its successful output now includes a generated UUID `runId`, runner contract version `1.0.0`, a top-level `passed` value and per-check objects. The output no longer includes the synthetic tenant ID, and failure output no longer echoes raw exception text. The evidence normalizer recognizes this runner for OAuth/OIDC state, session validation and revocation coverage. It remains an interactive staging/test flow and requires the explicit synthetic-run authorization flags.
+
+
+## Delegated registration authority check
+
+The customer identity-provider conformance runner now calls the delegated adapter's registration method with synthetic-only data and requires the explicit `IDENTITY_REGISTRATION_DELEGATED` / HTTP 409 response. This verifies that DII does not create shadow customer accounts in delegated mode. It does not qualify first-party registration and is deliberately not mapped as a generic `identity.registration` pass; first-party registration needs its own positive registration test and the shared evidence mapping must remain authority-aware.
