@@ -108,7 +108,7 @@ test('AWS KMS signer rejects missing active verification key and invalid next-ke
   await assert.rejects(createAwsKmsSigningKeyProvider({
     env: kmsFixtureEnv({ IDENTITY_KMS_NEXT_KEY_ID: 'arn:aws:kms:eu-north-1:123456789012:key/44444444-4444-4444-8444-444444444444' }),
     client: fixture.client,
-  }), /Next KMS key must be included/);
+  }), /Next KMS signing key must be included/);
 });
 
 test('self-hosted provider factory alias resolves to the managed AWS KMS signer', () => {
