@@ -33,6 +33,14 @@ test('rejects unknown storage and authority values', () => {
   assert.throws(() => createRuntimeCapabilityDocument({ authority: 'unknown' }), /Identity authority/);
 });
 
+test('reports account recovery separately from MFA recovery', () => {
+  const document = createRuntimeCapabilityDocument({
+    services: { mfaRecovery: true, accountRecovery: false },
+  });
+  assert.equal(document.capabilities['mfa.recovery'].availability, 'configured');
+  assert.equal(document.capabilities['account.recovery'].availability, 'not-configured');
+});
+
 test('only explicit boolean true marks a capability configured', () => {
   const document = createRuntimeCapabilityDocument({
     services: { authentication: 'true', signing: 1, auditHistory: true },
