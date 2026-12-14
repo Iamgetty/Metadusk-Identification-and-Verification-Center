@@ -364,7 +364,7 @@ function validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerU
     catch { errors.push('IDENTITY_AWS_WORKLOAD_ISSUER must be a valid HTTPS URL.'); }
   }
   if (env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT) {
-    try { const u = new URL(env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT); if (u.protocol !== 'https:' || u.username || u.password || u.pathname !== '/aws-email-oidc/token' || u.search || u.hash || (workloadIssuer && u.origin !== workloadIssuer.origin)) errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must be the matching HTTPS /aws-email-oidc/token endpoint.'); }
+    try { const u = new URL(env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT); if (u.protocol !== 'https:' || u.username || u.password || u.pathname !== '/aws-email-oidc/token' || u.search || u.hash) errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must be a canonical HTTPS /aws-email-oidc/token endpoint.'); }
     catch { errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must be a valid HTTPS URL.'); }
   }
   if (env.IDENTITY_CUSTOMER_PROVIDER_MODULE || env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE || env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE || env.IDENTITY_CUSTOMER_TENANT_ID) errors.push('First-party production cannot load delegated customer identity or metadata authority adapters.');
