@@ -79,7 +79,9 @@ export function createKmsRestClient({ region, env, fetchImpl }) {
     })
     : null;
   const endpointSuffix = region.startsWith('cn-') ? 'amazonaws.com.cn' : 'amazonaws.com';
-  const host = 'kms.' + region + '.' + endpointSuffix;
+  const host = env.AWS_USE_DUALSTACK_ENDPOINT === 'true'
+    ? 'kms.' + region + '.api.aws'
+    : 'kms.' + region + '.' + endpointSuffix;
   const directEndpoint = 'https://' + host + '/';
   const proxyEndpoint = env.IDENTITY_KMS_API_PROXY_URL || null;
   if (proxyEndpoint) {
