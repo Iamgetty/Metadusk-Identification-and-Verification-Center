@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, createHmac, randomBytes } from 'node:crypto';
-import { createPostgresPool, PostgresIdentityRepository, PostgresSessionService } from '../src/postgres-persistence.mjs';
+import { createPostgresPool, PostgresIdentityRepository, PostgresSessionService, PostgresApplicationRegistry, PostgresOAuthStateStore } from '../src/postgres-persistence.mjs';
 import { migrate } from '../src/migrations.mjs';
 import { createFirstPartyAccountSecurityService } from '../src/first-party-account-security.mjs';
 import { createPostgresAccountSecurityRateLimiter } from '../src/postgres-account-security-rate-limiter.mjs';
@@ -43,6 +43,10 @@ test('first-party account security persists MFA, recovery, password reset and em
       await migrate(pool);
       const identities = new PostgresIdentityRepository(pool);
       const sessions = new PostgresSessionService(pool, { ttlSeconds: 600 });
+      const sessionsPeer = new PostgresSessionService(pool, { ttlSeconds: 600 });
+      const oauthApplications = new PostgresApplicationRegistry(pool);
+      const oauthState = new PostgresOAuthStateStore(pool);
+      const oauthStatePeer = new PostgresOAuthStateStore(pool);
       const sent = { passwordReset: null, emailVerification: null };
       let clock = Date.now();
       const emailDelivery = {
@@ -172,6 +176,7 @@ test('first-party account security persists MFA, recovery, password reset and em
 
       // Password reset consumes the token once, updates the hash and revokes existing sessions.
       const activeSession = await sessions.create(identity.id);
+      const activeSessionPeer = await sessionsPeer.create(identity.id);
       await security.requestPasswordReset(identity.email);
       const firstResetToken = sent.passwordReset?.token;
       assert.ok(firstResetToken);
@@ -185,14 +190,80 @@ test('first-party account security persists MFA, recovery, password reset and em
       );
       assert.equal(resetStored.rowCount, 2);
       assert.equal(resetStored.rows[0].token_hash.length, 32);
-      assert.deepEqual(await security.completePasswordReset(firstResetToken, 'Replacement integration password 2026!'),
-        { completed: true });
-      assert.equal(await sessions.get(activeSession.token), null);
+      // Two independent service instances race to consume one reset token. The row lock
+      // must allow exactly one password change and invalidate sessions visible to peers.
+      const resetResults = await Promise.all([
+        security.completePasswordReset(firstResetToken, 'Replacement integration password 2026!'),
+        securityPeer.completePasswordReset(firstResetToken, 'Concurrent replacement password 2026!'),
+      ]);
+      assert.equal(resetResults.filter(result => result.completed).length, 1,
+        'a password-reset token must be consumed by only one concurrent instance');
+      assert.equal(await sessionsPeer.get(activeSession.token), null);
+      assert.equal(await sessions.get(activeSessionPeer.token), null);
       assert.deepEqual(await security.completePasswordReset(latestResetToken, 'Another replacement password 2026!'),
         { completed: false });
       const updated = await identities.findById(identity.id);
-      assert.equal(await verifyPassword('Replacement integration password 2026!', updated.passwordHash), true);
-      assert.equal(await verifyPassword('Initial integration password 2026!', updated.passwordHash), false);
+      const replacementAccepted = await verifyPassword('Replacement integration password 2026!', updated.passwordHash);
+      const concurrentReplacementAccepted = await verifyPassword('Concurrent replacement password 2026!', updated.passwordHash);
+      assert.equal(Number(replacementAccepted) + Number(concurrentReplacementAccepted), 1,
+        'the final password must be exactly one of the successful concurrent reset candidates');
+
+      // The built-in PostgreSQL OAuth store must preserve single-use refresh rotation
+      // across independent instances. Concurrent reuse triggers family-wide revocation.
+      const oauthApp = await oauthApplications.create({
+        ownerIdentityId: identity.id,
+        name: 'First-party refresh rotation integration',
+        type: 'public',
+        redirectUris: ['https://client.example.test/callback'],
+        scopes: ['openid'],
+      });
+      const oauthClientId = oauthApp.application.clientId;
+      await oauthState.saveConsent(identity.id, oauthClientId, ['openid', 'offline_access']);
+      const refreshNow = Math.floor(clock / 1000);
+      const refreshTokenHash = randomBytes(32);
+      const refreshFamilyId = 'first-party-refresh-' + randomBytes(12).toString('hex');
+      const refreshJti = 'first-party-access-' + randomBytes(12).toString('hex');
+      await oauthState.createRefreshToken({
+        tokenHash: refreshTokenHash,
+        familyId: refreshFamilyId,
+        identityId: identity.id,
+        clientId: oauthClientId,
+        scopes: ['openid', 'offline_access'],
+        authTime: refreshNow,
+        expiresAt: refreshNow + 3600,
+        jti: refreshJti,
+        accessExpiresAt: refreshNow + 600,
+      });
+      const rotatedHashes = [randomBytes(32), randomBytes(32)];
+      const rotationResults = await Promise.all([
+        oauthState.rotateRefreshToken({
+          tokenHash: refreshTokenHash, newTokenHash: rotatedHashes[0],
+          expiresAt: refreshNow + 3600, now: refreshNow, expectedClientId: oauthClientId,
+          requestedScopes: null,
+        }),
+        oauthStatePeer.rotateRefreshToken({
+          tokenHash: refreshTokenHash, newTokenHash: rotatedHashes[1],
+          expiresAt: refreshNow + 3600, now: refreshNow, expectedClientId: oauthClientId,
+          requestedScopes: null,
+        }),
+      ]);
+      assert.equal(rotationResults.filter(result => result.status === 'rotated').length, 1,
+        'only one instance may rotate the same refresh token');
+      assert.equal(rotationResults.filter(result => result.status === 'replay').length, 1,
+        'the competing refresh-token redemption must be detected as replay');
+      const family = await pool.query('SELECT revoked_at FROM oauth_refresh_tokens WHERE family_id=$1', [refreshFamilyId]);
+      assert.ok(family.rowCount >= 2);
+      assert.ok(family.rows.every(row => row.revoked_at),
+        'refresh-token replay must revoke the complete family, including the winning replacement');
+      assert.equal(await oauthState.isTokenRevoked(refreshJti), true,
+        'refresh-token replay must revoke access tokens issued by that family');
+      const replayAfterFamilyRevocation = await oauthState.rotateRefreshToken({
+        tokenHash: rotatedHashes[0], newTokenHash: randomBytes(32),
+        expiresAt: refreshNow + 3600, now: refreshNow, expectedClientId: oauthClientId,
+        requestedScopes: null,
+      });
+      assert.notEqual(replayAfterFamilyRevocation.status, 'rotated',
+        'a replacement token must not survive family-wide replay revocation');
     } finally {
       if (identity?.id) {
         await pool.query('DELETE FROM identities WHERE id=$1', [identity.id]);
