@@ -317,6 +317,8 @@ function validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerU
   if (env.IDENTITY_AUTO_MIGRATE !== 'false') errors.push('Customer-owned production migrations require IDENTITY_AUTO_MIGRATE=false.');
   if (env.IDENTITY_STAGING_DURABLE === 'true' || env.IDENTITY_STAGING_EPHEMERAL_PREVIEW === 'true') errors.push('Staging runtime profiles cannot be enabled in first-party production.');
   if (typeof env.IDENTITY_CUSTOMER_DATABASE_URL !== 'string' || !env.IDENTITY_CUSTOMER_DATABASE_URL.trim()) errors.push('IDENTITY_CUSTOMER_DATABASE_URL is required for first-party production.');
+  if (typeof env.IDENTITY_POSTGRES_SSL_CA_FILE !== 'string' || !isAbsolute(env.IDENTITY_POSTGRES_SSL_CA_FILE)) errors.push('IDENTITY_POSTGRES_SSL_CA_FILE must be an absolute path to the customer-approved PostgreSQL CA PEM file.');
+  if (typeof env.IDENTITY_POSTGRES_SSL_SERVERNAME !== 'string' || env.IDENTITY_POSTGRES_SSL_SERVERNAME.length > 253 || !/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(env.IDENTITY_POSTGRES_SSL_SERVERNAME) || env.IDENTITY_POSTGRES_SSL_SERVERNAME.includes('..')) errors.push('IDENTITY_POSTGRES_SSL_SERVERNAME must be the exact PostgreSQL certificate DNS SAN hostname.');
   else {
     try {
       const url = new URL(env.IDENTITY_CUSTOMER_DATABASE_URL);
