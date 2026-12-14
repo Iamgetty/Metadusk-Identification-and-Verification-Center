@@ -40,11 +40,17 @@ The current first-party production preflight and environment template now requir
 
 Read-only Cloudflare inspection found the `metadusk-dii-email-relay` Worker and the expected secret names `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`, and `RESEND_API_KEY`. Secret values were not read. Its non-secret `DII_OIDC_ISSUER` binding points to the shared `metadusk-identity` Worker JWKS issuer.
 
-An Access application named **Metadusk DII AWS workload token endpoint** exists for `dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token`; its policy is service-token-only. AWS also has an OIDC provider registered for `dii-aws-oidc.trademate.cfd/aws-email-oidc`. These are distinct hostnames. Before a live token exchange, confirm the deployed custom-domain/Worker mapping and reconcile the endpoint origins with the DII preflight contract, which requires the workload issuer and token endpoint to share an origin.
+An Access application named **Metadusk DII AWS workload token endpoint** exists for `dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token`; its policy is service-token-only. AWS has an OIDC provider registered for `dii-aws-oidc.trademate.cfd/aws-email-oidc`. The live Cloudflare Tunnel configuration intentionally separates these hosts: discovery/JWKS paths are routed on the issuer hostname, while the token endpoint path is routed on the token hostname with Access required. Both routes point to `http://metadusk-dii-identity:8788`. DII preflight was found to incorrectly require a shared origin; that restriction has now been removed and covered by a regression test. The remaining live gate is to prove actual Access assertion validation and AWS STS role assumption using the approved first-party production role and keys.
 
 The presence of Worker bindings and Access policy metadata does not prove that service-token authentication, issuer/JWKS validation, AWS STS federation, relay authorization, or Resend delivery succeeds. No email was sent. The live qualification harness will call the authenticated relay provider health endpoint without sending an email.
 
 The shared `metadusk-identity` Worker and its DII/MTS backend bindings were inspected and left unchanged. The MTS service boundary was not modified.
+
+
+
+### Workload OIDC tunnel placement
+
+The active `metadusk-identity-vpc` tunnel is healthy and has active connectors. Its OIDC ingress maps issuer discovery/JWKS and the Access-protected token endpoint to `http://metadusk-dii-identity:8788`. The connector origin IP `13.60.48.144` maps to EC2 instance `i-0ecdbd413082e2c08`, named **Metadusk DII and MTS production**. This is the older combined DII/MTS host, not the dedicated DII production EC2 instance. The separate `metadusk-dii-production-vpc` tunnel remains inactive. Do not change the active shared tunnel or its routes as part of this qualification; any migration to the dedicated DII host requires a separately approved cutover plan that preserves MTS.
 
 ## 4. Backup, restore, and operational recovery
 
