@@ -222,7 +222,8 @@ function validFirstPartyProductionEnvironment(overrides = {}) {
     IDENTITY_KMS_TENANT_ID:'metadusk-first-party', IDENTITY_RATE_LIMIT_TENANT_ID:'metadusk-first-party',
     IDENTITY_KMS_KEY_NAMESPACE:'dii-production', AWS_REGION:'eu-north-1',
     IDENTITY_KMS_ACTIVE_KEY_ID:'arn:aws:kms:eu-north-1:000000000000:key/00000000-0000-0000-0000-000000000001',
-    IDENTITY_KMS_VERIFY_KEY_IDS:'arn:aws:kms:eu-north-1:000000000000:key/00000000-0000-0000-0000-000000000001',
+    IDENTITY_KMS_NEXT_KEY_ID:'arn:aws:kms:eu-north-1:000000000000:key/00000000-0000-0000-0000-000000000002',
+    IDENTITY_KMS_VERIFY_KEY_IDS:'arn:aws:kms:eu-north-1:000000000000:key/00000000-0000-0000-0000-000000000001,arn:aws:kms:eu-north-1:000000000000:key/00000000-0000-0000-0000-000000000002',
     IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN:'arn:aws:iam::000000000000:role/MetaduskDIIFirstPartyProductionKmsRole',
     AWS_EC2_METADATA_DISABLED:'true',
     IDENTITY_SIGNING_KEY_PROVIDER_MODULE:'builtin:aws-kms',
@@ -240,6 +241,14 @@ function validFirstPartyProductionEnvironment(overrides = {}) {
 }
 test('first-party production preflight accepts release-gated customer PostgreSQL and managed providers',()=>{
  assert.deepEqual(validate(validFirstPartyProductionEnvironment()),{ok:true,errors:[]});
+});
+test('first-party production preflight requires distinct active and next KMS keys in the verification set',()=>{
+ const missingNext=validate(validFirstPartyProductionEnvironment({IDENTITY_KMS_NEXT_KEY_ID:''}));
+ assert.ok(missingNext.errors.some(e=>e.includes('IDENTITY_KMS_NEXT_KEY_ID')));
+ const missingOverlap=validate(validFirstPartyProductionEnvironment({IDENTITY_KMS_VERIFY_KEY_IDS:'arn:aws:kms:eu-north-1:000000000000:key/00000000-0000-0000-0000-000000000001'}));
+ assert.ok(missingOverlap.errors.some(e=>e.includes('must include IDENTITY_KMS_NEXT_KEY_ID')));
+ const duplicate=validate(validFirstPartyProductionEnvironment({IDENTITY_KMS_NEXT_KEY_ID:'arn:aws:kms:eu-north-1:000000000000:key/00000000-0000-0000-0000-000000000001'}));
+ assert.ok(duplicate.errors.some(e=>e.includes('must differ')));
 });
 test('first-party production preflight requires an explicit customer CA file and certificate hostname',()=>{
  const noCa=validate(validFirstPartyProductionEnvironment({IDENTITY_POSTGRES_SSL_CA_FILE:''}));
