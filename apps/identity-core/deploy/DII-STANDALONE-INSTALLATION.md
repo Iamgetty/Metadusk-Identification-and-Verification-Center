@@ -1,6 +1,6 @@
 # DII standalone installation status (database-independent)
 
-<badge>Not production-qualified</badge>
+**Status:** Not production-qualified.
 
 Standalone is a first-class DII customer choice: DII itself must not own or require a database, and a customer must not be forced to connect a customer database or MIS.
 
