@@ -33,27 +33,26 @@ MIVC is the parent platform and engineering domain for Metadusk's identity, veri
 
 ## Core architecture
 
-Metadusk Identity is the Digital Identity Infrastructure (DII) service within MIVC. DII is one platform with **three governing architecture pillars**:
+Metadusk Identity is the Digital Identity Infrastructure (DII) service within MIVC. Identity authority and customer storage are separate dimensions. DII itself is **zero-database** and does not own, provision, bundle or require a DII-owned database.
 
-1. **Delegated identity** — DII integrates with a customer's existing identity authority. The customer remains responsible for its users and account lifecycle. TradeMate is the first customer and connects its existing TradeMate-owned PostgreSQL database.
-2. **First-party identity** — DII is also the identity authority for Metadusk. It manages Metadusk account registration and lifecycle, authentication, verification, MFA/recovery, sessions, applications, organisations, OAuth/OIDC, revocation and audit events.
-3. **MIS persistence** — Metadusk MIS is DII's integrated persistence workstream. It has its own service contract, adapters, data ownership, security boundaries, qualification and release gates. DII must not claim MIS persistence is available until MIS and the integration are released and qualified.
+### Identity authority
 
-These are the three DII pillars. **They are not three database options and must never be collapsed into a deployment-mode list.** Delegated identity and first-party identity are separate identity-authority models; MIS persistence is the integrated Metadusk persistence layer.
+1. **Delegated identity** — DII integrates with a customer's existing identity authority. The customer remains responsible for its users and account lifecycle. TradeMate is the first customer.
+2. **First-party identity** — DII is the identity authority for Metadusk and manages Metadusk account registration, lifecycle, authentication, verification, MFA/recovery, sessions, applications, organisations, OAuth/OIDC, revocation and audit events.
 
-### Persistence and ownership
+### Customer storage choices
 
-Persistence is separate from identity authority. DII preserves these arrangements:
+1. **DII standalone — no database connected:** no customer database and no MIS. This is a first-class full-identification choice, not a reduced capability tier.
+2. **DII + customer-owned database:** the customer connects and controls its own database through supported DII adapters and versioned contracts. TradeMate explicitly selects this choice with its existing TradeMate-owned PostgreSQL database.
+3. **DII + Metadusk MIS:** optional storage through the separate Metadusk Information Storage facility. MIS is under development and is not a production option or a launch dependency for Choices 1 or 2.
 
-- **Database-free operation:** DII can operate without a database for capabilities that do not require durable storage. It must declare capability limitations and must never pretend process memory is durable.
-- **Customer-owned database:** customers may connect a database they own and control. DII supplies supported adapters and versioned schema contracts; customers retain control of credentials, schema application, backups, retention, access policies and availability. TradeMate uses this arrangement with its existing PostgreSQL database.
-- **MIS persistence:** DII can use Metadusk MIS when the integration is implemented, released and qualified. MIS is not a prerequisite for the delegated or first-party identity capabilities to exist.
+All three choices must provide the same identification and verification capabilities and assurance quality. Storage selection changes state custody, durability, retention, backup and recovery responsibilities—not identification quality or core capability. Choice 1 must use a qualified no-database design; it must not substitute process-local memory or an unapproved hidden store for durable state. The current database-free runtime tests and first-party ephemeral preview do not yet prove full parity.
 
-TradeMate's database is for TradeMate's delegated identity integration. It is not the database for Metadusk first-party identities and is not a universal DII dependency. Customer migrations remain customer-applied; DII verifies schema compatibility read-only and never runs customer migrations automatically. No capability may silently substitute volatile memory for durable account, session, OAuth, revocation, MFA or rate-limit state.
+TradeMate uses Choice 2. TradeMate retains ownership of its database and customer account lifecycle; DII must not create shadow Metadusk accounts or take over TradeMate password, MFA, recovery or deletion authority. Customer migrations remain customer-applied; DII verifies schema compatibility read-only and never runs customer migrations automatically.
 
 MTS remains a separate service with its own data-ownership and operational boundary. Do not change MTS architecture or infrastructure as part of DII work without separate authorization.
 
-See [DII core architecture and launch contract](docs/architecture/DII-DUAL-IDENTITY-AUTHORITY-LAUNCH-CONTRACT.md) for the governing decision and release gates.
+See [DII identity authority, storage and launch contract](docs/architecture/DII-DUAL-IDENTITY-AUTHORITY-LAUNCH-CONTRACT.md), [customer storage modes](docs/architecture/DII-CUSTOMER-DEPLOYMENT-AND-STORAGE-MODES.md), and [storage-mode parity and state contract](docs/architecture/DII-STORAGE-MODE-PARITY-AND-STATE-CONTRACT.md) for governing decisions and release gates.
 
 ## Customer identity provider contract
 
@@ -276,6 +275,6 @@ The five additional service directories are structural workspaces only; implemen
 - [Architecture and service boundaries](architecture/mivc-architecture-and-service-boundaries.md)
 - [Service and capability register](governance/service-capability-register.md)
 
-All service domains remain headless and API-first, with explicit contracts and provider-neutral integration boundaries. DII supports database-free operation where capabilities permit it, customer-owned database persistence, and the planned MIS persistence integration. Identity authority and persistence are independent: delegated and first-party identity must each use only the explicitly configured persistence boundary, with no hidden process-local fallback for durable state.
+All service domains remain headless and API-first, with explicit contracts and provider-neutral integration boundaries. DII supports three customer storage choices—standalone with no connected database, customer-owned database, and MIS when released. All three must pass the same identification capability and assurance conformance suite; no mode may silently fall back to hidden or process-local durable state. Identity authority and persistence are independent: delegated and first-party identity must each use only the explicitly configured persistence boundary, with no hidden process-local fallback for durable state.
 
 A service directory marked planned is not a claim that the service is implemented. Do not merge or deploy without explicit approval.
