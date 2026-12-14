@@ -78,4 +78,24 @@ test('invalid top-level input fails closed', () => {
   assert.equal(result.status, 'not-passed');
   assert.equal(result.evidenceAuthenticated, false);
   assert.equal(result.productionQualified, false);
+
+test('normalizes the standardized OIDC runner envelope without tenant data', () => {
+  const result = normalizeDiiRunnerEvidence([{
+    runnerId: 'oidc-provider',
+    report: {
+      runId: randomUUID(),
+      runnerContractVersion: '1.0.0',
+      passed: true,
+      tenantId: 'must-not-be-returned',
+      checks: [
+        'authorization-code', 'pkce-s256', 'state-single-use', 'nonce',
+        'id-token-signature', 'userinfo-subject', 'durable-session', 'session-revocation',
+      ].map(id => ({ id, passed: true })),
+    },
+  }]);
+  assert.equal(result.checks.find(check => check.id === 'oauth.oidc.state-and-consent').status, 'incomplete');
+  assert.equal(result.checks.find(check => check.id === 'sessions.validation').status, 'incomplete');
+  assert.equal(JSON.stringify(result).includes('must-not-be-returned'), false);
+});
+
 });
