@@ -178,14 +178,15 @@ async function main() {
     if (!preflight.ok) throw Object.assign(new Error('Self-hosted runtime preflight failed.'), { code: 'SELF_HOSTED_PREFLIGHT_FAILED' });
   }
   const delegatedProduction = process.env.IDENTITY_RUNTIME_PROFILE === 'delegated-production';
+  const firstPartyProduction = process.env.IDENTITY_RUNTIME_PROFILE === 'first-party-production';
   const standaloneProduction = process.env.IDENTITY_RUNTIME_PROFILE === 'standalone';
   if (process.env.NODE_ENV === 'production') {
-    if (!delegatedProduction && !standaloneProduction) {
+    if (!delegatedProduction && !firstPartyProduction && !standaloneProduction) {
       throw new Error('Production startup requires an explicit supported runtime profile.');
     }
     const preflight = validateSelfHostedEnvironment(process.env, process.versions.node, process.getuid?.() ?? 0);
     if (!preflight.ok) throw Object.assign(new Error('Production runtime preflight failed.'), { code: 'PRODUCTION_PREFLIGHT_FAILED' });
-  } else if (delegatedProduction || standaloneProduction) {
+  } else if (delegatedProduction || firstPartyProduction || standaloneProduction) {
     throw new Error('Production runtime profiles require NODE_ENV=production.');
   }
 
@@ -319,7 +320,7 @@ async function main() {
       postgresProviderFactory: dependencies => createFirstPartyAccountSecurityService(dependencies),
       dependencies: {
         pool, identityRepository, sessions,
-        encryptionKey: durableStaging
+        encryptionKey: durableStaging || firstPartyProduction
           ? (await import('./staging-durability.mjs')).loadMfaEncryptionKey(process.env)
           : process.env.IDENTITY_MFA_ENCRYPTION_KEY,
         emailDelivery,
