@@ -214,6 +214,8 @@ function validFirstPartyProductionEnvironment(overrides = {}) {
     IDENTITY_PRODUCTION_RELEASE_APPROVED:'true', IDENTITY_PRODUCTION_RELEASE_ID:'dii-first-party-prod-2026-12',
     IDENTITY_AUTHORITY:'metadusk', IDENTITY_PERSISTENCE:'postgres', IDENTITY_DATABASE_OWNER:'customer',
     IDENTITY_CUSTOMER_DATABASE_URL:'postgresql://dii_runtime:synthetic@db.customer.internal:5432/dii_identity',
+    IDENTITY_POSTGRES_SSL_CA_FILE:'/run/secrets/customer-postgres-ca.pem',
+    IDENTITY_POSTGRES_SSL_SERVERNAME:'db.customer.internal',
     IDENTITY_AUTO_MIGRATE:'false', IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK:'true',
     IDENTITY_SELF_HOSTED_NETWORK_MODE:'container', HOST:'0.0.0.0', PORT:'8788',
     IDENTITY_ISSUER:'https://identity.metadusk.example', IDENTITY_TOKEN_AUDIENCES:'metadusk-platform',
@@ -238,6 +240,14 @@ function validFirstPartyProductionEnvironment(overrides = {}) {
 }
 test('first-party production preflight accepts release-gated customer PostgreSQL and managed providers',()=>{
  assert.deepEqual(validate(validFirstPartyProductionEnvironment()),{ok:true,errors:[]});
+});
+test('first-party production preflight requires an explicit customer CA file and certificate hostname',()=>{
+ const noCa=validate(validFirstPartyProductionEnvironment({IDENTITY_POSTGRES_SSL_CA_FILE:''}));
+ assert.ok(noCa.errors.some(e=>e.includes('IDENTITY_POSTGRES_SSL_CA_FILE')));
+ const noHostname=validate(validFirstPartyProductionEnvironment({IDENTITY_POSTGRES_SSL_SERVERNAME:''}));
+ assert.ok(noHostname.errors.some(e=>e.includes('IDENTITY_POSTGRES_SSL_SERVERNAME')));
+ const invalidHostname=validate(validFirstPartyProductionEnvironment({IDENTITY_POSTGRES_SSL_SERVERNAME:'bad..hostname'}));
+ assert.ok(invalidHostname.errors.some(e=>e.includes('IDENTITY_POSTGRES_SSL_SERVERNAME')));
 });
 test('first-party production preflight requires an explicit workload-federated KMS role and disables EC2 credential fallback',()=>{
  const missing=validate(validFirstPartyProductionEnvironment({IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN:''}));
