@@ -7,8 +7,8 @@
 Provide the customer-owned database endpoint using the restricted DII runtime role. Mount the issuing CA chain at an absolute, non-writable path and set:
 
 - `IDENTITY_CUSTOMER_DATABASE_URL`: customer PostgreSQL connection URL. Do not put it in tickets or logs.
-- `IDENTITY_POSTGRES_SSL_CA_FILE`: mounted CA PEM path.
-- `IDENTITY_POSTGRES_SSL_SERVERNAME`: exact DNS SAN hostname expected in the server certificate.
+- `IDENTITY_POSTGRES_SSL_CA_FILE`: mounted, non-writable customer-approved CA PEM path (mandatory in first-party production).
+- `IDENTITY_POSTGRES_SSL_SERVERNAME`: exact DNS SAN hostname expected in the server certificate (mandatory; do not rely on an implicit hostname).
 
 The live qualification command establishes a TLS-verified PostgreSQL connection, checks PostgreSQL 14+, confirms the connected database/runtime role, calls the least-privilege role verifier, checks the complete ordered migration ledger and SHA-256 checksums without applying SQL, and checks RLS coverage for tenant-scoped tables. A successful TLS connection verifies the chain and hostname; it does not establish the customer's broader network or backup posture.
 
@@ -22,7 +22,7 @@ Provision two customer/Metadusk-approved Ed25519 KMS keys (active and next/verif
 - `metadusk:key-namespace` = configured DII namespace
 - `metadusk:purpose` = `identity-signing`
 
-Configure temporary workload credentials (no long-lived access keys), role trust, key policy and IAM policy. The runtime qualification exercises the actual AWS API operations: `DescribeKey`, `GetPublicKey`, `ListResourceTags`, `Sign`, and `DescribeKey` health check. It verifies a synthetic Ed25519 signature locally. Thus an AWS success demonstrates effective permission through both IAM and the KMS key policy for the role used in that run. It does not create, rotate, disable or delete keys.
+Configure temporary workload credentials (no long-lived access keys), `IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN`, role trust, key policy and IAM policy. First-party production requires `AWS_EC2_METADATA_DISABLED=true`; it must not silently fall back to the EC2 instance profile. The runtime qualification exercises the actual AWS API operations: `DescribeKey`, `GetPublicKey`, `ListResourceTags`, `Sign`, and `DescribeKey` health check. It verifies a synthetic Ed25519 signature locally. Thus an AWS success demonstrates effective permission through both IAM and the KMS key policy for the role used in that run. It does not create, rotate, disable or delete keys.
 
 Capture the assumed role ARN, account, region, key ARNs, CloudTrail event IDs and policy revision in the restricted evidence record. Do not paste credentials or signed assertions into the PR.
 
@@ -30,7 +30,7 @@ Capture the assumed role ARN, account, region, key ARNs, CloudTrail event IDs an
 
 Configure the DII workload signing key as a protected owner-only file, the canonical issuer `https://<approved-host>/aws-email-oidc`, token endpoint `https://<same-approved-host>/aws-email-oidc/token`, and a dedicated audience. Configure AWS role trust for the exact issuer, audience and subject `metadusk-dii-email-relay`; restrict it to the DII email-delivery workload. Configure the Cloudflare Access application/audience and relay provider secrets out of band.
 
-The live check validates the Cloudflare Access JWT signature and audience using the configured Access JWKS, checks DII workload OIDC health, and calls the authenticated relay `/health/provider` endpoint. It does not send a customer email. After health qualification, a separately approved controlled test may send to an internal test mailbox using synthetic account data; record message/provider IDs without recipient tokens.
+The live check validates Cloudflare Access signing-key availability, performs an actual `AssumeRoleWithWebIdentity` exchange as part of the KMS probe, and calls the authenticated relay `/health/provider` endpoint. The KMS probe also verifies the returned Ed25519 signature locally against the public JWK. It does not send a customer email. After health qualification, a separately approved controlled test may send to an internal test mailbox using synthetic account data; record message/provider IDs without recipient tokens.
 
 The issuer and token endpoint must share the approved host. The production environment must use the deployed customer-approved values; example domains are not production evidence.
 
