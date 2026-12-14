@@ -60,6 +60,22 @@ test('DII web identity uses only the fixed internal STS proxy when configured', 
   }), /fixed internal DII egress proxy/);
 });
 
+test('DII web identity awaits an asynchronous KMS-backed token before calling STS', async () => {
+  let observedToken;
+  const provider = createAwsWebIdentityCredentialProvider({
+    region: 'eu-north-1',
+    roleArn: 'arn:aws:iam::661406600284:role/MetaduskDIIProductionKmsSigningRole',
+    oidc: { issueIdentityKmsToken: async () => syntheticToken },
+    stsEndpoint: 'http://dii-db-egress:8443/sts/AssumeRoleWithWebIdentity',
+    fetchImpl: async (_url, options) => {
+      observedToken = new URLSearchParams(options.body).get('WebIdentityToken');
+      return new Response(xml('metadusk-dii-identity'), { status: 200 });
+    },
+  });
+  await provider();
+  assert.equal(observedToken, syntheticToken);
+});
+
 test('DII web identity refuses credentials for another subject', async () => {
   const provider = createAwsWebIdentityCredentialProvider({
     region: 'eu-north-1',
