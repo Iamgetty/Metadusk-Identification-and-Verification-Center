@@ -38,7 +38,7 @@ TradeMate is DII's first customer integration and demonstrates the customer-owne
 - TradeMate's database is not the database for Metadusk first-party identities and is not a universal DII dependency.
 - This integration does not require MIS. MIS persistence remains its own DII workstream.
 
-## 2. Delegated identity launch
+## 4. Delegated identity launch
 
 The existing `delegated-production` runtime is the delegated authority profile. It must retain strict OIDC/provider conformance, tenant binding, durable metadata/OAuth state, managed signing, distributed rate limiting, health checks, HTTPS, immutable artifacts and fail-closed startup.
 
@@ -46,7 +46,7 @@ Customer PostgreSQL support is bundled as optional DII adapters where the custom
 
 Delegated identity lifecycle remains with the customer provider. DII must not create Metadusk-owned shadow accounts or silently assume password, MFA, recovery or deletion authority.
 
-## 3. First-party DII authority launch
+## 5. First-party DII authority launch
 
 The first-party authority is a core launch capability, not an unrelated future product. It owns registration and identity lifecycle, password authentication, email verification, MFA/TOTP and recovery, sessions, account status, application/organisation identity, OAuth/OIDC state, token revocation and audit events.
 
@@ -63,7 +63,7 @@ Required first-party production profile:
 
 A first-party installation using DII-bundled customer-PostgreSQL adapters is still customer-owned data infrastructure. A future MIS adapter may be added only after its contract is qualified and MIS is released.
 
-## 4. Shared platform requirements
+## 6. Shared platform requirements
 
 Both authorities use one DII product and must share:
 - Tenant-scoped authorisation and strict tenant isolation.
@@ -75,7 +75,7 @@ Both authorities use one DII product and must share:
 
 The authority selector must not be treated as a persistence selector. For example, first-party authority can use customer-owned PostgreSQL; delegated authority can use a customer OIDC provider with DII-bundled PostgreSQL protocol state.
 
-## 5. Launch sequence and gates
+## 7. Launch sequence and gates
 
 ### Gate A — shared platform acceptance
 - Exact-head CI and integration suites green.
@@ -102,7 +102,7 @@ The authority selector must not be treated as a persistence selector. For exampl
 - Pricing, billing and commercial entitlement authority separately approved. Plan selection alone never grants paid entitlements.
 - Controlled launch authorization is explicit.
 
-## 6. Current verified gaps
+## 8. Current verified gaps
 
 At the 2026-12-14 source review:
 - Delegated production profile exists and all six workflows passed at PR #229 head `56a16481c611c5e902d07001cdda7dc7e68e5ecc`.
@@ -113,6 +113,6 @@ At the 2026-12-14 source review:
 - Shared Cloudflare Worker, DII/MTS service bindings and MTS production runtime must remain unchanged unless separately approved.
 - Commercial billing/entitlements remain design-only and are not a reason to fake paid-plan enforcement.
 
-## 7. Change control
+## 9. Change control
 
 This contract records the owner's decision to launch both authority models. It does not authorize merging, publishing images, changing AWS/Cloudflare resources, creating secrets, activating providers, connecting customer databases, enabling routes or processing live identity data. Each production change still requires explicit release approval.
