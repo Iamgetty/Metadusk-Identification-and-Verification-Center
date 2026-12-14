@@ -134,4 +134,11 @@ The current implementation is not yet compliant with full parity:
 - The first-party account-security implementation currently depends on PostgreSQL-backed state; this does not authorize DII to own a database.
 
 These are implementation gaps, not approved capability limitations. Do not present these profiles as full-parity production options. Implement the no-database credential/authority and lifecycle/revocation design, the customer-owned adapter contract, and the MIS adapter under [the storage-mode parity and state contract](../../docs/architecture/DII-STORAGE-MODE-PARITY-AND-STATE-CONTRACT.md). Run the same synthetic conformance suite for each mode before production qualification. Do not add hidden persistence or weaken the zero-database boundary.
+## Production storage-boundary enforcement
 
+Production startup now enforces the zero-database ownership decision:
+
+- First-party production can use PostgreSQL only when `IDENTITY_DATABASE_OWNER=customer` is explicit and the customer database URL, least-privilege role, TLS and read-only migration verification pass.
+- A DII-owned production PostgreSQL database is rejected with `DII_DATABASE_OWNERSHIP_FORBIDDEN`.
+- The current memory-backed standalone profile is rejected with `STANDALONE_PARITY_NOT_QUALIFIED`; its configuration generator is also blocked. This is a safety gate, not a reduction of the approved product requirement. Choice 1 still requires full identification parity before the guard can be removed.
+- No environment variable can self-certify parity. Removal of the guard requires implementation, shared conformance tests, independent security review and exact-head CI evidence.
