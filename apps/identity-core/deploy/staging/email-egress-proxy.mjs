@@ -125,5 +125,5 @@ export function createEmailEgressProxy({ fetchImpl = globalThis.fetch } = {}) {
 
 if (process.argv[1] && import.meta.url === new URL('file://' + process.argv[1]).href) {
   const server = createEmailEgressProxy();
-  server.listen(PORT, '0.0.0.0', () => process.stdout.write('DII email egress proxy listening on ' + PORT + '\n'));
+  server.listen(PORT, BIND_HOST, () => process.stdout.write('DII email egress proxy listening on ' + PORT + '\n'));
 }
