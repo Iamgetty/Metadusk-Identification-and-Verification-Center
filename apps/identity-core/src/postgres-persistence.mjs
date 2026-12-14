@@ -49,6 +49,13 @@ function readPostgresCaFile(path) {
 
 export function postgresTlsConfiguration(connectionString, env = process.env) {
   const parsed = new URL(connectionString);
+  if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-production') {
+    for (const option of ['sslmode','sslrootcert','sslcert','sslkey','sslpassword']) {
+      if (parsed.searchParams.has(option)) {
+        throw new Error('First-party production PostgreSQL URLs must not contain ' + option + '; configure certificate verification through DII PostgreSQL TLS settings.');
+      }
+    }
+  }
   const local = ['localhost', '127.0.0.1', '::1'].includes(parsed.hostname);
   const isolatedStaging = env.NODE_ENV === 'staging' &&
     env.IDENTITY_POSTGRES_SSL === 'false' &&
