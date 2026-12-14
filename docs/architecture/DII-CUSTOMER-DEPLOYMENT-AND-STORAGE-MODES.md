@@ -30,6 +30,12 @@ A customer may choose DII together with Metadusk's MIS storage facility. This is
 - Database adapters and storage integrations must not turn DII into the owner/operator of the connected storage facility.
 - Product documentation and deployment configuration must state clearly which customer-selected mode is active.
 
+## Identification capability parity
+
+All three customer choices must provide the same identification and verification capabilities and assurance quality. Storage selection may change state custody, persistence, retention, backup and recovery responsibilities; it must not reduce registration/proofing, authentication, MFA/recovery, identity lifecycle, sessions/revocation, applicable OAuth/OIDC, audit/history, tenant isolation, abuse controls or signing capabilities.
+
+Choice 1's complete no-database design and the shared conformance suite are specified in [DII storage-mode parity and state contract](DII-STORAGE-MODE-PARITY-AND-STATE-CONTRACT.md). The current database-free runtime tests and first-party ephemeral preview do not yet prove full parity. Do not call any mode production-qualified until the same synthetic conformance suite passes against it.
+
 ## Customer selection is independent
 
 These are customer-selectable deployment/storage choices. They are not DII identity-authority pillars, and they must not be conflated with delegated identity or first-party identity. DII provides identity infrastructure; customers decide whether to connect no database, their own database, or (when available) Metadusk MIS.
@@ -49,6 +55,8 @@ TradeMate has selected **Choice 2: DII + TradeMate-owned PostgreSQL database**.
 - DII must remain zero-database itself.
 - DII must not require MIS in order to run.
 - DII must not require every customer to bring a database.
+- No-database mode must not use process-local memory or an unapproved hidden store as a substitute for durable state.
+- All three choices must pass the same identification capability and assurance conformance suite.
 - Customer-owned database integration is optional, not universal.
 - MIS is an optional future storage choice, not a current launch dependency for Choices 1 or 2.
 - Do not silently change a customer's selected mode or switch storage providers.
