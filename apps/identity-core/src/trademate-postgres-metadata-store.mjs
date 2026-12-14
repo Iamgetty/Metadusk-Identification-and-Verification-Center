@@ -381,6 +381,11 @@ export async function createCustomerMetadataStore({ tenantId, env = process.env,
               AND NOT login.rolcreatedb AND NOT login.rolcreaterole
           )
           AND NOT EXISTS (
+            SELECT 1 FROM pg_catalog.pg_database db
+            JOIN pg_catalog.pg_roles owner ON owner.oid = db.datdba
+            WHERE db.datname = current_database() AND owner.rolname = session_user
+          )
+          AND NOT EXISTS (
             SELECT 1 FROM pg_catalog.pg_roles broad
             WHERE broad.rolname IN ('pg_read_all_data','pg_write_all_data')
               AND (pg_catalog.pg_has_role(current_user,broad.oid,'MEMBER')
@@ -405,11 +410,32 @@ export async function createCustomerMetadataStore({ tenantId, env = process.env,
           AND NOT pg_catalog.has_table_privilege(current_user,'public.user_credentials','SELECT')
           AND NOT pg_catalog.has_table_privilege(current_user,'public.user_auth_security','SELECT')
           AND NOT pg_catalog.has_table_privilege(current_user,'public.user_sessions','SELECT')
+          AND NOT pg_catalog.has_table_privilege(current_user,'public.auth_login_challenges','SELECT')
+          AND NOT pg_catalog.has_table_privilege(session_user,'public.users','SELECT')
+          AND NOT pg_catalog.has_table_privilege(session_user,'public.user_credentials','SELECT')
+          AND NOT pg_catalog.has_table_privilege(session_user,'public.user_auth_security','SELECT')
+          AND NOT pg_catalog.has_table_privilege(session_user,'public.user_sessions','SELECT')
+          AND NOT pg_catalog.has_table_privilege(session_user,'public.auth_login_challenges','SELECT')
           AND NOT pg_catalog.has_table_privilege(current_user,'trademate_private.customer_identity_rate_limits','SELECT')
+          AND NOT pg_catalog.has_table_privilege(session_user,'trademate_private.customer_identity_rate_limits','SELECT')
           AND pg_catalog.has_table_privilege(current_user,'trademate_private.customer_identity_tenant_access','SELECT')
           AND NOT pg_catalog.has_table_privilege(current_user,'trademate_private.customer_identity_tenant_access','INSERT')
           AND NOT pg_catalog.has_table_privilege(current_user,'trademate_private.customer_identity_tenant_access','UPDATE')
           AND NOT pg_catalog.has_table_privilege(current_user,'trademate_private.customer_identity_tenant_access','DELETE')
+          AND NOT pg_catalog.has_table_privilege(session_user,'trademate_private.customer_identity_tenant_access','INSERT')
+          AND NOT pg_catalog.has_table_privilege(session_user,'trademate_private.customer_identity_tenant_access','UPDATE')
+          AND NOT pg_catalog.has_table_privilege(session_user,'trademate_private.customer_identity_tenant_access','DELETE')
+          AND pg_catalog.has_table_privilege(current_user,'public.schema_migrations','SELECT')
+          AND NOT pg_catalog.has_table_privilege(current_user,'public.schema_migrations','INSERT')
+          AND NOT pg_catalog.has_table_privilege(current_user,'public.schema_migrations','UPDATE')
+          AND NOT pg_catalog.has_table_privilege(current_user,'public.schema_migrations','DELETE')
+          AND NOT pg_catalog.has_table_privilege(session_user,'public.schema_migrations','INSERT')
+          AND NOT pg_catalog.has_table_privilege(session_user,'public.schema_migrations','UPDATE')
+          AND NOT pg_catalog.has_table_privilege(session_user,'public.schema_migrations','DELETE')
+          AND NOT pg_catalog.has_schema_privilege(current_user,'public','CREATE')
+          AND NOT pg_catalog.has_schema_privilege(session_user,'public','CREATE')
+          AND NOT pg_catalog.has_schema_privilege(current_user,'trademate_private','CREATE')
+          AND NOT pg_catalog.has_schema_privilege(session_user,'trademate_private','CREATE')
           AND (
             SELECT access.tenant_id
             FROM trademate_private.customer_identity_tenant_access access
