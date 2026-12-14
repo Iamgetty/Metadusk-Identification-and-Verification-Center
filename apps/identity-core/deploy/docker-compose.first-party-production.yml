@@ -1,0 +1,70 @@
+services:
+  identity-first-party:
+    image: ${DII_IMAGE:?Set DII_IMAGE to an immutable production image digest}
+    container_name: metadusk-dii-first-party-identity
+    env_file:
+      - /etc/metadusk-dii/first-party.env
+    environment:
+      NODE_ENV: production
+      IDENTITY_RUNTIME_PROFILE: first-party-production
+      IDENTITY_AUTHORITY: metadusk
+      IDENTITY_PERSISTENCE: postgres
+      IDENTITY_DATABASE_OWNER: customer
+      IDENTITY_AUTO_MIGRATE: "false"
+      IDENTITY_SIGNING_KEY_PROVIDER_MODULE: builtin:aws-kms
+      IDENTITY_KMS_STS_PROXY_URL: http://dii-db-egress:8443/sts/AssumeRoleWithWebIdentity
+      IDENTITY_KMS_API_PROXY_URL: http://dii-db-egress:8443/kms
+      IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL: http://dii-db-egress:8443/oidc/sign
+      IDENTITY_AWS_WORKLOAD_ACCESS_KEYS_URL: http://dii-email-egress:8080/access/certs
+      IDENTITY_AWS_WORKLOAD_ISSUER: https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc
+      IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT: https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token
+      IDENTITY_EMAIL_RELAY_URL: http://dii-email-egress:8080/send
+      IDENTITY_POSTGRES_SSL_CA_FILE: /run/secrets/customer-postgres-ca.pem
+      IDENTITY_MFA_ENCRYPTION_KEY_FILE: /run/secrets/dii-mfa-encryption-key
+      AWS_REGION: eu-north-1
+      AWS_EC2_METADATA_DISABLED: "true"
+      AWS_USE_DUALSTACK_ENDPOINT: "true"
+      HOST: 0.0.0.0
+      PORT: "8788"
+      NODE_OPTIONS: --max-old-space-size=320
+    extra_hosts:
+      - "dii-db-egress:172.18.0.1"
+      - "dii-email-egress:172.18.0.1"
+    ports:
+      - "${DII_BIND_ADDRESS:-10.82.7.98}:8789:8788"
+    volumes:
+      - /etc/metadusk-dii/certs/rds-global-bundle.pem:/run/secrets/customer-postgres-ca.pem:ro
+      - /etc/metadusk-dii/secrets/dii-mfa-encryption-key:/run/secrets/dii-mfa-encryption-key:ro
+    networks:
+      - dii
+    depends_on:
+      dii-db-egress:
+        condition: service_healthy
+      dii-email-egress:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 512m
+    cpus: 0.75
+    ulimits:
+      nofile:
+        soft: 4096
+        hard: 8192
+    healthcheck:
+      test: ["CMD", "node", "scripts/verify-self-hosted-health.mjs"]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
+    stop_grace_period: 30s
+
+networks:
+  dii:
+    external: true
+    name: metadusk-dii-production
