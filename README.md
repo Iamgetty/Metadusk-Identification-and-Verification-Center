@@ -33,22 +33,27 @@ MIVC is the parent platform and engineering domain for Metadusk's identity, veri
 
 ## Core architecture
 
-DII has three governing pillars: **delegated identity**, **first-party identity**, and **MIS persistence**. These are core workstreams, not database deployment options. Delegated identity lets a customer retain its identity authority; first-party identity lets Metadusk DII own and manage Metadusk identities; MIS persistence integrates DII with Metadusk MIS as its persistence layer.
+Metadusk Identity is the Digital Identity Infrastructure (DII) service within MIVC. DII is one platform with **three governing architecture pillars**:
 
-Persistence remains independent of identity authority: DII can operate database-free for capabilities that do not require durable state, customers may connect a database they own and control, and DII may use MIS when that integration is released and qualified. TradeMate is the first delegated-identity customer and connects its existing customer-owned PostgreSQL database. TradeMate's database is not Metadusk's first-party identity database and is not a universal DII dependency.
+1. **Delegated identity** — DII integrates with a customer's existing identity authority. The customer remains responsible for its users and account lifecycle. TradeMate is the first customer and connects its existing TradeMate-owned PostgreSQL database.
+2. **First-party identity** — DII is also the identity authority for Metadusk. It manages Metadusk account registration and lifecycle, authentication, verification, MFA/recovery, sessions, applications, organisations, OAuth/OIDC, revocation and audit events.
+3. **MIS persistence** — Metadusk MIS is DII's integrated persistence workstream. It has its own service contract, adapters, data ownership, security boundaries, qualification and release gates. DII must not claim MIS persistence is available until MIS and the integration are released and qualified.
 
-See [the DII core architecture and launch contract](docs/architecture/DII-DUAL-IDENTITY-AUTHORITY-LAUNCH-CONTRACT.md) for the governing boundaries and launch requirements.
+These are the three DII pillars. **They are not three database options and must never be collapsed into a deployment-mode list.** Delegated identity and first-party identity are separate identity-authority models; MIS persistence is the integrated Metadusk persistence layer.
 
+### Persistence and ownership
 
-Metadusk Identity is the Digital Identity Infrastructure (DII) service within MIVC. DII supports database-free operation and optional customer-owned database integration. A customer's choice to connect its own database does not make a database a DII prerequisite and does not create a Metadusk-owned database requirement.
+Persistence is separate from identity authority. DII preserves these arrangements:
 
-- **Database-free / delegated mode:** DII integrates with customer-owned identity, session and metadata authorities through explicit provider contracts. DII does not require a database for this mode.
-- **Optional customer-database mode:** a customer may explicitly connect a database that the customer owns and controls. The customer remains responsible for its schema, data, credentials, access policies, backups, retention and availability. This mode is opt-in. See [Customer-database authentication integration](apps/identity-core/deploy/CUSTOMER-DATABASE-AUTHENTICATION.md) for the optional adapter contract and qualification requirements.
-- **Development/test adapters:** optional and explicitly selected; they must not become a production prerequisite.
-- DII must not silently fall back from a failed customer authority to process-local state or a Metadusk-owned database. Capabilities must declare their state authority and fail safely when the selected authority is unavailable.
-- MTS is a separate headless service under the /mts/ route. MTS is database-free and transient; it does not retain customer identities, credentials, sessions, evidence or verification results.
-- Customer credentials and verification evidence are never exposed to browser SDKs. SDKs are server-side Node.js packages and do not cache bearer tokens or persist identity/evidence data.
-- DII and MTS maintain separate service, data-ownership and operational boundaries. Verification routes remain disabled unless the applicable provider, country, privacy, security and release approvals are satisfied.
+- **Database-free operation:** DII can operate without a database for capabilities that do not require durable storage. It must declare capability limitations and must never pretend process memory is durable.
+- **Customer-owned database:** customers may connect a database they own and control. DII supplies supported adapters and versioned schema contracts; customers retain control of credentials, schema application, backups, retention, access policies and availability. TradeMate uses this arrangement with its existing PostgreSQL database.
+- **MIS persistence:** DII can use Metadusk MIS when the integration is implemented, released and qualified. MIS is not a prerequisite for the delegated or first-party identity capabilities to exist.
+
+TradeMate's database is for TradeMate's delegated identity integration. It is not the database for Metadusk first-party identities and is not a universal DII dependency. Customer migrations remain customer-applied; DII verifies schema compatibility read-only and never runs customer migrations automatically. No capability may silently substitute volatile memory for durable account, session, OAuth, revocation, MFA or rate-limit state.
+
+MTS remains a separate service with its own data-ownership and operational boundary. Do not change MTS architecture or infrastructure as part of DII work without separate authorization.
+
+See [DII core architecture and launch contract](docs/architecture/DII-DUAL-IDENTITY-AUTHORITY-LAUNCH-CONTRACT.md) for the governing decision and release gates.
 
 ## Customer identity provider contract
 
