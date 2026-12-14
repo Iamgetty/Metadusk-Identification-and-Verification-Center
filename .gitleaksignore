@@ -48,3 +48,6 @@ e9d324ad63ccddadc7cfd5a4f677a6393d529044:apps/identity-core/deploy/bootstrap-tra
 
 # Exact false positive: synthetic AWS instance-role AccessKeyId in the KMS egress-proxy unit test; it is not a valid credential.
 818a3eba8ade55be9a97164ce73a33a27ebc595e:apps/identity-core/test/trademate-db-egress-proxy.test.mjs:aws-access-token:57
+
+# Exact false positive: public Cloudflare Access application audience identifier in DII runtime configuration, not a credential.
+5e1a1200a163985fed19ff25a26fef7e48e97dbb:apps/identity-core/deploy/trademate-customer-production.env.example:generic-api-key:33
