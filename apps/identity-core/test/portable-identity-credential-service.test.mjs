@@ -38,7 +38,9 @@ function fixture(overrides = {}) {
       state.registered.push(input);
       state.status = 'active';
       state.statusVersion = 1;
-      return { credentialId: input.credentialId, subject: input.subject, status: 'active', statusVersion: 1 };
+      state.audit.push('credential.issued');
+      return { credentialId: input.credentialId, subject: input.subject, status: 'active', statusVersion: 1,
+        auditReceipt: { receiptId: randomUUID(), integrityProof: 'signed-audit-receipt', createdAt: now / 1000 } };
     },
     async getCredentialStatus() {
       return { status: state.status, statusVersion: state.statusVersion };
@@ -46,31 +48,43 @@ function fixture(overrides = {}) {
     async createHolderChallenge(input) {
       const challenge = Buffer.from(randomUUID() + randomUUID()).toString('base64url');
       const challengeId = randomUUID();
-      state.challenges.set(challengeId, { challenge, credentialId: input.credentialId });
+      if (!input.allowedStatuses.includes(state.status) || input.expectedStatusVersion !== state.statusVersion) {
+        throw new Error('credential status changed');
+      }
+      state.challenges.set(challengeId, { challenge, credentialId: input.credentialId,
+        expectedStatusVersion: input.expectedStatusVersion, allowedStatuses: input.allowedStatuses });
       return { challengeId, challenge, expiresAt: Math.floor(now / 1000) + 120 };
     },
     async consumeHolderChallenge(input) {
       const stored = state.challenges.get(input.challengeId);
       if (!stored || stored.challenge !== input.challenge || stored.credentialId !== input.credentialId ||
+          stored.expectedStatusVersion !== input.expectedStatusVersion ||
+          !stored.allowedStatuses.includes(state.status) || state.statusVersion !== input.expectedStatusVersion ||
           state.consumed.has(input.challengeId)) return { consumed: false };
       state.consumed.add(input.challengeId);
-      return { consumed: true };
+      state.audit.push(input.auditEvent);
+      return { consumed: true,
+        auditReceipt: { receiptId: randomUUID(), integrityProof: 'signed-audit-receipt', createdAt: now / 1000 } };
     },
     async revokeCredential() {
       state.status = 'revoked';
       state.statusVersion += 1;
       state.revoked.push('credential');
-      return { status: 'revoked', statusVersion: state.statusVersion };
+      state.audit.push('credential.revoked');
+      return { status: 'revoked', statusVersion: state.statusVersion,
+        auditReceipt: { receiptId: randomUUID(), integrityProof: 'signed-audit-receipt', createdAt: now / 1000 } };
     },
     async recoverCredential(input) {
       state.status = 'active';
       state.statusVersion = 1;
+      state.audit.push('credential.recovered');
       return {
         credentialId: input.newCredentialId,
         subject: input.subject,
         status: 'active',
         statusVersion: 1,
         previousCredentialStatus: 'revoked',
+        auditReceipt: { receiptId: randomUUID(), integrityProof: 'signed-audit-receipt', createdAt: now / 1000 },
       };
     },
     async revokeAllSessions() { return { revoked: true }; },
@@ -79,11 +93,15 @@ function fixture(overrides = {}) {
       return { receiptId: randomUUID(), integrityProof: 'signed-audit-receipt', createdAt: now / 1000 };
     },
     async exportIdentity() {
-      return { exportId: randomUUID(), package: { format: 'portable-identity-export', data: {} }, createdAt: now / 1000 };
+      state.audit.push('identity.exported');
+      return { exportId: randomUUID(), package: { format: 'portable-identity-export', data: {} }, createdAt: now / 1000,
+        auditReceipt: { receiptId: randomUUID(), integrityProof: 'signed-audit-receipt', createdAt: now / 1000 } };
     },
     async deleteIdentity() {
       state.deleted = true;
-      return { deleted: true, deletedAt: now / 1000, retentionExceptions: [] };
+      state.audit.push('identity.deleted');
+      return { deleted: true, deletedAt: now / 1000, retentionExceptions: [],
+        auditReceipt: { receiptId: randomUUID(), integrityProof: 'signed-audit-receipt', createdAt: now / 1000 } };
     },
   };
   const proofingVerifier = {
