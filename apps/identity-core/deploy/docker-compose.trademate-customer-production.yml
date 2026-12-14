@@ -1,0 +1,139 @@
+services:
+  dii-db-egress:
+    image: ${DII_IMAGE:?Set DII_IMAGE to an immutable production image digest}
+    container_name: metadusk-dii-db-egress
+    command: ["node", "deploy/staging/trademate-db-egress-proxy.mjs"]
+    env_file:
+      - /etc/metadusk-dii/identity.env
+    environment:
+      AWS_REGION: eu-north-1
+      AWS_EC2_METADATA_DISABLED: "false"
+      AWS_USE_DUALSTACK_ENDPOINT: "true"
+      DII_EGRESS_BIND_HOST: 172.18.0.1
+      TRADEMATE_RDS_HOST: trademate-db.cnoaequa8k6z.eu-north-1.rds.amazonaws.com
+      TRADEMATE_RDS_PORT: "5432"
+      TRADEMATE_RDS_PROXY_PORT: "5432"
+      IDENTITY_KMS_STS_PROXY_PORT: "8443"
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 96
+    mem_limit: 256m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://172.18.0.1:8443/oidc/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    stop_grace_period: 10s
+
+  dii-email-egress:
+    image: ${DII_IMAGE:?Set DII_IMAGE to an immutable production image digest}
+    container_name: metadusk-dii-email-egress
+    command: ["node", "deploy/staging/email-egress-proxy.mjs"]
+    environment:
+      DII_EMAIL_EGRESS_BIND_HOST: 172.18.0.1
+      DII_EMAIL_EGRESS_PORT: "8080"
+      NODE_OPTIONS: --dns-result-order=ipv6first
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 96
+    mem_limit: 192m
+    cpus: 0.35
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://172.18.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    stop_grace_period: 10s
+
+  identity:
+    image: ${DII_IMAGE:?Set DII_IMAGE to an immutable production image digest}
+    container_name: metadusk-dii-identity
+    env_file:
+      - /etc/metadusk-dii/identity.env
+      - /etc/metadusk-dii/trademate-customer.env
+    environment:
+      NODE_ENV: production
+      IDENTITY_RUNTIME_PROFILE: delegated-production
+      IDENTITY_AUTHORITY: customer
+      IDENTITY_PERSISTENCE: memory
+      IDENTITY_AUTO_MIGRATE: "false"
+      IDENTITY_CUSTOMER_PROVIDER_MODULE: ""
+      IDENTITY_CUSTOMER_TENANT_ID: trademate-staging
+      IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: /app/adapters/trademate-customer-database-auth.mjs
+      IDENTITY_CUSTOMER_METADATA_STORE_MODULE: /app/src/trademate-postgres-metadata-store.mjs
+      IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: /app/src/trademate-postgres-rate-limiter.mjs
+      IDENTITY_SIGNING_KEY_PROVIDER_MODULE: builtin:aws-kms
+      IDENTITY_KMS_STS_PROXY_URL: http://dii-db-egress:8443/sts/AssumeRoleWithWebIdentity
+      IDENTITY_KMS_API_PROXY_URL: http://dii-db-egress:8443/kms
+      IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL: http://dii-db-egress:8443/oidc/sign
+      IDENTITY_AWS_WORKLOAD_ACCESS_KEYS_URL: http://dii-email-egress:8080/access/certs
+      IDENTITY_AWS_WORKLOAD_ISSUER: https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc
+      IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT: https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token
+      IDENTITY_EMAIL_RELAY_URL: http://dii-email-egress:8080/send
+      IDENTITY_ISSUER: https://metadusk-identity.metadusk.workers.dev
+      IDENTITY_TOKEN_AUDIENCES: trademate
+      AWS_REGION: eu-north-1
+      AWS_EC2_METADATA_DISABLED: "true"
+      AWS_USE_DUALSTACK_ENDPOINT: "true"
+      TRADEMATE_IDENTITY_PGSSLMODE: verify-full
+      TRADEMATE_IDENTITY_PGSSL_SERVERNAME: trademate-db.cnoaequa8k6z.eu-north-1.rds.amazonaws.com
+      TRADEMATE_IDENTITY_PGSSLROOTCERT: /etc/metadusk-dii/certs/rds-global-bundle.pem
+      IDENTITY_SELF_HOSTED_NETWORK_MODE: container
+      IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: "true"
+      HOST: 0.0.0.0
+      PORT: "8788"
+    extra_hosts:
+      - "dii-db-egress:172.18.0.1"
+      - "dii-email-egress:172.18.0.1"
+    ports:
+      - "${DII_BIND_ADDRESS:-10.82.7.98}:8788:8788"
+    volumes:
+      - /etc/metadusk-dii/certs/rds-global-bundle.pem:/etc/metadusk-dii/certs/rds-global-bundle.pem:ro
+    networks:
+      - dii
+    depends_on:
+      dii-db-egress:
+        condition: service_healthy
+      dii-email-egress:
+        condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,noexec,nosuid,nodev
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: 768m
+    cpus: 1.5
+    ulimits:
+      nofile:
+        soft: 4096
+        hard: 8192
+    healthcheck:
+      test: ["CMD", "node", "scripts/verify-self-hosted-health.mjs"]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 60s
+    stop_grace_period: 30s
+
+networks:
+  dii:
+    external: true
+    name: metadusk-dii-production
