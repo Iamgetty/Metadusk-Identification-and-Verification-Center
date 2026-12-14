@@ -1,43 +1,37 @@
-# DII standalone installation (database-free)
+# DII standalone installation (no connected database)
 
-This is the explicit standalone deployment profile. It installs DII without a customer database, customer OIDC provider, metadata API, Redis service or external distributed rate-limiter service. The runtime package supplies the identity core, in-memory repositories and a bounded process-local account-security limiter.
+**Status: not production-qualified. Do not deploy this profile to production.**
 
-## Important durability boundary
+Choice 1 remains a first-class DII product choice: no customer database and no Metadusk MIS are connected, and identification capability must equal the other storage choices. The current standalone runtime is only a development/qualification preview. It uses process-local identity, session and metadata state; it disables OAuth/OIDC token issuance and federation; and its process-local state is lost on restart. Those limitations do not redefine the product requirement. They are implementation gaps.
 
-Standalone mode is deliberately non-durable and single-instance:
+## Required implementation before production
 
-- Process restart, container replacement or host loss clears locally stored identities, sessions, application/client registrations, organisations, service identities, OAuth authorization state and revocation state.
-- Do not run multiple replicas, autoscaling, active-active failover or rolling replacement that temporarily runs two instances.
-- Do not use this mode where durable identity records, reliable revocation across restarts, audit retention, account recovery or high availability are requirements.
-- The local limiter is bounded and fails closed at capacity, but it is not distributed. Put DII behind a trusted network edge with abuse controls.
-- Email verification, password reset and other capabilities requiring an unconfigured delivery or durable-state provider must remain unavailable; do not simulate delivery or durable storage.
-- OAuth/OIDC token issuance and federation are disabled in standalone mode, so no signing provider is required. DII's local ephemeral key store is not exposed through JWKS or used to issue tokens. Durable modes enable managed signing.
+The no-database profile must complete the same identity and identification workflows as customer-database and MIS modes, including:
 
-If a customer needs durable identity state, choose the customer-owned PostgreSQL mode. MIS is a future mode only after its persistence contract and adapter conformance are complete.
+- identity registration, proofing/verification and authentication;
+- MFA enrollment, challenge, recovery and compromised-factor replacement;
+- identity/profile lifecycle, status, credential loss and recovery;
+- session expiry and revocation with secure cross-request semantics;
+- OAuth/OIDC authorization, consent, token validation and revocation where enabled;
+- privacy-governed audit/history, export and deletion;
+- tenant isolation, abuse controls, signing and key rotation.
 
-## Configure
+The implementation must use a documented portable-credential/cryptographic authority model. It must not use process memory as durable state or quietly add a DII-owned database, customer database connection, MIS, KV store, object store, cache or unapproved persistence vendor. Credential custody, account recovery, revocation and audit evidence must have explicit safe semantics. The same synthetic conformance suite must pass across all three modes.
 
-Copy `identity-standalone-production.env.example` to a protected runtime environment file. Set the issuer, token audiences and approved release ID. Do not configure a signing provider, signer shared secret or signing-key set for standalone mode: OAuth/OIDC token issuance, JWKS publication and federation are disabled. Keep the release approval flag false until the release has passed the normal review and the release owner has explicitly approved deployment.
+## Current safety behavior
 
-Required explicit acknowledgements:
+- Production startup with IDENTITY_RUNTIME_PROFILE=standalone fails closed with STANDALONE_PARITY_NOT_QUALIFIED.
+- The installation configuration generator refuses to create a standalone production environment file until parity is implemented and qualified.
+- Existing local/staging preview tests are not production qualification evidence.
+- Do not bypass these guards by changing the profile name, adding hidden persistence or setting a self-asserted qualification environment variable.
 
-- `IDENTITY_STANDALONE_NON_DURABLE_ACKNOWLEDGE=true`
-- `IDENTITY_STANDALONE_SINGLE_INSTANCE=true`
+## Qualification sequence
 
-The production preflight rejects database URLs, customer identity/metadata providers, external rate-limiter providers, missing acknowledgement and multi-instance configuration. It does not require a signer in standalone mode. It requires the normal production release approval gate and a healthy built-in bounded local limiter.
+1. Complete the no-database identity/credential, MFA/recovery, lifecycle, session/revocation and audit design.
+2. Implement portable credential and authenticator flows with signing and key rotation.
+3. Add fresh-process, multi-instance, replay, recovery, revocation, privacy and tenant-isolation tests.
+4. Run the shared identity/identification conformance suite against standalone, customer-owned PostgreSQL and MIS test environments.
+5. Complete independent security/privacy review and release qualification.
+6. Only then remove the production guard in a reviewed change backed by exact-head CI and test evidence.
 
-## Run and verify
-
-Use the normal immutable-image deployment process and private origin binding. The container must be restricted to one replica and exposed only through the intended trusted gateway/reverse proxy. Run:
-
-```bash
-npm run preflight
-npm test
-npm run smoke
-```
-
-The runtime logs a clear non-durable warning at startup. A successful health check proves the local limiter and runtime health checks are healthy; it does not prove data durability or multi-instance safety.
-
-## Switching modes
-
-Do not switch a live deployment from standalone to PostgreSQL or MIS by editing environment variables. Export/reconcile records where supported, apply the destination schema under its owner-controlled process, validate tenant and identity mapping, then perform a reviewed cutover. The standalone profile has no durable source of truth after its process exits.
+Choice 2 remains available through customer-owned database adapters after customer schema, TLS, least-privilege, RLS, checksum and recovery qualification. Choice 3 remains under development until MIS is production-ready. Neither is a dependency for completing Choice 1.
