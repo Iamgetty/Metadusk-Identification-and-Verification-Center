@@ -487,3 +487,11 @@ The owner confirmed that DII must launch with **both** delegated identity and fi
 - Added focused tests and `npm run conformance:storage-mode-evidence`.
 - Registration, proofing, identity lifecycle, session expiry, audit/history, privacy export and privacy deletion remain unmapped. Interactive OIDC output also needs a common run-ID/check-object envelope.
 - No provider, database, infrastructure or live identity processing was activated.
+
+
+## 2026-12-14 — OIDC conformance output standardization
+
+- Standardized the active OIDC authorization-code conformance runner output with a generated UUID run ID, runner contract version, top-level pass status and per-check objects.
+- Removed the synthetic tenant identifier from successful output and stopped echoing raw exception text on failure.
+- Added the OIDC runner to the evidence normalizer for OAuth/OIDC, session validation and revocation observations, plus a focused test.
+- OIDC conformance remains an explicitly approved interactive staging/test operation; this code change did not execute it or activate a provider.
