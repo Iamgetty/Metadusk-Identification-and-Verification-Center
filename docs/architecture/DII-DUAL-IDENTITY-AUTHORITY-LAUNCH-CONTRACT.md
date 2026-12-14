@@ -1,123 +1,101 @@
-# DII core architecture and launch contract
+# DII identity authority, storage and launch contract
 
-**Decision:** DII is built and launched as one platform with three core workstreams: delegated identity, first-party identity, and MIS persistence. These are the governing architecture pillars. Do not collapse them into database deployment options or treat one as a replacement for another.
+**Owner-approved decision — 2026-12-14 (supersedes conflicting earlier persistence requirements)**
 
-## 1. The three DII pillars
+DII is one identity infrastructure product. Identity authority, customer storage selection and service deployment are separate dimensions. DII itself is **zero-database**: it does not own, bundle, provision or require a DII-owned database.
 
-### 1.1 Delegated identity
+## 1. Identity authority is independent of storage
 
-DII integrates with a customer's existing identity authority or approved identity provider. The customer remains the authority for its users' accounts and identity lifecycle. DII supplies the integration, protocol endpoints, tenant isolation, token/session validation, and configured metadata/security services.
+DII supports two identity-authority models:
 
-### 1.2 First-party identity
+- **Delegated identity:** the customer or its chosen identity provider remains authoritative for customer accounts and lifecycle. DII supplies protocol, federation, validation and configured security services.
+- **First-party identity:** DII acts as identity authority for Metadusk identities and owns the Metadusk account lifecycle.
 
-DII is also an identity authority in its own right for Metadusk. Metadusk owns registration and identity lifecycle, password authentication, email verification, MFA and recovery, sessions, account status, applications, organisations, OAuth/OIDC state, revocation and audit events. This is a core DII capability, not a deferred or unrelated product.
+These authority models are not the three customer storage choices. Either authority model must use only the explicitly selected state authority and storage integrations. TradeMate is delegated identity and retains its own identity lifecycle.
 
-### 1.3 MIS persistence
+## 2. The three customer storage choices
 
-Metadusk MIS is DII's integrated persistence layer. The DII–MIS integration is a first-class workstream with its own contracts, adapters, data ownership, security boundaries, qualification and release gates. MIS persistence must not be represented as a customer database, and DII must not claim MIS is available until MIS itself is released and the integration is qualified.
+1. **DII standalone — no database connected.** No customer database and no MIS are connected. This is a first-class product choice, not a trial or reduced identification tier.
+2. **DII + customer-owned database.** The customer connects and controls its own database. DII supplies versioned adapters/contracts and read-only compatibility verification. The customer owns schema application, credentials, access policy, backup, retention and availability.
+3. **DII + Metadusk MIS.** The customer selects the separate Metadusk Information Storage facility. MIS is under development and is not currently a production option or a launch dependency for Choices 1 or 2.
 
-## 2. Persistence choices and ownership
+DII does not own the database in Choices 2 or 3. In Choice 1 there is no connected database or hidden DII-owned substitute.
 
-Persistence is a separate concern from identity authority. The three DII pillars above are not three database options. DII must preserve these supported persistence arrangements:
+## 3. Identification capability parity — mandatory acceptance invariant
 
-1. **Database-free DII:** DII can operate without a database for capabilities that do not require durable storage. The service must clearly declare capability limitations; it must never pretend volatile process memory is durable.
-2. **Customer-owned database:** A customer may connect its own database when it wants DII to use customer-controlled persistence. The customer owns the database, credentials, schema application, backups, retention, access policies and availability. DII supplies supported adapters and versioned schema contracts. TradeMate is the first customer integration and uses this arrangement with its existing PostgreSQL database.
-3. **MIS persistence:** DII can use Metadusk MIS as its persistence layer when the MIS integration is implemented, released and qualified. MIS is not a prerequisite for delegated identity or first-party identity to exist as DII capabilities.
+Storage choice must not reduce the identity or identification capability, verification quality, security policy or supported identity protocols available to a customer. The same functional acceptance suite must pass in all three modes for:
 
-Both delegated identity and first-party identity must be designed against the persistence boundary rather than hard-coded to one storage owner. For example, TradeMate's delegated identity integration uses TradeMate-owned PostgreSQL; Metadusk's first-party identity uses its separately governed persistence configuration; MIS persistence is the integrated Metadusk option.
+- identity registration and identity proofing/verification flows;
+- authentication and identity assertion validation;
+- MFA enrollment, challenge and recovery flows;
+- identity/profile lifecycle and status handling;
+- session creation, validation, expiry and revocation;
+- consent and OAuth/OIDC protocol state where those protocols are enabled;
+- audit/history evidence and privacy-governed export/deletion;
+- tenant isolation, abuse controls, signing and key rotation.
 
-No mode may silently substitute volatile memory for durable account, session, OAuth, revocation, MFA or rate-limit state. A capability that requires durable state must either use the explicitly configured persistence provider or fail safely. Customer migrations are customer-applied; DII verifies schema and compatibility read-only and never runs customer migrations automatically.
+The provider or storage mode may change where state is held and who is responsible for durability; it must not silently change verification methods, assurance levels, policy outcomes or API semantics. Capability discovery must report the selected mode and state guarantees explicitly. A mode is not production-qualified until the same synthetic conformance suite passes against it.
 
-## 3. TradeMate — first delegated-identity customer
+## 4. No-database state contract
 
-TradeMate is DII's first customer integration and demonstrates the customer-owned database arrangement:
+Choice 1 cannot use process-local memory as a substitute for durable identity, session, MFA, recovery, consent, revocation or audit state. It must not claim durable account history when no durable authority exists.
 
-- TradeMate connects its existing PostgreSQL database to DII through the supported customer database/provider contracts.
-- TradeMate retains ownership and control of its database, user records and delegated account lifecycle.
-- DII supplies identity infrastructure and protocol/security services; it does not create shadow Metadusk accounts or take over TradeMate password, MFA, recovery or deletion authority.
-- TradeMate's database is not the database for Metadusk first-party identities and is not a universal DII dependency.
-- This integration does not require MIS. MIS persistence remains its own DII workstream.
+A no-database installation must complete the full supported identification workflow using a qualified no-database design: customer-delegated authority outside DII where applicable, and/or portable user-held cryptographic credentials and authenticators with DII's managed signing/verification services. The design must specify how registration, authentication, MFA/recovery, credential status/revocation, session expiry, account lifecycle and audit evidence work without a connected database. Client-held credentials are not a DII database; however, their custody and recovery responsibilities must be explicit.
 
-## 4. Delegated identity launch
+No implementation may claim parity by silently adding an unapproved KV store, object store, cache, database, process-local map or external persistence vendor. If a required state transition cannot be made safely under the selected no-database design, the implementation must fail closed and the mode remains unqualified until the design is completed. Short-lived credentials, signed status assertions or customer-controlled authority may be used only with documented threat analysis and conformance tests proving the required security semantics.
 
-The existing `delegated-production` runtime is the delegated authority profile. It must retain strict OIDC/provider conformance, tenant binding, durable metadata/OAuth state, managed signing, distributed rate limiting, health checks, HTTPS, immutable artifacts and fail-closed startup.
+## 5. Customer-owned database contract
 
-Customer PostgreSQL support is bundled as optional DII adapters where the customer selects that installation mode. A customer must not have to build and operate a separate metadata API or rate-limiter service merely to use DII. External HTTP services remain explicit optional integrations, not universal prerequisites.
+- DII uses only the customer-selected adapter and versioned schema contract.
+- Customer migrations are customer-applied. DII may verify schema versions/checksums read-only; it must never auto-apply customer migrations.
+- Runtime access is least privilege, tenant-scoped and TLS-verified.
+- Customer-owned backups, retention, restore and availability remain the customer's responsibility.
+- DII must not create shadow Metadusk accounts or take over customer password, MFA, recovery or deletion authority in delegated mode.
 
-Delegated identity lifecycle remains with the customer provider. DII must not create Metadusk-owned shadow accounts or silently assume password, MFA, recovery or deletion authority.
+## 6. TradeMate — explicit Choice 2
 
-## 5. First-party DII authority launch
+TradeMate has selected **DII + TradeMate-owned PostgreSQL**:
 
-The first-party authority is a core launch capability, not an unrelated future product. It owns registration and identity lifecycle, password authentication, email verification, MFA/TOTP and recovery, sessions, account status, application/organisation identity, OAuth/OIDC state, token revocation and audit events.
+- DII integrates through the TradeMate customer PostgreSQL adapter and versioned schema contract.
+- TradeMate retains database ownership/control and customer identity/account lifecycle.
+- TradeMate does not use Choice 1 for this integration.
+- TradeMate does not use Choice 3; MIS is not yet production-ready.
+- TradeMate's database is not a DII-owned database and is not a universal DII dependency.
 
-The existing first-party PostgreSQL implementation and customer-owned PostgreSQL mode are useful foundations. However, current production startup only accepts `delegated-production` and `standalone`; first-party authority is currently validated as a staging profile. Therefore first-party production is not launch-ready until a dedicated release-gated production profile is implemented and tested.
+## 7. MIS contract
 
-Required first-party production profile:
-- Explicit `IDENTITY_RUNTIME_PROFILE=first-party-production`, `IDENTITY_AUTHORITY=metadusk`, `IDENTITY_PERSISTENCE=postgres`.
-- Customer-owned PostgreSQL is the supported initial durable authority for customer installations: `IDENTITY_DATABASE_OWNER=customer`, `IDENTITY_CUSTOMER_DATABASE_URL`, `IDENTITY_AUTO_MIGRATE=false`. The customer applies the published, versioned migration bundle; DII verifies the complete schema/checksum set read-only and never runs customer migrations.
-- Require least-privilege database-role verification, TLS certificate and hostname verification, supported PostgreSQL version, durable backups/restore and tested upgrade/rollback.
-- Require managed Ed25519 signing keys, distributed account-security rate limiting, first-party MFA encryption key custody and a health-checked email delivery provider. These must be bundled adapters or supported Metadusk-managed integrations; do not make customers build separate metadata APIs or rate-limit services.
-- Require durable, atomic cross-instance behaviour for session revocation, password-reset invalidation, single-use verification/recovery tokens, TOTP replay prevention, OAuth code redemption/refresh rotation, tenant isolation and deletion.
-- Require production release approval and release ID, protected secrets, non-root runtime, private origin, readiness checks and graceful shutdown.
-- Do not allow first-party production to start in memory mode or use a local ephemeral signing key, process-local rate limiter, or development/staging database configuration.
+MIS is a separate Metadusk storage facility, not a database owned by DII. Its adapter, security boundary, data ownership, retention, backup/restore, tenant isolation and production conformance must be completed before Choice 3 is offered. MIS is not required for Choice 1 or Choice 2.
 
-A first-party installation using DII-bundled customer-PostgreSQL adapters is still customer-owned data infrastructure. A future MIS adapter may be added only after its contract is qualified and MIS is released.
+## 8. Release and qualification gates
 
-## 6. Shared platform requirements
+A storage mode is production-ready only when all of the following are evidenced for that mode:
 
-Both authorities use one DII product and must share:
-- Tenant-scoped authorisation and strict tenant isolation.
-- Consistent organisation/application model and administration boundaries.
-- Versioned APIs and SDKs, stable error semantics and health/readiness contracts.
-- Structured, privacy-minimised audit events with no passwords, bearer tokens, MFA codes, secrets or credential hashes in logs.
-- Security controls: rate limiting, abuse protection, session revocation, key rotation, secure cookies/transport, CSRF protections where applicable, and dependency/security scanning.
-- Clear per-mode capability discovery. A disabled or unsupported capability must be reported explicitly, never simulated.
+1. The same identity/identification parity suite passes, including cross-instance and concurrency tests where applicable.
+2. No hidden or unapproved persistence is used; state ownership and durability guarantees are explicit.
+3. Registration, authentication, MFA/recovery, session lifecycle, revocation and audit/history semantics are tested end-to-end.
+4. Tenant isolation, privacy, deletion, abuse controls, signing and key rotation pass security tests.
+5. Backup/restore and disaster-recovery responsibilities are tested for modes that promise durable provider-side state; portable-credential recovery is tested for the no-database mode.
+6. Customer/provider conformance, operational readiness and independent security/privacy gates are accepted.
 
-The authority selector must not be treated as a persistence selector. For example, first-party authority can use customer-owned PostgreSQL; delegated authority can use a customer OIDC provider with DII-bundled PostgreSQL protocol state.
+A successful unit test or a memory-backed preview is not proof of production parity.
 
-## 7. Launch sequence and gates
+## 9. Current implementation and deployment status
 
-### Gate A — shared platform acceptance
-- Exact-head CI and integration suites green.
-- Independent security/code review, no unresolved Critical/High findings.
-- API/SDK contracts and tenant-isolation tests accepted.
-- Privacy, retention, deletion and incident-response ownership accepted.
+The repository currently contains database-free delegated runtime tests and a first-party ephemeral preview, but those tests do not establish full production parity. The current first-party PostgreSQL implementation is not evidence that DII may require a DII-owned database; it must be adapted to the selected customer storage mode or replaced by a qualified zero-database design.
 
-### Gate B — delegated production
-- Exact delegated production profile and all required adapters qualified against approved synthetic/customer test providers.
-- Immutable image published and deployed only after explicit release approval.
-- Dedicated DII tunnel/origin readiness and end-to-end OIDC, signing, metadata, revocation and rate-limit checks.
-- Controlled delegated pilot with explicit customer consent and rollback.
+As of the latest verified deployment snapshot (2026-12-14):
 
-### Gate C — first-party production
-- Implement and test the separate first-party production preflight/startup profile.
-- Qualify customer-owned PostgreSQL role grants, migrations, TLS, backup/restore and rollback.
-- Run real PostgreSQL integration/concurrency tests for MFA, recovery, sessions, password reset, email verification, OAuth/OIDC and deletion.
-- Qualify managed signing, email delivery and distributed rate limiting end-to-end.
-- Deploy a separate first-party pilot tenant only after explicit approval; verify signup, login, MFA, recovery, session revocation and tenant isolation.
+- PR #229 is merged; the delegated and first-party code paths exist, but the storage-mode parity invariant has not yet been qualified.
+- TradeMate's restricted-role PostgreSQL TLS login, schema/checksum/RLS and synthetic account-security qualification remain outstanding.
+- The dedicated DII ECR repository contained zero production images; the DII application container was not deployed.
+- The dedicated DII tunnel was inactive and the DII Worker still targeted the old shared tunnel. No cutover is authorized by this contract.
+- MIS adapter and production-equivalent conformance remain outstanding.
+- The exact-main CI run 49346844897 was in progress at the last recorded check; do not claim it passed without a fresh result for the current head.
 
-### Gate D — general availability
-- Both Gate B and Gate C accepted.
-- Operations SLOs, alerting, incident response, on-call ownership, disaster recovery and support documentation ready.
-- Pricing, billing and commercial entitlement authority separately approved. Plan selection alone never grants paid entitlements.
-- Controlled launch authorization is explicit.
+## 10. Change control and infrastructure boundaries
 
-## 8. Current verified gaps — 2026-12-14
+This contract does not authorize production AWS/Cloudflare changes, image publication, tunnel activation, route changes, provider activation, customer database connections or live identity processing. Each gated production action requires the applicable explicit approval.
 
-The implementation and production deployment are separate states. The following reflects the latest repository and live AWS/Cloudflare evidence:
+Keep the MTS VPC, MTS Worker/binding, MTS routing and MTS service untouched. Do not retire the old shared VPC while TradeMate RDS peering or MTS still depends on it. Preserve existing shared Cloudflare Worker hostnames and bindings until the DII-only origin is healthy and an approved cutover is executed.
 
-- PR #229 is merged. Merge commit: `e9e74126c9a5b328f7afbcfc38ae568a4b711899`.
-- The latest main documentation commit `6f0a281e54c8bbb1d1e0c5832e9c502bafc775ce` has a successful exact-commit Verification Platform CI run `49345756904`; its Identity Core, PostgreSQL integration, first-party Compose validation, SDK, secret/dependency/SBOM and release-gate jobs passed. This is automated CI evidence, not production deployment evidence.
-- The dedicated DII EC2 host is running in its own VPC and the DII VPC has zero NAT gateways. The separate MTS VPC and MTS Cloudflare service/binding remain out of scope and unchanged.
-- The DII production ECR repository currently contains zero images. No DII production application container is deployed.
-- The dedicated DII production tunnel exists but is inactive. The DII Worker service still targets the old shared tunnel; it must not be switched until the DII origin is healthy. MTS routing must remain unchanged.
-- **Delegated identity / TradeMate:** TradeMate staging PostgreSQL is available and reachable from the DII host. The restricted-role TLS login, schema/checksum/RLS checks and synthetic account-security qualification have not yet been completed. TradeMate remains the first delegated customer and owns its database and account lifecycle.
-- **First-party identity:** the dedicated first-party production runtime profile, separate KMS signing role and active/next Ed25519 keys are implemented/provisioned. A separate first-party PostgreSQL database and restricted credentials are still missing. The attempted private RDS creation was rejected by the AWS account's Free Tier backup-retention restriction. Do not reuse TradeMate's database or weaken backup protection to bypass the restriction.
-- **MIS persistence:** the versioned DII↔MIS integration contract exists, but the adapter and production-equivalent MIS conformance are not yet implemented/qualified. MIS remains a first-class DII workstream, not a prerequisite for database-free DII or customer-database deployments.
-- The old shared VPC cannot be retired while TradeMate's RDS peering route and the MTS service still depend on it. Do not touch MTS to accelerate DII launch.
-
-**Launch disposition:** DII is not yet live. A complete production launch of both identity authorities is blocked by the empty ECR repository, inactive dedicated DII tunnel, incomplete TradeMate database qualification, and missing separate first-party PostgreSQL. MIS-backed persistence is not production-ready until its adapter and qualification are complete.
-
-## 9. Change control
-
-This contract records the owner's decision to launch both authority models. It does not authorize merging, publishing images, changing AWS/Cloudflare resources, creating secrets, activating providers, connecting customer databases, enabling routes or processing live identity data. Each production change still requires explicit release approval.
+This contract supersedes earlier wording that makes first-party PostgreSQL universally mandatory, describes database-free operation as limited to non-durable/basic capabilities, or treats MIS as a prerequisite for DII identity functionality.
