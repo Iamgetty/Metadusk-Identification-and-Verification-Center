@@ -15,6 +15,8 @@ export function createTradeMateDbEgressProxy({ env = process.env, fetchImpl = gl
   const rdsHost = required(env.TRADEMATE_RDS_HOST, 'TRADEMATE_RDS_HOST');
   const rdsPort = Number(env.TRADEMATE_RDS_PORT || '5432');
   const roleArn = required(env.IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN, 'IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN');
+  const tradeMateSecretReaderRoleArn = env.TRADEMATE_CUSTOMER_SECRET_READER_ROLE_ARN || '';
+  const allowedWebIdentityRoleArns = new Set([roleArn, tradeMateSecretReaderRoleArn].filter(Boolean));
   const issuer = required(env.IDENTITY_AWS_WORKLOAD_ISSUER, 'IDENTITY_AWS_WORKLOAD_ISSUER');
   const databasePort = Number(env.TRADEMATE_RDS_PROXY_PORT || '5432');
   const stsPort = Number(env.IDENTITY_KMS_STS_PROXY_PORT || '8443');
@@ -401,7 +403,7 @@ export function createTradeMateDbEgressProxy({ env = process.env, fetchImpl = gl
       const parts = token.split('.');
       if (form.get('Action') !== 'AssumeRoleWithWebIdentity' ||
           form.get('Version') !== '2011-06-15' ||
-          form.get('RoleArn') !== roleArn ||
+          !allowedWebIdentityRoleArns.has(form.get('RoleArn')) ||
           form.get('RoleSessionName') !== 'metadusk-dii-kms-signer' ||
           form.get('DurationSeconds') !== '900' ||
           parts.length !== 3 || token.length > 8192) {
