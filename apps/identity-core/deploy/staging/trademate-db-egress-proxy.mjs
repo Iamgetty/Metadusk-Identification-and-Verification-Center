@@ -23,7 +23,6 @@ export function createTradeMateDbEgressProxy({ env = process.env, fetchImpl = gl
   const awsSuffix = region.startsWith('cn-') ? 'amazonaws.com.cn' : 'amazonaws.com';
   const kmsHost = dualStack && !region.startsWith('cn-') ? 'kms.' + region + '.api.aws' : 'kms.' + region + '.' + awsSuffix;
   const stsHost = dualStack && !region.startsWith('cn-') ? 'sts.' + region + '.api.aws' : 'sts.' + region + '.' + awsSuffix;
-  const secretsManagerHost = dualStack && !region.startsWith('cn-') ? 'secretsmanager.' + region + '.api.aws' : 'secretsmanager.' + region + '.' + awsSuffix;
   const workloadKmsKeyId = env.IDENTITY_AWS_WORKLOAD_KMS_KEY_ID || '';
   const workloadKid = env.IDENTITY_AWS_WORKLOAD_KMS_KID || '';
   const MAX_OIDC_BODY = 12 * 1024;
@@ -260,68 +259,6 @@ export function createTradeMateDbEgressProxy({ env = process.env, fetchImpl = gl
       } catch {
         if (!response.headersSent) response.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         response.end('{"error":"workload_signing_unavailable"}');
-      }
-      return;
-    }
-    if (request.method === 'POST' && request.url === '/secretsmanager') {
-      const authorization = String(request.headers.authorization || '');
-      const signedHeadersExpected = 'content-type;host;x-amz-content-sha256;x-amz-date;x-amz-security-token;x-amz-target';
-      const authMatch = authorization.match(/^AWS4-HMAC-SHA256 Credential=([A-Z0-9]+)\/(\d{8})\/([a-z0-9-]+)\/secretsmanager\/aws4_request, SignedHeaders=([a-z0-9;-]+), Signature=([a-f0-9]{64})$/);
-      const amzDate = String(request.headers['x-amz-date'] || '');
-      const dateMatch = amzDate.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/);
-      const target = String(request.headers['x-amz-target'] || '');
-      const contentType = String(request.headers['content-type'] || '').toLowerCase();
-      const securityToken = String(request.headers['x-amz-security-token'] || '');
-      if (!authMatch || authMatch[3] !== region || authMatch[4] !== signedHeadersExpected ||
-          !dateMatch || authMatch[2] !== amzDate.slice(0, 8) || target !== 'secretsmanager.GetSecretValue' ||
-          !contentType.startsWith('application/x-amz-json-1.1') || securityToken.length < 10 || securityToken.length > 8192) {
-        response.writeHead(403, { 'cache-control': 'no-store' }); response.end(); return;
-      }
-      const requestTime = Date.UTC(Number(dateMatch[1]), Number(dateMatch[2]) - 1, Number(dateMatch[3]),
-        Number(dateMatch[4]), Number(dateMatch[5]), Number(dateMatch[6]));
-      if (!Number.isFinite(requestTime) || Math.abs(Date.now() - requestTime) > 300_000) {
-        response.writeHead(403, { 'cache-control': 'no-store' }); response.end(); return;
-      }
-      const chunks = []; let length = 0;
-      try {
-        for await (const chunk of request) {
-          length += chunk.length;
-          if (length > 16 * 1024) { response.writeHead(413, { 'cache-control': 'no-store' }); response.end(); return; }
-          chunks.push(chunk);
-        }
-        const raw = Buffer.concat(chunks).toString('utf8');
-        const body = JSON.parse(raw);
-        if (!body || Object.keys(body).length !== 1 || body.SecretId !== 'trademate/staging/dii-identity') {
-          response.writeHead(403, { 'cache-control': 'no-store' }); response.end(); return;
-        }
-        const payloadHash = sha256(raw);
-        if (String(request.headers['x-amz-content-sha256'] || '') !== payloadHash) {
-          response.writeHead(403, { 'cache-control': 'no-store' }); response.end(); return;
-        }
-        const upstream = await fetchImpl('https://' + secretsManagerHost + '/', {
-          method: 'POST',
-          headers: {
-            authorization: authorization,
-            'content-type': request.headers['content-type'],
-            'x-amz-date': amzDate,
-            'x-amz-target': target,
-            'x-amz-content-sha256': payloadHash,
-            'x-amz-security-token': securityToken,
-          },
-          body: raw,
-          signal: AbortSignal.timeout(8000),
-          redirect: 'error',
-        });
-        const upstreamBody = await upstream.text();
-        if (upstreamBody.length > 64 * 1024) throw new Error('Secrets Manager response is too large.');
-        response.writeHead(upstream.status, {
-          'content-type': upstream.headers.get('content-type') || 'application/x-amz-json-1.1',
-          'cache-control': 'no-store',
-        });
-        response.end(upstreamBody);
-      } catch {
-        if (!response.headersSent) response.writeHead(502, { 'cache-control': 'no-store' });
-        response.end();
       }
       return;
     }
