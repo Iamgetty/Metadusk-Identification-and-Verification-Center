@@ -495,3 +495,10 @@ The owner confirmed that DII must launch with **both** delegated identity and fi
 - Removed the synthetic tenant identifier from successful output and stopped echoing raw exception text on failure.
 - Added the OIDC runner to the evidence normalizer for OAuth/OIDC, session validation and revocation observations, plus a focused test.
 - OIDC conformance remains an explicitly approved interactive staging/test operation; this code change did not execute it or activate a provider.
+
+
+## 2026-12-14 — delegated registration authority check
+
+- Extended the customer identity-provider conformance runner to call the delegated adapter's registration method using synthetic-only values and require the explicit `IDENTITY_REGISTRATION_DELEGATED` / HTTP 409 boundary response.
+- This verifies that delegated DII does not create shadow customer accounts. It is not a positive first-party registration test and is not treated as a generic registration pass in the storage-mode evidence normalizer.
+- Added the check to the runner's test fixture and recognized its report ID. No account was created and no external provider was called.
