@@ -27,7 +27,8 @@
     "qualify:vpc-cutover": "node deploy/scripts/qualify-dii-vpc-cutover.mjs",
     "plans": "node scripts/installation-plan-selector.mjs",
     "configure:plan": "node scripts/installation-config-generator.mjs",
-    "qualify:first-party-production": "node scripts/qualify-first-party-production.mjs"
+    "qualify:first-party-production": "node scripts/qualify-first-party-production.mjs",
+    "conformance:storage-mode-contract": "node --test test/storage-mode-conformance.test.mjs"
   },
   "optionalDependencies": {
     "pg": "8.23.1"
