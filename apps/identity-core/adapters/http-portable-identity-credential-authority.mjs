@@ -1,6 +1,7 @@
 import {
   PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION,
   PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_OPERATIONS,
+  PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES,
 } from '../src/portable-identity-credential-authority-contract.mjs';
 
 function configuration(env) {
@@ -92,7 +93,12 @@ export function createHttpPortableIdentityCredentialAuthority({
 
   const provider = {
     contractVersion: PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION,
-    guarantees: Object.freeze({}),
+    // These are the guarantees the adapter requires from a conformant server.
+    // healthCheck verifies the server's live declarations; the conformance
+    // runner must still prove them before production qualification.
+    guarantees: Object.freeze(Object.fromEntries(
+      PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES.map(name => [name, true]),
+    )),
   };
   for (const operation of PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_OPERATIONS) {
     if (operation === 'healthCheck') continue;
@@ -102,7 +108,8 @@ export function createHttpPortableIdentityCredentialAuthority({
     try {
       const result = await call('healthCheck', { tenantId });
       return Boolean(result && result.status === 'ready' &&
-        result.contractVersion === PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION);
+        result.contractVersion === PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION &&
+        PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES.every(name => result.guarantees?.[name] === true));
     } catch { return false; }
   };
   provider.close = async () => {};

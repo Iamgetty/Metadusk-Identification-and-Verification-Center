@@ -32,7 +32,8 @@ test('implements every authority operation over bounded no-redirect HTTPS reques
     env,
     fetchImpl: async (url, options) => {
       calls.push({ url: String(url), options });
-      return response({ status: 'ready', contractVersion: PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION });
+      return response({ status: 'ready', contractVersion: PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION,
+        guarantees: Object.fromEntries(PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES.map(name => [name, true])) });
     },
   });
   assert.equal(authority.contractVersion, PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION);
