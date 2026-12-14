@@ -12,7 +12,6 @@ test('first-party production accepts only an explicitly customer-owned PostgreSQ
   assert.deepEqual(result, {
     profile: 'first-party-production',
     authority: 'metadusk',
-    storageMode: 'customer-database',
     databaseOwner: 'customer',
     diiOwnsDatabase: false,
   });
@@ -59,7 +58,7 @@ test('delegated production requires customer authority and does not claim a DII 
     authority: 'customer',
     persistenceMode: 'memory',
   });
-  assert.equal(result.storageMode, 'standalone-no-database');
+  assert.equal(result.databaseOwner, null);
   assert.equal(result.diiOwnsDatabase, false);
 });
 
