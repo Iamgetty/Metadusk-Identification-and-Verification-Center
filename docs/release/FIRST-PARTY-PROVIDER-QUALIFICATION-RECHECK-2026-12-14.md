@@ -38,13 +38,17 @@ The current first-party production preflight and environment template now requir
 
 **Status: PARTIALLY CONFIGURED — live authentication and delivery are NOT VERIFIED.**
 
-Read-only Cloudflare inspection found the `metadusk-dii-email-relay` Worker and the expected secret names `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`, and `RESEND_API_KEY`. Secret values were not read. Its non-secret `DII_OIDC_ISSUER` binding is currently `https://metadusk-identity.metadusk.workers.dev/aws-email-oidc`.
+Read-only Cloudflare inspection found the `metadusk-dii-email-relay` Worker and secret bindings named `CF_ACCESS_CLIENT_ID`, `CF_ACCESS_CLIENT_SECRET`, and `RESEND_API_KEY`. Secret values were not read. The current Worker source references `RESEND_API_KEY` but does not reference the two `CF_ACCESS_*` secrets; treat those as unused/legacy bindings pending owner confirmation, and do not delete or rotate them in this read-only task. Its non-secret `DII_OIDC_ISSUER` binding is currently `https://metadusk-identity.metadusk.workers.dev/aws-email-oidc`.
 
 An Access application named **Metadusk DII AWS workload token endpoint** exists for `dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token`; its policy is service-token-only. AWS has an OIDC provider registered for `dii-aws-oidc.trademate.cfd/aws-email-oidc`. The live Cloudflare Tunnel configuration intentionally separates these hosts: discovery/JWKS paths are routed on the issuer hostname, while the token endpoint path is routed on the token hostname with Access required. Both routes point to `http://metadusk-dii-identity:8788`. DII preflight was found to incorrectly require a shared origin; that restriction has now been removed and covered by a regression test. The remaining live gate is to prove actual Access assertion validation and AWS STS role assumption using the approved first-party production role and keys.
 
 
 
 **Issuer mismatch requiring correction:** the AWS IAM OIDC provider is registered for `https://dii-aws-oidc.trademate.cfd/aws-email-oidc`, while the relay Worker currently verifies against the `metadusk-identity.metadusk.workers.dev` issuer above. The DII `createAwsWorkloadOidc` adapter uses one issuer for both AWS STS identity tokens and email-relay assertions. Therefore the DII runtime issuer, AWS IAM OIDC provider trust, and relay Worker's `DII_OIDC_ISSUER` must be aligned to the same canonical issuer before either AWS STS federation or relay assertion validation can pass. Do not change the Worker variable or IAM provider as part of this read-only task; select and approve the canonical issuer, then update the three sides together under change control.
+
+
+
+The relay Worker source validates the DII assertion's exact issuer, audience, subject, purpose, time bounds and signature against the JWKS at `DII_OIDC_ISSUER`; therefore the issuer mismatch above is a functional blocker, not just a naming difference.
 
 The presence of Worker bindings and Access policy metadata does not prove that service-token authentication, issuer/JWKS validation, AWS STS federation, relay authorization, or Resend delivery succeeds. No email was sent. The live qualification harness will call the authenticated relay provider health endpoint without sending an email.
 
