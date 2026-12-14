@@ -33,6 +33,13 @@ MIVC is the parent platform and engineering domain for Metadusk's identity, veri
 
 ## Core architecture
 
+DII has three governing pillars: **delegated identity**, **first-party identity**, and **MIS persistence**. These are core workstreams, not database deployment options. Delegated identity lets a customer retain its identity authority; first-party identity lets Metadusk DII own and manage Metadusk identities; MIS persistence integrates DII with Metadusk MIS as its persistence layer.
+
+Persistence remains independent of identity authority: DII can operate database-free for capabilities that do not require durable state, customers may connect a database they own and control, and DII may use MIS when that integration is released and qualified. TradeMate is the first delegated-identity customer and connects its existing customer-owned PostgreSQL database. TradeMate's database is not Metadusk's first-party identity database and is not a universal DII dependency.
+
+See [the DII core architecture and launch contract](docs/architecture/DII-DUAL-IDENTITY-AUTHORITY-LAUNCH-CONTRACT.md) for the governing boundaries and launch requirements.
+
+
 Metadusk Identity is the Digital Identity Infrastructure (DII) service within MIVC. DII supports database-free operation and optional customer-owned database integration. A customer's choice to connect its own database does not make a database a DII prerequisite and does not create a Metadusk-owned database requirement.
 
 - **Database-free / delegated mode:** DII integrates with customer-owned identity, session and metadata authorities through explicit provider contracts. DII does not require a database for this mode.
@@ -264,6 +271,6 @@ The five additional service directories are structural workspaces only; implemen
 - [Architecture and service boundaries](architecture/mivc-architecture-and-service-boundaries.md)
 - [Service and capability register](governance/service-capability-register.md)
 
-All service domains remain headless and API-first, with explicit contracts and provider-neutral integration boundaries. Customer-installed mode remains database-free and stateless, with no hidden persistence of customer identities, credentials, sessions, MFA secrets or tokens. The centrally operated Metadusk identity authority is a separate operating context and may use approved durable infrastructure.
+All service domains remain headless and API-first, with explicit contracts and provider-neutral integration boundaries. DII supports database-free operation where capabilities permit it, customer-owned database persistence, and the planned MIS persistence integration. Identity authority and persistence are independent: delegated and first-party identity must each use only the explicitly configured persistence boundary, with no hidden process-local fallback for durable state.
 
 A service directory marked planned is not a claim that the service is implemented. Do not merge or deploy without explicit approval.
