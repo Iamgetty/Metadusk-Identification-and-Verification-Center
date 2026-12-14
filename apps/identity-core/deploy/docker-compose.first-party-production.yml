@@ -1,3 +1,4 @@
+# DII first-party authority service; requires its own customer-owned PostgreSQL and approved secrets.
 services:
   identity-first-party:
     image: ${DII_IMAGE:?Set DII_IMAGE to an immutable production image digest}
