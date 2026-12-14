@@ -24,6 +24,14 @@ Do not enable automatic migration. `IDENTITY_AUTO_MIGRATE=false` is mandatory.
 ## Required production dependencies
 
 - **Signing:** `builtin:aws-kms`, using pre-provisioned, enabled Ed25519 KMS keys. The runtime role receives only the required signing and public-key inspection permissions. Configure active and verification key IDs and keep signing keys in the approved tenant namespace.
+
+### AWS KMS key policy and rotation
+
+- Provision Ed25519 signing keys with `KeySpec=ECC_NIST_EDWARDS25519`, `KeyUsage=SIGN_VERIFY` and `Enabled=true`. Configure each key by its key ARN or key UUID; alias paths are not accepted as signing key IDs.
+- Apply these exact resource tags to every active, next and retained verification key: `metadusk:tenant-id=<IDENTITY_KMS_TENANT_ID>`, `metadusk:key-namespace=<IDENTITY_KMS_KEY_NAMESPACE>` and `metadusk:purpose=identity-signing`. Startup rejects keys outside that tenant/namespace/purpose.
+- Scope the DII runtime role to `kms:DescribeKey`, `kms:GetPublicKey`, `kms:ListResourceTags` and `kms:Sign` on the explicitly configured key ARNs only. Do not grant key creation, key-policy mutation, disablement or deletion permissions to the runtime.
+- For rotation, provision and tag the next key first. Add both old and next key IDs to `IDENTITY_KMS_VERIFY_KEY_IDS`, set `IDENTITY_KMS_NEXT_KEY_ID`, and qualify signing/JWKS behavior before the approved rollout changes `IDENTITY_KMS_ACTIVE_KEY_ID` to the new key. Keep the old key in the verification set until every token signed with it has expired plus the configured verification grace period; only then remove it in a later controlled release. Never delete an old key while any valid token may still reference it.
+- The KMS adapter validates key type, state, tenant tags, namespace tags and purpose tags, and supports pre-provisioned key rotation. CI exercises the adapter with synthetic keys; it does not replace AWS account/IAM/key-policy qualification.
 - **Rate limiting:** `builtin:postgres`, using the runtime's injected customer database pool. Configure a tenant-bound HMAC key; no process-local fallback is permitted.
 - **MFA:** provide a 32-byte base64url encryption key through an owner-only secret file. Do not commit or log it.
 - **Email:** `builtin:cloudflare-relay`, with a health-checked relay and the DII AWS workload OIDC signing configuration. Email delivery is required for verification and account recovery.
