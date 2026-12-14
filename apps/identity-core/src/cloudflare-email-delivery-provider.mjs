@@ -42,7 +42,7 @@ export function createEmailDeliveryProvider({ env = process.env, fetchImpl = glo
       idempotencyKey
     });
     const bodySha256 = createHash('sha256').update(requestBody).digest('hex');
-    const assertion = oidc.signRelayAssertion(purpose, bodySha256);
+    const assertion = await oidc.signRelayAssertion(purpose, bodySha256);
     const response = await fetchImpl(endpoint, {
       method: 'POST',
       headers: { authorization: 'Bearer ' + assertion, 'content-type': 'application/json' },
@@ -59,7 +59,7 @@ export function createEmailDeliveryProvider({ env = process.env, fetchImpl = glo
     sendEmailVerification: payload => send(payload, 'email_verification'),
     async healthCheck() {
       try {
-        const assertion = oidc.signRelayAssertion('email_provider_check');
+        const assertion = await oidc.signRelayAssertion('email_provider_check');
         const response = await fetchImpl(endpoint.replace(/\/send$/, '/health/provider'), {
           headers: { authorization: 'Bearer ' + assertion },
           signal: AbortSignal.timeout(10000),
