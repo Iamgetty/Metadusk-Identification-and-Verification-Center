@@ -129,9 +129,6 @@ async function issued(fx) {
 test('issues a signed portable holder-bound credential without storing private key material', async () => {
   const fx = fixture();
   const result = await issued(fx);
-  const claims = fx.service.createHolderChallenge
-    ? fx.state?.claims
-    : null;
   assert.equal(typeof result.credential, 'string');
   assert.equal(result.subject, subject);
   assert.equal(fx.state.registered.length, 1);
@@ -185,9 +182,25 @@ test('rejects revoked credentials before accepting holder proof', async () => {
 test('revocation invalidates credentials and all sessions and emits an audit receipt', async () => {
   const fx = fixture();
   const issuedCredential = await issued(fx);
-  const result = await fx.service.revokeCredential({
+  await assert.rejects(() => fx.service.revokeCredential({
+    credential: issuedCredential.credential,
     tenantId,
-    credentialId: issuedCredential.credentialId,
+    reason: 'user-request',
+    idempotencyKey: 'revoke-test-123456',
+  }), { code: 'PORTABLE_CHALLENGE_INVALID' });
+  const challenge = await fx.service.createHolderChallenge({
+    credential: issuedCredential.credential,
+    tenantId,
+    purpose: 'sensitive-operation',
+  });
+  const result = await fx.service.revokeCredential({
+    credential: issuedCredential.credential,
+    tenantId,
+    challengeId: challenge.challengeId,
+    challenge: challenge.challenge,
+    assertion: { type: 'synthetic-webauthn-assertion' },
+    expectedOrigin: 'https://client.example.test',
+    expectedRpId: 'example.test',
     reason: 'user-request',
     idempotencyKey: 'revoke-test-123456',
   });
@@ -199,10 +212,12 @@ test('revocation invalidates credentials and all sessions and emits an audit rec
 test('recovery requires fresh proofing and atomically replaces the previous holder key', async () => {
   const fx = fixture();
   const oldCredential = await issued(fx);
+  const recoveryPair = generateKeyPairSync('ed25519');
+  const recoveryJwk = recoveryPair.publicKey.export({ format: 'jwk' });
   const recovered = await fx.service.recoverCredential({
     previousCredential: oldCredential.credential,
     proofingReference,
-    newHolderPublicJwk: fx.holderPublicJwk,
+    newHolderPublicJwk: recoveryJwk,
     idempotencyKey: 'recover-test-123456',
   });
   assert.notEqual(recovered.credentialId, oldCredential.credentialId);
@@ -213,15 +228,40 @@ test('recovery requires fresh proofing and atomically replaces the previous hold
 test('privacy export and deletion are delegated and produce audit receipts', async () => {
   const fx = fixture();
   const issuedCredential = await issued(fx);
-  const exported = await fx.service.exportIdentity({
+  await assert.rejects(() => fx.service.exportIdentity({
     credential: issuedCredential.credential,
     tenantId,
     idempotencyKey: 'export-test-123456',
+  }), { code: 'PORTABLE_CHALLENGE_INVALID' });
+  const exportChallenge = await fx.service.createHolderChallenge({
+    credential: issuedCredential.credential,
+    tenantId,
+    purpose: 'sensitive-operation',
+  });
+  const exported = await fx.service.exportIdentity({
+    credential: issuedCredential.credential,
+    tenantId,
+    challengeId: exportChallenge.challengeId,
+    challenge: exportChallenge.challenge,
+    assertion: { type: 'synthetic-webauthn-assertion' },
+    expectedOrigin: 'https://client.example.test',
+    expectedRpId: 'example.test',
+    idempotencyKey: 'export-test-123456',
   });
   assert.equal(exported.package.format, 'portable-identity-export');
+  const deleteChallenge = await fx.service.createHolderChallenge({
+    credential: issuedCredential.credential,
+    tenantId,
+    purpose: 'sensitive-operation',
+  });
   const deleted = await fx.service.deleteIdentity({
     credential: issuedCredential.credential,
     tenantId,
+    challengeId: deleteChallenge.challengeId,
+    challenge: deleteChallenge.challenge,
+    assertion: { type: 'synthetic-webauthn-assertion' },
+    expectedOrigin: 'https://client.example.test',
+    expectedRpId: 'example.test',
     idempotencyKey: 'delete-test-123456',
   });
   assert.equal(deleted.deleted, true);
