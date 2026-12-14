@@ -55,6 +55,19 @@ test('maps the DII metadata contract to the MCS MIS HTTPS API without local fall
   assert.equal(calls[1].options.headers['cache-control'], 'no-store');
 });
 
+test('rejects authentication secrets and credential verifiers before sending them to MIS', async () => {
+  let requests = 0;
+  const provider = createMisCustomerMetadataStore({
+    tenantId, env,
+    fetchImpl: async () => { requests += 1; return jsonResponse({ tenantId, result: true }); },
+  });
+  await assert.rejects(() => provider.applications.create({
+    name: 'Synthetic client', type: 'confidential',
+    secretHash: 'sha256:synthetic-verifier',
+  }, { tenantId }), /separate approved secret provider/);
+  assert.equal(requests, 0, 'credential verifier must never leave DII for MIS');
+});
+
 test('rejects tenant mismatch and unhealthy MIS rather than falling back', async () => {
   const provider = createMisCustomerMetadataStore({
     tenantId,
