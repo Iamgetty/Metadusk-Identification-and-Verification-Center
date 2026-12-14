@@ -4,6 +4,12 @@
 **Effective:** 2026-12-06  
 **Purpose:** Make database requirements explicit per API capability so optional customer database integration is never confused with a DII-wide prerequisite.
 
+## Storage-mode parity requirement
+
+The API matrix below describes the current authority and state-provider boundaries; it does not grant permission to downgrade capabilities in a storage mode. DII's three customer storage choices are: (1) standalone with no connected database, (2) customer-owned database, and (3) Metadusk MIS when released. All three must pass the same identity/identification capability and assurance suite. Storage changes state custody and durability responsibility only.
+
+The no-database mode is not qualified for full parity merely because delegated identity can call a customer authority or because a local preview can register an in-memory identity. The first-party ephemeral preview explicitly lacks durable MFA and does not establish production-grade recovery, revocation or audit/history. See [DII storage-mode parity and state contract](DII-STORAGE-MODE-PARITY-AND-STATE-CONTRACT.md). TradeMate explicitly selects Choice 2 with TradeMate-owned PostgreSQL.
+
 ## 1. Operating modes
 
 | Mode | Identity/session authority | Metadata/OAuth authority | Database requirement |
