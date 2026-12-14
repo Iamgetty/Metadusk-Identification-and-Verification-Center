@@ -6,6 +6,7 @@ import { createTradeMateDbEgressProxy, TRADEMATE_DB_EGRESS_IDLE_TIMEOUT_MS } fro
 
 const roleArn = 'arn:aws:iam::661406600284:role/MetaduskDIIProductionKmsSigningRole';
 const secretReaderRoleArn = 'arn:aws:iam::661406600284:role/MetaduskDIIProductionTradeMateCustomerSecretReaderRole';
+const firstPartyRoleArn = 'arn:aws:iam::661406600284:role/MetaduskDIIProductionFirstPartyKmsSigningRole';
 const issuer = 'https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc';
 function token(overrides = {}) {
   const now = Math.floor(Date.now() / 1000);
@@ -30,6 +31,7 @@ async function withProxy(t, fetchImpl, run, envOverrides = {}) {
       DII_EGRESS_BIND_HOST: '127.0.0.1',
       IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN: roleArn,
       TRADEMATE_CUSTOMER_SECRET_READER_ROLE_ARN: secretReaderRoleArn,
+      IDENTITY_FIRST_PARTY_KMS_WEB_IDENTITY_ROLE_ARN: firstPartyRoleArn,
       IDENTITY_AWS_WORKLOAD_ISSUER: issuer,
       IDENTITY_KMS_ALLOWED_KEY_IDS: 'synthetic-key-a,synthetic-key-b',
       ...envOverrides,
@@ -168,6 +170,33 @@ test('DII egress proxy allows only the dedicated TradeMate customer secret-reade
     });
     assert.equal(response.status, 200);
     assert.equal(new URLSearchParams(call.options.body).get('RoleArn'), secretReaderRoleArn);
+    assert.equal(call.url, 'https://sts.eu-north-1.api.aws/');
+  }, { AWS_USE_DUALSTACK_ENDPOINT: 'true' });
+});
+
+test('DII egress proxy allows the separately scoped first-party KMS signing role', async t => {
+  let call;
+  await withProxy(t, async (url, options) => {
+    call = { url: String(url), options };
+    return new Response('<AssumeRoleWithWebIdentityResponse>ok</AssumeRoleWithWebIdentityResponse>', {
+      status: 200, headers: { 'content-type': 'text/xml' },
+    });
+  }, async base => {
+    const body = new URLSearchParams({
+      Action: 'AssumeRoleWithWebIdentity',
+      Version: '2011-06-15',
+      RoleArn: firstPartyRoleArn,
+      RoleSessionName: 'metadusk-dii-kms-signer',
+      DurationSeconds: '900',
+      WebIdentityToken: token(),
+    });
+    const response = await fetch(base + '/sts/AssumeRoleWithWebIdentity', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    });
+    assert.equal(response.status, 200);
+    assert.equal(new URLSearchParams(call.options.body).get('RoleArn'), firstPartyRoleArn);
     assert.equal(call.url, 'https://sts.eu-north-1.api.aws/');
   }, { AWS_USE_DUALSTACK_ENDPOINT: 'true' });
 });
