@@ -18,6 +18,7 @@ test('metadata and OAuth state operations are tenant-scoped and use hashed proto
   await writeFile(caPath, '-----BEGIN CERTIFICATE-----\\nTEST\\n-----END CERTIFICATE-----\\n');
   class FakePool {
     static instance;
+    static healthAvailable = true;
     constructor(options) { this.options = options; this.calls = []; FakePool.instance = this; }
     async query(sql, values = []) {
       if (values.length > 0 && !/\$\d+/.test(sql)) throw new Error('bind message supplies parameters but query has no placeholders');
@@ -25,7 +26,7 @@ test('metadata and OAuth state operations are tenant-scoped and use hashed proto
       if (sql.includes('consume') || sql.includes('DELETE FROM trademate_private.customer_identity_oauth_pending')) {
         return { rowCount: 1, rows: [{ payload: { identityId: 'mdi_ext_subject', clientId: 'mdi_app_test' } }] };
       }
-      if (sql.includes('to_regclass')) return { rowCount: 1, rows: [{ available: true }] };
+      if (sql.includes('customer_identity_tenant_access')) return { rowCount: 1, rows: [{ available: FakePool.healthAvailable }] };
       if (sql.includes('RETURNING payload')) return { rowCount: 1, rows: [{ payload: { identityId: 'mdi_ext_subject' } }] };
       return { rowCount: 1, rows: [] };
     }
@@ -103,9 +104,31 @@ test('metadata and OAuth state operations are tenant-scoped and use hashed proto
     assert.equal(typeof revokeIssued.values[3], 'number', 'consent revocation must bind the expiry cutoff after the tenant and identity keys');
     assert.ok(cleanupCalls.every(call => call.values[0] === 'trademate-sandbox'), 'expiry cleanup must remain tenant-scoped');
     assert.equal(await store.healthCheck(), true);
-    const readinessQuery = FakePool.instance.calls.find(call => call.sql.includes('to_regclass'));
+    const readinessQuery = FakePool.instance.calls.find(call => call.sql.includes('customer_identity_tenant_access'));
     assert.match(readinessQuery.sql, /\$1::text IS NOT NULL/);
     assert.deepEqual(readinessQuery.values, ['trademate-sandbox']);
+    assert.match(readinessQuery.sql, /relrowsecurity/);
+    assert.match(readinessQuery.sql, /customer_identity_tenant_isolation/);
+    assert.match(readinessQuery.sql, /checksum ~ '\^\[0-9a-f\]\{64\}\
+    for (const table of [
+      'customer_identity_metadata',
+      'customer_identity_oauth_consents',
+      'customer_identity_oauth_pending',
+      'customer_identity_oauth_codes',
+      'customer_identity_oauth_revoked',
+      'customer_identity_oauth_issued',
+    ]) {
+      assert.ok(readinessQuery.sql.includes(table), 'readiness must verify ' + table);
+    }
+    await store.close();
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
+/);
+    FakePool.healthAvailable = false;
+    assert.equal(await store.healthCheck(), false, 'missing restricted-role/RLS/schema qualification must fail readiness');
+    FakePool.healthAvailable = true;
     for (const table of [
       'customer_identity_metadata',
       'customer_identity_oauth_consents',
