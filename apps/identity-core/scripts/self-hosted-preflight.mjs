@@ -1,6 +1,6 @@
 import { Buffer } from 'node:buffer';
 import { accessSync, constants, lstatSync, statSync } from 'node:fs';
-import { validateDurableStagingEnvironment } from '../src/staging-durability.mjs';
+import { loadMfaEncryptionKey, validateDurableStagingEnvironment } from '../src/staging-durability.mjs';
 import { dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -338,7 +338,6 @@ function validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerU
   const decodedHmac = typeof hmac === 'string' ? Buffer.from(hmac, 'base64url') : Buffer.alloc(0);
   if (decodedHmac.length !== 32 || decodedHmac.toString('base64url') !== hmac) errors.push('IDENTITY_RATE_LIMIT_HMAC_KEY must be a canonical 32-byte base64url key.');
   try {
-    const { loadMfaEncryptionKey } = await import('../src/staging-durability.mjs');
     loadMfaEncryptionKey(env).fill(0);
   } catch { errors.push('A protected canonical 32-byte MFA encryption key or owner-only key file is required.'); }
   try {
