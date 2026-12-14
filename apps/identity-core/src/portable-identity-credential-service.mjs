@@ -288,14 +288,17 @@ export function createPortableIdentityCredentialService({
     }
     let proofValid = false;
     try {
-      proofValid = await holderProofVerifier.verifyAssertion({
+      const proofResult = await holderProofVerifier.verifyAssertion({
         assertion,
         challenge,
         credentialPublicJwk: claims.cnf.jwk,
         expectedOrigin,
         expectedRpId,
         requireUserVerification: true,
-      }) === true;
+      });
+      proofValid = proofResult === true || proofResult?.verified === true;
+      if (proofValid && proofResult !== true &&
+          (!Number.isInteger(proofResult.signCount) || proofResult.signCount < 0)) proofValid = false;
     } catch {
       proofValid = false;
     }
@@ -312,6 +315,7 @@ export function createPortableIdentityCredentialService({
         expectedStatusVersion: claims.status_version,
         allowedStatuses,
         auditEvent,
+        authenticatorSignCount: proofResult === true ? null : proofResult.signCount,
         idempotencyKey: randomUUID(),
       });
     } catch {

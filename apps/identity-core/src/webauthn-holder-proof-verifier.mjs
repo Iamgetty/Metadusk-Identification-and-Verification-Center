@@ -65,7 +65,7 @@ export function createWebAuthnHolderProofVerifier() {
         const userVerified = (flags & 0x04) !== 0;
         if (!userPresent || (requireUserVerification && !userVerified)) throw invalid();
         // Reject reserved flag bits and attested-credential data in an assertion.
-        if ((flags & 0x22) !== 0) throw invalid();
+        if ((flags & 0x62) !== 0) throw invalid();
         const signCount = authenticatorData.readUInt32BE(33);
         const clientDataHash = createHash('sha256').update(clientDataJSON).digest();
         const signedBytes = Buffer.concat([authenticatorData, clientDataHash]);
