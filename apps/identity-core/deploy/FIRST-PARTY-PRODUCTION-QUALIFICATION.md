@@ -1,0 +1,75 @@
+# First-party DII production qualification
+
+**Status:** Qualification tooling implemented; live customer/provider evidence is pending. This procedure is read-only with respect to customer schema and AWS key lifecycle. It does not publish an image, change Cloudflare, change IAM, deploy a Worker, or approve production release.
+
+## 1. Customer PostgreSQL CA, hostname and schema
+
+Provide the customer-owned database endpoint using the restricted DII runtime role. Mount the issuing CA chain at an absolute, non-writable path and set:
+
+- `IDENTITY_CUSTOMER_DATABASE_URL`: customer PostgreSQL connection URL. Do not put it in tickets or logs.
+- `IDENTITY_POSTGRES_SSL_CA_FILE`: mounted CA PEM path.
+- `IDENTITY_POSTGRES_SSL_SERVERNAME`: exact DNS SAN hostname expected in the server certificate.
+
+The live qualification command establishes a TLS-verified PostgreSQL connection, checks PostgreSQL 14+, confirms the connected database/runtime role, calls the least-privilege role verifier, checks the complete ordered migration ledger and SHA-256 checksums without applying SQL, and checks RLS coverage for tenant-scoped tables. A successful TLS connection verifies the chain and hostname; it does not establish the customer's broader network or backup posture.
+
+Before running, customer DBA must confirm the migration bundle has already been applied through customer change control using a separate migration role. The DII runtime does not apply migrations. No credentials or CA material should be committed.
+
+## 2. AWS KMS effective IAM and key policy
+
+Provision two customer/Metadusk-approved Ed25519 KMS keys (active and next/verification overlap) in the configured region. Each key must be enabled, `ECC_NIST_EDWARDS25519`, `SIGN_VERIFY`, and tagged with:
+
+- `metadusk:tenant-id` = configured DII tenant
+- `metadusk:key-namespace` = configured DII namespace
+- `metadusk:purpose` = `identity-signing`
+
+Configure temporary workload credentials (no long-lived access keys), role trust, key policy and IAM policy. The runtime qualification exercises the actual AWS API operations: `DescribeKey`, `GetPublicKey`, `ListResourceTags`, `Sign`, and `DescribeKey` health check. It verifies a synthetic Ed25519 signature locally. Thus an AWS success demonstrates effective permission through both IAM and the KMS key policy for the role used in that run. It does not create, rotate, disable or delete keys.
+
+Capture the assumed role ARN, account, region, key ARNs, CloudTrail event IDs and policy revision in the restricted evidence record. Do not paste credentials or signed assertions into the PR.
+
+## 3. Cloudflare workload identity and email relay
+
+Configure the DII workload signing key as a protected owner-only file, the canonical issuer `https://<approved-host>/aws-email-oidc`, token endpoint `https://<same-approved-host>/aws-email-oidc/token`, and a dedicated audience. Configure AWS role trust for the exact issuer, audience and subject `metadusk-dii-email-relay`; restrict it to the DII email-delivery workload. Configure the Cloudflare Access application/audience and relay provider secrets out of band.
+
+The live check validates the Cloudflare Access JWT signature and audience using the configured Access JWKS, checks DII workload OIDC health, and calls the authenticated relay `/health/provider` endpoint. It does not send a customer email. After health qualification, a separately approved controlled test may send to an internal test mailbox using synthetic account data; record message/provider IDs without recipient tokens.
+
+The issuer and token endpoint must share the approved host. The production environment must use the deployed customer-approved values; example domains are not production evidence.
+
+## 4. Run the live qualification
+
+From the release checkout on the intended DII host, with production profile variables injected from the approved secret manager:
+
+```bash
+cd apps/identity-core
+npm run qualify:first-party-production
+```
+
+The command prints only check IDs, pass/fail and safe descriptions. Provider errors and secrets are suppressed. A failed check exits non-zero. Preserve the JSON output as a restricted evidence artifact and record the exact commit, runtime version, host identity, timestamp and change ticket alongside it.
+
+Expected checks:
+- `customer-postgres-connectivity`
+- `customer-postgres-runtime-role`
+- `customer-postgres-schema-checksums`
+- `customer-postgres-rls`
+- `aws-kms-iam-key-policy`
+- `cloudflare-workload-oidc`
+- `cloudflare-email-relay-provider`
+
+The command requires `IDENTITY_PRODUCTION_RELEASE_APPROVED=false`; qualification is deliberately separate from release approval.
+
+## 5. Backup/restore and independent review
+
+The customer owns database backups, PITR/WAL, replication, RTO/RPO, secret recovery and restore authorization. Run the customer disaster-recovery procedure in an isolated environment with synthetic identities and non-production keys. Evidence must include:
+- backup integrity and encryption verification;
+- restore from a declared recovery point and measured RTO/RPO;
+- schema/migration checksum and role/grant verification after restore;
+- reconciliation of session, OAuth, federation and account revocations so restore cannot resurrect credentials;
+- KMS access recovery and key/JWKS overlap verification;
+- rate-limiter and email provider recovery;
+- fail-closed behavior when revocation state or signing keys are unavailable;
+- dual approval and an incident/change record.
+
+An independent security reviewer must assess threat model, identity lifecycle, OAuth/OIDC, MFA/recovery, database privileges/RLS, tenant isolation, key custody/rotation, workload federation, logging/privacy, incident response and recovery evidence. Track findings with severity, owner, remediation commit and retest evidence. Critical/high findings block release. Metadusk cannot self-certify an independent review.
+
+## 6. Current disposition
+
+The executable live qualification harness is present. No customer database endpoint/CA/hostname, AWS workload role/key policy, or Cloudflare production relay credentials were supplied to this repository task, so no live external provider check is claimed as passed. Backup/restore exercises and independent assessment require the customer's authorized environment and an independent reviewer. Do not mark these gates complete based on mocked CI tests.
