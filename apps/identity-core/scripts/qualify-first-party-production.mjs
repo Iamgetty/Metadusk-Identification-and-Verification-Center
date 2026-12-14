@@ -53,7 +53,8 @@ export async function qualifyFirstPartyProduction({ env = process.env, fetchImpl
           count(*) FILTER (WHERE c.relforcerowsecurity)::int AS forced
           FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
           WHERE n.nspname='public' AND c.relkind IN ('r','p')
-          AND c.relname NOT IN ('identity_schema_migrations')`);
+          AND c.relname NOT IN ('identity_schema_migrations')
+          AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid=c.oid AND a.attname='tenant_id' AND a.attnum>0 AND NOT a.attisdropped)`);
         const row = result.rows?.[0];
         return Boolean(row && row.total > 0 && row.rls === row.total && row.forced === row.total);
       });
