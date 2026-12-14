@@ -11,7 +11,7 @@ export const DII_STORAGE_MODES = Object.freeze([
 ]);
 const CAPABILITY_KEYS = Object.freeze([
   'identity.registration', 'identity.proofing', 'identity.authentication',
-  'identity.lifecycle', 'mfa.enrollment', 'mfa.challenge', 'mfa.recovery',
+  'identity.lifecycle', 'mfa.enrollment', 'mfa.challenge', 'mfa.recovery', 'account.recovery',
   'sessions.validation', 'sessions.revocation', 'oauth.oidc', 'audit.history',
   'privacy.export', 'privacy.deletion', 'tenant.isolation',
   'abuse.rate-limiting', 'signing', 'signing.key-rotation',
@@ -35,6 +35,7 @@ export function createRuntimeCapabilityDocument({
     'mfa.enrollment': services.mfaEnrollment === true,
     'mfa.challenge': services.mfaChallenge === true,
     'mfa.recovery': services.mfaRecovery === true,
+    'account.recovery': services.accountRecovery === true,
     'sessions.validation': services.sessionValidation === true,
     'sessions.revocation': services.sessionRevocation === true,
     'oauth.oidc': services.oidc === true,
