@@ -176,3 +176,16 @@ This section supersedes the older inventory statements above where later live ev
 5. **Shared VPC retirement:** the old shared VPC is still a live dependency for the TradeMate RDS peering path and the MTS VPC Service's old shared tunnel target. It cannot safely be deleted while either dependency remains. Because MTS is explicitly out of scope, do not migrate or alter its service; keep the old shared VPC until its remaining customer/MTS dependencies are separately moved and approved.
 
 No live identity account was created, no email was sent, no production image was published, no DII tunnel was activated, no DII VPC Service or DNS route was switched, and no MTS resource was changed.
+
+
+## 10. First-party database preparation and AWS account restriction — 2026-12-14
+
+- Prepared a separate DII first-party database network boundary without touching TradeMate or MTS:
+  - RDS subnet group: `metadusk-dii-first-party-private`, containing DII private subnets `subnet-07c038b441fa7ae4b` (eu-north-1a) and `subnet-01156d5ea16f4b43c` (eu-north-1b).
+  - Database security group: `sg-04d97f73b1412a6e9`; inbound TCP 5432 only from DII host egress group `sg-0895e667055ea935d`; no egress rules.
+  - DII host egress group now allows TCP 5432 to this database security group, in addition to its existing TradeMate staging CIDR rule.
+- Added a separate first-party runtime Compose file: `apps/identity-core/deploy/docker-compose.first-party-production.yml`. It runs the first-party authority on private host port 8789, uses the first-party KMS role/keys, shares only the DII egress proxies, mounts the PostgreSQL CA and MFA key read-only, and has a separate `/etc/metadusk-dii/first-party.env`. It is not started because the first-party DB and its restricted credentials are not yet provisioned.
+- The existing DII EC2 host is `t3.small` (2 vCPU, 2 GiB RAM). The delegated runtime and proxy memory limits were reduced to leave capacity for a separate 512 MiB first-party runtime without resizing the instance. This remains an initial single-host pilot footprint, not a high-availability deployment.
+- Attempted to create `metadusk-dii-first-party-db` in the DII VPC as PostgreSQL 18.1, `db.t4g.micro`, 20 GiB gp3, encrypted, private, managed master secret, deletion protection and 7-day automated backups. AWS rejected the create request with `FreeTierRestrictionError`: the account's current free-tier restriction does not permit the requested 7-day backup retention. No DB instance was created and no lower backup-retention setting was tried.
+- Do not weaken first-party identity backup protection to bypass this restriction. First-party production now needs either an existing separate customer-owned PostgreSQL endpoint with its CA/SAN and restricted migration/runtime roles, or an AWS account upgrade/authorization that permits the private RDS instance with the required backup policy.
+- TradeMate's `trademate` database remains delegated-customer-only. It is not the first-party Metadusk identity database. No MTS resource was changed.
