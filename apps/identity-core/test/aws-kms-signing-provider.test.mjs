@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, createPublicKey, sign, verify } from 'node:crypto';
 import { createAwsKmsSigningKeyProvider, createKmsRestClient, createSigningKeyProvider } from '../src/aws-kms-signing-provider.mjs';
+import { ManagedEd25519SigningKeyStore } from '../src/managed-signing-key-store.mjs';
 
 function staticTestEnv(overrides = {}) {
   return {
@@ -87,6 +88,23 @@ test('AWS KMS signer verifies tenant-tagged Ed25519 keys, signs JWT inputs and r
   await provider.close();
   assert.equal(await provider.healthCheck(), false);
   assert.throws(() => provider.getActiveKey(), /closed/);
+});
+
+test('managed signing store accepts AWS KMS key ARNs and verifies signatures through the production adapter', async () => {
+  const fixture = mockKmsClient();
+  const provider = await createAwsKmsSigningKeyProvider({ env: fixture.env, client: fixture.client });
+  const store = new ManagedEd25519SigningKeyStore(provider);
+  const token = await store.signClaims({ iss: 'https://identity.example.test', sub: 'synthetic-dii-test' });
+  assert.equal(store.verifyToken(token)?.sub, 'synthetic-dii-test');
+  assert.equal(store.jwks().keys.length, 2);
+  const activeKid = store.getActiveKey?.()?.kid;
+  assert.equal(activeKid, undefined, 'managed signer does not expose private provider internals');
+  await store.rotate();
+  const rotatedToken = await store.signClaims({ iss: 'https://identity.example.test', sub: 'after-kms-rotation' });
+  assert.equal(store.verifyToken(rotatedToken)?.sub, 'after-kms-rotation');
+  assert.equal(store.verifyToken(token)?.sub, 'synthetic-dii-test',
+    'the prior public key remains published so existing tokens can still be verified');
+  await store.close();
 });
 
 test('AWS KMS signer rejects keys outside the configured tenant and namespace tags', async () => {
