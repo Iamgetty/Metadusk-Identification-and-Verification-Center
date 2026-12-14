@@ -102,7 +102,7 @@ export function createPortableIdentityCredentialService({
     if (!result || result.verified !== true ||
         typeof result.subject !== 'string' || !SUBJECT.test(result.subject) ||
         typeof result.assuranceLevel !== 'string' || !/^[A-Za-z0-9._:-]{1,64}$/.test(result.assuranceLevel) ||
-        !Number.isFinite(result.verifiedAt)) {
+        result.tenantId !== tenantId || !Number.isFinite(result.verifiedAt)) {
       throw fail('The external proofing result is not verified or does not meet the credential contract.',
         'PORTABLE_PROOFING_NOT_VERIFIED');
     }
@@ -164,23 +164,6 @@ export function createPortableIdentityCredentialService({
     return status;
   }
 
-  async function appendAudit({ tenantId, credentialId, eventType, idempotencyKey, occurredAt }) {
-    let receipt;
-    try {
-      receipt = await authority.appendAuditEvent({
-        tenantId, credentialId, eventType, idempotencyKey, occurredAt,
-      });
-    } catch {
-      throw fail('The external append-only audit authority is unavailable.',
-        'PORTABLE_AUDIT_UNAVAILABLE');
-    }
-    if (!validReceipt(receipt)) {
-      throw fail('The audit authority did not return an integrity-protected receipt.',
-        'PORTABLE_AUDIT_RECEIPT_INVALID');
-    }
-    return receipt;
-  }
-
   async function signCredential({
     tenantId, subject, credentialId, holderJwk, proofingReference,
     assuranceLevel, verifiedAt, statusVersion,
@@ -231,7 +214,8 @@ export function createPortableIdentityCredentialService({
       });
       if (!record || record.credentialId !== credentialId ||
           record.subject !== proofing.subject || record.status !== 'active' ||
-          !Number.isInteger(record.statusVersion) || record.statusVersion < 1) {
+          !Number.isInteger(record.statusVersion) || record.statusVersion < 1 ||
+          !validReceipt(record.auditReceipt)) {
         throw fail('Credential authority returned an invalid registration result.',
           'PORTABLE_CREDENTIAL_REGISTRATION_INVALID');
       }
@@ -240,16 +224,12 @@ export function createPortableIdentityCredentialService({
         proofingReference, assuranceLevel: proofing.assuranceLevel,
         verifiedAt: proofing.verifiedAt, statusVersion: record.statusVersion,
       });
-      const auditReceipt = await appendAudit({
-        tenantId, credentialId, eventType: 'credential.issued',
-        idempotencyKey: idempotencyKey + ':audit', occurredAt: nowSeconds(),
-      });
       return Object.freeze({
         credential,
         credentialId,
         subject: proofing.subject,
         expiresAt: nowSeconds() + credentialTtlSeconds,
-        auditReceipt,
+        auditReceipt: record.auditReceipt,
       });
     } catch (error) {
       if (error?.code?.startsWith('PORTABLE_')) throw error;
@@ -271,6 +251,8 @@ export function createPortableIdentityCredentialService({
         credentialId: claims.credential_id,
         audience,
         purpose,
+        expectedStatusVersion: claims.status_version,
+        allowedStatuses: purpose === 'sensitive-operation' ? ['active', 'suspended'] : ['active'],
         idempotencyKey: randomUUID(),
       });
     } catch {
@@ -327,6 +309,9 @@ export function createPortableIdentityCredentialService({
         credentialId: claims.credential_id,
         challengeId,
         challenge,
+        expectedStatusVersion: claims.status_version,
+        allowedStatuses,
+        auditEvent,
         idempotencyKey: randomUUID(),
       });
     } catch {
@@ -337,13 +322,11 @@ export function createPortableIdentityCredentialService({
       throw fail('Holder challenge was already consumed, expired or mismatched.',
         'PORTABLE_CHALLENGE_REPLAY');
     }
-    return appendAudit({
-      tenantId: claims.tenant_id,
-      credentialId: claims.credential_id,
-      eventType: auditEvent,
-      idempotencyKey: randomUUID(),
-      occurredAt: nowSeconds(),
-    });
+    if (!validReceipt(consumed.auditReceipt)) {
+      throw fail('Challenge consumption did not return its atomic audit receipt.',
+        'PORTABLE_AUDIT_RECEIPT_INVALID');
+    }
+    return consumed.auditReceipt;
   }
 
   async function verifyPresentation({
@@ -353,6 +336,7 @@ export function createPortableIdentityCredentialService({
     const auditReceipt = await proveHolder({
       claims, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
       allowedStatuses: ['active'],
+      auditEvent: 'credential.presented',
     });
     return Object.freeze({
       subject: claims.sub,
@@ -375,7 +359,7 @@ export function createPortableIdentityCredentialService({
         typeof reason !== 'string' || !/^[A-Za-z0-9._:-]{1,64}$/.test(reason)) {
       throw fail('Credential revocation request is invalid.', 'PORTABLE_REVOCATION_REQUEST_INVALID');
     }
-    await proveHolder({
+    const proofAuditReceipt = await proveHolder({
       claims, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
       allowedStatuses: ['active', 'suspended'],
       auditEvent: 'credential.revocation-authorized',
@@ -383,7 +367,8 @@ export function createPortableIdentityCredentialService({
     let result;
     try {
       result = await authority.revokeCredential({ tenantId, credentialId, reason, idempotencyKey });
-      if (!result || result.status !== 'revoked' || !Number.isInteger(result.statusVersion)) {
+      if (!result || result.status !== 'revoked' || !Number.isInteger(result.statusVersion) ||
+          !validReceipt(result.auditReceipt)) {
         throw new Error('invalid revocation result');
       }
       const sessions = await authority.revokeAllSessions({
@@ -394,11 +379,12 @@ export function createPortableIdentityCredentialService({
       throw fail('Credential revocation or session invalidation did not complete.',
         'PORTABLE_REVOCATION_FAILED');
     }
-    const auditReceipt = await appendAudit({
-      tenantId, credentialId, eventType: 'credential.revoked',
-      idempotencyKey: idempotencyKey + ':audit', occurredAt: nowSeconds(),
+    return Object.freeze({
+      status: 'revoked',
+      statusVersion: result.statusVersion,
+      proofAuditReceipt,
+      auditReceipt: result.auditReceipt,
     });
-    return Object.freeze({ status: 'revoked', statusVersion: result.statusVersion, auditReceipt });
   }
 
   async function recoverCredential({
@@ -440,7 +426,8 @@ export function createPortableIdentityCredentialService({
       if (!recovered || recovered.credentialId !== newCredentialId ||
           recovered.subject !== previous.sub || recovered.status !== 'active' ||
           recovered.previousCredentialStatus !== 'revoked' ||
-          !Number.isInteger(recovered.statusVersion) || recovered.statusVersion < 1) {
+          !Number.isInteger(recovered.statusVersion) || recovered.statusVersion < 1 ||
+          !validReceipt(recovered.auditReceipt)) {
         throw new Error('invalid recovery result');
       }
       const sessions = await authority.revokeAllSessions({
@@ -463,14 +450,11 @@ export function createPortableIdentityCredentialService({
       verifiedAt: proofing.verifiedAt,
       statusVersion: recovered.statusVersion,
     });
-    const auditReceipt = await appendAudit({
-      tenantId: previous.tenant_id,
+    return Object.freeze({
+      credential,
       credentialId: newCredentialId,
-      eventType: 'credential.recovered',
-      idempotencyKey: idempotencyKey + ':audit',
-      occurredAt: nowSeconds(),
+      auditReceipt: recovered.auditReceipt,
     });
-    return Object.freeze({ credential, credentialId: newCredentialId, auditReceipt });
   }
 
   async function exportIdentity({
@@ -481,7 +465,7 @@ export function createPortableIdentityCredentialService({
     if (!validIdempotencyKey(idempotencyKey)) {
       throw fail('A stable idempotency key is required.', 'PORTABLE_IDEMPOTENCY_KEY_INVALID');
     }
-    await proveHolder({
+    const proofAuditReceipt = await proveHolder({
       claims, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
       allowedStatuses: ['active', 'suspended'],
       auditEvent: 'identity.export-authorized',
@@ -498,17 +482,10 @@ export function createPortableIdentityCredentialService({
       throw fail('The external privacy-export authority is unavailable.', 'PORTABLE_EXPORT_FAILED');
     }
     if (!exported || typeof exported.exportId !== 'string' || !exported.package ||
-        !Number.isFinite(exported.createdAt)) {
+        !Number.isFinite(exported.createdAt) || !validReceipt(exported.auditReceipt)) {
       throw fail('The external privacy-export authority returned an invalid package.', 'PORTABLE_EXPORT_INVALID');
     }
-    const auditReceipt = await appendAudit({
-      tenantId: claims.tenant_id,
-      credentialId: claims.credential_id,
-      eventType: 'identity.exported',
-      idempotencyKey: idempotencyKey + ':audit',
-      occurredAt: nowSeconds(),
-    });
-    return Object.freeze({ ...exported, auditReceipt });
+    return Object.freeze({ ...exported, proofAuditReceipt });
   }
 
   async function deleteIdentity({
@@ -519,7 +496,7 @@ export function createPortableIdentityCredentialService({
     if (!validIdempotencyKey(idempotencyKey)) {
       throw fail('A stable idempotency key is required.', 'PORTABLE_IDEMPOTENCY_KEY_INVALID');
     }
-    await proveHolder({
+    const proofAuditReceipt = await proveHolder({
       claims, challengeId, challenge, assertion, expectedOrigin, expectedRpId,
       allowedStatuses: ['active', 'suspended'],
       auditEvent: 'identity.delete-authorized',
@@ -532,7 +509,8 @@ export function createPortableIdentityCredentialService({
         credentialId: claims.credential_id,
         idempotencyKey,
       });
-      if (!deletion || deletion.deleted !== true || !Number.isFinite(deletion.deletedAt)) {
+      if (!deletion || deletion.deleted !== true || !Number.isFinite(deletion.deletedAt) ||
+          !validReceipt(deletion.auditReceipt)) {
         throw new Error('invalid deletion receipt');
       }
       const sessions = await authority.revokeAllSessions({
@@ -545,14 +523,7 @@ export function createPortableIdentityCredentialService({
       throw fail('Identity deletion and session revocation did not complete.',
         'PORTABLE_DELETION_FAILED');
     }
-    const auditReceipt = await appendAudit({
-      tenantId: claims.tenant_id,
-      credentialId: claims.credential_id,
-      eventType: 'identity.deleted',
-      idempotencyKey: idempotencyKey + ':audit',
-      occurredAt: nowSeconds(),
-    });
-    return Object.freeze({ ...deletion, auditReceipt });
+    return Object.freeze({ ...deletion, proofAuditReceipt });
   }
 
   return Object.freeze({
