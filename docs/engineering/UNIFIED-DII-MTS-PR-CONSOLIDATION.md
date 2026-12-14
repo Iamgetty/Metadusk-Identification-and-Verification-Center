@@ -728,3 +728,10 @@ Remaining Gate 2 work: run metadata and signing commands against actual customer
 - Six-cell evaluation requires six cell objects created by the executor in the same process; copied/hand-authored reports are rejected. This is an in-process integrity guard, not cryptographic provenance.
 - Added focused tests and `conformance:storage-mode-cell` package command. Exact-head CI is pending; no live provider, customer database, MIS endpoint, infrastructure or production identity data was touched.
 - Remaining follow-up: wire existing provider runners to real standalone/customer-owned/MIS authority adapters, add first-party and standalone/MIS runner implementations, fill unmapped capability checks, and add signed CI provenance verification.
+
+
+### Exact-head CI correction — storage-mode cell runner
+
+- First CI execution at `d9d8958bb5285ed542cd302f2da7084f5a400158` exposed one incorrect assertion in the new test: the evaluator reports a present-but-failed normalized check in `failedChecks`, rather than labelling it `missing-check`. The implementation failed closed as intended; the test expected the wrong error representation.
+- Corrected the test to assert the cell's `failedChecks` contains `identity.registration`. All other checks observed in that run were successful or still running; the identity-core test job was the only confirmed failure at the time of this correction.
+- Re-running exact-head CI is required before treating this batch as validated.

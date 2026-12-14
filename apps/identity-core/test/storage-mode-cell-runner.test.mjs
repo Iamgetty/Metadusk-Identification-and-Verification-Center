@@ -137,7 +137,7 @@ test('six executed cells retain all current evidence gaps and cannot qualify par
   assert.equal(result.parityPassed, false);
   assert.equal(result.evidenceAuthenticated, false);
   assert.equal(result.productionQualified, false);
-  assert.ok(result.errors.includes('missing-check:standalone:delegated:identity.registration'));
+  assert.ok(result.cells[0].failedChecks.includes('identity.registration'));
 });
 
 test('serialized or hand-authored complete reports are not accepted as executed cell evidence', () => {
