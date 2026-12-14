@@ -718,3 +718,13 @@ Remaining Gate 2 work: run metadata and signing commands against actual customer
 
 ### Documentation PR tracking
 - Draft documentation PR #219 was opened from `docs/dii-mts-launch-readiness-2026-12-12` at exact initial head `b8fa3ba3e4099bc3591553814c1b6e7fbf3d8e5a`, based on main `5335423811f296b81fc1cb4231e227623a027849`. It contains three documentation files only; no merge or production action is authorized. The live PR metadata is authoritative for the latest branch head and check state.
+
+
+## 2026-12-14 — executable storage-mode cell runner (in progress)
+
+- Work started from PR #242 exact head `944ffaf6e0a4036749cdc99a143c699da2753e20` on branch `feat/dii-storage-mode-conformance-executor`; implementation is being attached to the existing PR #242 branch to avoid a duplicate conformance PR.
+- Added an execution boundary that awaits explicitly registered synthetic runner functions for one selected storage-mode/authority cell, validates unique UUID run IDs and report shapes, normalizes only recognized source checks, and binds the result to the selected cell.
+- Missing, malformed, duplicated or throwing runners remain incomplete. Exception messages and arbitrary provider fields are not copied into output.
+- Six-cell evaluation requires six cell objects created by the executor in the same process; copied/hand-authored reports are rejected. This is an in-process integrity guard, not cryptographic provenance.
+- Added focused tests and `conformance:storage-mode-cell` package command. Exact-head CI is pending; no live provider, customer database, MIS endpoint, infrastructure or production identity data was touched.
+- Remaining follow-up: wire existing provider runners to real standalone/customer-owned/MIS authority adapters, add first-party and standalone/MIS runner implementations, fill unmapped capability checks, and add signed CI provenance verification.
