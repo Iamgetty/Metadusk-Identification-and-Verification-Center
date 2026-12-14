@@ -1,5 +1,22 @@
 # Finalization and launch roadmap
 
+## Owner-approved architecture and current launch state — 2026-12-14
+
+DII has **three core workstreams**. They are not interchangeable and must not be rewritten as three database choices:
+
+1. **Delegated identity:** integrate a customer's existing identity authority. TradeMate is the first customer and connects its own PostgreSQL database; TradeMate retains its identity lifecycle and data ownership.
+2. **First-party identity:** Metadusk DII is its own identity authority, with its own accounts, credentials, MFA, recovery, sessions, applications, organisations and OAuth/OIDC lifecycle. It must never share TradeMate's account database.
+3. **MIS persistence:** integrate DII with Metadusk MIS through the versioned DII↔MIS adapter contract. This is a core workstream; the adapter and MIS production qualification are not yet complete.
+
+Persistence remains independently configurable: DII supports database-free operation for capabilities that do not require durable state; customers may connect a database they own; and DII may use MIS when that integration is implemented and qualified. A durable capability must fail safely when no durable provider is configured. Do not treat a database as a universal prerequisite, and do not silently fall back to process memory.
+
+**Current release state:** PR #229 is merged. Exact-main Verification Platform CI passed on commit `6f0a281e54c8bbb1d1e0c5832e9c502bafc775ce` (run `49345756904`). Live checks on 2026-12-14 found the DII EC2 host running and DII NAT retired, but the production ECR repository is empty and the dedicated DII tunnel is inactive. TradeMate's restricted-role TLS/schema/checksum/RLS qualification remains outstanding. First-party identity still lacks its own PostgreSQL endpoint because AWS rejected the prior RDS create request under the account's Free Tier backup-retention restriction. MIS adapter qualification is also outstanding.
+
+**Do not declare DII launched or process live identities until** the delegated and first-party launch gates are complete, the production artifact is published and deployed, the dedicated DII origin/tunnel is healthy, and end-to-end synthetic checks pass. Do not touch the MTS VPC, MTS Worker binding or MTS VPC Service. Do not retire the old shared VPC while TradeMate's RDS peering or MTS still depends on it.
+
+---
+
+
 **Status: active close-out plan — production is not yet approved.**  
 **Scope:** finish and launch the existing Metadusk Identity product. This roadmap replaces feature expansion as the immediate development priority; it does not authorize a merge, deployment, provider activation or production route activation.
 
