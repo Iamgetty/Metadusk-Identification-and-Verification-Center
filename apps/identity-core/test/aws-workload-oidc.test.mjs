@@ -120,7 +120,7 @@ test('AWS workload OIDC publishes ES384 JWKS and issues narrowly scoped short-li
   }
 });
 
-test('root-only staging installer can read the UID-1000 0400 workload key only with explicit opt-in', () => {
+test('root-only staging installer can read the UID-1000 0400 workload key only with explicit opt-in', async () => {
   const directory = mkdtempSync(join(tmpdir(), 'dii-aws-oidc-root-installer-'));
   chmodSync(directory, 0o700);
   try {
@@ -140,7 +140,7 @@ test('root-only staging installer can read the UID-1000 0400 workload key only w
     const service = createAwsWorkloadOidc({
       env, uid: 0, serviceUid, allowRootReadServiceOwnedKey: true,
     });
-    const token = service.issueIdentityKmsToken();
+    const token = await service.issueIdentityKmsToken();
     const [header, payload, signature] = token.split('.');
     const jwk = createPublicKey(pair.privateKey).export({ format: 'jwk' });
     assert.equal(JSON.parse(Buffer.from(header, 'base64url').toString('utf8')).alg, 'ES384');
