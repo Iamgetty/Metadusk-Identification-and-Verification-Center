@@ -281,7 +281,7 @@ test('first-party customer PostgreSQL runtime role is non-owner and supports dur
   skip: !databaseUrl ? 'Set TEST_DATABASE_URL to a dedicated disposable PostgreSQL test database.' : false,
 }, async () => {
   const parsed = new URL(databaseUrl);
-  const databaseName = decodeURIComponent(parsed.pathname.replace(/^\\//, ''));
+  const databaseName = decodeURIComponent(parsed.pathname.slice(1));
   assert.match(databaseName, /(^|[_-])(test|testing)([_-]|$)/i,
     'Refusing to create a runtime role unless the database name clearly identifies a test database.');
   const admin = await createPostgresPool({ connectionString: databaseUrl, max: 3 });
