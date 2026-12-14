@@ -68,7 +68,7 @@ test('AWS workload OIDC publishes ES384 JWKS and issues narrowly scoped short-li
     assert.equal(verify('sha384', Buffer.from(header + '.' + payload), {
       key: createPublicKey({ key: jwk, format: 'jwk' }), dsaEncoding: 'ieee-p1363',
     }, Buffer.from(signature, 'base64url')), true);
-    const kmsToken = service.issueIdentityKmsToken();
+    const kmsToken = await service.issueIdentityKmsToken();
     const [kmsHeader, kmsPayload, kmsSignature] = kmsToken.split('.');
     const kmsClaims = JSON.parse(Buffer.from(kmsPayload, 'base64url').toString('utf8'));
     assert.equal(kmsClaims.iss, issuer);
@@ -78,7 +78,7 @@ test('AWS workload OIDC publishes ES384 JWKS and issues narrowly scoped short-li
     assert.equal(verify('sha384', Buffer.from(kmsHeader + '.' + kmsPayload), {
       key: createPublicKey({ key: jwk, format: 'jwk' }), dsaEncoding: 'ieee-p1363',
     }, Buffer.from(kmsSignature, 'base64url')), true);
-    const relay = service.signRelayAssertion('email_verification', 'a'.repeat(64));
+    const relay = await service.signRelayAssertion('email_verification', 'a'.repeat(64));
     const [relayHeader, relayPayload, relaySignature] = relay.split('.');
     const relayClaims = JSON.parse(Buffer.from(relayPayload, 'base64url').toString('utf8'));
     assert.equal(relayClaims.iss, issuer);
@@ -374,4 +374,60 @@ test('AWS workload OIDC rejects private, duplicate, and malformed previous signi
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+
+test('AWS workload OIDC supports KMS-backed ES384 signing without a private-key file', async () => {
+  const pair = generateKeyPairSync('ec', { namedCurve: 'secp384r1' });
+  const publicJwk = pair.publicKey.export({ format: 'jwk' });
+  const { createHash } = await import('node:crypto');
+  const kid = 'aws-email-' + createHash('sha256')
+    .update(Buffer.from(publicJwk.x, 'base64url'))
+    .update(Buffer.from(publicJwk.y, 'base64url'))
+    .digest('hex').slice(0, 24);
+  const workloadKeyId = '00000000-0000-0000-0000-000000000003';
+  const issuer = 'https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc';
+  const fetchImpl = async (url, options = {}) => {
+    const target = String(url);
+    if (target === 'http://dii-db-egress:8443/oidc/health') {
+      return new Response(JSON.stringify({ ok: true, key_id: workloadKeyId, kid }), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      });
+    }
+    if (target === 'http://dii-db-egress:8443/oidc/sign') {
+      const { signingInput } = JSON.parse(options.body);
+      const signature = sign('sha384', Buffer.from(signingInput), {
+        key: pair.privateKey, dsaEncoding: 'ieee-p1363',
+      }).toString('base64url');
+      return new Response(JSON.stringify({ signature }), {
+        status: 200, headers: { 'content-type': 'application/json' },
+      });
+    }
+    return accessKeyFetcher(url, options);
+  };
+  const service = createAwsWorkloadOidc({
+    env: {
+      IDENTITY_AWS_WORKLOAD_ISSUER: issuer,
+      IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT: 'https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token',
+      IDENTITY_AWS_WORKLOAD_ACCESS_AUD: 'a'.repeat(64),
+      IDENTITY_AWS_WORKLOAD_ACCESS_KEYS_URL: 'https://lucky-hall-c3f1.cloudflareaccess.com/cdn-cgi/access/certs',
+      IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL: 'http://dii-db-egress:8443/oidc/sign',
+      IDENTITY_AWS_WORKLOAD_KMS_KEY_ID: workloadKeyId,
+      IDENTITY_AWS_WORKLOAD_KMS_KID: kid,
+      IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON: JSON.stringify({ keys: [{
+        kty: 'EC', crv: 'P-384', x: publicJwk.x, y: publicJwk.y,
+        use: 'sig', alg: 'ES384', kid,
+      }] }),
+    },
+    clock: () => 1796400000,
+    fetchImpl,
+  });
+  assert.equal(await service.healthCheck(), true);
+  assert.equal(service.jwks().keys[0].kid, kid);
+  const token = await service.issueIdentityKmsToken();
+  const [header, payload, signature] = token.split('.');
+  assert.equal(JSON.parse(Buffer.from(header, 'base64url').toString()).kid, kid);
+  assert.equal(verify('sha384', Buffer.from(header + '.' + payload), {
+    key: createPublicKey({ key: publicJwk, format: 'jwk' }), dsaEncoding: 'ieee-p1363',
+  }, Buffer.from(signature, 'base64url')), true);
 });
