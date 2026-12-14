@@ -449,36 +449,25 @@ export async function createCustomerMetadataStore({ tenantId, env = process.env,
             WHERE ssl.pid = pg_catalog.pg_backend_pid() AND ssl.ssl IS TRUE
           )
           AND EXISTS (
-            SELECT 1 FROM schema_migrations
+            SELECT 1 FROM public.schema_migrations
             WHERE migration_name = '063_customer_identity_authentication_adapter.sql'
           )
           AND EXISTS (
-            SELECT 1 FROM schema_migrations
+            SELECT 1 FROM public.schema_migrations
             WHERE migration_name = '064_customer_identity_distributed_rate_limit.sql'
           )
           AND EXISTS (
-            SELECT 1 FROM schema_migrations
+            SELECT 1 FROM public.schema_migrations
             WHERE migration_name = '065_customer_identity_metadata_oauth_state.sql'
           )
           AND EXISTS (
-            SELECT 1 FROM schema_migrations
+            SELECT 1 FROM public.schema_migrations
             WHERE migration_name = '066_customer_identity_rate_limit_contract.sql'
           )
           AND EXISTS (
-            SELECT 1 FROM schema_migrations
+            SELECT 1 FROM public.schema_migrations
             WHERE migration_name = '067_customer_identity_tenant_rls.sql'
-              AND checksum ~ '^[0-9a-f]{64}
-
-  return {
-    contractVersion: CUSTOMER_METADATA_STORE_CONTRACT_VERSION,
-    applications, organisations, serviceIdentities, federation, oauthState,
-    healthCheck,
-    close: () => pool.end(),
-  };
-}
-
-export default createCustomerMetadataStore;
-
+              AND checksum ~ '^[0-9a-f]{64}$'
           ) AS available
       `);
       return result.rowCount === 1 && result.rows[0].available === true;
