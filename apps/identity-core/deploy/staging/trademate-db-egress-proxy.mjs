@@ -213,9 +213,11 @@ export function createTradeMateDbEgressProxy({ env = process.env, fetchImpl = gl
       }
       try {
         const result = await kmsRequestWithInstanceRole('DescribeKey', { KeyId: workloadKmsKeyId });
+        const publicKey = await kmsRequestWithInstanceRole('GetPublicKey', { KeyId: workloadKmsKeyId });
         const metadata = result?.KeyMetadata;
         if (metadata?.KeyState !== 'Enabled' || metadata?.KeySpec !== 'ECC_NIST_P384' ||
-            metadata?.KeyUsage !== 'SIGN_VERIFY' || !metadata?.SigningAlgorithms?.includes('ECDSA_SHA_384')) {
+            metadata?.KeyUsage !== 'SIGN_VERIFY' || publicKey?.KeySpec !== 'ECC_NIST_P384' ||
+            publicKey?.KeyUsage !== 'SIGN_VERIFY' || !publicKey?.SigningAlgorithms?.includes('ECDSA_SHA_384')) {
           response.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
           response.end('{"ok":false}'); return;
         }
