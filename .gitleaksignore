@@ -42,3 +42,9 @@ e9d324ad63ccddadc7cfd5a4f677a6393d529044:apps/identity-core/deploy/bootstrap-tra
 
 # Exact false positive: non-secret customer PostgreSQL URL placeholder in the first-party qualification guide.
 99cd102a8d0c852617a9fb54f80a9a737258e94c:apps/identity-core/deploy/FIRST-PARTY-PRODUCTION-QUALIFICATION.md:generic-api-key:19
+
+# Exact false positive: generated-at-install-time placeholders in the TradeMate secret-file example; no credential value is committed.
+75a0d6a16aa906872eea5e74f6061f3f956ae6e6:apps/identity-core/deploy/trademate-customer-production-secret.env.example:generic-api-key:3
+
+# Exact false positive: synthetic AWS instance-role AccessKeyId in the KMS egress-proxy unit test; it is not a valid credential.
+818a3eba8ade55be9a97164ce73a33a27ebc595e:apps/identity-core/test/trademate-db-egress-proxy.test.mjs:aws-access-token:57
