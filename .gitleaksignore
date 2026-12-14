@@ -36,3 +36,5 @@ cc58dc2e7e20caad7071216173ba137fc0217468:packages/verification-sdk/test/client.t
 c4639ddab9ea1de05c99afb8bb61c223c4619484:apps/identity-core/test/trademate-customer-database-auth.test.mjs:generic-api-key:6
 cd2011a1babd439f3e0b7e62f9473045a46cf4aa:packages/verification-sdk/test/client.test.mjs:generic-api-key:5
 1804a7c72a0d902ee9d3816ee880a4edbb6a7492:packages/verification-sdk/test/client.test.mjs:generic-api-key:5
+aab795e530e2b0aedb002fd93944d94434691190:apps/identity-core/test/portable-identity-credential-service.test.mjs:generic-api-key:189
+a96ebc73fe17703cf8f3b817e9a3020df5fe306b:apps/identity-core/test/portable-identity-credential-service.test.mjs:generic-api-key:192
