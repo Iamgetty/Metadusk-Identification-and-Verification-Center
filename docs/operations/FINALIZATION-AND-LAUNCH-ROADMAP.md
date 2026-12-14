@@ -456,3 +456,15 @@ The owner confirmed that DII must launch with **both** delegated identity and fi
 - Both authority tracks require separate staging and production acceptance evidence, tenant-isolation tests, account lifecycle and revocation checks, security/privacy/operations approval and controlled rollout.
 - MIS remains a future persistence option only; it is not a prerequisite for either authority.
 - This is an architecture and roadmap decision, not merge or production authorization. No production resources, routes, secrets, customer databases or live identity data were changed.
+
+
+## 2026-12-14 — shared storage-mode conformance evaluator
+
+- Added `apps/identity-core/src/storage-mode-conformance.mjs`, a mode-neutral parity evaluator.
+- The evaluator requires the full 3 storage modes × 2 independent identity-authority profiles matrix.
+- Each of the six cells must pass the same 18 capability checks covering registration, proofing, authentication, lifecycle, MFA, sessions, OAuth/OIDC state and consent, audit/history, privacy, tenant isolation, abuse controls, signing and key rotation.
+- Missing/duplicate cells, missing/duplicate checks, unsupported modes, contract-version mismatches and failed checks fail the aggregate result.
+- Reports deliberately omit arbitrary input fields and never echo tenant IDs, credentials or provider errors.
+- The evaluator always returns `productionQualified: false`. It aggregates declarations; it does not execute adapters, authenticate CI provenance or independently verify provider test evidence.
+- Added eight unit tests and `npm run conformance:storage-mode-contract`.
+- This batch does not yet adapt the existing customer identity/account-security/metadata/OIDC/signing runners to emit the common contract. It does not qualify standalone, TradeMate Choice 2 or MIS.
