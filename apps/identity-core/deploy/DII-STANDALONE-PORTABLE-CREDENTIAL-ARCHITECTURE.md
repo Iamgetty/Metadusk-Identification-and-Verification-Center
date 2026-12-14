@@ -1,0 +1,87 @@
+# DII standalone portable identity and state-authority model
+
+**Status:** architecture/contract implementation started; not production-qualified.
+
+## 1. Boundary
+
+DII remains database-free. The standalone first-party model uses a portable, holder-bound identity credential signed by DII's managed signing provider. The credential is held by the user and proves possession of a passkey/authenticator private key. DII never receives or stores the private key, password, recovery secret or authenticator secret.
+
+A portable credential is not, by itself, a complete identity system. Stateless signed credentials and short expiry cannot provide immediate individual revocation, single-use challenge enforcement, recoverable key rotation or durable audit history. A process-local map is not an acceptable substitute.
+
+Therefore a production standalone first-party deployment requires an explicitly configured external state authority/API. This authority is not a DII-owned database. It provides durable credential status, atomic one-time challenge consumption, recovery/key rotation, revocation, OAuth/OIDC state where enabled, and append-only audit receipts. It may be customer-operated or another separately approved authority. MIS may implement this contract in the future, but MIS is not required for Choices 1 or 2.
+
+The existing memory-backed standalone preview does not satisfy this model and must remain blocked from production qualification.
+
+## 2. Portable credential profile
+
+The signed credential uses DII's managed signing provider and contains only the minimum identity and assurance claims:
+
+- issuer, subject, tenant, audience, credential ID and key ID;
+- issue/not-before/expiry timestamps and unique token ID;
+- holder confirmation containing the public JWK only;
+- proofing/verification reference, assurance level and authentication methods;
+- credential status reference/version and policy version.
+
+The credential must not contain a password, private key, MFA secret, recovery secret, raw proofing document or unnecessary personal data.
+
+The holder proves possession by signing a fresh, tenant- and credential-bound challenge with a registered authenticator. DII validates the signature against the public key bound into the credential. The state authority atomically consumes the challenge so a captured assertion cannot be replayed.
+
+## 3. Authority responsibilities
+
+| Capability | DII | User-held credential/authenticator | External state authority |
+|---|---|---|---|
+| Credential issuance/signing | Signs with managed Ed25519 provider | Holds issued credential | Records credential ID and status |
+| Proof of possession | Verifies challenge signature | Holds private key; signs challenge | Issues and atomically consumes challenge |
+| Identity proofing | Validates approved proofing result | Supplies required evidence | Records proofing reference/status where contracted |
+| Recovery | Enforces policy and issues replacement credential | Holds multiple authenticators/recovery material | Verifies recovery authority, rotates holder key, revokes prior credential |
+| Lifecycle | Enforces status policy | Presents current credential | Stores authoritative active/suspended/revoked/deleted state |
+| Session revocation | Checks status on protected operations | Presents holder proof | Revokes sessions consistently across DII instances |
+| OAuth/OIDC | Signs/verifies protocol tokens | Approves consent | Stores state, codes, issued-token and revocation records atomically |
+| Audit/history | Emits privacy-minimised event | May retain portable receipts | Appends tamper-evident receipts and supports export/deletion |
+
+The external authority must not receive DII signing private keys, passkey private material, passwords, MFA secrets or raw recovery secrets.
+
+## 4. Lifecycle and recovery semantics
+
+- **Register:** require a verified proofing result, at least one user-verifying authenticator public key and explicit consent. Allocate a tenant-scoped stable subject and credential ID atomically.
+- **Authenticate:** issue a fresh challenge bound to tenant, credential ID, audience and operation. Verify holder signature and authenticator policy. Consume the challenge exactly once.
+- **Add authenticator:** require a fresh proof from an existing authenticator and user confirmation. Store only the new public key and authenticator metadata.
+- **Recover:** require an independent recovery authenticator or a fresh re-proofing result from the approved proofing authority. Atomically bind the replacement public key, revoke all previous credentials/sessions and append an audit receipt.
+- **Suspend/revoke:** update authoritative status immediately. Every DII instance must observe the new status within the provider's declared bound; stale caches must not override revocation.
+- **Delete:** revoke credentials and sessions first, then perform the contracted privacy deletion and retention process. Return an auditable deletion receipt and any legally required retention exceptions.
+- **Export:** return the user's portable credential and privacy-minimised audit/verification receipts. Never export private keys or secrets.
+
+Loss of every authenticator and recovery method requires re-proofing through an approved independent authority. DII must not invent a password-reset or secret-recovery fallback.
+
+## 5. Session and protocol rules
+
+- Sessions are short-lived, audience-bound and holder-bound. Protected operations require current credential status and fresh proof of possession.
+- Logout revokes the session at the external authority; deleting a browser token alone is not represented as global revocation.
+- OAuth/OIDC state, authorization codes, refresh-token rotation and token revocation require the external authority's atomic state operations. If those operations are unavailable, the corresponding protocol capability is not advertised.
+- Rate limiting must be enforced by a qualified distributed edge/provider boundary; a process-local limiter is not sufficient for multi-instance production.
+- DII signing-key rotation remains independent and is qualified against the configured managed signer.
+
+## 6. Assurance and privacy
+
+The credential's assurance level is derived from the actual proofing provider and authenticator policy, not from a caller-supplied claim. DII must verify issuer, audience, tenant, time bounds, signature, holder binding, authenticator user-verification requirements and current status on every protected operation.
+
+Audit receipts contain event type, tenant-scoped subject/credential references, policy version, timestamp, outcome and integrity proof. They must exclude raw tokens, proofing documents, passwords, MFA material and unnecessary personal data.
+
+The user holds the portable credential. The customer/relying party remains responsible for downstream copies and records it controls. DII and the external authority must expose export and deletion outcomes without claiming to erase credentials already copied to user devices or relying parties.
+
+## 7. Production gate
+
+The new DII provider contract is `portable-identity-credential-authority-contract.mjs`. Its declared guarantees are assertions, not proof. Qualification must execute the real authority and prove:
+
+1. credential issuance and holder-key binding;
+2. signature, issuer, audience, tenant and expiry validation;
+3. challenge single-use under concurrent replay;
+4. authenticator loss, recovery and key rotation;
+5. immediate revocation visibility across multiple DII instances;
+6. session revocation and status-cache freshness;
+7. OAuth/OIDC state and authorization-code single-use where enabled;
+8. append-only audit receipts, export and deletion;
+9. provider outage and malformed-response fail-closed behavior;
+10. fresh-process restart and cross-instance portability without DII persistence.
+
+Until a real authority implements this contract and passes those tests, standalone first-party mode remains not qualified. Delegated standalone mode continues to rely on the customer's identity authority and its durable lifecycle/revocation semantics.
