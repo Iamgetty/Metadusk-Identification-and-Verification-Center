@@ -1,18 +1,24 @@
 # Finalization and launch roadmap
 
-## Owner-approved architecture and current launch state — 2026-12-14
+## Governing owner-approved architecture — 2026-12-14
 
-DII has **three core workstreams**. They are not interchangeable and must not be rewritten as three database choices:
+**Read this section as authoritative over older batch notes and historical implementation records below.** Identity authority and customer storage selection are separate dimensions. DII itself remains **zero-database** and does not own, provision, bundle or require a DII-owned database.
 
-1. **Delegated identity:** integrate a customer's existing identity authority. TradeMate is the first customer and connects its own PostgreSQL database; TradeMate retains its identity lifecycle and data ownership.
-2. **First-party identity:** Metadusk DII is its own identity authority, with its own accounts, credentials, MFA, recovery, sessions, applications, organisations and OAuth/OIDC lifecycle. It must never share TradeMate's account database.
-3. **MIS persistence:** integrate DII with Metadusk MIS through the versioned DII↔MIS adapter contract. This is a core workstream; the adapter and MIS production qualification are not yet complete.
+DII supports two identity-authority models: delegated identity (the customer/its provider retains authority) and first-party identity (DII is the Metadusk identity authority). These are independent of the three customer storage choices:
 
-Persistence remains independently configurable: DII supports database-free operation for capabilities that do not require durable state; customers may connect a database they own; and DII may use MIS when that integration is implemented and qualified. A durable capability must fail safely when no durable provider is configured. Do not treat a database as a universal prerequisite, and do not silently fall back to process memory.
+1. **DII standalone — no database connected:** no customer database and no MIS. This is a first-class full-identification product choice, not a trial or reduced capability tier.
+2. **DII + customer-owned database:** the customer connects and controls its own database; DII supplies versioned adapters and read-only schema/checksum verification. Customer migrations are customer-applied.
+3. **DII + Metadusk MIS:** optional separate Metadusk storage facility. MIS is under development and is not a production option or a launch dependency for Choices 1 or 2.
 
-**Current release state:** PR #229 is merged. Exact-main Verification Platform CI passed on commit `6f0a281e54c8bbb1d1e0c5832e9c502bafc775ce` (run `49345756904`). Live checks on 2026-12-14 found the DII EC2 host running and DII NAT retired, but the production ECR repository is empty and the dedicated DII tunnel is inactive. TradeMate's restricted-role TLS/schema/checksum/RLS qualification remains outstanding. First-party identity still lacks its own PostgreSQL endpoint because AWS rejected the prior RDS create request under the account's Free Tier backup-retention restriction. MIS adapter qualification is also outstanding.
+**Mandatory parity rule:** all three choices must support the same identification/verification quality and core functional capabilities: registration/proofing, authentication, MFA/recovery, identity lifecycle, sessions/revocation, applicable OAuth/OIDC state, audit/history, tenant isolation, abuse controls and signing. Storage selection changes state ownership, durability and recovery responsibilities—not identification assurance, verification policy or product capability. Every mode must pass the same synthetic conformance suite before production qualification.
 
-**Do not declare DII launched or process live identities until** the delegated and first-party launch gates are complete, the production artifact is published and deployed, the dedicated DII origin/tunnel is healthy, and end-to-end synthetic checks pass. Do not touch the MTS VPC, MTS Worker binding or MTS VPC Service. Do not retire the old shared VPC while TradeMate's RDS peering or MTS still depends on it.
+Choice 1 must not silently substitute process memory, a hidden database, KV/object storage, cache or an unapproved external store for durable state. Its no-database design must explicitly qualify customer-delegated authority where used and/or portable user-held credentials/authenticators with DII signing and verification. Credential status/revocation, session expiry, recovery, account lifecycle and audit evidence must have documented safe semantics. A memory-backed preview is not proof of full parity. No mode may claim durable history without a durable authority.
+
+**TradeMate is explicitly Choice 2:** DII integrates with TradeMate-owned PostgreSQL; TradeMate retains database ownership and customer account lifecycle. TradeMate does not use Choice 1 or MIS. DII must not create shadow Metadusk accounts or take over TradeMate password, MFA, recovery or deletion authority.
+
+**Current release state (last verified 2026-12-14):** PR #229 is merged. The dedicated DII EC2 host exists, but the production ECR repository was empty and the dedicated DII tunnel inactive. TradeMate's restricted-role TLS/schema/checksum/RLS qualification remains outstanding. MIS adapter qualification remains outstanding. The first-party PostgreSQL/RDS work described in older sections is historical implementation context, not an authorization or requirement for DII to own a database; first-party identity must be reconciled with the zero-database and customer-selected storage contract. The latest exact-main CI run recorded was still in progress; obtain a fresh exact-head result before claiming CI green.
+
+**Do not declare DII launched or process live identities until** the relevant selected storage mode and authority profile pass parity and security gates, the gated production artifact is published/deployed, the dedicated DII origin/tunnel is healthy, and end-to-end synthetic checks pass. Do not touch the MTS VPC, MTS Worker binding or MTS VPC Service. Do not retire the old shared VPC while TradeMate's RDS peering or MTS still depends on it.
 
 ---
 
