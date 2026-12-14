@@ -1,4 +1,4 @@
-import { spawnSync } from 'node:child_process';
+import { createHash, createHmac } from 'node:crypto';
 import {
   chmodSync, chownSync, mkdirSync, mkdtempSync, readFileSync, renameSync,
   rmSync, writeFileSync,
