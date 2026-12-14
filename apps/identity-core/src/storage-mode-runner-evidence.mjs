@@ -11,7 +11,7 @@ export const DII_RUNNER_EVIDENCE_VERSION = '1.0.0';
 const RUNNER_CHECKS = Object.freeze({
   'identity-provider': Object.freeze([
     'isolated-test-write-authorization', 'provider-contract', 'provider-health',
-    'credential-authentication', 'invalid-credential-rejection',
+    'identity-registration-delegation', 'credential-authentication', 'invalid-credential-rejection',
     'session-verification', 'session-tenant-isolation', 'identity-lookup',
     'tenant-isolation', 'invalid-session-rejection', 'profile-update-and-restore',
     'session-revocation', 'revocation-enforcement',
