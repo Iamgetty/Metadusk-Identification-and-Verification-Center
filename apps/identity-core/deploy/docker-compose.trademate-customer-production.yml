@@ -60,6 +60,40 @@ services:
       start_period: 20s
     stop_grace_period: 10s
 
+  customer-secret-installer:
+    image: ${DII_IMAGE:?Set DII_IMAGE to an immutable production image digest}
+    container_name: metadusk-dii-trademate-secret-installer
+    entrypoint: ["node"]
+    command: ["deploy/staging/install-trademate-customer-env.mjs"]
+    env_file:
+      - /etc/metadusk-dii/identity.env
+    environment:
+      AWS_REGION: eu-north-1
+      AWS_EC2_METADATA_DISABLED: "true"
+    user: "0:0"
+    extra_hosts:
+      - "dii-db-egress:172.18.0.1"
+      - "dii-email-egress:172.18.0.1"
+    volumes:
+      - /etc/metadusk-dii:/etc/metadusk-dii
+    networks:
+      - dii
+    depends_on:
+      dii-db-egress:
+        condition: service_healthy
+      dii-email-egress:
+        condition: service_healthy
+    restart: "no"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 96
+    mem_limit: 256m
+    cpus: 0.5
+
   identity:
     image: ${DII_IMAGE:?Set DII_IMAGE to an immutable production image digest}
     container_name: metadusk-dii-identity
