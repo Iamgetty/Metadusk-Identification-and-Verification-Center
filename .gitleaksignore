@@ -39,3 +39,6 @@ e9d324ad63ccddadc7cfd5a4f677a6393d529044:apps/identity-core/deploy/bootstrap-tra
 
 # Exact false positive: non-secret placeholder URL in the TradeMate customer PostgreSQL environment template.
 4d89f58b0f8bf60ad02425ebb213cfbe45b30e9d:apps/identity-core/deploy/production/identity.env.example:generic-api-key:30
+
+# Exact false positive: non-secret customer PostgreSQL URL placeholder in the first-party qualification guide.
+99cd102a8d0c852617a9fb54f80a9a737258e94c:apps/identity-core/deploy/FIRST-PARTY-PRODUCTION-QUALIFICATION.md:generic-api-key:19
