@@ -287,8 +287,9 @@ export function createPortableIdentityCredentialService({
       throw fail('A valid single-use holder challenge is required.', 'PORTABLE_CHALLENGE_INVALID');
     }
     let proofValid = false;
+    let proofResult = null;
     try {
-      const proofResult = await holderProofVerifier.verifyAssertion({
+      proofResult = await holderProofVerifier.verifyAssertion({
         assertion,
         challenge,
         credentialPublicJwk: claims.cnf.jwk,
