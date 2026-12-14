@@ -37,7 +37,10 @@ test('implements every authority operation over bounded no-redirect HTTPS reques
     },
   });
   assert.equal(authority.contractVersion, PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION);
+  assert.equal(authority.guarantees.durableState, undefined,
+    'production guarantees must not be declared before live readiness');
   assert.equal(await authority.healthCheck({ tenantId: 'tenant-a' }), true);
+  assert.equal(authority.guarantees.durableState, true);
   await authority.registerCredential({ tenantId: 'tenant-a', idempotencyKey: 'issue-test-123456' });
   assert.equal(calls.length, 2);
   assert.match(calls[1].url, /registerCredential$/);

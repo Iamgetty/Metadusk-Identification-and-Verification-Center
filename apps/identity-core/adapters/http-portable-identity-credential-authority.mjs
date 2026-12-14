@@ -91,14 +91,15 @@ export function createHttpPortableIdentityCredentialAuthority({
     }
   };
 
+  let qualified = false;
+  const declaredGuarantees = Object.freeze(Object.fromEntries(
+    PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES.map(name => [name, true]),
+  ));
   const provider = {
     contractVersion: PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION,
-    // These are the guarantees the adapter requires from a conformant server.
-    // healthCheck verifies the server's live declarations; the conformance
-    // runner must still prove them before production qualification.
-    guarantees: Object.freeze(Object.fromEntries(
-      PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES.map(name => [name, true]),
-    )),
+    // The production guarantee declaration becomes visible only after the
+    // remote readiness endpoint has confirmed the complete contract profile.
+    get guarantees() { return qualified ? declaredGuarantees : Object.freeze({}); },
   };
   for (const operation of PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_OPERATIONS) {
     if (operation === 'healthCheck') continue;
@@ -107,10 +108,11 @@ export function createHttpPortableIdentityCredentialAuthority({
   provider.healthCheck = async ({ tenantId } = {}) => {
     try {
       const result = await call('healthCheck', { tenantId });
-      return Boolean(result && result.status === 'ready' &&
+      qualified = Boolean(result && result.status === 'ready' &&
         result.contractVersion === PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION &&
         PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES.every(name => result.guarantees?.[name] === true));
-    } catch { return false; }
+      return qualified;
+    } catch { qualified = false; return false; }
   };
   provider.close = async () => {};
   return Object.freeze(provider);
