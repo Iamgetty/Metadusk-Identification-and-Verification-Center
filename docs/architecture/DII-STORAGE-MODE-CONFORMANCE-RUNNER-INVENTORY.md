@@ -94,3 +94,8 @@ Added `apps/identity-core/src/storage-mode-runner-evidence.mjs` and focused test
 - Dedicated test command: `npm run conformance:storage-mode-evidence`.
 
 The initial mapping deliberately leaves registration, proofing, identity lifecycle, session expiry, audit/history, privacy export and privacy deletion without executable sources. It also does not normalize the interactive OIDC browser runner, whose current output lacks the common run-ID/check-object envelope. These are explicit gaps, not inferred passes.
+
+
+## OIDC runner output standardization
+
+The active package command `conformance:oidc-provider` invokes `run-oidc-authorization-code-conformance.mjs`. Its successful output now includes a generated UUID `runId`, runner contract version `1.0.0`, a top-level `passed` value and per-check objects. The output no longer includes the synthetic tenant ID, and failure output no longer echoes raw exception text. The evidence normalizer recognizes this runner for OAuth/OIDC state, session validation and revocation coverage. It remains an interactive staging/test flow and requires the explicit synthetic-run authorization flags.
