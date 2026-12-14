@@ -132,6 +132,25 @@ test('PostgreSQL TLS may be disabled only for the explicit isolated DII staging 
   }), /valid DNS hostname/);
 });
 
+test('first-party production PostgreSQL pool rejects connection-string SSL overrides before driver parsing', () => {
+  const options = ['sslmode=disable','sslmode=require','sslrootcert=%2Ftmp%2Fca.pem',
+    'sslcert=%2Ftmp%2Fclient.pem','sslkey=%2Ftmp%2Fclient.key','sslpassword=secret'];
+  for (const option of options) {
+    assert.throws(
+      () => postgresTlsConfiguration('postgresql://customer:secret@db.customer.example:5432/identity?' + option, {
+        NODE_ENV: 'production',
+        IDENTITY_RUNTIME_PROFILE: 'first-party-production',
+      }),
+      /must not contain/,
+      option,
+    );
+  }
+  assert.deepEqual(postgresTlsConfiguration('postgresql://customer:secret@db.customer.example:5432/identity', {
+    NODE_ENV: 'production',
+    IDENTITY_RUNTIME_PROFILE: 'first-party-production',
+  }), { rejectUnauthorized: true });
+});
+
 test('customer PostgreSQL TLS supports an explicit PEM CA and rejects malformed CA configuration', () => {
   const connection = 'postgresql://customer:secret@db.customer.example:5432/identity';
   const ca = '-----BEGIN CERTIFICATE-----\\nZmFrZS1jZXJ0\\n-----END CERTIFICATE-----';
