@@ -95,3 +95,19 @@ No batch may claim completion based solely on documentation, unit mocks, process
 ## 8. Production and infrastructure safety
 
 No live customer identity processing is permitted until the selected mode and authority pass security and provider qualification. Do not publish an image, activate the dedicated DII tunnel, change Cloudflare routing, connect a customer database or alter AWS resources without the required explicit approval. Keep all MTS VPC, Worker, binding, routing and service resources untouched. Preserve TradeMate's existing database ownership and do not retire the old shared VPC while TradeMate RDS peering or MTS depends on it.
+
+
+## 8. Runtime capability discovery
+
+DII exposes `GET /.well-known/dii-capabilities` as a public, non-sensitive discovery document. It reports the explicitly selected storage mode, the configured identity-authority model, and runtime wiring for each capability family. It never exposes tenant identifiers, customer endpoints, credentials, key material or provider exception details.
+
+Set `IDENTITY_STORAGE_MODE` to exactly one of:
+
+- `standalone` — no customer database and no MIS connected;
+- `customer-owned` — customer-controlled database/storage integration;
+- `metadusk-mis` — the separate MIS facility, only after its release and qualification;
+- unset — reported as `unselected`; DII does not infer storage mode from identity authority or the runtime profile.
+
+Each capability is reported as `configured` or `not-configured` based on the runtime service wiring. This is an availability/configuration signal only; it does not prove correctness, durability, tenant isolation, replay resistance, recovery quality or security assurance. The document therefore reports the overall qualification status as `not-qualified` until exact-head conformance and production qualification evidence is attached for the selected mode and authority profile. MIS is always reported as not production-ready until its independent release gate passes.
+
+The endpoint is intentionally conservative: proofing, audit/history, privacy export and key rotation remain `not-configured` until their runtime services are explicitly wired. Do not change those values to `configured` by environment flag or documentation assertion alone.
