@@ -9,7 +9,7 @@ This profile runs Metadusk as the identity authority. DII owns registration, pas
 - Use a separate migration role for schema changes and a non-owner runtime role for the running service.
 - The runtime accepts only `IDENTITY_CUSTOMER_DATABASE_URL`; do not set `DATABASE_URL` or `IDENTITY_DATABASE_URL`.
 - Runtime startup calls the least-privilege role check and read-only migration/checksum verification. It never migrates the customer database.
-- PostgreSQL TLS certificate verification is enabled for remote databases by the bundled PostgreSQL adapter.
+- PostgreSQL TLS certificate verification is enabled for remote databases by the bundled PostgreSQL adapter. Do not include connection-string options such as `sslmode`, `sslrootcert`, `sslcert`, `sslkey` or `sslpassword`; these can override driver TLS settings. Configure a private CA with `IDENTITY_POSTGRES_SSL_CA_FILE` (or the protected inline CA setting) and, when needed, `IDENTITY_POSTGRES_SSL_SERVERNAME`.
 
 ## Customer-controlled migration procedure
 
