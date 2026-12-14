@@ -1,28 +1,42 @@
-# DII dual identity authority launch contract
+# DII core architecture and launch contract
 
-**Decision:** DII launches with both delegated identity and first-party Metadusk identity authority as supported operating models of one platform. Neither is deferred in favour of the other.
+**Decision:** DII is built and launched as one platform with three core workstreams: delegated identity, first-party identity, and MIS persistence. These are the governing architecture pillars. Do not collapse them into database deployment options or treat one as a replacement for another.
 
-## 1. Product model
+## 1. The three DII pillars
 
-DII has two independent dimensions which must not be conflated:
+### 1.1 Delegated identity
 
-- **Identity authority:** who owns the user identity and account lifecycle.
-- **Persistence/deployment mode:** where the selected authority stores durable state.
+DII integrates with a customer's existing identity authority or approved identity provider. The customer remains the authority for its users' accounts and identity lifecycle. DII supplies the integration, protocol endpoints, tenant isolation, token/session validation, and configured metadata/security services.
 
-The customer-facing identity authority choices are:
+### 1.2 First-party identity
 
-| Authority | Account and credential owner | DII responsibility |
-|---|---|---|
-| Delegated identity | Customer's existing OIDC/OAuth identity provider or approved customer-owned credential provider | Provider integration, protocol endpoints, tenant isolation, token/session validation and configured metadata/security services |
-| First-party DII authority | Metadusk Identity | Identity registration and lifecycle, password authentication, email verification, MFA, recovery, sessions, applications, organisations, OAuth/OIDC and federation |
+DII is also an identity authority in its own right for Metadusk. Metadusk owns registration and identity lifecycle, password authentication, email verification, MFA and recovery, sessions, account status, applications, organisations, OAuth/OIDC state, revocation and audit events. This is a core DII capability, not a deferred or unrelated product.
 
-The existing three deployment/persistence choices remain a separate axis:
+### 1.3 MIS persistence
 
-1. DII standalone, database-free, with explicitly limited/non-durable capabilities.
-2. Customer-owned PostgreSQL, using DII-bundled drivers/adapters and customer-controlled schema/migrations.
-3. Metadusk MIS persistence only after MIS release and independent qualification.
+Metadusk MIS is DII's integrated persistence layer. The DII–MIS integration is a first-class workstream with its own contracts, adapters, data ownership, security boundaries, qualification and release gates. MIS persistence must not be represented as a customer database, and DII must not claim MIS is available until MIS itself is released and the integration is qualified.
 
-MIS is not a launch dependency. A customer-owned database is not Metadusk-owned. No mode may silently substitute volatile memory for durable account, session, OAuth, revocation, MFA or rate-limit state.
+## 2. Persistence choices and ownership
+
+Persistence is a separate concern from identity authority. The three DII pillars above are not three database options. DII must preserve these supported persistence arrangements:
+
+1. **Database-free DII:** DII can operate without a database for capabilities that do not require durable storage. The service must clearly declare capability limitations; it must never pretend volatile process memory is durable.
+2. **Customer-owned database:** A customer may connect its own database when it wants DII to use customer-controlled persistence. The customer owns the database, credentials, schema application, backups, retention, access policies and availability. DII supplies supported adapters and versioned schema contracts. TradeMate is the first customer integration and uses this arrangement with its existing PostgreSQL database.
+3. **MIS persistence:** DII can use Metadusk MIS as its persistence layer when the MIS integration is implemented, released and qualified. MIS is not a prerequisite for delegated identity or first-party identity to exist as DII capabilities.
+
+Both delegated identity and first-party identity must be designed against the persistence boundary rather than hard-coded to one storage owner. For example, TradeMate's delegated identity integration uses TradeMate-owned PostgreSQL; Metadusk's first-party identity uses its separately governed persistence configuration; MIS persistence is the integrated Metadusk option.
+
+No mode may silently substitute volatile memory for durable account, session, OAuth, revocation, MFA or rate-limit state. A capability that requires durable state must either use the explicitly configured persistence provider or fail safely. Customer migrations are customer-applied; DII verifies schema and compatibility read-only and never runs customer migrations automatically.
+
+## 3. TradeMate — first delegated-identity customer
+
+TradeMate is DII's first customer integration and demonstrates the customer-owned database arrangement:
+
+- TradeMate connects its existing PostgreSQL database to DII through the supported customer database/provider contracts.
+- TradeMate retains ownership and control of its database, user records and delegated account lifecycle.
+- DII supplies identity infrastructure and protocol/security services; it does not create shadow Metadusk accounts or take over TradeMate password, MFA, recovery or deletion authority.
+- TradeMate's database is not the database for Metadusk first-party identities and is not a universal DII dependency.
+- This integration does not require MIS. MIS persistence remains its own DII workstream.
 
 ## 2. Delegated identity launch
 
