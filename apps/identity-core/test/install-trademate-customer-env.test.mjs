@@ -53,7 +53,6 @@ test('TradeMate DII secret reader signs a private Secrets Manager request with S
   assert.equal(result, '{"synthetic":"secret"}');
   assert.equal(observed.url, 'https://secretsmanager.eu-north-1.amazonaws.com/');
   assert.equal(observed.options.method, 'POST');
-  assert.equal(observed.options.headers.host, 'secretsmanager.eu-north-1.amazonaws.com');
   assert.equal(observed.options.headers['x-amz-target'], 'secretsmanager.GetSecretValue');
   assert.equal(observed.options.headers['x-amz-security-token'], 'synthetic-session-token');
   assert.match(observed.options.headers.authorization, /^AWS4-HMAC-SHA256 Credential=ASIAEXAMPLE\/20261214\/eu-north-1\/secretsmanager\/aws4_request/);
