@@ -371,15 +371,17 @@ export function createPortableIdentityCredentialService({
     });
     let result;
     try {
-      result = await authority.revokeCredential({ tenantId, credentialId, reason, idempotencyKey });
-      if (!result || result.status !== 'revoked' || !Number.isInteger(result.statusVersion) ||
-          !validReceipt(result.auditReceipt)) {
-        throw new Error('invalid revocation result');
-      }
-      const sessions = await authority.revokeAllSessions({
-        tenantId, credentialId, idempotencyKey: idempotencyKey + ':sessions',
+      result = await authority.revokeCredential({
+        tenantId, credentialId, reason,
+        expectedStatusVersion: claims.status_version,
+        idempotencyKey,
       });
-      if (!sessions || sessions.revoked !== true) throw new Error('session revocation incomplete');
+      if (!result || result.status !== 'revoked' ||
+          result.previousStatusVersion !== claims.status_version ||
+          result.sessionsRevoked !== true || !Number.isInteger(result.statusVersion) ||
+          result.statusVersion <= claims.status_version || !validReceipt(result.auditReceipt)) {
+        throw new Error('invalid atomic revocation result');
+      }
     } catch {
       throw fail('Credential revocation or session invalidation did not complete.',
         'PORTABLE_REVOCATION_FAILED');
@@ -420,6 +422,7 @@ export function createPortableIdentityCredentialService({
       recovered = await authority.recoverCredential({
         tenantId: previous.tenant_id,
         previousCredentialId: previous.credential_id,
+        expectedPreviousStatusVersion: previous.status_version,
         newCredentialId,
         subject: previous.sub,
         newHolderPublicJwk: holderJwk,
@@ -431,16 +434,12 @@ export function createPortableIdentityCredentialService({
       if (!recovered || recovered.credentialId !== newCredentialId ||
           recovered.subject !== previous.sub || recovered.status !== 'active' ||
           recovered.previousCredentialStatus !== 'revoked' ||
+          recovered.previousStatusVersion !== previous.status_version ||
+          recovered.previousSessionsRevoked !== true ||
           !Number.isInteger(recovered.statusVersion) || recovered.statusVersion < 1 ||
           !validReceipt(recovered.auditReceipt)) {
-        throw new Error('invalid recovery result');
+        throw new Error('invalid atomic recovery result');
       }
-      const sessions = await authority.revokeAllSessions({
-        tenantId: previous.tenant_id,
-        credentialId: previous.credential_id,
-        idempotencyKey: idempotencyKey + ':old-sessions',
-      });
-      if (!sessions || sessions.revoked !== true) throw new Error('old sessions remain active');
     } catch {
       throw fail('Credential recovery did not atomically replace the previous holder binding.',
         'PORTABLE_RECOVERY_FAILED');
@@ -512,18 +511,14 @@ export function createPortableIdentityCredentialService({
         tenantId: claims.tenant_id,
         subject: claims.sub,
         credentialId: claims.credential_id,
+        expectedStatusVersion: claims.status_version,
         idempotencyKey,
       });
       if (!deletion || deletion.deleted !== true || !Number.isFinite(deletion.deletedAt) ||
-          !validReceipt(deletion.auditReceipt)) {
-        throw new Error('invalid deletion receipt');
+          deletion.previousStatusVersion !== claims.status_version ||
+          deletion.sessionsRevoked !== true || !validReceipt(deletion.auditReceipt)) {
+        throw new Error('invalid atomic deletion receipt');
       }
-      const sessions = await authority.revokeAllSessions({
-        tenantId: claims.tenant_id,
-        credentialId: claims.credential_id,
-        idempotencyKey: idempotencyKey + ':sessions',
-      });
-      if (!sessions || sessions.revoked !== true) throw new Error('session revocation incomplete');
     } catch {
       throw fail('Identity deletion and session revocation did not complete.',
         'PORTABLE_DELETION_FAILED');

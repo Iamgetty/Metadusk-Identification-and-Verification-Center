@@ -66,12 +66,13 @@ function fixture(overrides = {}) {
       return { consumed: true,
         auditReceipt: { receiptId: randomUUID(), integrityProof: 'signed-audit-receipt', createdAt: now / 1000 } };
     },
-    async revokeCredential() {
+    async revokeCredential(input) {
       state.status = 'revoked';
       state.statusVersion += 1;
       state.revoked.push('credential');
       state.audit.push('credential.revoked');
-      return { status: 'revoked', statusVersion: state.statusVersion,
+      return { status: 'revoked', previousStatusVersion: input.expectedStatusVersion,
+        sessionsRevoked: true, statusVersion: state.statusVersion,
         auditReceipt: { receiptId: randomUUID(), integrityProof: 'signed-audit-receipt', createdAt: now / 1000 } };
     },
     async recoverCredential(input) {
@@ -84,6 +85,8 @@ function fixture(overrides = {}) {
         status: 'active',
         statusVersion: 1,
         previousCredentialStatus: 'revoked',
+        previousStatusVersion: input.expectedPreviousStatusVersion,
+        previousSessionsRevoked: true,
         auditReceipt: { receiptId: randomUUID(), integrityProof: 'signed-audit-receipt', createdAt: now / 1000 },
       };
     },
@@ -97,10 +100,14 @@ function fixture(overrides = {}) {
       return { exportId: randomUUID(), package: { format: 'portable-identity-export', data: {} }, createdAt: now / 1000,
         auditReceipt: { receiptId: randomUUID(), integrityProof: 'signed-audit-receipt', createdAt: now / 1000 } };
     },
-    async deleteIdentity() {
+    async deleteIdentity(input) {
+      const previousStatusVersion = input.expectedStatusVersion;
+      state.status = 'deleted';
+      state.statusVersion += 1;
       state.deleted = true;
       state.audit.push('identity.deleted');
       return { deleted: true, deletedAt: now / 1000, retentionExceptions: [],
+        previousStatusVersion, sessionsRevoked: true,
         auditReceipt: { receiptId: randomUUID(), integrityProof: 'signed-audit-receipt', createdAt: now / 1000 } };
     },
   };
