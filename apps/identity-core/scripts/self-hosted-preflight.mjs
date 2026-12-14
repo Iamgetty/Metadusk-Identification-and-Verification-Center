@@ -436,18 +436,40 @@ function validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerU
     const relay = new URL(env.IDENTITY_EMAIL_RELAY_URL ?? '');
     if (relay.protocol !== 'https:' || !relay.hostname || relay.pathname !== '/send' || relay.username || relay.password || relay.search || relay.hash) errors.push('IDENTITY_EMAIL_RELAY_URL must be the HTTPS Cloudflare relay /send endpoint.');
   } catch { errors.push('IDENTITY_EMAIL_RELAY_URL must be a valid HTTPS Cloudflare relay endpoint.'); }
-  for (const name of ['IDENTITY_AWS_WORKLOAD_ISSUER','IDENTITY_AWS_WORKLOAD_SIGNING_PRIVATE_KEY_FILE','IDENTITY_AWS_WORKLOAD_ACCESS_AUD','IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT']) if (typeof env[name] !== 'string' || !env[name].trim()) errors.push(name + ' is required for workload-identity email delivery.');
-  if (typeof env.IDENTITY_AWS_WORKLOAD_SIGNING_PRIVATE_KEY_FILE === 'string' && !isAbsolute(env.IDENTITY_AWS_WORKLOAD_SIGNING_PRIVATE_KEY_FILE)) errors.push('IDENTITY_AWS_WORKLOAD_SIGNING_PRIVATE_KEY_FILE must be an absolute protected file path.');
+  for (const name of ['IDENTITY_AWS_WORKLOAD_ISSUER','IDENTITY_AWS_WORKLOAD_ACCESS_AUD','IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT','IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL','IDENTITY_AWS_WORKLOAD_KMS_KEY_ID','IDENTITY_AWS_WORKLOAD_KMS_KID','IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON','IDENTITY_AWS_WORKLOAD_ACCESS_KEYS_URL']) {
+    if (typeof env[name] !== 'string' || !env[name].trim()) errors.push(name + ' is required for workload-identity signing.');
+  }
   if (typeof env.IDENTITY_AWS_WORKLOAD_ACCESS_AUD === 'string' && !/^[A-Za-z0-9_-]{32,128}$/.test(env.IDENTITY_AWS_WORKLOAD_ACCESS_AUD)) errors.push('IDENTITY_AWS_WORKLOAD_ACCESS_AUD must be a 32 to 128 character base64url audience.');
+  if (env.IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL !== 'http://dii-db-egress:8443/oidc/sign' ||
+      env.IDENTITY_AWS_WORKLOAD_ACCESS_KEYS_URL !== 'http://dii-email-egress:8080/access/certs') {
+    errors.push('AWS workload signing and Access key URLs must use the dedicated DII internal egress proxies.');
+  }
+  if (!/^[0-9a-f-]{36}$/i.test(env.IDENTITY_AWS_WORKLOAD_KMS_KEY_ID ?? '') ||
+      !/^aws-email-[0-9a-f]{24}$/.test(env.IDENTITY_AWS_WORKLOAD_KMS_KID ?? '')) {
+    errors.push('DII workload OIDC KMS key identifiers are invalid.');
+  }
+  try {
+    const jwks = JSON.parse(env.IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON ?? '');
+    const key = jwks?.keys?.[0];
+    if (!Array.isArray(jwks?.keys) || jwks.keys.length !== 1 || !key ||
+        Object.keys(key).some(name => !['kty','crv','x','y','use','alg','kid'].includes(name)) ||
+        key.kty !== 'EC' || key.crv !== 'P-384' || key.alg !== 'ES384' || key.use !== 'sig' ||
+        key.kid !== env.IDENTITY_AWS_WORKLOAD_KMS_KID ||
+        typeof key.x !== 'string' || !/^[A-Za-z0-9_-]{64}$/.test(key.x) ||
+        typeof key.y !== 'string' || !/^[A-Za-z0-9_-]{64}$/.test(key.y)) {
+      errors.push('IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON must contain the matching public-only ES384 workload key.');
+    }
+  } catch { errors.push('IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON must contain valid public-only JWKS JSON.'); }
   let workloadIssuer = null;
   if (env.IDENTITY_AWS_WORKLOAD_ISSUER) {
-    try { workloadIssuer = new URL(env.IDENTITY_AWS_WORKLOAD_ISSUER); if (workloadIssuer.protocol !== 'https:' || workloadIssuer.username || workloadIssuer.password || workloadIssuer.pathname !== '/aws-email-oidc' || workloadIssuer.search || workloadIssuer.hash) errors.push('IDENTITY_AWS_WORKLOAD_ISSUER must be the canonical HTTPS /aws-email-oidc issuer.'); }
+    try { workloadIssuer = new URL(env.IDENTITY_AWS_WORKLOAD_ISSUER); if (workloadIssuer.protocol !== 'https:' || workloadIssuer.hostname !== 'dii-aws-oidc-prod.trademate.cfd' || workloadIssuer.username || workloadIssuer.password || workloadIssuer.pathname !== '/aws-email-oidc' || workloadIssuer.search || workloadIssuer.hash) errors.push('IDENTITY_AWS_WORKLOAD_ISSUER must be the dedicated DII production OIDC issuer.'); }
     catch { errors.push('IDENTITY_AWS_WORKLOAD_ISSUER must be a valid HTTPS URL.'); }
   }
   if (env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT) {
-    try { const u = new URL(env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT); if (u.protocol !== 'https:' || u.username || u.password || u.pathname !== '/aws-email-oidc/token' || u.search || u.hash) errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must be a canonical HTTPS /aws-email-oidc/token endpoint.'); }
+    try { const u = new URL(env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT); if (u.protocol !== 'https:' || u.hostname !== 'dii-aws-oidc-token.trademate.cfd' || u.username || u.password || u.pathname !== '/aws-email-oidc/token' || u.search || u.hash) errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must use the protected DII production token endpoint.'); }
     catch { errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must be a valid HTTPS URL.'); }
   }
+  if (env.AWS_REGION !== 'eu-north-1' || env.AWS_USE_DUALSTACK_ENDPOINT !== 'true') errors.push('DII production workload signing must use eu-north-1 dual-stack AWS endpoints.');
   if (env.IDENTITY_CUSTOMER_PROVIDER_MODULE || env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE || env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE || env.IDENTITY_CUSTOMER_TENANT_ID) errors.push('First-party production cannot load delegated customer identity or metadata authority adapters.');
   for (const name of ['IDENTITY_SIGNING_KEY_PROVIDER_MODULE','IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE','IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE']) validateTrustedModulePath(errors,name,env[name],trustedOwnerUid);
   const port = Number(env.PORT ?? 8788);
