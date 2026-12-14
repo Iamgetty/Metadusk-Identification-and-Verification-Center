@@ -309,13 +309,20 @@ test('first-party production preflight rejects staging profiles and database URL
  assert.ok(r.errors.some(e=>e.includes('DATABASE_URL')));
  assert.ok(r.errors.some(e=>e.includes('IDENTITY_DATABASE_URL')));
 });
-test('first-party production preflight enforces the AWS workload issuer path and matching token endpoint',()=>{
+test('first-party production preflight enforces the AWS workload issuer and token endpoint paths',()=>{
  const r=validate(validFirstPartyProductionEnvironment({
   IDENTITY_AWS_WORKLOAD_ISSUER:'https://identity.example.test/wrong-path',
   IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://different.example.test/token',
  }));
  assert.ok(r.errors.some(e=>e.includes('canonical HTTPS /aws-email-oidc issuer')));
- assert.ok(r.errors.some(e=>e.includes('matching HTTPS /aws-email-oidc/token endpoint')));
+ assert.ok(r.errors.some(e=>e.includes('canonical HTTPS /aws-email-oidc/token endpoint')));
+});
+test('first-party production preflight permits a separate Access-protected token endpoint hostname',()=>{
+ const r=validate(validFirstPartyProductionEnvironment({
+  IDENTITY_AWS_WORKLOAD_ISSUER:'https://dii-aws-oidc.example.test/aws-email-oidc',
+  IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://dii-aws-oidc-token.example.test/aws-email-oidc/token',
+ }));
+ assert.deepEqual(r.errors,[]);
 });
 
 function validDelegatedProductionEnvironment(overrides = {}) {
