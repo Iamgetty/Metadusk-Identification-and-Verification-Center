@@ -468,3 +468,12 @@ The owner confirmed that DII must launch with **both** delegated identity and fi
 - The evaluator always returns `productionQualified: false`. It aggregates declarations; it does not execute adapters, authenticate CI provenance or independently verify provider test evidence.
 - Added eight unit tests and `npm run conformance:storage-mode-contract`.
 - This batch does not yet adapt the existing customer identity/account-security/metadata/OIDC/signing runners to emit the common contract. It does not qualify standalone, TradeMate Choice 2 or MIS.
+
+
+## 2026-12-14 — conformance runner inventory and evidence gaps
+
+- Added [DII storage-mode conformance runner inventory](../architecture/DII-STORAGE-MODE-CONFORMANCE-RUNNER-INVENTORY.md), mapping the existing delegated identity, account-security/MFA, WebAuthn, metadata/OIDC, rate-limiter and signing runners to the shared 18-check contract.
+- Recorded first-party coverage separately: implementation and PostgreSQL tests exist, but a normalized first-party runner is still needed.
+- Identified explicit missing executable evidence for registration, proofing, session expiry, audit/history, privacy export and privacy deletion; documented other checks that require normalization across all six cells.
+- Recorded current mode status: standalone and MIS have no complete shared-matrix runners identified; customer-owned delegated and first-party implementations exist but are not yet adapted to the shared contract. None is qualified by this inventory.
+- Defined integration safeguards: reports must come from executed synthetic runners, missing evidence fails closed, and the shared evaluator remains non-qualifying. No production infrastructure, customer database or live identity data was changed.
