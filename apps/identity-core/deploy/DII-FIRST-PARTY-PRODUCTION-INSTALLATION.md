@@ -51,9 +51,13 @@ The first-party authority runs as a separate DII service instance. It must not r
 - Use the separate `docker-compose.first-party-production.yml` overlay with the TradeMate/base DII Compose file. The first-party service listens only on the DII private host address, port `8789`; it is not exposed publicly until its own DII VPC Service and Worker route are qualified.
 - Copy this template to `/etc/metadusk-dii/first-party.env` with owner `root:root`, mode `0600`. Populate the first-party customer-owned PostgreSQL URL, exact certificate DNS SAN, runtime HMAC key, MFA encryption-key file and approved API issuer. Do not use the TradeMate `trademate` database or its restricted runtime credentials.
 - Apply the migration bundle using the separate first-party migration role through customer change control. The first-party runtime role remains non-owner and does not apply migrations.
-- After the database, credentials, CA and MFA key are provisioned and the first-party preflight passes, start it with:
+- After the database, credentials, CA and MFA key are provisioned and the first-party preflight passes, ensure the base DII egress proxies are healthy, then start the first-party service:
 
 ```sh
+docker compose --env-file /etc/metadusk-dii/identity.env \
+  -f apps/identity-core/deploy/docker-compose.trademate-customer-production.yml \
+  up -d dii-db-egress dii-email-egress
+
 docker compose --env-file /etc/metadusk-dii/identity.env \
   -f apps/identity-core/deploy/docker-compose.trademate-customer-production.yml \
   -f apps/identity-core/deploy/docker-compose.first-party-production.yml \
