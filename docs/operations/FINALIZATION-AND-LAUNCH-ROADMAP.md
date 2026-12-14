@@ -466,3 +466,13 @@ The owner confirmed that DII must launch with **both** delegated identity and fi
 - Both authority tracks require separate staging and production acceptance evidence, tenant-isolation tests, account lifecycle and revocation checks, security/privacy/operations approval and controlled rollout.
 - MIS remains a future persistence option only; it is not a prerequisite for either authority.
 - This is an architecture and roadmap decision, not merge or production authorization. No production resources, routes, secrets, customer databases or live identity data were changed.
+
+
+## 2026-12-14 — runtime capability discovery implementation
+
+- Added `GET /.well-known/dii-capabilities` and a versioned, non-sensitive capability document.
+- Added explicit `IDENTITY_STORAGE_MODE` reporting for `standalone`, `customer-owned`, `metadusk-mis`, and `unselected`. Storage mode is not inferred from identity authority or runtime profile.
+- Capability availability is derived from actual runtime service wiring. Proofing, audit/history, privacy export and key rotation remain unconfigured until their services are implemented and connected.
+- The endpoint distinguishes runtime configuration from production qualification. Every mode remains `not-qualified` until shared synthetic conformance and production evidence pass; MIS remains not production-ready.
+- Added unit tests for storage-mode reporting, authority separation, strict capability flags and conservative qualification status.
+- This batch does not implement portable no-database credentials, change TradeMate's Choice 2 integration, connect a customer database, activate MIS, or perform production infrastructure changes.
