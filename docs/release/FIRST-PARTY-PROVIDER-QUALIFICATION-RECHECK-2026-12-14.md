@@ -54,7 +54,7 @@ The shared `metadusk-identity` Worker and its DII/MTS backend bindings were insp
 
 ### Workload OIDC tunnel placement
 
-The active `metadusk-identity-vpc` tunnel is healthy and has active connectors. Its OIDC ingress maps issuer discovery/JWKS and the Access-protected token endpoint to `http://metadusk-dii-identity:8788`. The connector origin IP `13.60.48.144` maps to EC2 instance `i-0ecdbd413082e2c08`, named **Metadusk DII and MTS production**. This is the older combined DII/MTS host, not the dedicated DII production EC2 instance. The separate `metadusk-dii-production-vpc` tunnel remains inactive. Do not change the active shared tunnel or its routes as part of this qualification; any migration to the dedicated DII host requires a separately approved cutover plan that preserves MTS.
+The active `metadusk-identity-vpc` tunnel is healthy and has active connectors. Its OIDC ingress maps issuer discovery/JWKS and the Access-protected token endpoint to `http://metadusk-dii-identity:8788`. The connector origin IP `13.60.48.144` maps to EC2 instance `i-0ecdbd413082e2c08`, named **Metadusk DII and MTS production**. This is the older combined DII/MTS host, not the dedicated DII production EC2 instance. The separate `metadusk-dii-production-vpc` tunnel is inactive, and its current ingress configuration contains only a catch-all `http_status:404` route with WARP routing disabled; it is not ready for cutover. Do not change the active shared tunnel or its routes as part of this qualification; any migration to the dedicated DII host requires a separately approved plan to configure the dedicated tunnel, validate its private origin and health, and preserve MTS.
 
 ## 4. Backup, restore, and operational recovery
 
