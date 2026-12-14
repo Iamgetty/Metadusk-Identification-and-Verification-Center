@@ -100,7 +100,7 @@ export async function defaultReadSecret({
   const payloadHash = createHash('sha256').update(body).digest('hex');
   const now = clock();
   if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new Error('AWS customer-secret request clock is invalid.');
-  const amzDate = now.toISOString().replace(/[:-]|\\.\\d{3}/g, '') ;
+  const amzDate = now.toISOString().replace(/[-:.]/g, '');
   const dateStamp = amzDate.slice(0, 8);
   const signedHeaders = 'content-type;host;x-amz-content-sha256;x-amz-date;x-amz-security-token;x-amz-target';
   const canonicalHeaders = [
@@ -111,7 +111,7 @@ export async function defaultReadSecret({
     'x-amz-security-token:' + sessionToken,
     'x-amz-target:secretsmanager.GetSecretValue',
     '',
-  ].join('\\n');
+  ].join('\n');
   const canonicalRequest = ['POST', '/', '', canonicalHeaders, signedHeaders, payloadHash].join('\\n');
   const scope = dateStamp + '/' + REGION + '/secretsmanager/aws4_request';
   const stringToSign = [
@@ -137,7 +137,6 @@ export async function defaultReadSecret({
     headers: {
       authorization,
       'content-type': 'application/x-amz-json-1.1',
-      host,
       'x-amz-content-sha256': payloadHash,
       'x-amz-date': amzDate,
       'x-amz-security-token': sessionToken,
