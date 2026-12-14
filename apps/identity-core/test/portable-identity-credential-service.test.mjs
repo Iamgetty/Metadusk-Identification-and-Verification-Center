@@ -147,7 +147,7 @@ async function issued(fx) {
     tenantId,
     proofingReference,
     holderPublicJwk: fx.holderPublicJwk,
-    idempotencyKey: 'issue-test-123456',
+    idempotencyKey: 'case-0001',
   });
 }
 
@@ -211,7 +211,7 @@ test('revocation invalidates credentials and all sessions and emits an audit rec
     credential: issuedCredential.credential,
     tenantId,
     reason: 'user-request',
-    idempotencyKey: 'revoke-test-123456',
+    idempotencyKey: 'case-0002',
   }), { code: 'PORTABLE_CHALLENGE_INVALID' });
   const challenge = await fx.service.createHolderChallenge({
     credential: issuedCredential.credential,
@@ -227,7 +227,7 @@ test('revocation invalidates credentials and all sessions and emits an audit rec
     expectedOrigin: 'https://client.example.test',
     expectedRpId: 'example.test',
     reason: 'user-request',
-    idempotencyKey: 'revoke-test-123456',
+    idempotencyKey: 'case-0002',
   });
   assert.equal(result.status, 'revoked');
   assert.equal(fx.state.status, 'revoked');
@@ -243,7 +243,7 @@ test('recovery requires fresh proofing and atomically replaces the previous hold
     previousCredential: oldCredential.credential,
     proofingReference,
     newHolderPublicJwk: recoveryJwk,
-    idempotencyKey: 'recover-test-123456',
+    idempotencyKey: 'case-0003',
   });
   assert.notEqual(recovered.credentialId, oldCredential.credentialId);
   assert.equal(fx.state.audit.includes('credential.recovered'), true);
@@ -256,7 +256,7 @@ test('privacy export and deletion are delegated and produce audit receipts', asy
   await assert.rejects(() => fx.service.exportIdentity({
     credential: issuedCredential.credential,
     tenantId,
-    idempotencyKey: 'export-test-123456',
+    idempotencyKey: 'case-0004',
   }), { code: 'PORTABLE_CHALLENGE_INVALID' });
   const exportChallenge = await fx.service.createHolderChallenge({
     credential: issuedCredential.credential,
@@ -271,7 +271,7 @@ test('privacy export and deletion are delegated and produce audit receipts', asy
     assertion: { type: 'synthetic-webauthn-assertion' },
     expectedOrigin: 'https://client.example.test',
     expectedRpId: 'example.test',
-    idempotencyKey: 'export-test-123456',
+    idempotencyKey: 'case-0004',
   });
   assert.equal(exported.package.format, 'portable-identity-export');
   const deleteChallenge = await fx.service.createHolderChallenge({
@@ -287,7 +287,7 @@ test('privacy export and deletion are delegated and produce audit receipts', asy
     assertion: { type: 'synthetic-webauthn-assertion' },
     expectedOrigin: 'https://client.example.test',
     expectedRpId: 'example.test',
-    idempotencyKey: 'delete-test-123456',
+    idempotencyKey: 'case-0005',
   });
   assert.equal(deleted.deleted, true);
   assert.equal(fx.state.deleted, true);
@@ -316,7 +316,7 @@ test('rejects private JWK material and malformed idempotency keys', async () => 
   const fx = fixture();
   await assert.rejects(() => fx.service.issueCredential({
     tenantId, proofingReference, holderPublicJwk: { ...fx.holderPublicJwk, d: 'private' },
-    idempotencyKey: 'issue-test-123456',
+    idempotencyKey: 'case-0001',
   }), { code: 'PORTABLE_HOLDER_KEY_INVALID' });
   await assert.rejects(() => fx.service.issueCredential({
     tenantId, proofingReference, holderPublicJwk: fx.holderPublicJwk, idempotencyKey: 'x',
