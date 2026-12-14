@@ -265,7 +265,7 @@ async function main() {
     const oidcLoginMode = process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE === 'builtin:oidc';
     if (oidcLoginMode) customerMetadata = await loadCustomerMetadataRegistries(null);
     const delegatedCustomerServices = await loadCustomerIdentityServices(customerMetadata);
-    const databaseCustomerServices = delegatedProduction ? null : await loadCustomerDatabaseAuthenticationServices();
+    const databaseCustomerServices = await loadCustomerDatabaseAuthenticationServices();
     if (delegatedCustomerServices && databaseCustomerServices) {
       throw new Error('Configure exactly one customer authentication mode: delegated customer provider or customer database authentication.');
     }
@@ -275,7 +275,7 @@ async function main() {
     }
     customerAuthMode = oidcLoginMode ? 'oidc-authorization-code' : delegatedCustomerServices ? 'delegated-provider' : databaseCustomerServices ? 'customer-database' : 'development-local';
     if (!oidcLoginMode) customerMetadata = await loadCustomerMetadataRegistries(customerServices);
-    if (delegatedProduction && (!delegatedCustomerServices || !customerMetadata)) {
+    if (delegatedProduction && (!(delegatedCustomerServices || databaseCustomerServices) || !customerMetadata)) {
       throw new Error('Delegated production cannot start without customer-owned OIDC identity and metadata/OAuth providers.');
     }
     if (customerServices && mode === 'postgres') {
