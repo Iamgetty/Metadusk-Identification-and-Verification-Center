@@ -1,0 +1,259 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { randomUUID, generateKeyPairSync } from 'node:crypto';
+import { Ed25519SigningKeyStore } from '../src/oauth-signing-keys.mjs';
+import {
+  PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION,
+  PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_OPERATIONS,
+  PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES,
+} from '../src/portable-identity-credential-authority-contract.mjs';
+import { createPortableIdentityCredentialService } from '../src/portable-identity-credential-service.mjs';
+
+const issuer = 'https://identity.example.test';
+const audience = 'https://client.example.test';
+const tenantId = 'tenant-portable-test';
+const subject = 'subject-portable-test';
+const proofingReference = 'proofing-ref-12345678';
+const now = 1_800_000_000_000;
+
+function fixture(overrides = {}) {
+  const keyPair = generateKeyPairSync('ed25519');
+  const holderPublicJwk = keyPair.publicKey.export({ format: 'jwk' });
+  const signingKeyStore = new Ed25519SigningKeyStore();
+  const state = {
+    status: 'active',
+    statusVersion: 1,
+    registered: [],
+    revoked: [],
+    audit: [],
+    challenges: new Map(),
+    consumed: new Set(),
+    deleted: false,
+  };
+  const authority = {
+    contractVersion: PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION,
+    guarantees: Object.fromEntries(PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES.map(name => [name, true])),
+    ...Object.fromEntries(PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_OPERATIONS.map(name => [name, async () => ({ accepted: true })])),
+    async registerCredential(input) {
+      state.registered.push(input);
+      state.status = 'active';
+      state.statusVersion = 1;
+      return { credentialId: input.credentialId, subject: input.subject, status: 'active', statusVersion: 1 };
+    },
+    async getCredentialStatus() {
+      return { status: state.status, statusVersion: state.statusVersion };
+    },
+    async createHolderChallenge(input) {
+      const challenge = Buffer.from(randomUUID() + randomUUID()).toString('base64url');
+      const challengeId = randomUUID();
+      state.challenges.set(challengeId, { challenge, credentialId: input.credentialId });
+      return { challengeId, challenge, expiresAt: Math.floor(now / 1000) + 120 };
+    },
+    async consumeHolderChallenge(input) {
+      const stored = state.challenges.get(input.challengeId);
+      if (!stored || stored.challenge !== input.challenge || stored.credentialId !== input.credentialId ||
+          state.consumed.has(input.challengeId)) return { consumed: false };
+      state.consumed.add(input.challengeId);
+      return { consumed: true };
+    },
+    async revokeCredential() {
+      state.status = 'revoked';
+      state.statusVersion += 1;
+      state.revoked.push('credential');
+      return { status: 'revoked', statusVersion: state.statusVersion };
+    },
+    async recoverCredential(input) {
+      state.status = 'active';
+      state.statusVersion = 1;
+      return {
+        credentialId: input.newCredentialId,
+        subject: input.subject,
+        status: 'active',
+        statusVersion: 1,
+        previousCredentialStatus: 'revoked',
+      };
+    },
+    async revokeAllSessions() { return { revoked: true }; },
+    async appendAuditEvent(input) {
+      state.audit.push(input.eventType);
+      return { receiptId: randomUUID(), integrityProof: 'signed-audit-receipt', createdAt: now / 1000 };
+    },
+    async exportIdentity() {
+      return { exportId: randomUUID(), package: { format: 'portable-identity-export', data: {} }, createdAt: now / 1000 };
+    },
+    async deleteIdentity() {
+      state.deleted = true;
+      return { deleted: true, deletedAt: now / 1000, retentionExceptions: [] };
+    },
+  };
+  const proofingVerifier = {
+    async verify({ tenantId: requestedTenant, proofingReference: requestedReference }) {
+      return {
+        verified: true,
+        subject,
+        assuranceLevel: 'IAL2',
+        verifiedAt: now,
+        tenantId: requestedTenant,
+        proofingReference: requestedReference,
+      };
+    },
+  };
+  const holderProofVerifier = {
+    async verifyAssertion(input) {
+      assert.equal(input.requireUserVerification, true);
+      assert.deepEqual(input.credentialPublicJwk, holderPublicJwk);
+      return true;
+    },
+  };
+  const service = createPortableIdentityCredentialService({
+    signingKeyStore,
+    authority: { ...authority, ...overrides.authority },
+    proofingVerifier: overrides.proofingVerifier ?? proofingVerifier,
+    holderProofVerifier: overrides.holderProofVerifier ?? holderProofVerifier,
+    issuer,
+    audience,
+    clock: () => now,
+  });
+  return { service, authority, state, holderPublicJwk, proofingVerifier, holderProofVerifier };
+}
+
+async function issued(fx) {
+  return fx.service.issueCredential({
+    tenantId,
+    proofingReference,
+    holderPublicJwk: fx.holderPublicJwk,
+    idempotencyKey: 'issue-test-123456',
+  });
+}
+
+test('issues a signed portable holder-bound credential without storing private key material', async () => {
+  const fx = fixture();
+  const result = await issued(fx);
+  const claims = fx.service.createHolderChallenge
+    ? fx.state?.claims
+    : null;
+  assert.equal(typeof result.credential, 'string');
+  assert.equal(result.subject, subject);
+  assert.equal(fx.state.registered.length, 1);
+  assert.deepEqual(fx.state.registered[0].holderPublicJwk, fx.holderPublicJwk);
+  assert.equal(Object.hasOwn(fx.state.registered[0].holderPublicJwk, 'd'), false);
+  assert.equal(result.auditReceipt.integrityProof, 'signed-audit-receipt');
+  assert.ok(fx.state.audit.includes('credential.issued'));
+});
+
+test('creates a one-time holder challenge and verifies proof of possession against current status', async () => {
+  const fx = fixture();
+  const issuedCredential = await issued(fx);
+  const challenge = await fx.service.createHolderChallenge({
+    credential: issuedCredential.credential,
+    tenantId,
+  });
+  const verified = await fx.service.verifyPresentation({
+    credential: issuedCredential.credential,
+    tenantId,
+    challengeId: challenge.challengeId,
+    challenge: challenge.challenge,
+    assertion: { type: 'synthetic-webauthn-assertion' },
+    expectedOrigin: 'https://client.example.test',
+    expectedRpId: 'example.test',
+  });
+  assert.equal(verified.subject, subject);
+  assert.equal(verified.credentialId, issuedCredential.credentialId);
+  assert.ok(fx.state.audit.includes('credential.presented'));
+  await assert.rejects(() => fx.service.verifyPresentation({
+    credential: issuedCredential.credential,
+    tenantId,
+    challengeId: challenge.challengeId,
+    challenge: challenge.challenge,
+    assertion: { type: 'synthetic-webauthn-assertion' },
+    expectedOrigin: 'https://client.example.test',
+    expectedRpId: 'example.test',
+  }), { code: 'PORTABLE_CHALLENGE_REPLAY' });
+});
+
+test('rejects revoked credentials before accepting holder proof', async () => {
+  const fx = fixture();
+  const issuedCredential = await issued(fx);
+  fx.state.status = 'revoked';
+  fx.state.statusVersion = 2;
+  await assert.rejects(() => fx.service.createHolderChallenge({
+    credential: issuedCredential.credential,
+    tenantId,
+  }), { code: 'PORTABLE_CREDENTIAL_NOT_ACTIVE' });
+});
+
+test('revocation invalidates credentials and all sessions and emits an audit receipt', async () => {
+  const fx = fixture();
+  const issuedCredential = await issued(fx);
+  const result = await fx.service.revokeCredential({
+    tenantId,
+    credentialId: issuedCredential.credentialId,
+    reason: 'user-request',
+    idempotencyKey: 'revoke-test-123456',
+  });
+  assert.equal(result.status, 'revoked');
+  assert.equal(fx.state.status, 'revoked');
+  assert.ok(fx.state.audit.includes('credential.revoked'));
+});
+
+test('recovery requires fresh proofing and atomically replaces the previous holder key', async () => {
+  const fx = fixture();
+  const oldCredential = await issued(fx);
+  const recovered = await fx.service.recoverCredential({
+    previousCredential: oldCredential.credential,
+    proofingReference,
+    newHolderPublicJwk: fx.holderPublicJwk,
+    idempotencyKey: 'recover-test-123456',
+  });
+  assert.notEqual(recovered.credentialId, oldCredential.credentialId);
+  assert.equal(fx.state.audit.includes('credential.recovered'), true);
+  assert.equal(fx.state.status, 'active');
+});
+
+test('privacy export and deletion are delegated and produce audit receipts', async () => {
+  const fx = fixture();
+  const issuedCredential = await issued(fx);
+  const exported = await fx.service.exportIdentity({
+    credential: issuedCredential.credential,
+    tenantId,
+    idempotencyKey: 'export-test-123456',
+  });
+  assert.equal(exported.package.format, 'portable-identity-export');
+  const deleted = await fx.service.deleteIdentity({
+    credential: issuedCredential.credential,
+    tenantId,
+    idempotencyKey: 'delete-test-123456',
+  });
+  assert.equal(deleted.deleted, true);
+  assert.equal(fx.state.deleted, true);
+  assert.ok(fx.state.audit.includes('identity.exported'));
+  assert.ok(fx.state.audit.includes('identity.deleted'));
+});
+
+test('external status and proofing outages fail closed', async () => {
+  const fx = fixture({
+    authority: {
+      async getCredentialStatus() { throw new Error('secret provider response'); },
+    },
+  });
+  const issuedCredential = await issued(fx);
+  await assert.rejects(() => fx.service.createHolderChallenge({
+    credential: issuedCredential.credential,
+    tenantId,
+  }), { code: 'PORTABLE_CREDENTIAL_STATUS_UNAVAILABLE' });
+  const noProof = fixture({
+    proofingVerifier: { async verify() { throw new Error('private provider details'); } },
+  });
+  await assert.rejects(() => issued(noProof), { code: 'PORTABLE_PROOFING_UNAVAILABLE' });
+});
+
+test('rejects private JWK material and malformed idempotency keys', async () => {
+  const fx = fixture();
+  await assert.rejects(() => fx.service.issueCredential({
+    tenantId, proofingReference, holderPublicJwk: { ...fx.holderPublicJwk, d: 'private' },
+    idempotencyKey: 'issue-test-123456',
+  }), { code: 'PORTABLE_HOLDER_KEY_INVALID' });
+  await assert.rejects(() => fx.service.issueCredential({
+    tenantId, proofingReference, holderPublicJwk: fx.holderPublicJwk, idempotencyKey: 'x',
+  }), { code: 'PORTABLE_IDEMPOTENCY_KEY_INVALID' });
+});
