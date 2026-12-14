@@ -58,6 +58,8 @@ The command requires `IDENTITY_PRODUCTION_RELEASE_APPROVED=false`; qualification
 
 ## 5. Backup/restore and independent review
 
+Use the isolated [first-party recovery drill runbook](FIRST-PARTY-RECOVERY-DRILL-RUNBOOK.md) to plan and record the customer-approved restore exercise. Use the [independent security and privacy review scope](../../../docs/security/INDEPENDENT-SECURITY-REVIEW-SCOPE.md) to commission and evaluate an external assessment. Neither document authorizes a production restore or certifies that an independent review has occurred.
+
 The customer owns database backups, PITR/WAL, replication, RTO/RPO, secret recovery and restore authorization. Run the customer disaster-recovery procedure in an isolated environment with synthetic identities and non-production keys. Evidence must include:
 - backup integrity and encryption verification;
 - restore from a declared recovery point and measured RTO/RPO;
