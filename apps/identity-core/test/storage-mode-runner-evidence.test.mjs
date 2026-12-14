@@ -97,5 +97,3 @@ test('normalizes the standardized OIDC runner envelope without tenant data', () 
   assert.equal(result.checks.find(check => check.id === 'sessions.validation').status, 'incomplete');
   assert.equal(JSON.stringify(result).includes('must-not-be-returned'), false);
 });
-
-});
