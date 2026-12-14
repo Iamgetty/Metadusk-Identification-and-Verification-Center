@@ -406,3 +406,14 @@ Added `apps/identity-core/scripts/installation-config-generator.mjs`, exposed as
 - Customer Database and MIS configuration generation remain blocked while their commercial/release availability gates are closed. No automatic migrations, billing, checkout, entitlement issuance, deployment or infrastructure changes were added.
 - Exact-head GitHub Actions for commit `3755249c9f5b24177b3e89c3332bb47be41316b7` passed all six workflows: Verification Platform CI, staging runtime smoke, provider/VPC qualification, production image publisher validation, production provider configuration validation and signer Worker configuration validation.
 - This confirms the branch workflows passed; it does not authorize PR merge or production release. The PR remains open and unmerged.
+
+
+## 2026-12-14 — DII commercial entitlement trust contract
+
+Added `docs/commercial/DII-ENTITLEMENT-VERIFICATION-CONTRACT.md` and linked it from the plans/pricing document.
+
+- Defines the required signed claims, tenant binding, plan/mode matching, validity, status, usage limits, overage, key rotation, revocation freshness, auditing and mode-change controls.
+- Separates the future commercial entitlement authority from DII's identity-token signer. No implicit reuse of identity signing keys.
+- Establishes fail-closed behavior: plan selection and client-supplied plan IDs are not proof of payment; no commercial issuer or trusted entitlement key set exists today.
+- Runtime entitlement enforcement is intentionally not enabled until Metadusk approves the commercial system of record, issuer, signing/key custody, tenant mapping, revocation transport, validity window and durable usage-counter authority.
+- No payment provider, checkout, billing data, signing key, entitlement secret, runtime entitlement endpoint or infrastructure was added.
