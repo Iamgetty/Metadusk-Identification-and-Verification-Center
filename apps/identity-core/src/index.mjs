@@ -417,7 +417,8 @@ async function main() {
       tenantIsolation: Boolean((customerServices && customerMetadata) || persistence),
       rateLimiting: typeof accountSecurityRateLimiter === 'function',
       signing: Boolean(signingKeys),
-      keyRotation: typeof signingKeys?.rotate === 'function',
+      keyRotation: signingKeys?.capabilities?.keyRotation === true ||
+        (signingKeys instanceof Ed25519SigningKeyStore && typeof signingKeys.rotate === 'function'),
     },
   });
   const server = createIdentityHttpServer({
