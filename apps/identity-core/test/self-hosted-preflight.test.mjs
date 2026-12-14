@@ -36,6 +36,16 @@ function validEnvironment(overrides = {}) {
   };
 }
 
+test('self-hosted preflight rejects unqualified MIS persistence without falling back', () => {
+  const result = validate(validEnvironment({
+    IDENTITY_PERSISTENCE_PROVIDER: 'metadusk-mis',
+    IDENTITY_PERSISTENCE: 'memory',
+  }), '24.0.0');
+  assert.equal(result.ok, false);
+  assert.ok(result.errors.some(error => error.includes('MIS persistence provider is not implemented or qualified')));
+  assert.ok(result.errors.some(error => error.includes('refusing fallback')));
+});
+
 test('self-hosted preflight accepts complete delegated systemd staging configuration', () => {
   assert.deepEqual(validate(validEnvironment(), '24.0.0'), { ok: true, errors: [] });
 });
