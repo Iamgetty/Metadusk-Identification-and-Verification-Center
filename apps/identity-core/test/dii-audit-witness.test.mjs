@@ -155,7 +155,7 @@ test('health reports ready only when DynamoDB and the locked archive bucket are 
   const response = await f.run(event('health'));
   assert.equal(response.statusCode, 200);
   assert.deepEqual((await body(response)).result, {
-    status: 'ready', tenantId, atomicCompareAndSet: true, tenantIsolation: true, durable: true, immutableArchive: true, encryptedArchive: true, pointInTimeRecovery: true, encryptedTable: true,
+    status: 'ready', tenantId, atomicCompareAndSet: true, tenantIsolation: true, durable: true, immutableArchive: true, encryptedArchive: true, pointInTimeRecovery: true, encryptedTable: true, archiveConsistent: true,
   });
 });
 
