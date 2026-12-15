@@ -630,3 +630,12 @@ Do not mark these batches complete or begin Batches 4–6 until all of the follo
 ## Scope correction after inspecting current main runtime — 2026-12-15
 
 Do not conflate `IDENTITY_RUNTIME_PROFILE=standalone` with DII's first-party production authority. The current `main` `apps/identity-core/src/index.mjs` already contains a distinct `first-party-production` profile, Metadusk-owned authority selection, PostgreSQL persistence, managed signing-key and distributed rate-limit provider requirements, first-party account-security provider loading, email delivery, and the native OAuth/OIDC server construction path. The standalone profile is explicitly a single-instance non-durable mode and intentionally disables token issuance; it is not the production first-party launch profile. Therefore the prior blanket wording that "first-party production runtime is absent" is inaccurate. The remaining work is to compare the existing `first-party-production` composition with the portable credential/state authority contract and determine the precise missing integration points, not rebuild registration/authentication/MFA/OIDC already present. Batch close-out should be based on a targeted gap list and current tests, not a generic reimplementation checklist.
+
+
+## Latest continuation — 2026-12-15
+
+- Current PR #254 head: `e17dfd457bfe8bf9197e4648ae4b6ad257f5a42a`.
+- Exact-head push workflow run [#49580372008](https://github.com/Iamgetty/Metadusk-Identification-and-Verification-Center/actions/runs/49580372008) passed all 12 jobs. Jobs include Identity Core tests, SDK build/tests and typechecks, CLI, service typecheck/tests, container/Compose, seccomp x86_64/aarch64, secret/dependency/SBOM, MTS isolated runtime and release-gate verification.
+- Corrected PR #254 body to reflect the existing first-party production composition in current `main` and explicitly prevent rebuilding existing native registration/authentication/MFA/OIDC capabilities. The remaining review is scoped to the portable credential/state authority, authenticator lifecycle gaps proven by tests, live authority/witness conformance only if needed for launch, and the actually supported storage-mode matrix.
+- Current branch comparison: 149 commits ahead and 6 behind `main`; merge base `79b649376b13b87878a85dd002344115018e1ff8`. PR remains draft/unmerged and branch reconciliation has not been performed.
+- No production deployment, provider activation, database connection, merge or production image publication.
