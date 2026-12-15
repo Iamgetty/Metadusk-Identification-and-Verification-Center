@@ -159,7 +159,7 @@ test('health reports ready only when DynamoDB and the locked archive bucket are 
   });
 });
 
-test('advances a signed bootstrap checkpoint with archive-before-CAS ordering', async () => {
+test('advances a signed bootstrap checkpoint with CAS-before-archive ordering', async () => {
   const f = fixture();
   const response = await f.run(event('advance', {
     expectedTreeSize: 0, expectedRootHash: null, consistencyPath: [], checkpoint: checkpoint(),
@@ -169,7 +169,7 @@ test('advances a signed bootstrap checkpoint with archive-before-CAS ordering', 
     advanced: true, treeSize: 1, rootHash: 'a'.repeat(64),
   });
   const names = f.calls.map(x => x.name);
-  assert.ok(names.indexOf('PutObjectCommand') < names.indexOf('UpdateCommand'));
+  assert.ok(names.indexOf('UpdateCommand') < names.indexOf('PutObjectCommand'));
   const archive = f.calls.find(x => x.name === 'PutObjectCommand').input;
   assert.equal(archive.ObjectLockMode, 'COMPLIANCE');
   assert.equal(archive.ServerSideEncryption, 'aws:kms');
