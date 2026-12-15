@@ -137,6 +137,39 @@ The owner separately approved data-minimized operational observability, AWS Clou
 
 AWS CloudTrail management-event delivery and the two 90-day object-storage destinations are provisioned. Bounded local journald diagnostics are active. Continuous host log forwarding, AWS Config, VPC Flow Logs, Cloudflare Logpush and MTS-specific application operational events remain unaccepted. Cloudflare's shared Worker dashboard is not counted as accepted MTS monitoring while top-level observability remains disabled and workload attribution is unavailable. No identity evidence, provider payloads, credentials or verification handles were intentionally logged. No verification route/provider was activated, no DII runtime behavior changed, and the strict no-persistence policy remains unchanged.
 
+### Operator access and privileged-session review — 2026-12-15
+
+A read-only IAM, EC2 and CloudTrail review was completed. This review distinguishes the production workload role from the identity that administers the host.
+
+**Dedicated MTS workload role**
+
+- The dedicated MTS production instance uses instance profile `MetaduskMTSProductionArtifactReader`. Its trust policy permits EC2 only; it has `AmazonSSMManagedInstanceCore` plus two inline policies: release-artifact reads and writes restricted to the MTS host operational log group.
+- The artifact-read policy is limited to the MTS release-bundle prefix and the named production Cloudflare Tunnel token parameter, with KMS decrypt constrained by that parameter's encryption context. No secret value was retrieved.
+- This is the EC2 workload identity. It is not the human/operator authorization boundary for SSM sessions or commands.
+
+**Human/operator identity and MFA evidence**
+
+- The account IAM inventory returned two IAM users and no IAM groups. The reviewed founder IAM user has no attached or inline IAM policies, no group membership, no registered IAM MFA device and no access keys. An explicit Organizations SCP denial prevented `iam:GetLoginProfile`; therefore console-login-profile status was not established.
+- The AWS account summary reports `AccountMFAEnabled=0` and zero MFA devices in use. Treat root/account MFA as not verified and requiring correction; do not infer that the founder IAM user's console access is absent.
+- IAM Identity Center has an active instance in `us-east-1`, owned by the Organizations management account. The current member-account access path was denied `sso:ListPermissionSets`, so permission-set assignments, individual operator mapping and Identity Center MFA enforcement could not be inspected. This is an access/evidence limitation, not proof that no Identity Center assignments exist.
+- Sampled recent CloudTrail records (2026-12-08 through 2026-12-15) show SSM `StartSession` and `SendCommand` activity against production hosts through `AccountFullAccessRole`, which has the AWS managed `AdministratorAccess` policy. The events identify an Identity Center `onBehalfOf` user ID, but the member-account review could not resolve that ID to an authorized operator. The sampled STS session context records `mfaAuthenticated=false`; because Identity Center authentication policy and challenge evidence are not accessible from this account, this field alone is not conclusive evidence that an Identity Center MFA challenge was not completed.
+- The evidence therefore does not establish a named, approved, least-privilege MTS operator set or verified MFA enforcement. Do not mark operator access as accepted.
+
+**Separate shared DII/MTS host role observation**
+
+- A different EC2 instance tagged `Metadusk DII and MTS production` uses instance profile `MetaduskDIIandMTSProductionInstanceProfile`, not the dedicated MTS host profile. Its role includes read access to a legacy non-production Cloudflare Tunnel parameter and the Persona Sandbox runtime secret.
+- This is not the role attached to the dedicated MTS production host. It is recorded as a separate shared-host/environment-boundary observation for the relevant owner to review; no DII host, role or secret access was changed as part of this MTS work.
+
+**Acceptance consequence and required owner action**
+
+Operator access remains **unaccepted**. Before operational sign-off, the account owner/security administrator must:
+1. Enable and verify root/account MFA and confirm the applicable Identity Center MFA policy.
+2. Identify the individual Identity Center principals and permission sets assigned to this AWS account, and confirm the approved MTS operators.
+3. Replace routine production SSM administration through account-wide `AdministratorAccess` with an explicitly approved, least-privilege operator path scoped to the required MTS instance(s) and approved SSM actions. Retain separately controlled break-glass access with MFA and auditable approval.
+4. Define operator access review cadence and session/command approval, evidence retention and incident attribution.
+
+These are proposed access-control changes, not completed actions. They require explicit owner approval and must not be implemented by weakening the Organizations SCP or changing DII access as a workaround. No IAM, Identity Center, SSM or host-role configuration was modified during this review.
+
 ## Release acceptance evidence
 
 Record evidence references, dates, owner and outcome for every item. Redact credentials, identity data and sensitive provider payloads.
