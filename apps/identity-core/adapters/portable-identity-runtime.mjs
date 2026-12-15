@@ -46,6 +46,7 @@ export async function createPortableIdentityRuntime({
       authority,
       proofingVerifier,
       holderProofVerifier,
+      auditVerificationKeys,
       issuer: env.IDENTITY_PORTABLE_CREDENTIAL_ISSUER,
       audience: env.IDENTITY_PORTABLE_CREDENTIAL_AUDIENCE,
       expectedOrigins: [env.IDENTITY_PORTABLE_CREDENTIAL_ORIGIN],
