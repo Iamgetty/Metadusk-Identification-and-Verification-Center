@@ -308,8 +308,17 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
       rule.ApplyServerSideEncryptionByDefault?.KMSMasterKeyID === env.DII_AUDIT_ARCHIVE_KMS_KEY_ARN);
     const pointInTimeRecovery = backups.ContinuousBackupsDescription?.PointInTimeRecoveryDescription?.PointInTimeRecoveryStatus === 'ENABLED';
     const encryptedTable = table.Table?.SSEDescription?.Status === 'ENABLED';
+    let archiveConsistent = false;
+    try {
+      const checkpoint = await readRaw(tenantId);
+      const archived = await latestArchivedCheckpoint(tenantId);
+      archiveConsistent = checkpoint === null
+        ? archived === null
+        : Boolean(archived && archived.treeSize === checkpoint.treeSize &&
+          archived.rootHash === checkpoint.rootHash && await archiveObjectIsValid(tenantId, checkpoint));
+    } catch { archiveConsistent = false; }
     const ready = table.Table?.TableStatus === 'ACTIVE' && bucket.$metadata?.httpStatusCode === 200 &&
-      immutableArchive && encryptedArchive && pointInTimeRecovery && encryptedTable;
+      immutableArchive && encryptedArchive && pointInTimeRecovery && encryptedTable && archiveConsistent;
     return {
       status: ready ? 'ready' : 'degraded',
       tenantId,
@@ -320,6 +329,7 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
       encryptedArchive,
       pointInTimeRecovery,
       encryptedTable,
+      archiveConsistent,
     };
   }
 
