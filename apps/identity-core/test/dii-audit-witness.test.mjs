@@ -231,6 +231,11 @@ test('AWS API is an explicit DII-only HTTP API stage', () => {
   assert.match(template, /ApiId: !Ref WitnessApi/);
   assert.match(template, /StageName: prod/);
   assert.match(template, /AuditRetentionDays:/);
+  for (const resource of ['AuditArchiveKey', 'AuditCheckpointTable', 'AuditCheckpointArchive', 'AuditWitnessToken']) {
+    const block = template.slice(template.indexOf('  ' + resource + ':'), template.indexOf('\n  ', template.indexOf('  ' + resource + ':') + 4));
+    assert.match(block, /DeletionPolicy: Retain/);
+    assert.match(block, /UpdateReplacePolicy: Retain/);
+  }
 });
 
 test('rejects a checkpoint fork or malformed consistency path before archive write', async () => {
