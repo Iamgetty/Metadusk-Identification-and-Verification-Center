@@ -137,3 +137,35 @@ test('portable runtime refuses to start when external authority readiness is inc
     }), { status: 200, headers: { 'content-type': 'application/json' } }),
   }), error => error.code === 'PORTABLE_AUTHORITY_NOT_READY');
 });
+
+
+test('portable runtime requires a configured independent audit checkpoint witness', async () => {
+  const invalidEnv = { ...env };
+  delete invalidEnv.IDENTITY_PORTABLE_AUDIT_WITNESS_URL;
+  await assert.rejects(() => createPortableIdentityRuntime({
+    env: invalidEnv,
+    tenantId,
+    signingKeyStore: { signClaims: async () => 'signed', verifyToken: () => null },
+    proofingVerifier: { verify: async () => ({ verified: true }) },
+    holderProofVerifier: { verifyAssertion: async () => true },
+    fetchImpl: async () => readyResponse(),
+  }), /IDENTITY_PORTABLE_AUDIT_WITNESS_URL must be a valid HTTPS URL/);
+});
+
+test('portable runtime fails closed when independent audit witness is not durable and ready', async () => {
+  await assert.rejects(() => createPortableIdentityRuntime({
+    env,
+    tenantId,
+    signingKeyStore: { signClaims: async () => 'signed', verifyToken: () => null },
+    proofingVerifier: { verify: async () => ({ verified: true }) },
+    holderProofVerifier: { verifyAssertion: async () => true },
+    fetchImpl: async url => {
+      if (String(url).endsWith('/audit-witness/health')) {
+        return new Response(JSON.stringify({ ok: true, result: {
+          status: 'ready', atomicCompareAndSet: true, tenantIsolation: true, durable: false,
+        } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return readyResponse();
+    },
+  }), error => error.code === 'PORTABLE_AUDIT_WITNESS_NOT_READY');
+});
