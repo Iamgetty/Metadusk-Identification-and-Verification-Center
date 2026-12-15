@@ -182,16 +182,23 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
   }
 
   async function health(tenantId) {
-    const [table, bucket] = await Promise.all([
+    const [table, bucket, lock, versioning] = await Promise.all([
       ddbClient.send(new commands.DescribeTableCommand({ TableName: env.DII_AUDIT_WITNESS_TABLE })),
       s3Client.send(new commands.HeadBucketCommand({ Bucket: env.DII_AUDIT_ARCHIVE_BUCKET })),
+      s3Client.send(new commands.GetObjectLockConfigurationCommand({ Bucket: env.DII_AUDIT_ARCHIVE_BUCKET })),
+      s3Client.send(new commands.GetBucketVersioningCommand({ Bucket: env.DII_AUDIT_ARCHIVE_BUCKET })),
     ]);
+    const immutableArchive = lock.ObjectLockConfiguration?.ObjectLockEnabled === 'Enabled' &&
+      lock.ObjectLockConfiguration?.Rule?.DefaultRetention?.Mode === 'COMPLIANCE' &&
+      versioning.Status === 'Enabled';
     return {
-      status: table.Table?.TableStatus === 'ACTIVE' && bucket.$metadata?.httpStatusCode === 200 ? 'ready' : 'degraded',
+      status: table.Table?.TableStatus === 'ACTIVE' && bucket.$metadata?.httpStatusCode === 200 &&
+        immutableArchive ? 'ready' : 'degraded',
       tenantId,
       atomicCompareAndSet: true,
       tenantIsolation: true,
       durable: true,
+      immutableArchive,
     };
   }
 
@@ -316,6 +323,8 @@ async function getRuntime(env) {
       UpdateCommand: libSdk.UpdateCommand,
       DescribeTableCommand: ddbSdk.DescribeTableCommand,
       HeadBucketCommand: s3Sdk.HeadBucketCommand,
+      GetObjectLockConfigurationCommand: s3Sdk.GetObjectLockConfigurationCommand,
+      GetBucketVersioningCommand: s3Sdk.GetBucketVersioningCommand,
       PutObjectCommand: s3Sdk.PutObjectCommand,
       GetSecretValueCommand: secretsSdk.GetSecretValueCommand,
     },
