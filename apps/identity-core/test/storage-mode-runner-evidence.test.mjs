@@ -150,3 +150,26 @@ test('portable first-party evidence does not qualify customer-owned or MIS cells
     assert.equal(result.checks.find(check => check.id === 'identity.registration').passed, false);
   }
 });
+
+
+test('standalone first-party audit history requires receipt, readback and append-only integrity checks', () => {
+  const checks = [
+    'portable-audit-receipt',
+    'portable-audit-history-readback',
+    'portable-audit-history-append-only-integrity',
+  ];
+  const complete = normalizeDiiRunnerEvidence([{
+    runnerId: 'portable-identity',
+    report: { runId: randomUUID(), passed: true, checks: checks.map(id => ({ id, passed: true })) },
+  }], { storageMode: 'standalone', identityAuthority: 'first-party' });
+  assert.equal(complete.checks.find(check => check.id === 'audit.history').status, 'observed-pass-unverified');
+  assert.equal(complete.evidenceAuthenticated, false);
+  assert.equal(complete.productionQualified, false);
+
+  const partial = normalizeDiiRunnerEvidence([{
+    runnerId: 'portable-identity',
+    report: { runId: randomUUID(), passed: true, checks: checks.slice(0, 2).map(id => ({ id, passed: true })) },
+  }], { storageMode: 'standalone', identityAuthority: 'first-party' });
+  assert.equal(partial.checks.find(check => check.id === 'audit.history').status, 'incomplete');
+  assert.equal(partial.checks.find(check => check.id === 'audit.history').passed, false);
+});
