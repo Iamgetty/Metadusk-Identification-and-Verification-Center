@@ -772,11 +772,16 @@ export class DiiTenantState extends DurableObject {
   async execute(operation, input) {
     const result = await this._executeOperation(operation, input);
     if (AUDITED_OPERATIONS.has(operation)) {
-      const latest = this.ctx.storage.sql.exec(
-        'SELECT receipt_id FROM audit_events ORDER BY sequence DESC LIMIT 1',
-      ).toArray()[0];
-      if (latest?.receipt_id) {
-        await this._verifyAuditHistory({ tenantId: input.tenantId, receiptId: latest.receipt_id });
+      const receiptIds = new Set();
+      if (typeof result?.receiptId === 'string') receiptIds.add(result.receiptId);
+      for (const [key, value] of Object.entries(validObject(result) ? result : {})) {
+        if (/Receipt$/.test(key) && validObject(value) && typeof value.receiptId === 'string') {
+          receiptIds.add(value.receiptId);
+        }
+      }
+      if (receiptIds.size === 0) throw new Error('AUDIT_RECEIPT_MISSING');
+      for (const receiptId of receiptIds) {
+        await this._verifyAuditHistory({ tenantId: input.tenantId, receiptId });
       }
     }
     return result;
