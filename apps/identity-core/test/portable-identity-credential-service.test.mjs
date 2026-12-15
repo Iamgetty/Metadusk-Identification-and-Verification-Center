@@ -54,6 +54,9 @@ function fixture(overrides = {}) {
     async getCredentialStatus() {
       return { status: state.status, statusVersion: state.statusVersion };
     },
+    async verifyAuditHistory({ tenantId: requestedTenant, receiptId }) {
+      return { proof: makeAuditProof({ tenantId: requestedTenant, receiptId, digest: 'a'.repeat(64) }) };
+    },
     async createHolderChallenge(input) {
       const challenge = Buffer.from(randomUUID() + randomUUID()).toString('base64url');
       const challengeId = randomUUID();
@@ -146,6 +149,7 @@ function fixture(overrides = {}) {
     authority: { ...authority, ...overrides.authority },
     proofingVerifier: overrides.proofingVerifier ?? proofingVerifier,
     holderProofVerifier: overrides.holderProofVerifier ?? holderProofVerifier,
+    auditVerificationKeys: overrides.auditVerificationKeys ?? [{ keyId: 'dii-audit-test-key', publicJwk: auditPublicJwk }],
     issuer,
     audience,
     expectedOrigins: ['https://client.example.test'],
@@ -175,10 +179,6 @@ test('reads bounded tenant-scoped audit history and verifies append-only integri
           { receiptId: 'receipt-1', eventType: 'credential.issued', sequence: 1, digest, createdAt: now / 1000, tenantId },
           { receiptId: 'receipt-2', eventType: 'credential.presented', sequence: 2, digest, createdAt: now / 1000, tenantId },
         ], nextAfterReceiptId: 'receipt-2' };
-      },
-      async verifyAuditHistory(input) {
-        assert.equal(input.tenantId, tenantId);
-        return { verified: true, appendOnly: true, tenantBound: true, receiptId: input.receiptId, digest };
       },
     },
   });
