@@ -42,11 +42,11 @@ The following read-only inventory was completed after the earlier production-hos
 
 **AWS account / region: `661406600284` / `eu-north-1`**
 
-- `DescribeTrails` returned no CloudTrail trail in this region. Organization-level, multi-region and trails configured in other regions were not established by this check; do not interpret this as proof that no CloudTrail coverage exists anywhere.
+- Trail `metadusk-mts-management-audit` is now active as a multi-region account trail, includes global service events and validates log files. It delivers management events only (no data events configured) to the dedicated MTS observability S3 bucket. This is account-wide audit coverage, not an MTS-only event filter. Recent delivery and S3 log/digest objects were verified.
 - No AWS Config recorder/status was found in this region.
 - No VPC Flow Logs were found for the MTS production VPC `vpc-001e54d388e980760`.
-- The regional `/aws/` CloudWatch log-group inventory contained no MTS-specific host/container group; the only returned group was the unrelated TradeMate RDS PostgreSQL group.
-- These control-plane results do not establish whether local journald/container logs exist on the host. Local log presence, forwarding, access controls and retention have not yet been qualified.
+- The dedicated CloudWatch log group `/metadusk/mts/production/host` has since been provisioned, but host forwarding is not active and no log stream delivery has been verified.
+- Local journald is present and has since been configured with bounded persistent storage (details below). Docker API/parser stdout/stderr capture remains disabled.
 
 **Cloudflare shared gateway Worker: `metadusk-identity`**
 
@@ -75,13 +75,13 @@ A targeted source and host-side read-only inspection was completed after the Clo
 - The SSM command completed successfully against the dedicated production host. No configuration was changed and no log contents or environment variables were retrieved.
 - Both `mts-production-api` and `mts-production-parser` report Docker per-container log driver `none`. Thus Docker is not retaining their stdout/stderr in its container log stream, despite the Docker daemon's default driver being `local`.
 - `cloudflared-mts.service` sends standard output to systemd journal (`StandardOutput=journal`; stderr inherits). `systemd-journald` is active and reports 36.7 MB total journal usage on the host. This does not identify the journal's retention period, persistence mode, access policy or forwarding destination.
-- Both `/var/log/journal` and `/run/log/journal` exist; the default `/etc/systemd/journald.conf` contained no explicit retention/storage overrides and no `/etc/systemd/journald.conf.d` drop-ins were present. The journal index showed the current boot and one prior boot, but this short observed history is not a retention guarantee. Exact maximum age/size behavior, permissions and deletion policy remain unqualified.
+- Both `/var/log/journal` and `/run/log/journal` exist. On 2026-12-15, a root-owned mode-0644 drop-in `/etc/systemd/journald.conf.d/60-mts-observability.conf` was installed and verified effective: `Storage=persistent`, `SystemMaxUse=50M`, `SystemKeepFree=1G`, `SystemMaxFileSize=10M`, `MaxRetentionSec=14day`. `systemd-journald` was restarted successfully; post-change journal usage was 35.6 MB. The drop-in bounds local journal size and age, but does not provide off-host durability.
 - No running Fluent Bit, Vector, Filebeat, CloudWatch Agent, OpenTelemetry Collector, Promtail or rsyslog service was returned by the targeted service inventory. This is not an exhaustive proof that no other forwarding mechanism exists.
 - The command used no CloudWatch output group and no S3 output target.
 
 **Acceptance consequence**
 
-The production API/parser containers currently have no Docker stdout/stderr log capture. The verification server source intentionally avoids application logging, while the shared Cloudflare gateway has its own separate observability settings. This reduces accidental application-level data capture but leaves operational diagnosis and audit evidence incomplete. Do not turn on container logging or add a host agent until an approved, data-minimized event schema, redaction policy, retention/deletion schedule, reader permissions and incident evidence process are agreed. Preserve the no-persistence boundary: do not capture request bodies, identity evidence, biometrics, provider payloads, bearer tokens, callback secrets, verification handles or raw query strings.
+The production API/parser containers still have no Docker stdout/stderr log capture. The verification server source intentionally avoids application logging. The host now retains only the existing systemd journal under the verified 14-day / 50 MB bounds; cloudflared writes to journald. No host log forwarder is installed and no application/container logging has been enabled. This provides bounded local diagnostics, not off-host durability or complete MTS request-level audit evidence. Preserve the no-persistence boundary: do not capture request bodies, identity evidence, biometrics, provider payloads, bearer tokens, callback secrets, verification handles or raw query strings.
 
 ### Approved observability implementation and remaining acceptance gaps — 2026-12-15
 
@@ -117,6 +117,14 @@ The owner separately approved data-minimized operational observability, AWS Clou
 - Cloudflare account Logpush jobs and Workers Observability destinations remain empty; no telemetry has been delivered to this R2 bucket.
 - The `workers_trace_events` dataset for the deployed `metadusk-identity` Worker includes nested `Event`, `Exceptions` and `Logs` fields that can carry request details, exception text or console messages. The Worker is shared by DII and MTS, and the dataset does not provide a reliable route-level separation between those workloads. Therefore no shared-worker Logpush job was created. Do not export the shared dataset merely to complete the checklist; first provide an MTS-specific, data-minimized event source that excludes request URLs/query strings, IP addresses, headers, bodies, identity data, provider payloads, verification handles and credentials.
 - The previously observed `redact_query_string=false` setting remains a configuration concern. No Worker setting, DII behavior or route was changed as part of this observability work.
+
+**Zero-cost-first host observability — applied 2026-12-15**
+
+- The owner selected the zero-cost-first approach under the hard USD 5/month ceiling. No CloudWatch Logs interface endpoint, NAT path or widened host egress was created.
+- The production host now has `/etc/systemd/journald.conf.d/60-mts-observability.conf`, owned by root with mode 0644. Effective settings were read back after restarting `systemd-journald`: persistent storage, 50 MB maximum journal usage, 1 GB free-space reserve, 10 MB maximum journal file size and 14-day maximum retention.
+- The post-change journal reported 35.6 MB. The filesystem had approximately 18 GB free at qualification. Journald remains active.
+- `cloudflared-mts.service` continues to write to journald. API/parser Docker log drivers remain `none`; no new application logs, container logs or host forwarding were enabled.
+- This is local, bounded diagnostic retention only. It is not a durable off-host copy and does not establish MTS-specific Cloudflare telemetry. Host loss can remove local journal evidence. No claim is made that the entire USD 5 allowance is spent or that a dedicated MTS budget alert exists.
 
 **Cost-control qualification**
 
