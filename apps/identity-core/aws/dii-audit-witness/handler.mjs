@@ -1,4 +1,4 @@
-import { createPublicKey, verify as verifySignature, timingSafeEqual } from 'node:crypto';
+import { createHash, createPublicKey, verify as verifySignature, timingSafeEqual } from 'node:crypto';
 
 const TENANT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const HASH = /^[a-f0-9]{64}$/;
@@ -67,6 +67,59 @@ function validateCheckpoint(checkpoint, tenantId, publicKeys) {
   } catch { return false; }
 }
 
+function decodeHash(value) {
+  return typeof value === 'string' && HASH.test(value) ? Buffer.from(value, 'hex') : null;
+}
+function hashNode(left, right) {
+  return createHash('sha256').update(Buffer.from([1])).update(left).update(right).digest();
+}
+function verifyConsistency(oldCheckpoint, newCheckpoint, consistencyPath, publicKey, publicKeys) {
+  const nowSeconds = Math.floor(Date.now() / 1000);
+  if (!validateCheckpoint(oldCheckpoint, oldCheckpoint.tenantId, publicKeys) ||
+      !validateCheckpoint(newCheckpoint, oldCheckpoint.tenantId, publicKeys) ||
+      oldCheckpoint.keyId !== newCheckpoint.keyId ||
+      newCheckpoint.treeSize < oldCheckpoint.treeSize ||
+      !Array.isArray(consistencyPath) || consistencyPath.length > 64) return false;
+  const oldRoot = decodeHash(oldCheckpoint.rootHash);
+  const newRoot = decodeHash(newCheckpoint.rootHash);
+  if (!oldRoot || !newRoot) return false;
+  if (oldCheckpoint.treeSize === newCheckpoint.treeSize) {
+    const valid = consistencyPath.length === 0 && oldRoot.equals(newRoot);
+    oldRoot.fill(0); newRoot.fill(0);
+    return valid;
+  }
+  let first = oldCheckpoint.treeSize - 1;
+  let second = newCheckpoint.treeSize - 1;
+  while ((first & 1) === 1) { first >>= 1; second >>= 1; }
+  let firstRoot, secondRoot, offset = 0;
+  if (first === 0) {
+    firstRoot = Buffer.from(oldRoot);
+    secondRoot = Buffer.from(oldRoot);
+  } else {
+    if (consistencyPath.length === 0) return false;
+    firstRoot = decodeHash(consistencyPath[0]);
+    secondRoot = firstRoot ? Buffer.from(firstRoot) : null;
+    offset = 1;
+    if (!firstRoot || !secondRoot) return false;
+  }
+  for (; offset < consistencyPath.length; offset += 1) {
+    if (second === 0) return false;
+    const sibling = decodeHash(consistencyPath[offset]);
+    if (!sibling) return false;
+    if ((first & 1) === 1 || first === second) {
+      firstRoot = hashNode(sibling, firstRoot);
+      secondRoot = hashNode(sibling, secondRoot);
+      while (first !== 0 && (first & 1) === 0) { first >>= 1; second >>= 1; }
+    } else {
+      secondRoot = hashNode(secondRoot, sibling);
+    }
+    first >>= 1; second >>= 1; sibling.fill(0);
+  }
+  const valid = second === 0 && firstRoot.equals(oldRoot) && secondRoot.equals(newRoot);
+  firstRoot.fill(0); secondRoot.fill(0); oldRoot.fill(0); newRoot.fill(0);
+  return valid;
+}
+
 function publicKeyMap(raw) {
   let values;
   try { values = JSON.parse(raw ?? 'null'); } catch { values = null; }
@@ -122,7 +175,11 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
       Key: { tenantId },
       ConsistentRead: true,
     }));
-    return result.Item?.checkpoint ?? null;
+    const checkpoint = result.Item?.checkpoint ?? null;
+    if (checkpoint !== null && !validateCheckpoint(checkpoint, tenantId, publicKeys)) {
+      throw new Error('Stored DII audit witness checkpoint is invalid.');
+    }
+    return checkpoint;
   }
 
   async function health(tenantId) {
@@ -140,14 +197,25 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
   }
 
   async function advance(input) {
-    const { tenantId, expectedTreeSize, expectedRootHash, checkpoint } = input;
+    const { tenantId, expectedTreeSize, expectedRootHash, checkpoint, consistencyPath } = input;
     if (!Number.isSafeInteger(expectedTreeSize) || expectedTreeSize < 0 ||
         (expectedRootHash !== null && !HASH.test(expectedRootHash)) ||
-        !validateCheckpoint(checkpoint, tenantId, publicKeys) ||
-        checkpoint.treeSize < expectedTreeSize ||
-        (expectedTreeSize === 0 && (expectedRootHash !== null || checkpoint.treeSize !== 1)) ||
-        (expectedTreeSize > 0 && checkpoint.treeSize === expectedTreeSize && checkpoint.rootHash !== expectedRootHash)) {
-      return { advanced: false };
+        !Array.isArray(consistencyPath) || consistencyPath.length > 64 ||
+        !validateCheckpoint(checkpoint, tenantId, publicKeys)) return { advanced: false };
+
+    const existing = await read(tenantId);
+    if (existing === null) {
+      if (expectedTreeSize !== 0 || expectedRootHash !== null ||
+          checkpoint.treeSize !== 1 || consistencyPath.length !== 0) return { advanced: false };
+    } else {
+      if (existing.treeSize !== expectedTreeSize || existing.rootHash !== expectedRootHash ||
+          existing.keyId !== checkpoint.keyId ||
+          !verifyConsistency(existing, checkpoint, consistencyPath, publicKeys.get(checkpoint.keyId), publicKeys)) {
+        return { advanced: false };
+      }
+      if (existing.treeSize === checkpoint.treeSize && existing.rootHash === checkpoint.rootHash) {
+        return { advanced: true, treeSize: checkpoint.treeSize, rootHash: checkpoint.rootHash };
+      }
     }
 
     const archiveKey = `checkpoints/${tenantId}/${String(checkpoint.treeSize).padStart(16, '0')}-${checkpoint.rootHash}.json`;
