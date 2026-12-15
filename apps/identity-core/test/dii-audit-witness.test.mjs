@@ -26,10 +26,10 @@ function commands() {
     'GetObjectLockConfigurationCommand','GetBucketVersioningCommand','PutObjectCommand','GetSecretValueCommand',
   ].map(name => [name, class { constructor(input) { this.name = name; this.input = input; } }]));
 }
-function event(operation, body = {}, authorization = 'Bearer ' + token) {
+function event(operation, body = {}, authorization = 'Bearer ' + token, stage = undefined) {
   return {
-    rawPath: '/v1/dii/audit-witness/' + operation,
-    requestContext: { http: { method: 'POST' } },
+    rawPath: (stage ? '/' + stage : '') + '/v1/dii/audit-witness/' + operation,
+    requestContext: { http: { method: 'POST' }, ...(stage ? { stage } : {}) },
     headers: { authorization },
     body: JSON.stringify({ tenantId, ...body }),
     isBase64Encoded: false,
@@ -250,4 +250,11 @@ test('accepts JWS signatures from the dedicated DII signer', async () => {
   assert.deepEqual((await body(response)).result, {
     advanced: true, treeSize: 1, rootHash: signed.rootHash,
   });
+});
+
+test('dispatches correctly behind a named API Gateway stage', async () => {
+  const f = fixture();
+  const response = await f.run(event('read', {}, 'Bearer ' + token, 'prod'));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(await body(response), { ok: true, result: null });
 });
