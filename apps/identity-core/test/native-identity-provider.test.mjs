@@ -119,6 +119,32 @@ test('production native IdP refuses process-local OAuth state and revocation fal
     async revokeToken() { return true; },
   };
 
+  assert.throws(
+    () => createNativeIdentityProvider({ ...dependencies, oidcStateStore }),
+    /durable OAuth token revocation operations/,
+  );
+
+  const incompleteStateStore = { ...oidcStateStore };
+  delete incompleteStateStore.revokeConsent;
+  assert.throws(
+    () => createNativeIdentityProvider({
+      ...dependencies,
+      oidcStateStore: incompleteStateStore,
+      revocationStore,
+    }),
+    /durable OIDC state operations: revokeConsent/,
+  );
+
+  const incompleteRevocationStore = { isTokenRevoked: async () => false };
+  assert.throws(
+    () => createNativeIdentityProvider({
+      ...dependencies,
+      oidcStateStore,
+      revocationStore: incompleteRevocationStore,
+    }),
+    /durable OAuth token revocation operations: revokeToken/,
+  );
+
   const provider = createNativeIdentityProvider({
     ...dependencies,
     oidcStateStore,
