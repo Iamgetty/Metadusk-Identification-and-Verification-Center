@@ -18,6 +18,12 @@ Treat these as separate evidence tracks; a green build is not proof of productio
 
 The Persona eight-country activation guard is proposed in PR #255. It must be reviewed and merged through normal safeguards before it can be treated as mainline enforcement. Do not bypass that process.
 
+### Fresh infrastructure evidence limitation — 2026-12-15
+
+A current read-only AWS inspection attempt could not retrieve EC2, VPC, security-group, load-balancer, CloudFormation or Systems Manager inventory because the connected AWS principal is explicitly denied those read operations by an AWS Organizations service control policy. This is an access-control limitation, not evidence that the resources are absent or unchanged. Do not rely on historical AWS inventory as current production proof.
+
+The current Cloudflare read-only Worker diagram confirms that the shared `metadusk-identity` gateway is deployed, but its MTS VPC service binding is represented only by an opaque service identifier. That diagram does not establish the AWS VPC, host, container or port behind the binding. Until authorized AWS read-only inspection and an approved Cloudflare service-target verification are available, production origin connectivity remains **UNVERIFIED** and the MTS launch remains on HOLD.
+
 ## Release acceptance evidence
 
 Record evidence references, dates, owner and outcome for every item. Redact credentials, identity data and sensitive provider payloads.
