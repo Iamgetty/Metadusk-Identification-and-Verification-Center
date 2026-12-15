@@ -381,6 +381,7 @@ async function main() {
     audiences,
     revocationStore: customerMetadata?.revocationStore ?? persistence?.revocationStore,
     oidcStateStore: customerMetadata?.oauthStateStore ?? persistence?.oauthStateStore,
+    requireDurableState: firstPartyProduction || delegatedProduction,
   });
   const oauthServer = nativeIdentityProvider?.oauthServer ?? null;
   const oidcServer = nativeIdentityProvider?.oidcServer ?? null;
