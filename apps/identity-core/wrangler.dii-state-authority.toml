@@ -1,0 +1,23 @@
+name = "metadusk-dii-state-authority"
+main = "./cloudflare/dii-state-authority-worker.mjs"
+compatibility_date = "2026-12-16"
+workers_dev = true
+
+# Deploy only as a new DII-dedicated Worker. Do not bind to the shared
+# metadusk-identity Worker or shared tunnel. Set DII_STATE_AUTHORITY_TOKEN
+# with the Worker secret manager; never put it in vars or this file.
+
+[[durable_objects.bindings]]
+name = "TENANT_STATE"
+class_name = "DiiTenantState"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DiiTenantState"]
+
+[observability]
+enabled = true
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.05
