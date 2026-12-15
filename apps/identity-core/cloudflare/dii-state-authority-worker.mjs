@@ -809,7 +809,6 @@ export class DiiTenantState extends DurableObject {
           receiptIds.add(value.receiptId);
         }
       }
-      if (receiptIds.size === 0) throw new Error('AUDIT_RECEIPT_MISSING');
       for (const receiptId of receiptIds) {
         await this._verifyAuditHistory({ tenantId: input.tenantId, receiptId });
       }
