@@ -50,6 +50,14 @@ function publicHolderJwk(value) {
 function auditProofPayload({ version, keyId, tenantId, receiptId, digest, issuedAt }) {
   return JSON.stringify([version, keyId, tenantId, receiptId, digest, issuedAt]);
 }
+function auditProofJwsSigningInput(proof) {
+  const header = Buffer.from(JSON.stringify({ alg: 'EdDSA', typ: 'JWT', kid: proof.keyId })).toString('base64url');
+  const claims = Buffer.from(JSON.stringify({
+    version: proof.version, keyId: proof.keyId, tenantId: proof.tenantId,
+    receiptId: proof.receiptId, digest: proof.digest, issuedAt: proof.issuedAt,
+  })).toString('base64url');
+  return header + '.' + claims;
+}
 
 function trustedAuditKeys(value) {
   if (!Array.isArray(value) || value.length === 0) {
@@ -84,11 +92,11 @@ function verifyAuditProof(proof, trustedKeys, { tenantId, receiptId, now }) {
   const publicKey = trustedKeys.get(proof.keyId);
   if (!publicKey) return null;
   try {
-    const valid = verifySignature(null,
-      Buffer.from(auditProofPayload(proof), 'utf8'),
-      publicKey,
-      Buffer.from(proof.signature, 'base64url'));
-    return valid ? Object.freeze({
+    const signature = Buffer.from(proof.signature, 'base64url');
+    const rawValid = verifySignature(null, Buffer.from(auditProofPayload(proof), 'utf8'), publicKey, signature);
+    const jwsValid = verifySignature(null, Buffer.from(auditProofJwsSigningInput(proof), 'utf8'), publicKey, signature);
+    signature.fill(0);
+    return rawValid || jwsValid ? Object.freeze({
       version: 1,
       keyId: proof.keyId,
       tenantId: proof.tenantId,
