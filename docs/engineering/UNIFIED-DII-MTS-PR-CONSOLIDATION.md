@@ -735,3 +735,15 @@ Remaining Gate 2 work: run metadata and signing commands against actual customer
 - First CI execution at `d9d8958bb5285ed542cd302f2da7084f5a400158` exposed one incorrect assertion in the new test: the evaluator reports a present-but-failed normalized check in `failedChecks`, rather than labelling it `missing-check`. The implementation failed closed as intended; the test expected the wrong error representation.
 - Corrected the test to assert the cell's `failedChecks` contains `identity.registration`. All other checks observed in that run were successful or still running; the identity-core test job was the only confirmed failure at the time of this correction.
 - Re-running exact-head CI is required before treating this batch as validated.
+
+## 10. Coordinated DII batches 1–3 — 2026-12-15
+
+The active integration candidate is Iamgetty/Metadusk-Identification-and-Verification-Center, branch `integration/dii-batches-1-3`. It combines capability discovery from PR #241, the native issuer and storage-mode matrix from PR #242, and portable credential authority hardening from PR #244. The source PRs remain open and unmerged pending exact-head validation and review.
+
+The integration candidate also carries forward main's PR #251 and #252 production-image security content. The branch remains two commits behind main by history even though the affected workflow, Dockerfile and reviewed secret-scan ignore entries have been reconciled by content. Do not claim a rebase or merge.
+
+Batch 2 has added explicit authenticator credential binding, monotonic/zero-counter policy and atomic challenge/counter update requirements to portable authority contract v1.2.0. DII rejects a consumed-challenge response without explicit authority attestations. This defines and enforces the response contract; it does not prove a live authority's transactional implementation.
+
+Batch 3 has cryptographic WebAuthn assertion verification and trusted Ed25519 audit receipt verification. Append-only proof remains blocked: a signed digest is not a Merkle inclusion/consistency proof, and durable rollback-resistant witness state is still required.
+
+The exact integration head must pass full CI. No local test run or exact-head CI pass is claimed until evidence is available. No deployment, image publication, provider activation, infrastructure mutation or live identity processing is authorized.
