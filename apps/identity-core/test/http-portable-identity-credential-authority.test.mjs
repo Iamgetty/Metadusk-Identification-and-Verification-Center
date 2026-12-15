@@ -45,8 +45,12 @@ test('implements every authority operation over bounded no-redirect HTTPS reques
   assert.equal(await authority.healthCheck({ tenantId: 'tenant-a' }), true);
   assert.equal(authority.guarantees.durableState, true);
   await authority.registerCredential({ tenantId: 'tenant-a', idempotencyKey: 'case-0001' });
-  assert.equal(calls.length, 2);
+  await authority.readAuditHistory({ tenantId: 'tenant-a', limit: 10 });
+  await authority.verifyAuditHistory({ tenantId: 'tenant-a', receiptId: 'receipt-0001' });
+  assert.equal(calls.length, 4);
   assert.match(calls[1].url, /registerCredential$/);
+  assert.match(calls[2].url, /readAuditHistory$/);
+  assert.match(calls[3].url, /verifyAuditHistory$/);
   assert.equal(calls[1].options.redirect, 'error');
   assert.equal(calls[1].options.headers.authorization, 'Bearer ' + env.IDENTITY_PORTABLE_CREDENTIAL_AUTHORITY_TOKEN);
   assert.equal(calls[1].options.headers['idempotency-key'], 'case-0001');
