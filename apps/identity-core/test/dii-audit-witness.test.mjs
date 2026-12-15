@@ -50,12 +50,16 @@ function fixture({ conditionalFailure = false } = {}) {
   const docClient = { async send(command) {
     calls.push(command);
     if (command.name === 'GetCommand') return { Item: null };
-    if (command.name === 'DescribeTableCommand') return { Table: { TableStatus: 'ACTIVE' } };
     if (command.name === 'UpdateCommand') {
       if (conditionalFailure) throw Object.assign(new Error('conditional'), { name: 'ConditionalCheckFailedException' });
       return {};
     }
     throw new Error('unexpected DynamoDB command ' + command.name);
+  } };
+  const ddbClient = { async send(command) {
+    calls.push(command);
+    if (command.name === 'DescribeTableCommand') return { Table: { TableStatus: 'ACTIVE' } };
+    throw new Error('unexpected DynamoDB client command ' + command.name);
   } };
   const s3Client = { async send(command) {
     calls.push(command);
@@ -70,7 +74,7 @@ function fixture({ conditionalFailure = false } = {}) {
   } };
   return {
     calls,
-    run: createWitnessHandler({ docClient, s3Client, secretsClient, commands: cmd, env }),
+    run: createWitnessHandler({ ddbClient, docClient, s3Client, secretsClient, commands: cmd, env }),
   };
 }
 async function body(response) { return JSON.parse(response.body); }
