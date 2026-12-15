@@ -120,8 +120,16 @@ jobs:
           registry="$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
           image="$registry/$ECR_REPOSITORY"
           tag="release-$RELEASE_ID"
-          docker build --pull --file deploy/Dockerfile.production --tag "$image:$tag" .
-          docker push "$image:$tag"
+          # Publish a single-platform image manifest. BuildKit provenance otherwise
+          # wraps the image in an OCI index, which ECR Basic Scanning cannot scan.
+          docker buildx build \
+            --pull \
+            --platform linux/amd64 \
+            --provenance=false \
+            --push \
+            --file deploy/Dockerfile.production \
+            --tag "$image:$tag" \
+            .
           digest="$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$tag" --query 'imageDetails[0].imageDigest' --output text)"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
           echo "image_uri=$image@$digest" >> "$GITHUB_OUTPUT"
