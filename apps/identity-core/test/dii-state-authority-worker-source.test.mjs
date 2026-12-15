@@ -50,6 +50,9 @@ test('production readiness remains closed until audit signing and independent wi
   assert.match(worker, /await this\._callWitness\('advance'/);
   assert.match(worker, /typeof input\.tenantId !== 'string' \|\| !TENANT\.test\(input\.tenantId\)/);
   assert.match(config, /workers_dev = false/);
+  assert.match(config, /\[observability\.logs\][\s\S]*enabled = true/);
+  assert.match(worker, /dii_state_authority_failure/);
+  assert.doesNotMatch(worker, /state\.verifyAuditReceipt\(tenantId, receiptId\)/);
   assert.doesNotMatch(worker, /status: 'ready'/);
   assert.doesNotMatch(worker, /AUDIT_TREE_CAPACITY_EXCEEDED/);
 });
