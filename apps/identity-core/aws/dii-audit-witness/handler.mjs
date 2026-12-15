@@ -189,30 +189,104 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
     return safeEqual(supplied, 'Bearer ' + await token());
   }
 
-  async function read(tenantId) {
+  async function readRaw(tenantId) {
     const result = await docClient.send(new commands.GetCommand({
       TableName: env.DII_AUDIT_WITNESS_TABLE,
       Key: { tenantId },
       ConsistentRead: true,
     }));
     const checkpoint = result.Item?.checkpoint ?? null;
-    if (checkpoint !== null) {
-      if (!validateCheckpoint(checkpoint, tenantId, publicKeys)) {
-        throw new Error('Stored DII audit witness checkpoint is invalid.');
+    if (checkpoint !== null && !validateCheckpoint(checkpoint, tenantId, publicKeys)) {
+      throw new Error('Stored DII audit witness checkpoint is invalid.');
+    }
+    return checkpoint;
+  }
+
+  async function latestArchivedCheckpoint(tenantId) {
+    const prefix = `checkpoints/${tenantId}/`;
+    let continuationToken;
+    let pages = 0;
+    let treeSize = 0;
+    const roots = new Set();
+    do {
+      const page = await s3Client.send(new commands.ListObjectsV2Command({
+        Bucket: env.DII_AUDIT_ARCHIVE_BUCKET,
+        Prefix: prefix,
+        MaxKeys: 1000,
+        ...(continuationToken ? { ContinuationToken: continuationToken } : {}),
+      }));
+      for (const item of page.Contents ?? []) {
+        const key = item.Key ?? '';
+        if (!key.startsWith(prefix)) throw new Error('DII archive key escaped tenant prefix.');
+        const name = key.slice(prefix.length);
+        if (name.length !== 86 || name[16] !== '-' || name.slice(81) !== '.json' ||
+            !/^[0-9]{16}$/.test(name.slice(0, 16)) || !HASH.test(name.slice(17, 81))) {
+          throw new Error('Malformed DII audit archive key.');
+        }
+        const size = Number(name.slice(0, 16));
+        if (!Number.isSafeInteger(size) || size < 1) throw new Error('Malformed DII audit archive size.');
+        if (size > treeSize) { treeSize = size; roots.clear(); }
+        if (size === treeSize) roots.add(name.slice(17, 81));
       }
+      pages += 1;
+      if (pages > 100) throw new Error('DII audit archive index exceeds its bounded scan limit.');
+      continuationToken = page.IsTruncated ? page.NextContinuationToken : undefined;
+      if (page.IsTruncated && !continuationToken) throw new Error('DII audit archive pagination is invalid.');
+    } while (continuationToken);
+    if (roots.size > 1) throw new Error('DII audit archive contains a checkpoint fork.');
+    return treeSize === 0 ? null : { treeSize, rootHash: [...roots][0] };
+  }
+
+  async function archiveObjectIsValid(tenantId, checkpoint) {
+    try {
       const archived = await s3Client.send(new commands.HeadObjectCommand({
         Bucket: env.DII_AUDIT_ARCHIVE_BUCKET,
         Key: checkpointArchiveKey(tenantId, checkpoint),
       }));
-      if (archived.ObjectLockMode !== 'COMPLIANCE' ||
-          !(archived.ObjectLockRetainUntilDate instanceof Date) ||
-          archived.ObjectLockRetainUntilDate.getTime() <= Date.now() ||
-          archived.Metadata?.tenant !== tenantId ||
-          archived.Metadata?.treesize !== String(checkpoint.treeSize) ||
-          archived.Metadata?.roothash !== checkpoint.rootHash) {
-        throw new Error('Stored DII audit checkpoint archive is missing or not immutable.');
-      }
+      return archived.ObjectLockMode === 'COMPLIANCE' &&
+        archived.ObjectLockRetainUntilDate instanceof Date &&
+        archived.ObjectLockRetainUntilDate.getTime() > Date.now() &&
+        archived.Metadata?.tenant === tenantId &&
+        archived.Metadata?.treesize === String(checkpoint.treeSize) &&
+        archived.Metadata?.roothash === checkpoint.rootHash;
+    } catch (error) {
+      if (error?.name === 'NotFound' || error?.name === 'NoSuchKey' ||
+          error?.$metadata?.httpStatusCode === 404) return false;
+      throw error;
     }
+  }
+
+  async function ensureArchive(tenantId, checkpoint) {
+    if (await archiveObjectIsValid(tenantId, checkpoint)) return;
+    await s3Client.send(new commands.PutObjectCommand({
+      Bucket: env.DII_AUDIT_ARCHIVE_BUCKET,
+      Key: checkpointArchiveKey(tenantId, checkpoint),
+      Body: JSON.stringify({ version: 1, tenantId, checkpoint, archivedAt: now().toISOString() }),
+      ContentType: 'application/json',
+      ServerSideEncryption: 'aws:kms',
+      SSEKMSKeyId: env.DII_AUDIT_ARCHIVE_KMS_KEY_ARN,
+      ObjectLockMode: 'COMPLIANCE',
+      ObjectLockRetainUntilDate: new Date(Date.now() + retentionDays * 86400_000),
+      Metadata: { tenant: tenantId, treeSize: String(checkpoint.treeSize), rootHash: checkpoint.rootHash },
+    }));
+    if (!await archiveObjectIsValid(tenantId, checkpoint)) {
+      throw new Error('DII audit checkpoint archive did not satisfy Object Lock policy.');
+    }
+  }
+
+  async function read(tenantId) {
+    const checkpoint = await readRaw(tenantId);
+    const archived = await latestArchivedCheckpoint(tenantId);
+    if (checkpoint === null) {
+      if (archived !== null) throw new Error('DII audit witness rollback detected: database checkpoint missing.');
+      return null;
+    }
+    if (archived && (archived.treeSize > checkpoint.treeSize ||
+        (archived.treeSize === checkpoint.treeSize && archived.rootHash !== checkpoint.rootHash))) {
+      throw new Error('DII audit witness rollback or fork detected against immutable archive.');
+    }
+    // If DDB advanced but the process stopped before archive write, the same
+    // advance request can repair the missing immutable object.
     return checkpoint;
   }
 
@@ -374,6 +448,7 @@ async function getRuntime(env) {
       DescribeContinuousBackupsCommand: ddbSdk.DescribeContinuousBackupsCommand,
       HeadBucketCommand: s3Sdk.HeadBucketCommand,
       HeadObjectCommand: s3Sdk.HeadObjectCommand,
+      ListObjectsV2Command: s3Sdk.ListObjectsV2Command,
       GetObjectLockConfigurationCommand: s3Sdk.GetObjectLockConfigurationCommand,
       GetBucketVersioningCommand: s3Sdk.GetBucketVersioningCommand,
       GetBucketEncryptionCommand: s3Sdk.GetBucketEncryptionCommand,
