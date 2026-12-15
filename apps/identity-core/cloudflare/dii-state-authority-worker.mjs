@@ -109,7 +109,7 @@ export class DiiTenantState extends DurableObject {
     }
   }
 
-  async _audit(tenantId, eventType, subject = null) {
+  async _prepareAudit(tenantId, eventType, subject = null) {
     if (typeof tenantId !== 'string' || !TENANT.test(tenantId) ||
         typeof eventType !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(eventType)) {
       throw new Error('AUDIT_EVENT_INVALID');
@@ -118,14 +118,20 @@ export class DiiTenantState extends DurableObject {
     const createdAt = nowSeconds();
     const canonical = json([1, tenantId, receiptId, eventType, subject, createdAt]);
     const eventDigest = await digest(canonical);
+    return { receiptId, eventType, subject, eventDigest, createdAt };
+  }
+
+  _commitAudit(prepared) {
     const result = this.ctx.storage.sql.exec(
       'INSERT INTO audit_events(receipt_id,event_type,subject,digest,created_at) VALUES(?,?,?,?,?) RETURNING sequence',
-      receiptId, eventType, subject, eventDigest, createdAt,
+      prepared.receiptId, prepared.eventType, prepared.subject, prepared.eventDigest, prepared.createdAt,
     ).one();
-    // A digest receipt is useful for local integrity checks but is NOT a
-    // signed DII checkpoint or independent witness proof. Production readiness
-    // deliberately remains false until the signing and witness planes qualify.
-    return { receiptId, integrityProof: 'sha256:' + eventDigest, createdAt, sequence: result.sequence };
+    return { receiptId: prepared.receiptId, integrityProof: 'sha256:' + prepared.eventDigest,
+      createdAt: prepared.createdAt, sequence: result.sequence };
+  }
+
+  async _audit(tenantId, eventType, subject = null) {
+    return this._commitAudit(await this._prepareAudit(tenantId, eventType, subject));
   }
 
   async execute(operation, input) {
@@ -221,14 +227,29 @@ export class DiiTenantState extends DurableObject {
         const presented = input.authenticatorSignCount;
         if (previous > 0 && presented > 0 && presented <= previous) return { consumed: false };
         const counterMode = presented === 0 ? 'zero-counter' : 'monotonic';
-        const receipt = await this._audit(input.tenantId, input.auditEvent ?? 'credential.presented', credential.subject);
-        const result = { consumed: true, authenticatorCredentialBound: true,
-          authenticatorCounterAccepted: true, authenticatorCounterMode: counterMode, auditReceipt: receipt };
+        const preparedAudit = await this._prepareAudit(input.tenantId,
+          input.auditEvent ?? 'credential.presented', credential.subject);
+        let result = { consumed: false };
         this.ctx.storage.transactionSync(() => {
-          challenge.consumed = true;
-          credential.authenticatorSignCount = presented;
-          this._put('challenge', input.challengeId, challenge, challenge.expiresAt);
-          this._put('credential', input.credentialId, credential);
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { result = retry; return; }
+          const latestChallenge = this._get('challenge', input.challengeId);
+          const latestCredential = this._get('credential', input.credentialId);
+          if (!latestChallenge || !latestCredential || latestChallenge.consumed ||
+              latestChallenge.credentialId !== input.credentialId ||
+              latestChallenge.challengeHash !== challengeHash ||
+              latestChallenge.expectedStatusVersion !== input.expectedStatusVersion ||
+              latestCredential.statusVersion !== input.expectedStatusVersion ||
+              !latestChallenge.allowedStatuses.includes(latestCredential.status) ||
+              ((latestCredential.authenticatorSignCount ?? 0) > 0 && presented > 0 &&
+                presented <= latestCredential.authenticatorSignCount)) return;
+          const receipt = this._commitAudit(preparedAudit);
+          latestChallenge.consumed = true;
+          latestCredential.authenticatorSignCount = presented;
+          this._put('challenge', input.challengeId, latestChallenge, latestChallenge.expiresAt);
+          this._put('credential', input.credentialId, latestCredential);
+          result = { consumed: true, authenticatorCredentialBound: true,
+            authenticatorCounterAccepted: true, authenticatorCounterMode: counterMode, auditReceipt: receipt };
           this._remember(operation, input.idempotencyKey, result);
         });
         return result;
