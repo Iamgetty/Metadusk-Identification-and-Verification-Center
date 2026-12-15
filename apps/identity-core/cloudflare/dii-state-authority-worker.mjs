@@ -273,8 +273,7 @@ export class DiiTenantState extends DurableObject {
     }
     let consistencyPath = [];
     if (existing !== null) {
-      if (!validObject(existing) || existing.tenantId !== tenantId ||
-          existing.keyId !== checkpoint.keyId || !Number.isInteger(existing.treeSize) ||
+      if (!validObject(existing) || existing.tenantId !== tenantId || !Number.isInteger(existing.treeSize) ||
           existing.treeSize < 1 || existing.treeSize > leaves.length) {
         throw new Error('AUDIT_WITNESS_STATE_INVALID');
       }
@@ -769,8 +768,9 @@ export class DiiTenantState extends DurableObject {
       const latest = this.ctx.storage.sql.exec(
         'SELECT receipt_id FROM audit_events ORDER BY sequence DESC LIMIT 1',
       ).toArray()[0];
-      if (!latest?.receipt_id) throw new Error('AUDIT_RECEIPT_MISSING');
-      await this._verifyAuditHistory({ tenantId: input.tenantId, receiptId: latest.receipt_id });
+      if (latest?.receipt_id) {
+        await this._verifyAuditHistory({ tenantId: input.tenantId, receiptId: latest.receipt_id });
+      }
     }
     return result;
   }
