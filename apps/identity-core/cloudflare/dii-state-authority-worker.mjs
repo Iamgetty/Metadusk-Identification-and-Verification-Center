@@ -629,25 +629,29 @@ export class DiiTenantState extends DurableObject {
       }
 
       case 'deleteIdentity': {
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) return cached;
         const credential = this._get('credential', input.credentialId);
         if (!credential || credential.subject !== input.subject ||
             credential.statusVersion !== input.expectedStatusVersion) throw new Error('IDENTITY_DELETE_PRECONDITION_FAILED');
-        const previousStatusVersion = credential.statusVersion;
         const preparedAudit = await this._prepareAudit(input.tenantId, 'identity.deleted', input.subject);
-        let receipt;
+        let result;
         this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { result = retry; return; }
           const latest = this._get('credential', input.credentialId);
           if (!latest || latest.subject !== input.subject ||
               latest.statusVersion !== input.expectedStatusVersion) throw new Error('IDENTITY_DELETE_PRECONDITION_FAILED');
-          receipt = this._commitAudit(preparedAudit);
-          latest.status = 'deleted';
-          latest.statusVersion += 1;
+          const previousStatusVersion = latest.statusVersion;
+          const receipt = this._commitAudit(preparedAudit);
           this._deleteSubjectCredentials(input.subject);
           this._revokeSubjectSessions(input.subject);
           this._deleteSubjectOidcIdentity(input.subject);
+          result = { deleted: true, deletedAt: nowSeconds(), retentionExceptions: [],
+            previousStatusVersion, sessionsRevoked: true, auditReceipt: receipt };
+          this._remember(operation, input.idempotencyKey, result);
         });
-        return { deleted: true, deletedAt: nowSeconds(), retentionExceptions: [],
-          previousStatusVersion, sessionsRevoked: true, auditReceipt: receipt };
+        return result;
       }
 
       case 'createOAuthState':
