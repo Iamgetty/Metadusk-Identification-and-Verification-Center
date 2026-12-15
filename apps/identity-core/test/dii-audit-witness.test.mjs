@@ -149,5 +149,5 @@ test('AWS witness template is isolated, encrypted, and immutable by retention po
   assert.match(template, /ServerSideEncryptionByDefault:/);
   assert.match(template, /Runtime: nodejs24.x/);
   assert.match(template, /metadusk-dii-audit-witness/);
-  assert.doesNotMatch(template, /MTS|metadusk-identity-vpc/);
+  assert.doesNotMatch(template, /metadusk-identity-vpc|metadusk-identity-worker/);
 });
