@@ -1,45 +1,43 @@
-# DII standalone installation (database-free)
+# DII standalone installation status (database-independent)
 
-This document describes the current standalone runtime boundary, not a production-ready capability claim. Standalone DII must operate without a DII-owned database, customer database, external IdP, metadata API, Redis service or external distributed rate-limiter service. The runtime package supplies the identity core, in-memory repositories and a bounded process-local account-security limiter.
+**Status:** Not production-qualified.
 
-DII is the native IAM and identity provider. Google, Microsoft Entra ID, Okta, Auth0 and other external login providers are optional federation connectors and are not required to run standalone DII. The current standalone runtime's missing native OAuth/OIDC issuance, JWKS and durable credential lifecycle are implementation gaps. Do not declare standalone launch-ready or process production identities until these gaps have been closed and the no-database credential, session, revocation, recovery and audit semantics have passed the approved conformance suite.
+Standalone is a first-class DII customer choice: DII itself must not own or require a database, and a customer must not be forced to connect a customer database or MIS.
 
-## Important durability boundary
+**The current memory-backed standalone runtime is only a development/CI preview. It is not the approved production implementation.** Process-local identity, MFA, recovery, session, OAuth, revocation and audit state disappears on restart and cannot provide the required cross-instance guarantees. Do not use it for production identity processing.
 
-Standalone mode is deliberately non-durable and single-instance:
+## Approved target architecture
 
-- Process restart, container replacement or host loss clears locally stored identities, sessions, application/client registrations, organisations, service identities, OAuth authorization state and revocation state.
-- Do not run multiple replicas, autoscaling, active-active failover or rolling replacement that temporarily runs two instances.
-- Do not use this mode where durable identity records, reliable revocation across restarts, audit retention, account recovery or high availability are requirements.
-- The local limiter is bounded and fails closed at capacity, but it is not distributed. Put DII behind a trusted network edge with abuse controls.
-- Email verification, password reset and other capabilities requiring an unconfigured delivery or durable-state provider must remain unavailable; do not simulate delivery or durable storage.
-- In the current implementation, OAuth/OIDC token issuance and JWKS are disabled in standalone mode. This is a release blocker for the full native IAM product contract, not an intended permanent limitation. A production-ready standalone profile must issue DII-native tokens using approved DII signing and credential-state semantics without requiring an external IdP or an unapproved persistence service.
+See [portable credential and state-authority model](DII-STANDALONE-PORTABLE-CREDENTIAL-ARCHITECTURE.md).
 
-If a customer needs durable identity state, choose the customer-owned PostgreSQL mode. MIS is a future mode only after its persistence contract and adapter conformance are complete.
+- DII signs and verifies portable, holder-bound identity credentials with its managed signing provider.
+- Users hold their credentials and passkey/authenticator private keys. DII never receives or stores private key material, passwords, MFA secrets or recovery secrets.
+- A separately selected external state authority provides durable credential status, atomic challenge consumption, recovery/key rotation, revocation, OAuth/OIDC state where enabled, and append-only audit receipts.
+- That authority is not a DII-owned database. It may be customer-operated or another explicitly approved authority. MIS may implement this contract later but is not required for Choices 1 or 2.
+- Without a qualified authority, the standalone first-party profile cannot claim immediate individual revocation, recovery, audit history or full capability parity. It must fail production qualification rather than silently substitute process memory.
 
-## Configure
+Delegated standalone deployments use the customer's identity authority for account lifecycle, durable state and revocation; DII must not create shadow accounts.
 
-Copy `identity-standalone-production.env.example` to a protected runtime environment file. Set the issuer, token audiences and approved release ID. Do not configure a signing provider, signer shared secret or signing-key set for standalone mode: OAuth/OIDC token issuance, JWKS publication and federation are disabled. Keep the release approval flag false until the release has passed the normal review and the release owner has explicitly approved deployment.
+## Current preview
 
-Required explicit acknowledgements:
+The existing `IDENTITY_PERSISTENCE=memory` profile may be used only for isolated development/CI experiments. It is non-durable and single-process. It does not prove credential portability, recovery, revocation, audit retention, multi-instance safety or parity.
 
-- `IDENTITY_STANDALONE_NON_DURABLE_ACKNOWLEDGE=true`
-- `IDENTITY_STANDALONE_SINGLE_INSTANCE=true`
+Do not:
+- publish or deploy this preview as a production identity service;
+- run multiple replicas or autoscaling;
+- claim durable account recovery, cross-instance revocation or retained audit history;
+- enable OAuth/OIDC capabilities whose durable state provider is not configured;
+- silently fall back to memory when an external authority is unavailable.
 
-The production preflight rejects database URLs, customer identity/metadata providers, external rate-limiter providers, missing acknowledgement and multi-instance configuration. It does not require a signer in standalone mode. It requires the normal production release approval gate and a healthy built-in bounded local limiter.
+## Production gate
 
-## Run and verify
+Production standalone remains blocked until all of the following are implemented and qualified:
 
-Use the normal immutable-image deployment process and private origin binding. The container must be restricted to one replica and exposed only through the intended trusted gateway/reverse proxy. Run:
+1. A real portable credential issuer/verifier using the managed DII signer and holder-bound passkeys.
+2. A real state-authority adapter satisfying `portable-identity-credential-authority-contract.mjs`.
+3. Atomic challenge consumption, recovery, key rotation and immediate revocation across DII instances.
+4. Audit receipts, privacy export/deletion and OAuth/OIDC state semantics where enabled.
+5. Shared six-cell conformance evidence, including fresh-process restarts and credential portability.
+6. Independent security/privacy review and explicit release approval.
 
-```bash
-npm run preflight
-npm test
-npm run smoke
-```
-
-The runtime logs a clear non-durable warning at startup. A successful health check proves the local limiter and runtime health checks are healthy; it does not prove data durability or multi-instance safety.
-
-## Switching modes
-
-Do not switch a live deployment from standalone to PostgreSQL or MIS by editing environment variables. Export/reconcile records where supported, apply the destination schema under its owner-controlled process, validate tenant and identity mapping, then perform a reviewed cutover. The standalone profile has no durable source of truth after its process exits.
+No DII database, hidden KV/cache/object store or process-local durable-state substitute may be introduced to make the mode pass. No production image publication, routing, tunnel activation or live identity processing is authorized by this document.
