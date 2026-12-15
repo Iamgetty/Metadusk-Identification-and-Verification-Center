@@ -25,7 +25,10 @@ export function createPortableCredentialOidcStateStore({ authority, tenantId }) 
   if (missing.length) {
     throw new TypeError('Portable credential authority lacks durable OIDC operations: ' + missing.join(', '));
   }
-  const call = (name, values = {}) => authority[name]({ tenantId, ...values });
+  // The configured tenant always wins over operation payloads. This prevents
+  // accidental cross-tenant routing if a future adapter method forwards a
+  // tenantId supplied by an untrusted caller.
+  const call = (name, values = {}) => authority[name]({ ...values, tenantId });
   const oauthState = Object.freeze({
     contractVersion: CUSTOMER_OAUTH_STATE_STORE_CONTRACT_VERSION,
     getConsent: (identityId, clientId) => call('getConsent', { identityId, clientId }),
@@ -57,7 +60,9 @@ export function createPortableCredentialOidcStateStore({ authority, tenantId }) 
     }),
     saveOidcLoginState: (stateHash, value, expiresAt) => call('createOAuthState', {
       stateHash: Buffer.isBuffer(stateHash) ? stateHash.toString('base64url') : stateHash,
-      value: { kind: 'oidc-login', ...value }, expiresAt,
+      // Reserve the discriminator for this adapter; callers cannot change the
+      // namespace used by consumeOidcLoginState().
+      value: { ...value, kind: 'oidc-login' }, expiresAt,
     }),
     consumeOidcLoginState: stateHash => call('consumeOAuthState', {
       stateHash: Buffer.isBuffer(stateHash) ? stateHash.toString('base64url') : stateHash,
