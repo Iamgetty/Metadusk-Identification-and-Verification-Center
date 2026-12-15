@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { createWitnessHandler } from '../aws/dii-audit-witness/handler.mjs';
+
+const template = await readFile(resolve(import.meta.dirname, '../aws/dii-audit-witness/template.yaml'), 'utf8');
 
 const tenantId = 'metadusk-first-party';
 const token = 'synthetic-only-witness-token-with-sufficient-entropy-123456';
@@ -135,4 +139,15 @@ test('rejects unauthorized callers and cross-tenant checkpoints', async () => {
   }));
   assert.equal(crossTenant.statusCode, 200);
   assert.deepEqual((await body(crossTenant)).result, { advanced: false });
+});
+
+test('AWS witness template is isolated, encrypted, and immutable by retention policy', () => {
+  assert.match(template, /TableName: metadusk-dii-audit-witness/);
+  assert.match(template, /ObjectLockEnabled: true/);
+  assert.match(template, /Mode: COMPLIANCE/);
+  assert.match(template, /PointInTimeRecoveryEnabled: true/);
+  assert.match(template, /ServerSideEncryptionByDefault:/);
+  assert.match(template, /Runtime: nodejs24.x/);
+  assert.match(template, /metadusk-dii-audit-witness/);
+  assert.doesNotMatch(template, /MTS|metadusk-identity-vpc/);
 });
