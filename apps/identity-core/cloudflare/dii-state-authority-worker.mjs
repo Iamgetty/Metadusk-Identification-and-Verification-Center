@@ -29,6 +29,12 @@ const randomToken = (bytes = 32) => {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 };
 const validObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const encodeBase64Url = value => {
+  const bytes = new TextEncoder().encode(value);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
+};
 
 export class DiiTenantState extends DurableObject {
   constructor(ctx, env) {
@@ -44,7 +50,8 @@ export class DiiTenantState extends DurableObject {
       sql.exec('CREATE INDEX IF NOT EXISTS state_records_expiry ON state_records (expires_at) WHERE expires_at IS NOT NULL');
       sql.exec('CREATE TABLE IF NOT EXISTS audit_events (' +
         'sequence INTEGER PRIMARY KEY AUTOINCREMENT, receipt_id TEXT NOT NULL UNIQUE, ' +
-        'event_type TEXT NOT NULL, subject TEXT, digest TEXT NOT NULL, created_at INTEGER NOT NULL)');
+        'event_type TEXT NOT NULL, subject TEXT, digest TEXT NOT NULL, created_at INTEGER NOT NULL, ' +
+        'key_id TEXT NOT NULL, proof_signature TEXT NOT NULL, proof_issued_at INTEGER NOT NULL)');
       sql.exec('CREATE TABLE IF NOT EXISTS idempotency (' +
         'operation TEXT NOT NULL, idempotency_key TEXT NOT NULL, result_json TEXT NOT NULL, ' +
         'created_at INTEGER NOT NULL, PRIMARY KEY (operation, idempotency_key))');
@@ -94,6 +101,44 @@ export class DiiTenantState extends DurableObject {
     }
   }
 
+  async _signAuditPayload(payload) {
+    const secret = this.env.DII_SIGNER_SHARED_SECRET;
+    const signer = this.env.DII_SIGNER;
+    if (!signer || typeof secret !== 'string' || secret.length < 32 || secret.length > 512) {
+      throw new Error('AUDIT_SIGNER_UNAVAILABLE');
+    }
+    const headers = { 'x-mdi-signer-authorization': secret };
+    const healthResponse = await signer.fetch(new Request(
+      'https://metadusk-dii-signer/internal/signing/v1/health',
+      { method: 'GET', headers },
+    ));
+    if (!healthResponse.ok) throw new Error('AUDIT_SIGNER_UNAVAILABLE');
+    const health = await healthResponse.json();
+    if (health?.status !== 'ready' || typeof health.activeKid !== 'string' ||
+        !/^[A-Za-z0-9._-]{1,128}$/.test(health.activeKid)) {
+      throw new Error('AUDIT_SIGNER_UNAVAILABLE');
+    }
+    const keyId = health.activeKid;
+    const header = encodeBase64Url(json({ alg: 'EdDSA', typ: 'JWT', kid: keyId }));
+    const claims = encodeBase64Url(json({ ...payload, keyId }));
+    const signingInput = header + '.' + claims;
+    const signResponse = await signer.fetch(new Request(
+      'https://metadusk-dii-signer/internal/signing/v1/sign',
+      {
+        method: 'POST',
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: json({ kid: keyId, signingInput }),
+      },
+    ));
+    if (!signResponse.ok) throw new Error('AUDIT_SIGNER_UNAVAILABLE');
+    const signed = await signResponse.json();
+    if (signed?.kid !== keyId || typeof signed.signature !== 'string' ||
+        !/^[A-Za-z0-9_-]{86}$/.test(signed.signature)) {
+      throw new Error('AUDIT_SIGNER_RESPONSE_INVALID');
+    }
+    return { keyId, signature: signed.signature };
+  }
+
   async _prepareAudit(tenantId, eventType, subject = null) {
     if (typeof tenantId !== 'string' || !TENANT.test(tenantId) ||
         typeof eventType !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(eventType)) {
@@ -103,15 +148,22 @@ export class DiiTenantState extends DurableObject {
     const createdAt = nowSeconds();
     const canonical = json([1, tenantId, receiptId, eventType, subject, createdAt]);
     const eventDigest = await digest(canonical);
-    return { receiptId, eventType, subject, eventDigest, createdAt };
+    const signed = await this._signAuditPayload({
+      version: 1, tenantId, receiptId, digest: eventDigest, issuedAt: createdAt,
+    });
+    return {
+      receiptId, eventType, subject, eventDigest, createdAt,
+      keyId: signed.keyId, proofSignature: signed.signature, proofIssuedAt: createdAt,
+    };
   }
 
   _commitAudit(prepared) {
     const result = this.ctx.storage.sql.exec(
-      'INSERT INTO audit_events(receipt_id,event_type,subject,digest,created_at) VALUES(?,?,?,?,?) RETURNING sequence',
+      'INSERT INTO audit_events(receipt_id,event_type,subject,digest,created_at,key_id,proof_signature,proof_issued_at) VALUES(?,?,?,?,?,?,?,?) RETURNING sequence',
       prepared.receiptId, prepared.eventType, null, prepared.eventDigest, prepared.createdAt,
+      prepared.keyId, prepared.proofSignature, prepared.proofIssuedAt,
     ).one();
-    return { receiptId: prepared.receiptId, integrityProof: 'sha256:' + prepared.eventDigest,
+    return { receiptId: prepared.receiptId, integrityProof: prepared.proofSignature,
       createdAt: prepared.createdAt, sequence: result.sequence };
   }
 
