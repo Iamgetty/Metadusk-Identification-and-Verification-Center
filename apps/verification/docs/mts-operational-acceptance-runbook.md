@@ -83,6 +83,52 @@ A targeted source and host-side read-only inspection was completed after the Clo
 
 The production API/parser containers currently have no Docker stdout/stderr log capture. The verification server source intentionally avoids application logging, while the shared Cloudflare gateway has its own separate observability settings. This reduces accidental application-level data capture but leaves operational diagnosis and audit evidence incomplete. Do not turn on container logging or add a host agent until an approved, data-minimized event schema, redaction policy, retention/deletion schedule, reader permissions and incident evidence process are agreed. Preserve the no-persistence boundary: do not capture request bodies, identity evidence, biometrics, provider payloads, bearer tokens, callback secrets, verification handles or raw query strings.
 
+### Approved observability implementation and remaining acceptance gaps — 2026-12-15
+
+The owner separately approved data-minimized operational observability, AWS CloudTrail/Config/VPC Flow Logs, CloudWatch host/VPC logs, Cloudflare Logpush, dedicated AWS S3 and Cloudflare R2 destinations, and 90-day retention. The owner set a hard **USD 5/month ceiling** for MTS observability. Approval does not authorize verification route/provider activation, DII runtime changes, or any relaxation of the no-persistence policy.
+
+**AWS S3 and CloudTrail — configured and verified**
+
+- Dedicated bucket: `metadusk-mts-observability-logs-661406600284-eu-north-1` in `eu-north-1`.
+- Public access block is enabled for all four controls; bucket ownership is BucketOwnerEnforced; default encryption is SSE-S3 (AES256).
+- Lifecycle rule `mts-observability-expire-90-days` is enabled for 90-day object expiration and 90-day noncurrent-version expiration; incomplete multipart uploads are aborted after seven days.
+- Trail `metadusk-mts-management-audit` is active, multi-region, includes global service events and validates log files. Its selector currently captures account management events only; no data events were configured. The trail is account-wide, not an MTS-only event filter.
+- `GetTrailStatus` confirmed logging and recent successful delivery. S3 inventory confirmed CloudTrail log objects and digest objects under `aws-cloudtrail/`. This confirms delivery, not a completed independent digest-validation exercise.
+
+**AWS CloudWatch host log destination — provisioned, forwarding not yet accepted**
+
+- Log group `/metadusk/mts/production/host` exists in `eu-north-1` with 90-day retention.
+- The dedicated MTS host role has inline policy `WriteMTSHostOperationalLogsOnly`, limited to `CreateLogStream`, `PutLogEvents` and `DescribeLogStreams` on that log group.
+- The CloudWatch Agent is not installed or active. An SSM Distributor installation attempt failed while retrieving the package manifest with a `ValidationException: Require valid document name`; do not report the agent as installed.
+- A one-off SSM CloudWatch-output qualification command did not complete and was cancelled; the log group still had no log streams. No host log delivery has been verified.
+- The MTS VPC currently has S3 gateway and SSM/SSM Messages/EC2 Messages interface endpoints, but no `com.amazonaws.eu-north-1.logs` interface endpoint. The host has no public IPv4 and restricted egress. A Logs interface endpoint has a recurring per-AZ hourly charge; do not add one unless the cost is shown to fit the USD 5/month ceiling. Do not widen host egress as a workaround.
+- The host's Docker API/parser log drivers remain `none`; `cloudflared-mts.service` writes to journald. Do not infer that either stream is being forwarded to CloudWatch.
+
+**AWS Config and VPC Flow Logs — not enabled**
+
+- Fresh control-plane checks still show no AWS Config recorder and no VPC Flow Logs for `vpc-001e54d388e980760`.
+- These were not enabled because their delivery/evaluation costs have not been qualified against the hard USD 5/month ceiling. Any future Flow Logs must be narrowly scoped and field-minimized; do not enable ALL-traffic capture by default.
+
+**Cloudflare R2 — destination provisioned; Logpush remains disabled**
+
+- Dedicated R2 bucket `metadusk-mts-observability` exists in the EU jurisdiction, location `EEUR`, Standard storage class.
+- Lifecycle rule `mts-operational-logs-expire-90-days` is enabled for all objects at 90 days.
+- The owner created an account-scoped R2 API token. Its secret/access credentials were not copied into this runbook or chat.
+- Cloudflare account Logpush jobs and Workers Observability destinations remain empty; no telemetry has been delivered to this R2 bucket.
+- The `workers_trace_events` dataset for the deployed `metadusk-identity` Worker includes nested `Event`, `Exceptions` and `Logs` fields that can carry request details, exception text or console messages. The Worker is shared by DII and MTS, and the dataset does not provide a reliable route-level separation between those workloads. Therefore no shared-worker Logpush job was created. Do not export the shared dataset merely to complete the checklist; first provide an MTS-specific, data-minimized event source that excludes request URLs/query strings, IP addresses, headers, bodies, identity data, provider payloads, verification handles and credentials.
+- The previously observed `redact_query_string=false` setting remains a configuration concern. No Worker setting, DII behavior or route was changed as part of this observability work.
+
+**Cost-control qualification**
+
+- The hard MTS observability ceiling is USD 5/month. No new interface endpoint, broad CloudWatch ingestion, full AWS Config recorder or ALL-traffic Flow Logs were enabled.
+- The existing `Metadusk-Monthly-Cost-Budget` is USD 20 and is account-wide, not an MTS-only budget. Its latest reported actual spend was USD 34.974 and forecast USD 85.2, with actual/forecast notifications in alarm. These amounts must not be attributed to MTS alone.
+- The current AWS connection returned AccessDenied when asked to list Cost Allocation Tags. A dedicated MTS-tag-filtered USD 5 budget could not be independently qualified or created through this access path. Do not claim that a dedicated MTS budget alert exists.
+- CloudWatch Logs ingestion is subject to the regional free tier and usage pricing, but private host delivery also requires network reachability. Cost and network requirements must both be satisfied before forwarding is enabled.
+
+**Current acceptance consequence**
+
+AWS CloudTrail management-event delivery and the two 90-day object-storage destinations are provisioned. Continuous host log forwarding, AWS Config, VPC Flow Logs, Cloudflare Logpush and MTS-specific application operational events remain unaccepted. No identity evidence, provider payloads, credentials or verification handles were intentionally logged. No verification route/provider was activated, no DII runtime behavior changed, and the strict no-persistence policy remains unchanged.
+
 ## Release acceptance evidence
 
 Record evidence references, dates, owner and outcome for every item. Redact credentials, identity data and sensitive provider payloads.
