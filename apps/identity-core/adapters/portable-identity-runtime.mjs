@@ -56,7 +56,9 @@ export async function createPortableIdentityRuntime({
       ...(clock ? { clock } : {}),
     });
     if (await auditCheckpointWitnessTransport.healthCheck({ tenantId }) !== true) {
-      throw new Error('Independent durable audit checkpoint witness readiness check failed.');
+      throw Object.assign(new Error('Independent durable audit checkpoint witness readiness check failed.'), {
+        code: 'PORTABLE_AUDIT_WITNESS_NOT_READY',
+      });
     }
     credentialService = createPortableIdentityCredentialService({
       signingKeyStore,
