@@ -1,4 +1,4 @@
-import { randomUUID, createPublicKey, createHash } from 'node:crypto';
+import { randomUUID, createPublicKey, createHash, verify as verifySignature } from 'node:crypto';
 import {
   assertPortableIdentityCredentialAuthority,
 } from './portable-identity-credential-authority-contract.mjs';
@@ -38,11 +38,58 @@ function publicHolderJwk(value) {
   return Object.freeze(jwk);
 }
 
-function validReceipt(receipt) {
-  return Boolean(receipt && typeof receipt === 'object' && !Array.isArray(receipt) &&
-    typeof receipt.receiptId === 'string' && receipt.receiptId.length > 0 &&
-    typeof receipt.integrityProof === 'string' && receipt.integrityProof.length > 0 &&
-    Number.isFinite(receipt.createdAt));
+function auditProofPayload({ version, keyId, tenantId, receiptId, digest, issuedAt }) {
+  return JSON.stringify([version, keyId, tenantId, receiptId, digest, issuedAt]);
+}
+
+function trustedAuditKeys(value) {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new TypeError('At least one explicitly trusted DII audit-verification key is required.');
+  }
+  const keys = new Map();
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
+        typeof entry.keyId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(entry.keyId) ||
+        !entry.publicJwk || entry.publicJwk.kty !== 'OKP' || entry.publicJwk.crv !== 'Ed25519' ||
+        typeof entry.publicJwk.x !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(entry.publicJwk.x) ||
+        Object.keys(entry.publicJwk).some(key => !['kty', 'crv', 'x', 'kid', 'use', 'alg'].includes(key)) ||
+        keys.has(entry.keyId)) {
+      throw new TypeError('DII audit-verification keys must be unique, public Ed25519 JWKs with explicit key IDs.');
+    }
+    try {
+      keys.set(entry.keyId, createPublicKey({ key: entry.publicJwk, format: 'jwk' }));
+    } catch {
+      throw new TypeError('A configured DII audit-verification public key is invalid.');
+    }
+  }
+  return keys;
+}
+
+function verifyAuditProof(proof, trustedKeys, { tenantId, receiptId, now }) {
+  if (!proof || typeof proof !== 'object' || Array.isArray(proof) ||
+      proof.version !== 1 || proof.tenantId !== tenantId || proof.receiptId !== receiptId ||
+      typeof proof.keyId !== 'string' || typeof proof.digest !== 'string' ||
+      !/^[a-f0-9]{64}$/i.test(proof.digest) ||
+      !Number.isSafeInteger(proof.issuedAt) || proof.issuedAt < 1 || proof.issuedAt > now + 30 ||
+      typeof proof.signature !== 'string' || !/^[A-Za-z0-9_-]{86}$/.test(proof.signature)) return null;
+  const publicKey = trustedKeys.get(proof.keyId);
+  if (!publicKey) return null;
+  try {
+    const valid = verifySignature(null,
+      Buffer.from(auditProofPayload(proof), 'utf8'),
+      publicKey,
+      Buffer.from(proof.signature, 'base64url'));
+    return valid ? Object.freeze({
+      version: 1,
+      keyId: proof.keyId,
+      tenantId: proof.tenantId,
+      receiptId: proof.receiptId,
+      digest: proof.digest,
+      issuedAt: proof.issuedAt,
+    }) : null;
+  } catch {
+    return null;
+  }
 }
 
 function validIdempotencyKey(value) {
@@ -63,6 +110,7 @@ export function createPortableIdentityCredentialService({
   authority,
   proofingVerifier,
   holderProofVerifier,
+  auditVerificationKeys,
   issuer,
   audience,
   expectedOrigins,
@@ -75,6 +123,7 @@ export function createPortableIdentityCredentialService({
     throw new TypeError('A managed DII signing-key store is required.');
   }
   assertPortableIdentityCredentialAuthority(authority, { requireProductionGuarantees: true });
+  const trustedAuditVerificationKeys = trustedAuditKeys(auditVerificationKeys);
   if (!proofingVerifier || typeof proofingVerifier.verify !== 'function') {
     throw new TypeError('An approved external proofing verifier is required.');
   }
@@ -114,7 +163,8 @@ export function createPortableIdentityCredentialService({
     if (!result || result.verified !== true ||
         typeof result.subject !== 'string' || !SUBJECT.test(result.subject) ||
         typeof result.assuranceLevel !== 'string' || !/^[A-Za-z0-9._:-]{1,64}$/.test(result.assuranceLevel) ||
-        result.tenantId !== tenantId || !Number.isFinite(result.verifiedAt)) {
+        result.tenantId !== tenantId || !Number.isFinite(result.verifiedAt) ||
+        result.verifiedAt <= 0 || result.verifiedAt > clock() + 30_000) {
       throw fail('The external proofing result is not verified or does not meet the credential contract.',
         'PORTABLE_PROOFING_NOT_VERIFIED');
     }
@@ -231,11 +281,38 @@ export function createPortableIdentityCredentialService({
         throw fail('Credential authority returned an invalid registration result.',
           'PORTABLE_CREDENTIAL_REGISTRATION_INVALID');
       }
-      const credential = await signCredential({
-        tenantId, subject: proofing.subject, credentialId, holderJwk,
-        proofingReference, assuranceLevel: proofing.assuranceLevel,
-        verifiedAt: proofing.verifiedAt, statusVersion: record.statusVersion,
-      });
+      let credential;
+      try {
+        credential = await signCredential({
+          tenantId, subject: proofing.subject, credentialId, holderJwk,
+          proofingReference, assuranceLevel: proofing.assuranceLevel,
+          verifiedAt: proofing.verifiedAt, statusVersion: record.statusVersion,
+        });
+      } catch {
+        let revoked = false;
+        try {
+          const abort = await authority.revokeCredential({
+            tenantId,
+            credentialId,
+            reason: 'issuer-signing-failed',
+            expectedStatusVersion: record.statusVersion,
+            idempotencyKey: 'issue-abort:' + idempotencyKey,
+          });
+          revoked = abort?.status === 'revoked' &&
+            abort.previousStatusVersion === record.statusVersion &&
+            abort.sessionsRevoked === true &&
+            Number.isInteger(abort.statusVersion) && abort.statusVersion > record.statusVersion &&
+            validReceipt(abort.auditReceipt);
+        } catch {
+          revoked = false;
+        }
+        throw fail(
+          revoked
+            ? 'Credential signing failed; the newly registered credential was revoked.'
+            : 'Credential signing failed and the registered credential could not be safely revoked.',
+          revoked ? 'PORTABLE_CREDENTIAL_ISSUANCE_FAILED' : 'PORTABLE_CREDENTIAL_ISSUANCE_ORPHANED',
+        );
+      }
       return Object.freeze({
         credential,
         credentialId,
@@ -274,6 +351,7 @@ export function createPortableIdentityCredentialService({
     }
     const now = nowSeconds();
     if (!challenge || typeof challenge.challengeId !== 'string' ||
+        !/^[A-Za-z0-9_-]{16,128}$/.test(challenge.challengeId) ||
         typeof challenge.challenge !== 'string' ||
         !/^[A-Za-z0-9_-]{32,256}$/.test(challenge.challenge) ||
         !Number.isInteger(challenge.expiresAt) ||
@@ -311,9 +389,10 @@ export function createPortableIdentityCredentialService({
         expectedRpId: rpId,
         requireUserVerification: true,
       });
-      proofValid = proofResult === true || proofResult?.verified === true;
-      if (proofValid && proofResult !== true &&
-          (!Number.isInteger(proofResult.signCount) || proofResult.signCount < 0)) proofValid = false;
+      proofValid = proofResult?.verified === true &&
+        proofResult.userPresent === true && proofResult.userVerified === true &&
+        proofResult.rpId === rpId &&
+        Number.isInteger(proofResult.signCount) && proofResult.signCount >= 0;
     } catch {
       proofValid = false;
     }
@@ -332,7 +411,7 @@ export function createPortableIdentityCredentialService({
         allowedOrigins,
         rpId,
         auditEvent,
-        authenticatorSignCount: proofResult === true ? null : proofResult.signCount,
+        authenticatorSignCount: proofResult.signCount,
         idempotencyKey: randomUUID(),
       });
     } catch {
@@ -460,16 +539,24 @@ export function createPortableIdentityCredentialService({
       throw fail('Credential recovery did not atomically replace the previous holder binding.',
         'PORTABLE_RECOVERY_FAILED');
     }
-    const credential = await signCredential({
-      tenantId: previous.tenant_id,
-      subject: previous.sub,
-      credentialId: newCredentialId,
-      holderJwk,
-      proofingReference,
-      assuranceLevel: proofing.assuranceLevel,
-      verifiedAt: proofing.verifiedAt,
-      statusVersion: recovered.statusVersion,
-    });
+    let credential;
+    try {
+      credential = await signCredential({
+        tenantId: previous.tenant_id,
+        subject: previous.sub,
+        credentialId: newCredentialId,
+        holderJwk,
+        proofingReference,
+        assuranceLevel: proofing.assuranceLevel,
+        verifiedAt: proofing.verifiedAt,
+        statusVersion: recovered.statusVersion,
+      });
+    } catch {
+      throw fail(
+        'Credential recovery committed; retry with the same idempotency key to complete signing.',
+        'PORTABLE_RECOVERY_SIGNING_FAILED_RETRYABLE',
+      );
+    }
     return Object.freeze({
       credential,
       credentialId: newCredentialId,
@@ -542,6 +629,86 @@ export function createPortableIdentityCredentialService({
     return Object.freeze({ ...deletion, proofAuditReceipt });
   }
 
+  async function readAuditHistory({ tenantId, afterReceiptId = null, limit = 50 } = {}) {
+    if (typeof tenantId !== 'string' || !TENANT.test(tenantId) ||
+        (afterReceiptId !== null && (typeof afterReceiptId !== 'string' || afterReceiptId.length < 1 || afterReceiptId.length > 256)) ||
+        !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw fail('Audit-history query is invalid.', 'PORTABLE_AUDIT_HISTORY_QUERY_INVALID');
+    }
+    let history;
+    try {
+      history = await authority.readAuditHistory({ tenantId, afterReceiptId, limit });
+    } catch {
+      throw fail('The external audit-history authority is unavailable.', 'PORTABLE_AUDIT_HISTORY_UNAVAILABLE');
+    }
+    if (!history || !Array.isArray(history.events) || history.events.length > limit) {
+      throw fail('The external authority returned an invalid audit-history page.', 'PORTABLE_AUDIT_HISTORY_INVALID');
+    }
+    let previousSequence = null;
+    const events = history.events.map(event => {
+      if (!event || typeof event !== 'object' || Array.isArray(event) ||
+          typeof event.receiptId !== 'string' || event.receiptId.length < 1 || event.receiptId.length > 256 ||
+          typeof event.eventType !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(event.eventType) ||
+          !Number.isInteger(event.sequence) || event.sequence < 1 ||
+          (previousSequence !== null && event.sequence <= previousSequence) ||
+          typeof event.digest !== 'string' || !/^[a-f0-9]{64}$/i.test(event.digest) ||
+          !Number.isFinite(event.createdAt) ||
+          event.tenantId !== tenantId) {
+        throw fail('The external authority returned malformed, unordered or cross-tenant audit history.',
+          'PORTABLE_AUDIT_HISTORY_INVALID');
+      }
+      previousSequence = event.sequence;
+      return Object.freeze({
+        receiptId: event.receiptId,
+        eventType: event.eventType,
+        sequence: event.sequence,
+        digest: event.digest,
+        createdAt: event.createdAt,
+        ...(typeof event.subject === 'string' ? { subject: event.subject } : {}),
+      });
+    });
+    if (history.nextAfterReceiptId !== undefined && history.nextAfterReceiptId !== null &&
+        (typeof history.nextAfterReceiptId !== 'string' || history.nextAfterReceiptId.length > 256)) {
+      throw fail('The external authority returned an invalid audit-history cursor.',
+        'PORTABLE_AUDIT_HISTORY_INVALID');
+    }
+    return Object.freeze({
+      events: Object.freeze(events),
+      nextAfterReceiptId: history.nextAfterReceiptId ?? null,
+    });
+  }
+
+  async function verifyAuditHistory({ tenantId, receiptId } = {}) {
+    if (typeof tenantId !== 'string' || !TENANT.test(tenantId) ||
+        typeof receiptId !== 'string' || receiptId.length < 1 || receiptId.length > 256) {
+      throw fail('Audit-history verification request is invalid.', 'PORTABLE_AUDIT_VERIFICATION_INVALID');
+    }
+    let result;
+    try {
+      result = await authority.verifyAuditHistory({ tenantId, receiptId });
+    } catch {
+      throw fail('The external audit-integrity authority is unavailable.',
+        'PORTABLE_AUDIT_VERIFICATION_UNAVAILABLE');
+    }
+    const proof = verifyAuditProof(result?.proof, trustedAuditVerificationKeys, { tenantId, receiptId, now: nowSeconds() });
+    if (!proof) {
+      throw fail('The authority did not provide a valid DII-trusted signature over the tenant-bound audit digest.',
+        'PORTABLE_AUDIT_VERIFICATION_FAILED');
+    }
+    return Object.freeze({
+      verified: true,
+      signatureVerified: true,
+      tenantBound: true,
+      // A signed receipt digest authenticates this statement, but does not
+      // independently prove append-only history or checkpoint consistency.
+      appendOnly: false,
+      appendOnlyVerified: false,
+      receiptId: proof.receiptId,
+      digest: proof.digest,
+      proof,
+    });
+  }
+
   return Object.freeze({
     issueCredential,
     createHolderChallenge,
@@ -550,5 +717,7 @@ export function createPortableIdentityCredentialService({
     recoverCredential,
     exportIdentity,
     deleteIdentity,
+    readAuditHistory,
+    verifyAuditHistory,
   });
 }
