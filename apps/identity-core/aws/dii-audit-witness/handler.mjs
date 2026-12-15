@@ -82,8 +82,8 @@ function publicKeyMap(raw) {
   return result;
 }
 
-export function createWitnessHandler({ docClient, s3Client, secretsClient, commands, env }) {
-  if (!docClient || !s3Client || !secretsClient || !commands || !env) {
+export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsClient, commands, env }) {
+  if (!ddbClient || !docClient || !s3Client || !secretsClient || !commands || !env) {
     throw new TypeError('DII audit witness dependencies are required.');
   }
   const publicKeys = publicKeyMap(env.DII_AUDIT_PUBLIC_KEYS_JSON);
@@ -127,7 +127,7 @@ export function createWitnessHandler({ docClient, s3Client, secretsClient, comma
 
   async function health(tenantId) {
     const [table, bucket] = await Promise.all([
-      docClient.send(new commands.DescribeTableCommand({ TableName: env.DII_AUDIT_WITNESS_TABLE })),
+      ddbClient.send(new commands.DescribeTableCommand({ TableName: env.DII_AUDIT_WITNESS_TABLE })),
       s3Client.send(new commands.HeadBucketCommand({ Bucket: env.DII_AUDIT_ARCHIVE_BUCKET })),
     ]);
     return {
@@ -238,11 +238,12 @@ async function getRuntime(env) {
     import('@aws-sdk/client-secrets-manager'),
   ]);
   const region = env.AWS_REGION;
-  const docClient = libSdk.DynamoDBDocumentClient.from(new ddbSdk.DynamoDBClient({ region }));
+  const ddbClient = new ddbSdk.DynamoDBClient({ region });
+  const docClient = libSdk.DynamoDBDocumentClient.from(ddbClient);
   const s3Client = new s3Sdk.S3Client({ region });
   const secretsClient = new secretsSdk.SecretsManagerClient({ region });
   runtime = createWitnessHandler({
-    docClient, s3Client, secretsClient,
+    ddbClient, docClient, s3Client, secretsClient,
     commands: {
       GetCommand: libSdk.GetCommand,
       UpdateCommand: libSdk.UpdateCommand,
