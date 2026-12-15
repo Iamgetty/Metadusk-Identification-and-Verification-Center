@@ -1,9 +1,20 @@
-# DII delegated production runtime
+# DII delegated external-identity production integration
 
-This profile runs DII without a DII-owned database or first-party Metadusk
-account authority. Customer identity and durable identity records stay with
-the customer's OIDC identity provider and remote metadata API. DII keeps only
-process-local operational state. The rate limiter must be distributed.
+**This is an optional delegated/federation integration profile, not the general DII deployment model and not a prerequisite for DII operation.**
+
+DII is itself an IAM and identity-provider platform. Its first-party mode uses
+DII-native identity authority and does not require Google, Microsoft Entra ID,
+Okta, Auth0 or another external IdP. Customers may optionally choose this
+delegated profile when they explicitly want an existing external OIDC
+authority to remain authoritative for their accounts.
+
+For this selected profile only, customer identity and durable identity records
+remain with the customer's chosen OIDC authority and configured metadata
+adapter. The customer's identity authority may instead be its own application
+and customer-owned database through the supported bundled adapters; that
+database-backed integration does not require a third-party OIDC SaaS provider.
+DII keeps only the state explicitly assigned to it by the selected adapters.
+The rate limiter must be distributed when required by the selected runtime.
 
 ## Release requirements
 

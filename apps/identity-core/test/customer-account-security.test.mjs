@@ -210,3 +210,14 @@ test('account-security identity decoder rejects encoded control characters befor
  await assert.rejects(s.requestEmailVerification(`mdi_ext_${tenant}.${subject}`),{code:'INVALID_CUSTOMER_IDENTITY'});
  assert.equal(called,false);
 });
+
+test('MFA recovery-code capability requires an explicit provider declaration', () => {
+ const undeclared=createCustomerAccountSecurityServices({
+  tenantId:'tenant-a',provider:{async completeMfaLogin(){return null;}}
+ });
+ const declared=createCustomerAccountSecurityServices({
+  tenantId:'tenant-a',provider:{capabilities:{recoveryCodes:true},async completeMfaLogin(){return null;}}
+ });
+ assert.equal(undeclared.capabilities.recoveryCodes,false);
+ assert.equal(declared.capabilities.recoveryCodes,true);
+});

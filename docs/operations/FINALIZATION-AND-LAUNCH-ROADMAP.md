@@ -4,13 +4,15 @@
 
 **Read this section as authoritative over older batch notes and historical implementation records below.** Identity authority and customer storage selection are separate dimensions. DII itself remains **zero-database** and does not own, provision, bundle or require a DII-owned database.
 
-DII supports two identity-authority models: delegated identity (the customer/its provider retains authority) and first-party identity (DII is the Metadusk identity authority). These are independent of the three customer storage choices:
+DII is itself a full IAM and identity-provider platform. Its first-party authority provides DII-native identity lifecycle, authentication, MFA/recovery, sessions/revocation, authorization, OAuth 2.0 / OpenID Connect provider services, token issuance/validation, JWKS, application registration, SSO and federation. It does not require Google, Microsoft Entra ID, Okta, Auth0 or another external IdP.
+
+The two identity-authority models are: delegated identity (the customer retains authority through its own application/database integration or an identity system it already operates) and first-party identity (DII itself is the identity authority). External IdP connections are optional federation/social-login/enterprise-SSO integrations only when a customer explicitly requests them. They are not a prerequisite for DII or first-party DII. These authority models are independent of the three customer storage choices:
 
 1. **DII standalone — no database connected:** no customer database and no MIS. This is a first-class full-identification product choice, not a trial or reduced capability tier.
 2. **DII + customer-owned database:** the customer connects and controls its own database; DII supplies versioned adapters and read-only schema/checksum verification. Customer migrations are customer-applied.
 3. **DII + Metadusk MIS:** optional separate Metadusk storage facility. MIS is under development and is not a production option or a launch dependency for Choices 1 or 2.
 
-**Mandatory parity rule:** all three choices must support the same identification/verification quality and core functional capabilities: registration/proofing, authentication, MFA/recovery, identity lifecycle, sessions/revocation, applicable OAuth/OIDC state, audit/history, tenant isolation, abuse controls and signing. Storage selection changes state ownership, durability and recovery responsibilities—not identification assurance, verification policy or product capability. Every mode must pass the same synthetic conformance suite before production qualification.
+**Mandatory parity rule:** all three choices must support the same identification/verification quality and core functional capabilities: registration/proofing, authentication, MFA/recovery, identity lifecycle, sessions/revocation, OAuth/OIDC provider and client capabilities as applicable to the authority model, audit/history, tenant isolation, abuse controls and signing. The currently incomplete standalone runtime's disabled token issuance/JWKS is an implementation gap, not an approved product limitation; complete and test it before calling standalone launch-ready. Storage selection changes state ownership, durability and recovery responsibilities—not identification assurance, verification policy or product capability. Every mode must pass the same synthetic conformance suite before production qualification.
 
 Choice 1 must not silently substitute process memory, a hidden database, KV/object storage, cache or an unapproved external store for durable state. Its no-database design must explicitly qualify customer-delegated authority where used and/or portable user-held credentials/authenticators with DII signing and verification. Credential status/revocation, session expiry, recovery, account lifecycle and audit evidence must have documented safe semantics. A memory-backed preview is not proof of full parity. No mode may claim durable history without a durable authority.
 
@@ -456,3 +458,214 @@ The owner confirmed that DII must launch with **both** delegated identity and fi
 - Both authority tracks require separate staging and production acceptance evidence, tenant-isolation tests, account lifecycle and revocation checks, security/privacy/operations approval and controlled rollout.
 - MIS remains a future persistence option only; it is not a prerequisite for either authority.
 - This is an architecture and roadmap decision, not merge or production authorization. No production resources, routes, secrets, customer databases or live identity data were changed.
+
+
+## 2026-12-14 — shared storage-mode conformance evaluator
+
+- Added `apps/identity-core/src/storage-mode-conformance.mjs`, a mode-neutral parity evaluator.
+- The evaluator requires the full 3 storage modes × 2 independent identity-authority profiles matrix.
+- Each of the six cells must pass the same 18 capability checks covering registration, proofing, authentication, lifecycle, MFA, sessions, OAuth/OIDC state and consent, audit/history, privacy, tenant isolation, abuse controls, signing and key rotation.
+- Missing/duplicate cells, missing/duplicate checks, unsupported modes, contract-version mismatches and failed checks fail the aggregate result.
+- Reports deliberately omit arbitrary input fields and never echo tenant IDs, credentials or provider errors.
+- The evaluator always returns `productionQualified: false`. It aggregates declarations; it does not execute adapters, authenticate CI provenance or independently verify provider test evidence.
+- Added eight unit tests and `npm run conformance:storage-mode-contract`.
+- This batch does not yet adapt the existing customer identity/account-security/metadata/OIDC/signing runners to emit the common contract. It does not qualify standalone, TradeMate Choice 2 or MIS.
+
+
+## 2026-12-14 — conformance runner inventory and evidence gaps
+
+- Added [DII storage-mode conformance runner inventory](../architecture/DII-STORAGE-MODE-CONFORMANCE-RUNNER-INVENTORY.md), mapping the existing delegated identity, account-security/MFA, WebAuthn, metadata/OIDC, rate-limiter and signing runners to the shared 18-check contract.
+- Recorded first-party coverage separately: implementation and PostgreSQL tests exist, but a normalized first-party runner is still needed.
+- Identified explicit missing executable evidence for registration, proofing, session expiry, audit/history, privacy export and privacy deletion; documented other checks that require normalization across all six cells.
+- Recorded current mode status: standalone and MIS have no complete shared-matrix runners identified; customer-owned delegated and first-party implementations exist but are not yet adapted to the shared contract. None is qualified by this inventory.
+- Defined integration safeguards: reports must come from executed synthetic runners, missing evidence fails closed, and the shared evaluator remains non-qualifying. No production infrastructure, customer database or live identity data was changed.
+
+
+## 2026-12-14 — runner evidence normalizer implementation
+
+- Added `storage-mode-runner-evidence.mjs` to normalize known granular runner outputs against explicit shared capability mappings.
+- Requires known runner IDs, UUID run IDs, recognized per-runner check IDs and boolean results. Missing evidence remains incomplete; unmapped capabilities are explicit.
+- Output is redacted and marked `evidenceAuthenticated: false`; observed passes are `observed-pass-unverified`. The normalizer does not execute runners or establish provenance and cannot qualify production.
+- Added focused tests and `npm run conformance:storage-mode-evidence`.
+- Registration, proofing, identity lifecycle, session expiry, audit/history, privacy export and privacy deletion remain unmapped. The interactive OIDC runner output has since been standardized and mapped; it remains an explicitly approved staging/test operation.
+- No provider, database, infrastructure or live identity processing was activated.
+
+
+## 2026-12-14 — OIDC conformance output standardization
+
+- Standardized the active OIDC authorization-code conformance runner output with a generated UUID run ID, runner contract version, top-level pass status and per-check objects.
+- Removed the synthetic tenant identifier from successful output and stopped echoing raw exception text on failure.
+- Added the OIDC runner to the evidence normalizer for OAuth/OIDC, session validation and revocation observations, plus a focused test.
+- OIDC conformance remains an explicitly approved interactive staging/test operation; this code change did not execute it or activate a provider.
+
+
+## 2026-12-14 — delegated registration authority check
+
+- Extended the customer identity-provider conformance runner to call the delegated adapter's registration method using synthetic-only values and require the explicit `IDENTITY_REGISTRATION_DELEGATED` / HTTP 409 boundary response.
+- This verifies that delegated DII does not create shadow customer accounts. It is not a positive first-party registration test and is not treated as a generic registration pass in the storage-mode evidence normalizer.
+- Added the check to the runner's test fixture and recognized its report ID. No account was created and no external provider was called.
+
+
+## Coordinated implementation batches 1–3 — 2026-12-15
+
+**Working branch:** `integration/dii-batches-1-3`, created from PR #242 head `2da520755d3500482cb63e4ac137a90281263e29`. This is an integration candidate only; it is not merged or release-approved.
+
+### Batch 1 — PR consolidation
+- PR #241: runtime capability discovery, separate branch `feature/dii-runtime-capability-discovery`, head `b749cd14980f6938a66f8f15c17696ddc28b1a3f`.
+- PR #242: six-cell storage-mode runner and native identity provider, head `2da520755d3500482cb63e4ac137a90281263e29`.
+- PR #244: portable identity/state authority hardening, head `a66722f8161e0fc428fc819463c3b6fdb57e6980`.
+- All three branches share merge base `79b649376b13b87878a85dd002344115018e1ff8`; #242 and #244 have 77 and 74 unique commits respectively. Do not merge either branch wholesale or assume one contains the other.
+- Integration branch currently carries PR #242 as its starting point and the portable credential, WebAuthn, signed audit-receipt, OIDC state adapter and conformance implementation from PR #244. PR #241 capability discovery is still to be integrated.
+
+### Batch 2 — portable state and identity lifecycle
+- Portable authority contract v1.1, HTTPS authority adapter, fail-closed runtime composition, tenant-bound OIDC state adapter and portable credential service are integrated from PR #244.
+- Runtime requires DII-trusted Ed25519 audit-verification public keys.
+- Holder proof is cryptographically verified and its sign counter is forwarded to the authority's atomic challenge-consumption operation. Production authority must enforce authenticator credential binding and counter policy; live authority evidence is not yet available.
+- No durable authority backend has been selected or qualified. Memory-backed standalone remains development/CI preview only.
+
+### Batch 3 — audit and authenticator assurance
+- Signed receipt verification is integrated; signed receipt digest is explicitly not accepted as append-only proof.
+- Staging conformance records append-only integrity as failed until a signed checkpoint, inclusion proof, consistency proof and durable rollback-resistant witness protocol are qualified.
+- WebAuthn cryptographic assertion verifier and regression tests are integrated. Atomic counter enforcement and full authenticator registration/replacement lifecycle remain open.
+
+### Current integration validation
+- PR #242 prior exact-head push CI: successful, but does not validate this integration branch.
+- PR #244 recorded head has no workflow runs/status checks.
+- No tests have yet been run on this integration branch. Do not infer success from source transfer or earlier PR checks.
+- The two commits on `main` still need inspection and reconciliation before PR creation/merge.
+- PR #241 runtime-capability discovery is not yet ported into this integration branch.
+
+### Safety boundary
+No PR was merged, no production image was published, no provider was activated, and no AWS, Cloudflare, tunnel, route, database or production identity configuration was changed.
+
+## Coordinated batches 1–3 implementation update — 2026-12-15
+
+**Integration branch:** `integration/dii-batches-1-3` (created from PR #242 head; not merged or release-approved).
+
+### Batch 1 — consolidation work performed
+- Ported PR #241 runtime capability discovery into the integration candidate: capability document builder, HTTP endpoint, service capability metadata, tests and architecture documentation.
+- Carried forward PR #242 native DII issuer and six-cell storage-mode process runner.
+- Ported PR #244 portable credential authority hardening: HTTPS adapter, tenant-bound OIDC state adapter, trusted audit-key verification, WebAuthn assertion verifier, portable credential lifecycle, recovery/issuance compensation and conformance runner.
+- Carried forward `main` production image security changes from PR #251 and #252: single-platform scan-compatible publishing, ECR critical/high vulnerability gate, Debian security package update and reviewed `.gitleaksignore` fingerprints. This is a content reconciliation; branch history remains two commits behind `main` and has not been rebased.
+- Existing PRs #241/#242/#244 remain open pending exact-head CI and integration review. No old PR has been merged or closed.
+
+### Batch 2 — state authority and authenticator lifecycle
+- Added portable authority contract v1.2.0 with explicit guarantees for authenticator credential binding, counter policy and atomic counter/challenge update.
+- DII now rejects successful challenge-consumption responses unless the authority attests credential binding, counter acceptance and the counter mode.
+- Added regression coverage proving missing authority counter attestations fail closed.
+- Real authority backend remains unselected/unqualified. No vendor or persistence service has been provisioned.
+
+### Batch 3 — audit and cryptographic assurance
+- Integrated DII-trusted Ed25519 audit-receipt signature verification and explicit separation of signature verification from append-only verification.
+- Integrated WebAuthn cryptographic assertion verification and documented the authority's counter and atomicity obligations.
+- Append-only history is still not qualified. A signed receipt digest is not a Merkle inclusion/consistency proof. Signed checkpoints, inclusion/consistency proofs and durable rollback-resistant witness state remain required.
+- Full authenticator registration/enrollment/replacement lifecycle and real authority multi-instance counter tests remain open.
+
+### Validation and branch state
+- Latest known main: `fb242bd06e6a7ed47ddd18bcc892db82c2a546ec`.
+- Merge base: `79b649376b13b87878a85dd002344115018e1ff8`.
+- Integration candidate includes the content changes from main's two commits (#251 and #252), but Git history still reports two commits behind. No rebase/force update was performed.
+- CI must run against the exact integration head before any test-pass claim. Earlier PR CI does not validate this combined candidate.
+- The six-cell matrix has not been run against six real provider cells; portable authority conformance has not been run against a selected real authority.
+- No production image was published, no deployment/route/tunnel/provider/database configuration was changed, and no live identity processing was enabled.
+
+## Batch 3 cryptographic audit implementation update — 2026-12-15
+
+- Added a portable RFC 6962-style Merkle inclusion verifier for signed tenant-bound audit checkpoints.
+- The verifier checks the DII-trusted Ed25519 checkpoint signature and key ID, tenant/receipt/digest binding, sequence-to-leaf-index binding, bounded sibling path and root hash.
+- The portable identity service now reports inclusion verification separately from receipt-signature verification.
+- The portable authority conformance runner now has a separate Merkle-inclusion gate. It continues to fail append-only integrity until consistency proofs between checkpoints and a durable rollback-resistant witness are implemented and qualified.
+- Portable authority contract v1.2.0 now requires Merkle inclusion, checkpoint consistency and rollback-resistant witness guarantees.
+- Regression tests cover single-leaf and two-leaf inclusion plus tampered paths, cross-tenant leaves, invalid signatures and future checkpoints.
+- No exact-head CI result is claimed until the workflow completes for the current PR #254 head.
+
+
+### Additional first-party runtime integration gap — do not overlook
+
+The portable credential runtime factory and its durable OIDC state adapter are implemented, but they are not yet wired into the main production HTTP runtime in index.mjs. The public first-party standalone registration/authentication routes and identity-service adapter are not complete. The current WebAuthn work verifies assertions; authenticator attestation/registration and replacement lifecycle are not yet qualified. Therefore the portable credential code must not be described as an end-to-end standalone first-party login flow. This is a Batch 2/3 implementation task, not a production-ready capability.
+
+
+### Exact-head CI feedback and corrections — 2026-12-15
+
+- First full integration run #49574317563 (head 74c11d4) executed the Identity Core suite and found two concrete defects: the portable credential service referenced a missing bounded audit-receipt validator, and the two-leaf Merkle unit test omitted the expected trusted key ID.
+- Added the missing bounded receipt validator and corrected the test's trusted key binding.
+- A new full CI run was queued for head d9e4a76a0e7645c4fe98b9bc66698bccc8e3ec74. Its result is pending; the earlier run is a failure and must not be counted as passing.
+
+
+### Exact-head CI qualification — 2026-12-15
+
+- Combined integration CI run **#49575258212** completed successfully on head `c750bd056b17e981f16ee82649f5680c24aaa54d`.
+- All 12 workflow jobs passed, including Identity Core unit + PostgreSQL integration tests, service tests/typecheck, SDK builds/tests, CLI tests, container/Compose validation, MTS isolated runtime qualification, x86_64/aarch64 seccomp, secret/dependency/SBOM checks and the release-boundary gate.
+- This is a code/CI pass only. It does not qualify a real portable authority, run the six-cell matrix against six real providers, complete append-only witness qualification, approve production, or override the independent review and recovery gates.
+
+
+## Batch 3 — independent audit checkpoint witness implementation — 2026-12-15
+
+- Added `portable-audit-merkle-consistency.mjs` with signed checkpoint verification and RFC 6962-style consistency proof validation for old-to-new tree checkpoints.
+- Added `portable-audit-checkpoint-witness.mjs`, which requires a separately supplied durable witness with tenant-scoped read and atomic compare-and-set advance operations. It verifies the signed bootstrap checkpoint, rejects rollback and same-size forks, requires consistency proofs for extensions, and fails closed on witness CAS conflicts.
+- Added tests for first-checkpoint bootstrap, monotonic advancement, rollback/fork rejection, invalid consistency proofs, tenant binding and CAS races.
+- This is the DII-side verifier and witness orchestration only. No independent witness backend or endpoint has been selected, provisioned or qualified; no claim of production rollback resistance is made until that external witness is independently operated and passes live multi-instance conformance.
+- Exact-head CI run #49578107113 was triggered for head `ae5572ad176c5e6b7fc4e577c85c880c3702d4cf`; it was pending at the time of this documentation update. The previous consistency-verifier run #49577050850 is not a substitute for this latest witness implementation's exact-head result.
+- The integration branch remains draft PR #254 and must not be merged until the first-party runtime, authenticator lifecycle, external witness qualification and branch reconciliation are complete.
+
+
+## Repository recheck and close-out correction — 2026-12-15 16:41 UTC+1
+
+This section supersedes earlier Batch 1–3 statements above wherever they describe the latest branch head, audit implementation or CI state.
+
+- Current integration head at recheck: `b11fd8cb189c55a6c7ea949af4601fd9d1ffa3a4` on `integration/dii-batches-1-3`; PR #254 remains open, draft and unmerged.
+- Exact-head push workflow run [#49578573192](https://github.com/Iamgetty/Metadusk-Identification-and-Verification-Center/actions/runs/49578573192) completed successfully: all 12 jobs passed. This validates that commit's CI suite only; it does not establish live portable-authority, witness, six-cell or production qualification.
+- The branch comparison against current `main` reports 147 commits ahead and 6 behind, with merge base `79b649376b13b87878a85dd002344115018e1ff8`. Main currently resolves to `3a7007bfc445b16bb8ca9e08a80add0fad5fb81e`. The branch has not been reconciled with those six commits; no rebase, force-push or merge was performed.
+- The latest branch DOES contain the Merkle consistency verifier, DII checkpoint-witness orchestration and HTTPS witness adapter. Earlier text saying consistency verification is still unimplemented is stale. The DII-side algorithms and adapters are present, but the independently operated durable witness backend is still unselected and has not passed live conformance. Production rollback resistance is therefore not qualified.
+- The portable identity runtime factory still is not composed into `apps/identity-core/src/index.mjs` or the main HTTP server. The standalone production profile still has no first-party identity lifecycle adapter and deliberately sets native OAuth/OIDC issuance to unavailable. There is no complete end-to-end standalone first-party registration, authentication, session, MFA/recovery and token-issuance path.
+- WebAuthn assertion verification and counter-policy enforcement are present. Authenticator attestation/enrollment and replacement lifecycle, including real multi-instance counter concurrency against the selected authority, remain incomplete/unqualified.
+- The portable authority endpoint is an abstract external state-authority contract, not a selected provider. Its readiness response and declared guarantees are not independent evidence. No provider has been selected, provisioned or tested live.
+- The six-cell evaluator and process runners exist, but no six-cell matrix has passed against six real, supported launch cells. MIS remains optional and must not block the standalone or customer-owned launch profiles.
+
+### Batch 1–3 close-out gate
+
+Do not mark these batches complete or begin Batches 4–6 until all of the following are true: (1) finish and test the first-party standalone runtime integration without process-local identity shadow state; (2) complete WebAuthn enrollment/attestation/replacement and real counter concurrency qualification; (3) select and run live conformance against a durable portable authority and independently operated audit witness; (4) pass the required supported launch-profile/storage-mode matrix; (5) reconcile the six-commit main divergence, review the final diff, and obtain exact-head green CI after reconciliation. No merge, deployment, provider activation or production identity processing is authorized by this roadmap update.
+
+
+## Scope correction after inspecting current main runtime — 2026-12-15
+
+Do not conflate `IDENTITY_RUNTIME_PROFILE=standalone` with DII's first-party production authority. The current `main` `apps/identity-core/src/index.mjs` already contains a distinct `first-party-production` profile, Metadusk-owned authority selection, PostgreSQL persistence, managed signing-key and distributed rate-limit provider requirements, first-party account-security provider loading, email delivery, and the native OAuth/OIDC server construction path. The standalone profile is explicitly a single-instance non-durable mode and intentionally disables token issuance; it is not the production first-party launch profile. Therefore the prior blanket wording that "first-party production runtime is absent" is inaccurate. The remaining work is to compare the existing `first-party-production` composition with the portable credential/state authority contract and determine the precise missing integration points, not rebuild registration/authentication/MFA/OIDC already present. Batch close-out should be based on a targeted gap list and current tests, not a generic reimplementation checklist.
+
+
+## Latest continuation — 2026-12-15
+
+- Current PR #254 head: `e17dfd457bfe8bf9197e4648ae4b6ad257f5a42a`.
+- Exact-head push workflow run [#49580372008](https://github.com/Iamgetty/Metadusk-Identification-and-Verification-Center/actions/runs/49580372008) passed all 12 jobs. Jobs include Identity Core tests, SDK build/tests and typechecks, CLI, service typecheck/tests, container/Compose, seccomp x86_64/aarch64, secret/dependency/SBOM, MTS isolated runtime and release-gate verification.
+- Corrected PR #254 body to reflect the existing first-party production composition in current `main` and explicitly prevent rebuilding existing native registration/authentication/MFA/OIDC capabilities. The remaining review is scoped to the portable credential/state authority, authenticator lifecycle gaps proven by tests, live authority/witness conformance only if needed for launch, and the actually supported storage-mode matrix.
+- Current branch comparison: 149 commits ahead and 6 behind `main`; merge base `79b649376b13b87878a85dd002344115018e1ff8`. PR remains draft/unmerged and branch reconciliation has not been performed.
+- No production deployment, provider activation, database connection, merge or production image publication.
+
+
+## Batch 1–3 implementation close-out — 2026-12-15 16:10 UTC+1
+
+This entry supersedes older status statements above about the latest integration head, witness implementation and exact-head CI.
+
+- Integration branch: integration/dii-batches-1-3.
+- Exact current head: fe62c11af0b29681ca4799bd8660719afeef8602.
+- Exact-head Verification Platform CI run #49585022905 completed successfully with all 12 jobs passing: Identity Core/PostgreSQL integration, service tests/typecheck, SDK build/tests and typechecks, CLI tests, container/Compose, x86_64/aarch64 seccomp, secret/dependency/SBOM, MTS isolated runtime and the production-release gate.
+- Portable runtime now composes the HTTPS audit-witness adapter and trusted Ed25519 checkpoint verifier, requires an independently operated witness to attest durable storage, tenant isolation and atomic compare-and-set at startup and health check, and passes the verifier into the credential service. Missing or non-durable witness readiness fails closed; no process-local fallback.
+- Production native IdP composition requires durable OIDC state and token-revocation operations for both first-party and delegated production profiles.
+- The current branch contains the mainline PR #251/#252 production image security contents; Dockerfile and image publisher workflow were compared with main and are identical. Mainline account-security guarantees and explicit delegated recovery-code capability are also present.
+- The witness unit test was moved to portable-audit-checkpoint-witness-service.test.mjs because main deliberately reverted the earlier test path. CI passed after this rename.
+- PR #254 body now records the exact head, green run and remaining integration/launch boundaries.
+
+### Status distinction
+
+The DII batches 1–3 code implementation and exact-head CI are complete. This is not a production launch qualification: no portable authority provider or independently operated durable witness has been selected or live-qualified, and no authenticated external storage-mode matrix has been run. WebAuthn assertion verification and counter policy are implemented; authenticator attestation/enrollment/replacement and multi-instance counter qualification remain live integration requirements where the chosen launch profile requires them.
+
+PR #254 remains draft, open, unmerged and currently reported by GitHub as not mergeable. The branch is 161 commits ahead and 6 behind main (merge base 79b649376b13b87878a85dd002344115018e1ff8). The six-commit history reconciliation has not been performed. No rebase, force-push, merge commit, PR merge, deployment, provider activation, database connection or production image publication has occurred. Do not claim the PR is merge-ready or production-ready.
+
+## 2026-12-15 — DII integration and live launch recheck
+
+- DII implementation branch `integration/dii-batches-1-3` was reconciled with current `main` by merge commit `304c962ab28a6ecfac19fcbe72f81268fbfbbc0a`. The merge commit preserves current main as its first parent and the reviewed DII implementation as its second parent; no force-push was used.
+- The integration retains the 61 DII implementation, test and DII documentation changes. The DII/MTS consolidation document was deliberately excluded. No MTS source, configuration, deployment or routing files were changed.
+- Exact integration-commit Verification Platform CI runs `49658157098` (pull request) and `49658143956` (push) both completed with all 12 jobs successful. DII signer Worker bundle validation (`49658157132`), production provider configuration validation (`49658157125`), DII provider/VPC script qualification (`49658157076`), production image build qualification (`49658157112`) and synthetic runtime smoke (`49658157090`) also passed. The publisher's production `publish` job was skipped in PR validation as designed. These checks do not publish or deploy a production image and do not qualify live customer-owned providers.
+- Read-only production inspection found the dedicated DII EC2 host running and online in SSM. The immutable image digest `sha256:f3ef67ec3ae2fde046b74b14854a77f1d52abade3fe534354178daa5af1792c3` is present locally and in ECR; its ECR scan completed with no findings reported.
+- The DII runtime is not deployed: no DII containers are present, the DII service is inactive, and `/etc/metadusk-dii/identity.env` is absent. The DII tunnel connector service is inactive and Cloudflare reports `metadusk-dii-production-vpc` as inactive with no connections. The delegated-production provider-config secret expected by `apps/identity-core/deploy/DII-PRODUCTION.md` is absent.
+- Therefore DII is not yet live. Do not treat a green build, a scanned image or a running EC2 host as a production launch. The remaining work is the selected launch profile's real provider/storage configuration and qualification, immutable production image publication, DII runtime activation, dedicated tunnel health, DII-only route cutover and end-to-end synthetic acceptance. Keep every production step behind its documented release gate.
+- No production image was published, no container or tunnel was started, no provider/customer database was activated, no Cloudflare route was changed, and no live identity was processed during this recheck.

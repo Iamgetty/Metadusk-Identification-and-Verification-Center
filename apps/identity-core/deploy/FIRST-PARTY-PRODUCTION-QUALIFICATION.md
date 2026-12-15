@@ -28,6 +28,8 @@ Capture the assumed role ARN, account, region, key ARNs, CloudTrail event IDs an
 
 ## 3. Cloudflare workload identity and email relay
 
+**Important distinction:** the Cloudflare/AWS workload OIDC exchange described here authenticates the DII service workload to infrastructure (for example, AWS KMS and the email relay). It is not a customer login provider, does not make Google/Microsoft/Okta/Auth0 a DII dependency, and does not replace DII's native first-party identity-provider and IAM capabilities.
+
 Configure the DII workload signing key as a protected owner-only file, the canonical issuer `https://<approved-oidc-host>/aws-email-oidc`, token endpoint `https://<access-protected-host>/aws-email-oidc/token`, and a dedicated audience. The token endpoint may use a separate hostname when the Cloudflare Tunnel routes that path to the DII service and enforces the approved Access service-token policy. Configure AWS role trust for the exact issuer, audience and subject `metadusk-dii-email-relay`; restrict it to the DII email-delivery workload. Configure the Cloudflare Access application/audience and relay provider secrets out of band.
 
 The live check validates Cloudflare Access signing-key availability, performs an actual `AssumeRoleWithWebIdentity` exchange as part of the KMS probe, and calls the authenticated relay `/health/provider` endpoint. The KMS probe also verifies the returned Ed25519 signature locally against the public JWK. It does not send a customer email. After health qualification, a separately approved controlled test may send to an internal test mailbox using synthetic account data; record message/provider IDs without recipient tokens.

@@ -1,0 +1,111 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { verifyPortableAuditMerkleInclusion } from '../src/portable-audit-merkle-proof.mjs';
+
+const tenantId = 'tenant-merkle-test';
+const nowSeconds = 1_800_000_000;
+const keyId = 'dii-audit-merkle-test-key';
+
+function hashLeaf(leaf) {
+  const canonical = JSON.stringify([1, leaf.tenantId, leaf.receiptId, leaf.sequence, leaf.digest, leaf.createdAt]);
+  return createHash('sha256').update(Buffer.from([0])).update(Buffer.from(canonical, 'utf8')).digest();
+}
+function hashNode(left, right) {
+  return createHash('sha256').update(Buffer.from([1])).update(left).update(right).digest();
+}
+function signedProof({ leaves, leafIndex = 0, path = [], overrides = {} }) {
+  const pair = generateKeyPairSync('ed25519');
+  const leafHashes = leaves.map(hashLeaf);
+  const root = leaves.length === 1 ? leafHashes[0]
+    : leaves.length === 2 ? hashNode(leafHashes[0], leafHashes[1])
+      : hashNode(hashNode(leafHashes[0], leafHashes[1]), leafHashes[2]);
+  const checkpoint = {
+    version: 1,
+    keyId,
+    tenantId,
+    treeSize: leaves.length,
+    rootHash: root.toString('hex'),
+    issuedAt: nowSeconds,
+  };
+  const payload = JSON.stringify([
+    checkpoint.version, checkpoint.keyId, checkpoint.tenantId,
+    checkpoint.treeSize, checkpoint.rootHash, checkpoint.issuedAt,
+  ]);
+  checkpoint.signature = sign(null, Buffer.from(payload, 'utf8'), pair.privateKey).toString('base64url');
+  return {
+    publicKey: pair.publicKey,
+    receiptId: leaves[leafIndex].receiptId,
+    digest: leaves[leafIndex].digest,
+    proof: {
+      checkpoint: { ...checkpoint, ...(overrides.checkpoint ?? {}) },
+      leaf: { ...leaves[leafIndex], ...(overrides.leaf ?? {}) },
+      leafIndex: overrides.leafIndex ?? leafIndex,
+      inclusionPath: overrides.inclusionPath ?? path,
+    },
+  };
+}
+function leaf(sequence, receiptId) {
+  return {
+    version: 1, tenantId, receiptId, sequence,
+    digest: (sequence.toString(16).padStart(2, '0')).repeat(32),
+    createdAt: nowSeconds - 100 + sequence,
+  };
+}
+
+test('verifies a signed single-leaf audit checkpoint', () => {
+  const event = leaf(1, 'receipt-one');
+  const fx = signedProof({ leaves: [event] });
+  const result = verifyPortableAuditMerkleInclusion({
+    proof: fx.proof, publicKey: fx.publicKey, expectedKeyId: keyId, tenantId,
+    receiptId: fx.receiptId, digest: fx.digest, nowSeconds,
+  });
+  assert.equal(result.verified, true);
+  assert.equal(result.treeSize, 1);
+  assert.equal(result.leafIndex, 0);
+});
+
+test('verifies an inclusion path for a two-leaf checkpoint', () => {
+  const events = [leaf(1, 'receipt-one'), leaf(2, 'receipt-two')];
+  const fx = signedProof({ leaves: events, leafIndex: 0, path: [hashLeaf(events[1]).toString('hex')] });
+  const result = verifyPortableAuditMerkleInclusion({
+    proof: fx.proof, publicKey: fx.publicKey, expectedKeyId: keyId, tenantId,
+    receiptId: fx.receiptId, digest: fx.digest, nowSeconds,
+  });
+  assert.equal(result.verified, true);
+  assert.equal(result.treeSize, 2);
+});
+
+
+test('verifies an odd-sized Merkle tree inclusion path', () => {
+  const events = [leaf(1, 'receipt-one'), leaf(2, 'receipt-two'), leaf(3, 'receipt-three')];
+  const leftSubtree = hashNode(hashLeaf(events[0]), hashLeaf(events[1]));
+  const fx = signedProof({ leaves: events, leafIndex: 2, path: [leftSubtree.toString('hex')] });
+  const result = verifyPortableAuditMerkleInclusion({
+    proof: fx.proof, publicKey: fx.publicKey, expectedKeyId: keyId, tenantId,
+    receiptId: fx.receiptId, digest: fx.digest, nowSeconds,
+  });
+  assert.equal(result.verified, true);
+  assert.equal(result.treeSize, 3);
+  assert.equal(result.leafIndex, 2);
+});
+
+test('rejects tampered paths, cross-tenant leaves, bad checkpoint signatures and future checkpoints', () => {
+  const events = [leaf(1, 'receipt-one'), leaf(2, 'receipt-two')];
+  const sibling = hashLeaf(events[1]).toString('hex');
+  const cases = [
+    { overrides: { inclusionPath: ['f'.repeat(64)] }, path: [sibling] },
+    { overrides: { leaf: { tenantId: 'another-tenant' } }, path: [sibling] },
+    { overrides: { checkpoint: { signature: 'A'.repeat(86) } }, path: [sibling] },
+    { overrides: { checkpoint: { issuedAt: nowSeconds + 60 } }, path: [sibling] },
+    { overrides: { leafIndex: 1 }, path: [sibling] },
+  ];
+  for (const item of cases) {
+    const fx = signedProof({ leaves: events, path: item.path, overrides: item.overrides });
+    const result = verifyPortableAuditMerkleInclusion({
+      proof: fx.proof, publicKey: fx.publicKey, tenantId,
+      receiptId: fx.receiptId, digest: fx.digest, nowSeconds,
+    });
+    assert.equal(result.verified, false);
+  }
+});
