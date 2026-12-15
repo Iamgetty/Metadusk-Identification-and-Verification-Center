@@ -98,7 +98,6 @@ function hashNode(left, right) {
 function verifyConsistency(oldCheckpoint, newCheckpoint, consistencyPath, publicKeys) {
   if (!validateCheckpoint(oldCheckpoint, oldCheckpoint.tenantId, publicKeys) ||
       !validateCheckpoint(newCheckpoint, oldCheckpoint.tenantId, publicKeys) ||
-      oldCheckpoint.keyId !== newCheckpoint.keyId ||
       newCheckpoint.treeSize < oldCheckpoint.treeSize ||
       !Array.isArray(consistencyPath) || consistencyPath.length > 64) return false;
   const oldRoot = decodeHash(oldCheckpoint.rootHash);
@@ -263,7 +262,6 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
           checkpoint.treeSize !== 1 || consistencyPath.length !== 0) return { advanced: false };
     } else {
       if (existing.treeSize !== expectedTreeSize || existing.rootHash !== expectedRootHash ||
-          existing.keyId !== checkpoint.keyId ||
           !verifyConsistency(existing, checkpoint, consistencyPath, publicKeys)) {
         return { advanced: false };
       }
