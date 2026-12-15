@@ -207,6 +207,7 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
       }));
       if (archived.ObjectLockMode !== 'COMPLIANCE' ||
           !(archived.ObjectLockRetainUntilDate instanceof Date) ||
+          archived.ObjectLockRetainUntilDate.getTime() <= Date.now() ||
           archived.Metadata?.tenant !== tenantId ||
           archived.Metadata?.treesize !== String(checkpoint.treeSize) ||
           archived.Metadata?.roothash !== checkpoint.rootHash) {
