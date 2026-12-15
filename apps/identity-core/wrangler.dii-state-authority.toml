@@ -26,6 +26,10 @@ new_sqlite_classes = ["DiiTenantState"]
 [observability]
 enabled = true
 
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+
 [observability.traces]
 enabled = true
 head_sampling_rate = 0.05
