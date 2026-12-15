@@ -504,3 +504,36 @@ The owner confirmed that DII must launch with **both** delegated identity and fi
 - Extended the customer identity-provider conformance runner to call the delegated adapter's registration method using synthetic-only values and require the explicit `IDENTITY_REGISTRATION_DELEGATED` / HTTP 409 boundary response.
 - This verifies that delegated DII does not create shadow customer accounts. It is not a positive first-party registration test and is not treated as a generic registration pass in the storage-mode evidence normalizer.
 - Added the check to the runner's test fixture and recognized its report ID. No account was created and no external provider was called.
+
+
+## Coordinated implementation batches 1–3 — 2026-12-15
+
+**Working branch:** `integration/dii-batches-1-3`, created from PR #242 head `2da520755d3500482cb63e4ac137a90281263e29`. This is an integration candidate only; it is not merged or release-approved.
+
+### Batch 1 — PR consolidation
+- PR #241: runtime capability discovery, separate branch `feature/dii-runtime-capability-discovery`, head `b749cd14980f6938a66f8f15c17696ddc28b1a3f`.
+- PR #242: six-cell storage-mode runner and native identity provider, head `2da520755d3500482cb63e4ac137a90281263e29`.
+- PR #244: portable identity/state authority hardening, head `a66722f8161e0fc428fc819463c3b6fdb57e6980`.
+- All three branches share merge base `79b649376b13b87878a85dd002344115018e1ff8`; #242 and #244 have 77 and 74 unique commits respectively. Do not merge either branch wholesale or assume one contains the other.
+- Integration branch currently carries PR #242 as its starting point and the portable credential, WebAuthn, signed audit-receipt, OIDC state adapter and conformance implementation from PR #244. PR #241 capability discovery is still to be integrated.
+
+### Batch 2 — portable state and identity lifecycle
+- Portable authority contract v1.1, HTTPS authority adapter, fail-closed runtime composition, tenant-bound OIDC state adapter and portable credential service are integrated from PR #244.
+- Runtime requires DII-trusted Ed25519 audit-verification public keys.
+- Holder proof is cryptographically verified and its sign counter is forwarded to the authority's atomic challenge-consumption operation. Production authority must enforce authenticator credential binding and counter policy; live authority evidence is not yet available.
+- No durable authority backend has been selected or qualified. Memory-backed standalone remains development/CI preview only.
+
+### Batch 3 — audit and authenticator assurance
+- Signed receipt verification is integrated; signed receipt digest is explicitly not accepted as append-only proof.
+- Staging conformance records append-only integrity as failed until a signed checkpoint, inclusion proof, consistency proof and durable rollback-resistant witness protocol are qualified.
+- WebAuthn cryptographic assertion verifier and regression tests are integrated. Atomic counter enforcement and full authenticator registration/replacement lifecycle remain open.
+
+### Current integration validation
+- PR #242 prior exact-head push CI: successful, but does not validate this integration branch.
+- PR #244 recorded head has no workflow runs/status checks.
+- No tests have yet been run on this integration branch. Do not infer success from source transfer or earlier PR checks.
+- The two commits on `main` still need inspection and reconciliation before PR creation/merge.
+- PR #241 runtime-capability discovery is not yet ported into this integration branch.
+
+### Safety boundary
+No PR was merged, no production image was published, no provider was activated, and no AWS, Cloudflare, tunnel, route, database or production identity configuration was changed.
