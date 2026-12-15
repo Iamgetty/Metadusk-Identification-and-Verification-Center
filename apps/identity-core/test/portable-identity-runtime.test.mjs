@@ -20,6 +20,8 @@ const env = {
     keyId: 'dii-runtime-audit-key',
     publicJwk: auditKeyPair.publicKey.export({ format: 'jwk' }),
   }]),
+  IDENTITY_PORTABLE_AUDIT_WITNESS_URL: 'https://witness.example.test',
+  IDENTITY_PORTABLE_AUDIT_WITNESS_TOKEN: 'w'.repeat(48),
 };
 
 function readyResponse() {
@@ -44,6 +46,22 @@ test('portable runtime composes credentials and OIDC state only after external a
     fetchImpl: async (url, options) => {
       const urlText = String(url);
       requests.push({ url: urlText, options });
+      if (urlText.endsWith('/audit-witness/health')) {
+        return new Response(JSON.stringify({ ok: true, result: {
+          status: 'ready', atomicCompareAndSet: true, tenantIsolation: true, durable: true,
+        } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      if (urlText.endsWith('/audit-witness/read')) {
+        return new Response(JSON.stringify({ ok: true, result: null }), {
+          status: 200, headers: { 'content-type': 'application/json' },
+        });
+      }
+      if (urlText.endsWith('/audit-witness/advance')) {
+        const body = JSON.parse(options.body);
+        return new Response(JSON.stringify({ ok: true, result: {
+          advanced: true, treeSize: body.checkpoint.treeSize, rootHash: body.checkpoint.rootHash,
+        } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
       if (urlText.endsWith('/verifyAuditHistory')) {
         const digest = 'a'.repeat(64);
         const issuedAt = Math.floor(Date.now() / 1000);
@@ -65,6 +83,25 @@ test('portable runtime composes credentials and OIDC state only after external a
     },
   });
   assert.equal(typeof runtime.credentialService.issueCredential, 'function');
+  assert.equal(typeof runtime.auditCheckpointWitness.verifyAndAdvance, 'function');
+  const checkpoint = {
+    version: 1,
+    keyId: 'dii-runtime-audit-key',
+    tenantId,
+    treeSize: 1,
+    rootHash: 'b'.repeat(64),
+    issuedAt: Math.floor(Date.now() / 1000),
+  };
+  checkpoint.signature = sign(null, Buffer.from(JSON.stringify([
+    checkpoint.version, checkpoint.keyId, checkpoint.tenantId,
+    checkpoint.treeSize, checkpoint.rootHash, checkpoint.issuedAt,
+  ]), 'utf8'), auditKeyPair.privateKey).toString('base64url');
+  const witnessed = await runtime.credentialService.verifyAndWitnessAuditCheckpoint({
+    tenantId, checkpoint, consistencyPath: [],
+  });
+  assert.equal(witnessed.appendOnlyVerified, true);
+  assert.ok(requests.some(request => request.url.endsWith('/audit-witness/health')));
+  assert.ok(requests.some(request => request.url.endsWith('/audit-witness/advance')));
   const audit = await runtime.credentialService.verifyAuditHistory({
     tenantId, receiptId: 'runtime-receipt-1',
   });
