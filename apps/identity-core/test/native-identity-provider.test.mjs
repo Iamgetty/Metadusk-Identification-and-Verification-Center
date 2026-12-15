@@ -89,3 +89,41 @@ test('DII native IdP rejects missing native identity dependencies, not missing e
     audiences: ['https://api.metadusk.example'],
   }), /service-identity registry/);
 });
+
+
+test('production native IdP refuses process-local OAuth state and revocation fallbacks', () => {
+  const dependencies = {
+    applicationRegistry: new InMemoryApplicationRegistry(),
+    serviceIdentityRegistry: new InMemoryServiceIdentityRegistry(),
+    identityService: { getById: async () => null },
+    signingKeys: new Ed25519SigningKeyStore(),
+    issuer,
+    audiences: ['https://api.metadusk.example'],
+    requireDurableState: true,
+  };
+
+  assert.throws(
+    () => createNativeIdentityProvider(dependencies),
+    /durable OIDC state operations/,
+  );
+
+  const operations = [
+    'getConsent', 'saveConsent', 'createPending', 'consumePending',
+    'createAuthorizationCode', 'getAuthorizationCodeChallenge', 'redeemAuthorizationCode',
+    'createRefreshToken', 'rotateRefreshToken', 'revokeRefreshToken',
+    'recordIssuedToken', 'isTokenRevoked', 'revokeToken', 'listConsents', 'revokeConsent',
+  ];
+  const oidcStateStore = Object.fromEntries(operations.map(name => [name, async () => null]));
+  const revocationStore = {
+    async isTokenRevoked() { return false; },
+    async revokeToken() { return true; },
+  };
+
+  const provider = createNativeIdentityProvider({
+    ...dependencies,
+    oidcStateStore,
+    revocationStore,
+  });
+  assert.equal(provider.authority, 'dii-native');
+  assert.equal(typeof provider.oidcServer.exchangeCode, 'function');
+});
