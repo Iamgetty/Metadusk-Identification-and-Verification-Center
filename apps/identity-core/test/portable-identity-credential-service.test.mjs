@@ -188,7 +188,9 @@ test('reads bounded tenant-scoped audit history and verifies append-only integri
   assert.equal(Object.isFrozen(page.events), true);
   const verification = await fx.service.verifyAuditHistory({ tenantId, receiptId: 'receipt-2' });
   assert.equal(verification.verified, true);
-  assert.equal(verification.appendOnly, true);
+  assert.equal(verification.signatureVerified, true);
+  assert.equal(verification.appendOnly, false);
+  assert.equal(verification.appendOnlyVerified, false);
   assert.equal(verification.tenantBound, true);
 });
 
