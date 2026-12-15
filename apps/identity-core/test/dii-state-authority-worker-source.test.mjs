@@ -22,7 +22,7 @@ test('state authority endpoint requires bearer authentication and bounded JSON i
   assert.match(worker, /DII_STATE_AUTHORITY_TOKEN/);
   assert.match(worker, /constantTimeEqual/);
   assert.match(worker, /524288/);
-  assert.match(worker, /redirect/); // no redirects are added to this service's upstream adapter contract
+  assert.match(worker, /cache-control: 'no-store'/);
 });
 
 test('production readiness remains closed until audit signing and independent witness qualify', () => {
