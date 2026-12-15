@@ -14,6 +14,14 @@ function fail(message, code) {
   return Object.assign(new Error(message), { code });
 }
 
+
+function validReceipt(value) {
+  return Boolean(value && typeof value === 'object' && !Array.isArray(value) &&
+    typeof value.receiptId === 'string' && value.receiptId.length > 0 && value.receiptId.length <= 256 &&
+    typeof value.integrityProof === 'string' && value.integrityProof.length > 0 && value.integrityProof.length <= 4096 &&
+    Number.isFinite(value.createdAt) && value.createdAt > 0);
+}
+
 function publicHolderJwk(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
       Object.keys(value).some(key => !['kty', 'crv', 'x', 'y', 'use', 'alg', 'kid'].includes(key))) {
