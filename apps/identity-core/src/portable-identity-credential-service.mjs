@@ -311,9 +311,8 @@ export function createPortableIdentityCredentialService({
         expectedRpId: rpId,
         requireUserVerification: true,
       });
-      proofValid = proofResult === true || proofResult?.verified === true;
-      if (proofValid && proofResult !== true &&
-          (!Number.isInteger(proofResult.signCount) || proofResult.signCount < 0)) proofValid = false;
+      proofValid = proofResult?.verified === true &&
+        Number.isInteger(proofResult.signCount) && proofResult.signCount >= 0;
     } catch {
       proofValid = false;
     }
@@ -332,7 +331,7 @@ export function createPortableIdentityCredentialService({
         allowedOrigins,
         rpId,
         auditEvent,
-        authenticatorSignCount: proofResult === true ? null : proofResult.signCount,
+        authenticatorSignCount: proofResult.signCount,
         idempotencyKey: randomUUID(),
       });
     } catch {
