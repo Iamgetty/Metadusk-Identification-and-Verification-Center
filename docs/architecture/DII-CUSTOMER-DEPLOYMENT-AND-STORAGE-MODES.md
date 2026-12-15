@@ -30,6 +30,16 @@ A customer may choose DII together with Metadusk's MIS storage facility. This is
 - Database adapters and storage integrations must not turn DII into the owner/operator of the connected storage facility.
 - Product documentation and deployment configuration must state clearly which customer-selected mode is active.
 
+## DII identity-provider and IAM capabilities
+
+DII is an identity-provider and IAM platform in its own right. Its first-party mode provides DII-native identity authority, registration and lifecycle, authentication, MFA/recovery, sessions/revocation, authorization, OAuth 2.0 and OpenID Connect provider capabilities, token issuance/validation, JWKS, application/client management, SSO and federation.
+
+Google, Microsoft Entra ID, Okta, Auth0 and other external identity systems are optional federation connectors. They are not required to run DII, are not a prerequisite for first-party identity, and are configured only when a customer explicitly wants an external identity source or federation relationship.
+
+In delegated mode, the customer retains authority over its identities. That authority can be the customer's own application/database integration or an identity system the customer already operates. The customer is not forced to adopt a third-party IdP. DII must preserve the delegated boundary and must not create shadow accounts or assume ownership of customer credentials.
+
+The currently incomplete standalone runtime's disabled OAuth/OIDC issuance is an implementation gap against the approved product capability contract, not a product limitation or an acceptable final launch state. The runtime must be completed and conformance-tested before that mode is represented as production-ready.
+
 ## Identification capability parity
 
 All three customer choices must provide the same identification and verification capabilities and assurance quality. Storage selection may change state custody, persistence, retention, backup and recovery responsibilities; it must not reduce registration/proofing, authentication, MFA/recovery, identity lifecycle, sessions/revocation, applicable OAuth/OIDC, audit/history, tenant isolation, abuse controls or signing capabilities.
