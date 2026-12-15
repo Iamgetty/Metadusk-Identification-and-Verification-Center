@@ -142,6 +142,7 @@ Resources:
                 Action:
                   - s3:PutObject
                   - s3:GetObject
+                  - s3:GetObjectRetention
                   - s3:ListBucket
                   - s3:GetBucketObjectLockConfiguration
                   - s3:GetBucketVersioning
