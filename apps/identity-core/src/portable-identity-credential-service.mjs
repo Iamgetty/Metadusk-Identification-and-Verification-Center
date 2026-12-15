@@ -566,7 +566,7 @@ export function createPortableIdentityCredentialService({
           (previousSequence !== null && event.sequence <= previousSequence) ||
           typeof event.digest !== 'string' || !/^[a-f0-9]{64}$/i.test(event.digest) ||
           !Number.isFinite(event.createdAt) ||
-          (event.tenantId !== undefined && event.tenantId !== tenantId)) {
+          event.tenantId !== tenantId) {
         throw fail('The external authority returned malformed, unordered or cross-tenant audit history.',
           'PORTABLE_AUDIT_HISTORY_INVALID');
       }
