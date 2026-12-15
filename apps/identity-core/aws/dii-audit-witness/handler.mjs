@@ -73,8 +73,7 @@ function decodeHash(value) {
 function hashNode(left, right) {
   return createHash('sha256').update(Buffer.from([1])).update(left).update(right).digest();
 }
-function verifyConsistency(oldCheckpoint, newCheckpoint, consistencyPath, publicKey, publicKeys) {
-  const nowSeconds = Math.floor(Date.now() / 1000);
+function verifyConsistency(oldCheckpoint, newCheckpoint, consistencyPath, publicKeys) {
   if (!validateCheckpoint(oldCheckpoint, oldCheckpoint.tenantId, publicKeys) ||
       !validateCheckpoint(newCheckpoint, oldCheckpoint.tenantId, publicKeys) ||
       oldCheckpoint.keyId !== newCheckpoint.keyId ||
@@ -210,7 +209,7 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
     } else {
       if (existing.treeSize !== expectedTreeSize || existing.rootHash !== expectedRootHash ||
           existing.keyId !== checkpoint.keyId ||
-          !verifyConsistency(existing, checkpoint, consistencyPath, publicKeys.get(checkpoint.keyId), publicKeys)) {
+          !verifyConsistency(existing, checkpoint, consistencyPath, publicKeys)) {
         return { advanced: false };
       }
       if (existing.treeSize === checkpoint.treeSize && existing.rootHash === checkpoint.rootHash) {
