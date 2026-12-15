@@ -12,8 +12,7 @@ import { AuthorizationService } from './authorization-service.mjs';
 import { createIdentityHttpServer } from './http-server.mjs';
 import { Ed25519SigningKeyStore } from './oauth-signing-keys.mjs';
 import { ManagedEd25519SigningKeyStore } from './managed-signing-key-store.mjs';
-import { OAuthAuthorizationServer } from './oauth-server.mjs';
-import { OpenIdConnectServer } from './oidc-server.mjs';
+import { createNativeIdentityProvider } from './native-identity-provider.mjs';
 import { createAwsWorkloadOidc } from './aws-workload-oidc.mjs';
 import { InMemoryFederationRegistry, ProductFederationService } from './product-federation.mjs';
 import { createPostgresPool, createPostgresPersistence } from './postgres-persistence.mjs';
@@ -368,11 +367,22 @@ async function main() {
   const readinessCheck = createRuntimeReadinessCheck({ checks: readinessChecks, databasePool: pool });
   const issuer = process.env.IDENTITY_ISSUER ?? 'http://localhost:8788';
   const audiences = (process.env.IDENTITY_TOKEN_AUDIENCES ?? 'metadusk-platform').split(',').map(value => value.trim()).filter(Boolean);
-  // Standalone memory mode deliberately exposes no OAuth/OIDC token issuance or
-  // federation: authorization codes, refresh tokens and revocation state need
-  // durable shared storage and must not be simulated with process memory.
-  const oauthServer = standaloneProduction ? null : new OAuthAuthorizationServer({ applicationRegistry, serviceIdentityRegistry, signingKeys, issuer, audiences, revocationStore: customerMetadata?.revocationStore ?? persistence?.revocationStore });
-  const oidcServer = standaloneProduction ? null : new OpenIdConnectServer({ applicationRegistry, identityService, signingKeys, issuer, stateStore: customerMetadata?.oauthStateStore ?? persistence?.oauthStateStore });
+  // DII is the issuer in its own right. The customer OIDC login connector above
+  // is an optional inbound federation adapter; it is not the DII token issuer.
+  // Standalone remains gated until its no-database state and revocation model is
+  // qualified; do not silently promote process-local protocol state to durable.
+  const nativeIdentityProvider = standaloneProduction ? null : createNativeIdentityProvider({
+    applicationRegistry,
+    serviceIdentityRegistry,
+    identityService,
+    signingKeys,
+    issuer,
+    audiences,
+    revocationStore: customerMetadata?.revocationStore ?? persistence?.revocationStore,
+    oidcStateStore: customerMetadata?.oauthStateStore ?? persistence?.oauthStateStore,
+  });
+  const oauthServer = nativeIdentityProvider?.oauthServer ?? null;
+  const oidcServer = nativeIdentityProvider?.oidcServer ?? null;
   if (!standaloneProduction && !persistence && !customerServices && !customerMetadata) {
     identityLifecycle.revokeIdentityTokens = (identityId) => oidcServer.revokeIdentity(identityId);
   }
