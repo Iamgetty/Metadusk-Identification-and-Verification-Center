@@ -35,6 +35,10 @@ export function createCustomerAccountDeletionServices({ provider, tenantId }) {
   const context = Object.freeze({ tenantId });
 
   return Object.freeze({
+    capabilities: Object.freeze({
+      request: typeof provider.requestAccountDeletion === 'function',
+      cancelPendingDeletion: typeof provider.cancelPendingDeletion === 'function',
+    }),
     async request(identityId, { requestId = null } = {}) {
       const subject = customerIdentitySubject(identityId, tenantId);
       if (!subject || (requestId !== null && !REQUEST_ID.test(requestId))) {

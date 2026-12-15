@@ -12,8 +12,7 @@ import { AuthorizationService } from './authorization-service.mjs';
 import { createIdentityHttpServer } from './http-server.mjs';
 import { Ed25519SigningKeyStore } from './oauth-signing-keys.mjs';
 import { ManagedEd25519SigningKeyStore } from './managed-signing-key-store.mjs';
-import { OAuthAuthorizationServer } from './oauth-server.mjs';
-import { OpenIdConnectServer } from './oidc-server.mjs';
+import { createNativeIdentityProvider } from './native-identity-provider.mjs';
 import { createAwsWorkloadOidc } from './aws-workload-oidc.mjs';
 import { InMemoryFederationRegistry, ProductFederationService } from './product-federation.mjs';
 import { createPostgresPool, createPostgresPersistence } from './postgres-persistence.mjs';
@@ -31,6 +30,7 @@ import { createGracefulShutdown, safeStartupErrorCode } from './runtime-lifecycl
 import { configureHttpServerPolicy } from './http-runtime-policy.mjs';
 import { validateSelfHostedEnvironment } from '../scripts/self-hosted-preflight.mjs';
 import { createEphemeralAccountSecurityRateLimiter } from './ephemeral-account-security-rate-limiter.mjs';
+import { createRuntimeCapabilityDocument } from './runtime-capabilities.mjs';
 
 async function loadCustomerIdentityServices(metadataStore = null) {
   const modulePath = process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE;
@@ -368,11 +368,23 @@ async function main() {
   const readinessCheck = createRuntimeReadinessCheck({ checks: readinessChecks, databasePool: pool });
   const issuer = process.env.IDENTITY_ISSUER ?? 'http://localhost:8788';
   const audiences = (process.env.IDENTITY_TOKEN_AUDIENCES ?? 'metadusk-platform').split(',').map(value => value.trim()).filter(Boolean);
-  // Standalone memory mode deliberately exposes no OAuth/OIDC token issuance or
-  // federation: authorization codes, refresh tokens and revocation state need
-  // durable shared storage and must not be simulated with process memory.
-  const oauthServer = standaloneProduction ? null : new OAuthAuthorizationServer({ applicationRegistry, serviceIdentityRegistry, signingKeys, issuer, audiences, revocationStore: customerMetadata?.revocationStore ?? persistence?.revocationStore });
-  const oidcServer = standaloneProduction ? null : new OpenIdConnectServer({ applicationRegistry, identityService, signingKeys, issuer, stateStore: customerMetadata?.oauthStateStore ?? persistence?.oauthStateStore });
+  // DII is the issuer in its own right. The customer OIDC login connector above
+  // is an optional inbound federation adapter; it is not the DII token issuer.
+  // Standalone remains gated until its no-database state and revocation model is
+  // qualified; do not silently promote process-local protocol state to durable.
+  const nativeIdentityProvider = standaloneProduction ? null : createNativeIdentityProvider({
+    applicationRegistry,
+    serviceIdentityRegistry,
+    identityService,
+    signingKeys,
+    issuer,
+    audiences,
+    revocationStore: customerMetadata?.revocationStore ?? persistence?.revocationStore,
+    oidcStateStore: customerMetadata?.oauthStateStore ?? persistence?.oauthStateStore,
+    requireDurableState: firstPartyProduction || delegatedProduction,
+  });
+  const oauthServer = nativeIdentityProvider?.oauthServer ?? null;
+  const oidcServer = nativeIdentityProvider?.oidcServer ?? null;
   if (!standaloneProduction && !persistence && !customerServices && !customerMetadata) {
     identityLifecycle.revokeIdentityTokens = (identityId) => oidcServer.revokeIdentity(identityId);
   }
@@ -381,11 +393,51 @@ async function main() {
     registry: federationRegistry, applications: applicationRegistry, identities: identityService,
     oidcServer, signingKeys, issuer, revocationStore: customerMetadata?.revocationStore ?? persistence?.revocationStore,
   });
+  const activeAccountSecurityService = customerServices?.accountSecurityService ?? firstPartyAccountSecurity;
+  const accountSecurityCapability = (name, fallback) =>
+    activeAccountSecurityService?.capabilities &&
+    typeof activeAccountSecurityService.capabilities[name] === 'boolean'
+      ? activeAccountSecurityService.capabilities[name]
+      : fallback;
+  const capabilityDocument = createRuntimeCapabilityDocument({
+    storageMode: process.env.IDENTITY_STORAGE_MODE ?? 'unselected',
+    authority,
+    profile: process.env.IDENTITY_RUNTIME_PROFILE ?? (process.env.NODE_ENV === 'production' ? 'production' : 'development'),
+    services: {
+      registration: typeof identityService?.register === 'function',
+      proofing: false,
+      authentication: typeof authenticationService?.authenticate === 'function',
+      lifecycle: typeof identityService?.updateProfile === 'function' && typeof identityService?.setStatus === 'function',
+      mfaEnrollment: accountSecurityCapability('beginMfaEnrollment', typeof activeAccountSecurityService?.beginMfaEnrollment === 'function') &&
+        accountSecurityCapability('confirmMfaEnrollment', typeof activeAccountSecurityService?.confirmMfaEnrollment === 'function'),
+      mfaChallenge: accountSecurityCapability('completeMfaLogin', typeof authenticationService?.completeMfaLogin === 'function'),
+      mfaRecovery: activeAccountSecurityService?.capabilities?.recoveryCodes === true ||
+        activeAccountSecurityService?.capabilities?.mfaRecovery === true,
+      accountRecovery: accountSecurityCapability('requestPasswordReset', typeof activeAccountSecurityService?.requestPasswordReset === 'function') &&
+        accountSecurityCapability('completePasswordReset', typeof activeAccountSecurityService?.completePasswordReset === 'function'),
+      sessionValidation: typeof authenticationService?.authenticate === 'function',
+      sessionRevocation: typeof authenticationService?.logout === 'function' ||
+        accountSecurityCapability('revokeSession', typeof activeAccountSecurityService?.revokeSession === 'function') ||
+        accountSecurityCapability('revokeAllSessions', typeof activeAccountSecurityService?.revokeAllSessions === 'function'),
+      oidc: Boolean(oidcServer),
+      auditHistory: false,
+      privacyExport: false,
+      privacyDeletion: accountDeletionService?.capabilities
+        ? accountDeletionService.capabilities.request === true
+        : Boolean(accountDeletionService),
+      tenantIsolation: Boolean((customerServices && customerMetadata) || persistence),
+      rateLimiting: typeof accountSecurityRateLimiter === 'function',
+      signing: Boolean(signingKeys),
+      keyRotation: signingKeys?.capabilities?.keyRotation === true ||
+        (signingKeys instanceof Ed25519SigningKeyStore && typeof signingKeys.rotate === 'function'),
+    },
+  });
   const server = createIdentityHttpServer({
     federationRegistry, federationService, identityService, authenticationService,
     applicationRegistry, organisationRegistry, organisationService, serviceIdentityRegistry,
     readinessCheck,
-    accountSecurityService: customerServices?.accountSecurityService ?? firstPartyAccountSecurity,
+    capabilityDocument,
+    accountSecurityService: activeAccountSecurityService,
     accountDeletionService,
     accountSecurityRateLimiter,
     oidcLoginProvider: customerServices?.oidcLoginProvider,

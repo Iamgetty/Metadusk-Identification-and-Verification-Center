@@ -6,12 +6,16 @@ DII is one identity infrastructure product. Identity authority, customer storage
 
 ## 1. Identity authority is independent of storage
 
+DII is itself an IAM and identity-provider platform. Its native first-party authority is a complete DII capability, not an integration to Google, Microsoft Entra ID, Okta, Auth0 or another external IdP. DII's core product responsibilities include identity lifecycle, authentication, MFA and recovery, sessions and revocation, authorization policy, OAuth 2.0 / OpenID Connect provider endpoints, token issuance and validation, JWKS publication, application/client registration, SSO and federation.
+
 DII supports two identity-authority models:
 
-- **Delegated identity:** the customer or its chosen identity provider remains authoritative for customer accounts and lifecycle. DII supplies protocol, federation, validation and configured security services.
-- **First-party identity:** DII acts as identity authority for Metadusk identities and owns the Metadusk account lifecycle.
+- **First-party DII identity:** DII is the authoritative identity provider and IAM system for the tenant. DII manages the identity lifecycle and supplies the authentication, authorization and protocol services itself. It must not require an external IdP to perform these core functions.
+- **Delegated customer identity:** the customer remains authoritative for its own accounts and lifecycle. That authority may be the customer's own application/database adapter or an identity system the customer already operates. DII integrates through the selected customer adapter and enforces the delegated boundary; it must not create shadow customer accounts or silently take over credentials and lifecycle.
 
-These authority models are not the three customer storage choices. Either authority model must use only the explicitly selected state authority and storage integrations. TradeMate is delegated identity and retains its own identity lifecycle.
+External IdP connections (for example Google, Microsoft Entra ID, Okta or Auth0) are optional federation/social-login/enterprise-SSO connectors. They are selected only when a customer explicitly wants DII to trust or federate with that external system. They are not DII prerequisites, are not required for first-party DII identity, and must never be presented as a mandatory provider-selection step.
+
+These authority models are independent of the three customer storage choices. The selected authority determines who owns identity lifecycle; the selected storage integration determines where its permitted state is held. TradeMate is delegated identity and retains its own identity lifecycle through its customer-owned integration.
 
 ## 2. The three customer storage choices
 

@@ -72,6 +72,20 @@ export async function runCustomerIdentityProviderConformance({
   }
 
   try {
+    await services.identityService.register({
+      email: 'registration-boundary@conformance.example.test',
+      displayName: 'Delegation Boundary',
+      password: 'Synthetic-Only-Password-123!',
+    });
+    record('identity-registration-delegation', false,
+      'The delegated identity adapter unexpectedly accepted customer account registration.');
+  } catch (error) {
+    record('identity-registration-delegation',
+      error?.code === 'IDENTITY_REGISTRATION_DELEGATED' && error?.status === 409,
+      'Registration is explicitly delegated to the customer application; DII does not create a shadow customer account.');
+  }
+
+  try {
     const login = await services.authenticationService.login(credentials, { purpose: 'provider-conformance' });
     sessionToken = login.token;
     record('credential-authentication', Boolean(sessionToken) && login.identity.id === identityId,

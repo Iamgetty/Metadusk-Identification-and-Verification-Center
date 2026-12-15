@@ -2,6 +2,16 @@
 
 DII is one product with three selectable deployment modes. Customers select a mode during installation; they do not build separate DII support services.
 
+## DII's native IAM and identity-provider role
+
+DII is the IAM and identity-provider product; an external IdP is not needed for DII to authenticate users or provide identity services. In its first-party authority mode, DII itself manages identities and lifecycle, authentication, MFA/recovery, sessions/revocation, authorization, OAuth 2.0 / OpenID Connect provider endpoints, token issuance/validation, JWKS, application/client registration, SSO and federation.
+
+External systems such as Google, Microsoft Entra ID, Okta and Auth0 are optional federation connectors for customers who explicitly want social login, enterprise SSO or an external identity source. They are not required setup dependencies.
+
+In delegated mode, the customer's existing identity authority remains authoritative. It may be the customer's own application/database adapter or an identity system the customer already operates. Do not assume or require an external SaaS IdP.
+
+The current standalone runtime's disabled OAuth/OIDC issuance and JWKS are implementation gaps, not intended product limitations. They must be resolved and tested before standalone is called launch-ready or production-qualified.
+
 ## 1. Standalone DII — no database
 
 **Implementation status:** an explicit `standalone` production profile has a release-gated startup preflight, bounded built-in process-local rate limiter, single-instance acknowledgement and non-durability acknowledgement. Its environment template and installation guide are in `apps/identity-core/deploy/`. The full Identity Core tests and required CI checks passed at code commit `20cc9a5c953f94e74529ab022aaa9a72a78556d9`; release approval and security review remain separate.

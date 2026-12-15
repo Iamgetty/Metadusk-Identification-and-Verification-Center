@@ -60,6 +60,7 @@ test('provider conformance runner verifies customer authentication, identity and
     'isolated-test-write-authorization',
     'provider-contract',
     'provider-health',
+    'identity-registration-delegation',
     'credential-authentication',
     'invalid-credential-rejection',
     'session-verification',
