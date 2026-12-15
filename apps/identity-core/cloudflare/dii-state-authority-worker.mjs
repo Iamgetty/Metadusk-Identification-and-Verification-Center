@@ -602,7 +602,7 @@ export class DiiTenantState extends DurableObject {
         const idempotencyKey = typeof input.idempotencyKey === 'string' &&
           input.idempotencyKey.length >= 8 && input.idempotencyKey.length <= 256
           ? input.idempotencyKey
-          : await digest(json([input.tenantId, input.subject, 'sessions.revoked']));
+          : crypto.randomUUID();
         const cached = this._idempotent(operation, idempotencyKey);
         if (cached) return cached;
         const preparedAudit = await this._prepareAudit(input.tenantId, 'sessions.revoked', input.subject);
