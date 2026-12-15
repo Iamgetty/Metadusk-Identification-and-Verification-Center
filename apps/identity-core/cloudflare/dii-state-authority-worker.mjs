@@ -167,14 +167,28 @@ export class DiiTenantState extends DurableObject {
           return { credentialId: existing.credentialId, subject: existing.subject,
             status: existing.status, statusVersion: existing.statusVersion, auditReceipt: existing.auditReceipt };
         }
-        const receipt = await this._audit(input.tenantId, 'credential.issued', input.subject);
-        const credential = { credentialId: input.credentialId, subject: input.subject,
-          holderPublicJwk: input.holderPublicJwk, proofingReference: input.proofingReference,
-          assuranceLevel: input.assuranceLevel, verifiedAt: input.verifiedAt,
-          status: 'active', statusVersion: 1, authenticatorSignCount: 0, createdAt: nowSeconds() };
-        const result = { credentialId: credential.credentialId, subject: credential.subject,
-          status: 'active', statusVersion: 1, auditReceipt: receipt };
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'credential.issued', input.subject);
+        let result;
         this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { result = retry; return; }
+          const latest = this._get('credential', input.credentialId);
+          if (latest) {
+            if (latest.subject !== input.subject || json(latest.holderPublicJwk) !== json(input.holderPublicJwk)) {
+              throw new Error('CREDENTIAL_ID_CONFLICT');
+            }
+            result = { credentialId: latest.credentialId, subject: latest.subject,
+              status: latest.status, statusVersion: latest.statusVersion, auditReceipt: latest.auditReceipt };
+            return;
+          }
+          const receipt = this._commitAudit(preparedAudit);
+          const credential = { credentialId: input.credentialId, subject: input.subject,
+            holderPublicJwk: input.holderPublicJwk, proofingReference: input.proofingReference,
+            assuranceLevel: input.assuranceLevel, verifiedAt: input.verifiedAt,
+            status: 'active', statusVersion: 1, authenticatorSignCount: 0,
+            auditReceipt: receipt, createdAt: nowSeconds() };
+          result = { credentialId: credential.credentialId, subject: credential.subject,
+            status: 'active', statusVersion: 1, auditReceipt: receipt };
           this._put('credential', input.credentialId, credential);
           this._remember(operation, input.idempotencyKey, result);
         });
@@ -264,12 +278,22 @@ export class DiiTenantState extends DurableObject {
         const previousStatusVersion = credential.statusVersion;
         credential.status = 'revoked';
         credential.statusVersion += 1;
-        const receipt = await this._audit(input.tenantId, 'credential.revoked', credential.subject);
-        const result = { status: 'revoked', previousStatusVersion, statusVersion: credential.statusVersion,
-          sessionsRevoked: true, auditReceipt: receipt };
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'credential.revoked', credential.subject);
+        let result;
         this.ctx.storage.transactionSync(() => {
-          this._put('credential', input.credentialId, credential);
-          this._revokeSubjectSessions(credential.subject);
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { result = retry; return; }
+          const latest = this._get('credential', input.credentialId);
+          if (!latest || latest.statusVersion !== input.expectedStatusVersion ||
+              !['active', 'suspended'].includes(latest.status)) throw new Error('CREDENTIAL_STATUS_CHANGED');
+          const prior = latest.statusVersion;
+          latest.status = 'revoked';
+          latest.statusVersion += 1;
+          const receipt = this._commitAudit(preparedAudit);
+          this._put('credential', input.credentialId, latest);
+          this._revokeSubjectSessions(latest.subject);
+          result = { status: 'revoked', previousStatusVersion: prior,
+            statusVersion: latest.statusVersion, sessionsRevoked: true, auditReceipt: receipt };
           this._remember(operation, input.idempotencyKey, result);
         });
         return result;
@@ -292,14 +316,26 @@ export class DiiTenantState extends DurableObject {
           holderPublicJwk: input.newHolderPublicJwk, proofingReference: input.proofingReference,
           assuranceLevel: input.assuranceLevel, verifiedAt: input.verifiedAt,
           status: 'active', statusVersion: 1, authenticatorSignCount: 0, createdAt: nowSeconds() };
-        const receipt = await this._audit(input.tenantId, 'credential.recovered', input.subject);
-        const result = { credentialId: replacement.credentialId, subject: replacement.subject,
-          status: 'active', statusVersion: 1, previousCredentialStatus: 'revoked',
-          previousStatusVersion, previousSessionsRevoked: true, auditReceipt: receipt };
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'credential.recovered', input.subject);
+        let result;
         this.ctx.storage.transactionSync(() => {
-          this._put('credential', input.previousCredentialId, previous);
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { result = retry; return; }
+          const latestPrevious = this._get('credential', input.previousCredentialId);
+          if (!latestPrevious || latestPrevious.statusVersion !== input.expectedPreviousStatusVersion ||
+              latestPrevious.subject !== input.subject || latestPrevious.status === 'deleted' ||
+              this._get('credential', input.newCredentialId)) throw new Error('RECOVERY_PRECONDITION_FAILED');
+          const prior = latestPrevious.statusVersion;
+          latestPrevious.status = 'revoked';
+          latestPrevious.statusVersion += 1;
+          const receipt = this._commitAudit(preparedAudit);
+          replacement.auditReceipt = receipt;
+          this._put('credential', input.previousCredentialId, latestPrevious);
           this._put('credential', input.newCredentialId, replacement);
           this._revokeSubjectSessions(input.subject);
+          result = { credentialId: replacement.credentialId, subject: replacement.subject,
+            status: 'active', statusVersion: 1, previousCredentialStatus: 'revoked',
+            previousStatusVersion: prior, previousSessionsRevoked: true, auditReceipt: receipt };
           this._remember(operation, input.idempotencyKey, result);
         });
         return result;
