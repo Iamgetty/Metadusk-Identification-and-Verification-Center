@@ -75,7 +75,7 @@ Audit-history verification does not trust provider-returned `verified`, `appendO
 
 `[1, keyId, tenantId, receiptId, digest, issuedAt]`
 
-The authority returns a proof object containing `version`, `keyId`, `tenantId`, `receiptId`, `digest`, `issuedAt` and a base64url Ed25519 `signature`. DII verifies the signature against its configured public-key set and independently checks the tenant, receipt ID, digest format, key ID and timestamp. Unsigned claims, unknown keys, tampering and cross-tenant proofs fail closed.
+The authority returns a proof object containing `version`, `keyId`, `tenantId`, `receiptId`, `digest`, `issuedAt` and a base64url Ed25519 `signature`. DII verifies the signature against its configured public-key set and independently checks the tenant, receipt ID, digest format, key ID and timestamp (rejecting proofs dated more than 30 seconds in the future). Unsigned claims, unknown keys, tampering and cross-tenant proofs fail closed.
 
 The runtime requires `IDENTITY_PORTABLE_AUDIT_VERIFICATION_KEYS_JSON`, a JSON array of `{ "keyId": "...", "publicJwk": { "kty": "OKP", "crv": "Ed25519", "x": "..." } }` entries. Only public keys belong in this setting. Private signing keys must remain in the authority's protected signing environment. Key rotation must overlap old and new public keys until all receipts signed by the old key are outside the required verification-retention window. The authority is a DII state/audit service, not an external identity provider; DII owns the trust decision.
 
