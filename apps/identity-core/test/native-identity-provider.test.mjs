@@ -84,7 +84,6 @@ test('DII native IdP issues OIDC tokens without an external login provider', asy
 test('DII native IdP rejects missing native identity dependencies, not missing external IdP configuration', () => {
   assert.throws(() => createNativeIdentityProvider({
     applicationRegistry: new InMemoryApplicationRegistry(),
-    serviceIdentityRegistry: new InMemoryServiceIdentityRegistry(),
     identityService: new IdentityService(new InMemoryIdentityRepository()),
     signingKeys: new Ed25519SigningKeyStore(),
     issuer,
