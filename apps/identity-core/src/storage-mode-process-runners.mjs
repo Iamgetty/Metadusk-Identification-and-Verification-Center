@@ -123,7 +123,8 @@ export function createDiiProcessBackedRunners({
     runners[runnerId] = async ({ storageMode, identityAuthority, cellRunId }) => {
       const key = storageMode + '.' + identityAuthority;
       const configured = validateCellConfig(cellEnvironment[key] ?? {});
-      if (configured.NODE_ENV && !['staging', 'test'].includes(configured.NODE_ENV)) {
+      const nodeEnv = configured.NODE_ENV ?? process.env.NODE_ENV;
+      if (!['staging', 'test'].includes(nodeEnv)) {
         throw new Error('Conformance runner environment is not staging or test.');
       }
       const tenantId = configured.IDENTITY_CONFORMANCE_TENANT_ID;
@@ -131,10 +132,25 @@ export function createDiiProcessBackedRunners({
           !/^mdi-conformance-[a-z0-9][a-z0-9-]{0,80}$/.test(tenantId)) {
         throw new Error('Each cell requires a reserved synthetic conformance tenant.');
       }
+      // Do not pass the parent process environment wholesale: it may contain
+      // unrelated cloud, deployment or production credentials. Preserve only
+      // the small set of OS/runtime variables required to launch Node, and the
+      // explicit operator authorization flags. Provider credentials and
+      // endpoints must be supplied in this cell's protected environment file.
+      const inheritedRuntimeEnv = {};
+      for (const name of [
+        'PATH', 'Path', 'SystemRoot', 'WINDIR', 'TEMP', 'TMP', 'TMPDIR',
+        'HOME', 'USERPROFILE', 'CI',
+      ]) {
+        if (typeof process.env[name] === 'string') inheritedRuntimeEnv[name] = process.env[name];
+      }
+      for (const name of AUTHORIZATION_FLAGS) {
+        if (process.env[name] === 'true') inheritedRuntimeEnv[name] = 'true';
+      }
       const env = {
-        ...process.env,
+        ...inheritedRuntimeEnv,
         ...configured,
-        NODE_ENV: configured.NODE_ENV ?? process.env.NODE_ENV,
+        NODE_ENV: nodeEnv,
         IDENTITY_CONFORMANCE_TENANT_ID: tenantId,
         IDENTITY_CUSTOMER_TENANT_ID: configured.IDENTITY_CUSTOMER_TENANT_ID ?? tenantId,
         DII_CONFORMANCE_STORAGE_MODE: storageMode,
