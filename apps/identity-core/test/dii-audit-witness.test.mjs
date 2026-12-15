@@ -98,7 +98,7 @@ function fixture({ conditionalFailure = false, existingCheckpoint = null } = {})
       },
     };
     if (command.name === 'GetObjectLockConfigurationCommand') return {
-      ObjectLockConfiguration: { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE' } } },
+      ObjectLockConfiguration: { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE', Days: 365 } } },
     };
     if (command.name === 'GetBucketVersioningCommand') return { Status: 'Enabled' };
     if (command.name === 'GetBucketEncryptionCommand') return {
