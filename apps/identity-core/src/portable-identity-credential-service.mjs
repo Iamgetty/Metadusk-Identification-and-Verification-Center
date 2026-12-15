@@ -350,6 +350,7 @@ export function createPortableIdentityCredentialService({
     }
     const now = nowSeconds();
     if (!challenge || typeof challenge.challengeId !== 'string' ||
+        !/^[A-Za-z0-9_-]{16,128}$/.test(challenge.challengeId) ||
         typeof challenge.challenge !== 'string' ||
         !/^[A-Za-z0-9_-]{32,256}$/.test(challenge.challenge) ||
         !Number.isInteger(challenge.expiresAt) ||
