@@ -110,6 +110,7 @@ export function createPortableIdentityCredentialService({
   authority,
   proofingVerifier,
   holderProofVerifier,
+  auditVerificationKeys,
   issuer,
   audience,
   expectedOrigins,
@@ -121,7 +122,8 @@ export function createPortableIdentityCredentialService({
       typeof signingKeyStore.verifyToken !== 'function') {
     throw new TypeError('A managed DII signing-key store is required.');
   }
-  assertPortableIdentityCredentialAuthority(authority, { requireProductionGuarantees: true });\n  const trustedAuditVerificationKeys = trustedAuditKeys(auditVerificationKeys);
+  assertPortableIdentityCredentialAuthority(authority, { requireProductionGuarantees: true });
+  const trustedAuditVerificationKeys = trustedAuditKeys(auditVerificationKeys);
   if (!proofingVerifier || typeof proofingVerifier.verify !== 'function') {
     throw new TypeError('An approved external proofing verifier is required.');
   }
