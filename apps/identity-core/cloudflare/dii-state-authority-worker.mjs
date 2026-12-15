@@ -652,6 +652,7 @@ export class DiiTenantState extends DurableObject {
           this._deleteSubjectCredentials(input.subject);
           this._revokeSubjectSessions(input.subject);
           this._deleteSubjectOidcIdentity(input.subject);
+          this._deleteSubjectIdempotency(input.subject);
           result = { deleted: true, deletedAt: nowSeconds(), retentionExceptions: [],
             previousStatusVersion, sessionsRevoked: true, auditReceipt: receipt };
           this._remember(operation, input.idempotencyKey, result);
@@ -795,6 +796,21 @@ export class DiiTenantState extends DurableObject {
         statusVersion: (credential.statusVersion ?? 0) + 1,
         deletedAt: nowSeconds(),
       });
+    }
+  }
+
+  _deleteSubjectIdempotency(subject) {
+    const rows = this.ctx.storage.sql.exec(
+      'SELECT operation, idempotency_key, result_json FROM idempotency',
+    ).toArray();
+    for (const row of rows) {
+      const result = parse(row.result_json);
+      if (result?.subject === subject || result?.package?.identity?.subject === subject) {
+        this.ctx.storage.sql.exec(
+          'DELETE FROM idempotency WHERE operation = ? AND idempotency_key = ?',
+          row.operation, row.idempotency_key,
+        );
+      }
     }
   }
 
