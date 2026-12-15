@@ -115,3 +115,15 @@ The runner exercises real external authority calls for portable credential issua
 The normalizer now receives the cell's storage mode and authority profile. It maps the portable runner's observations only to standalone/first-party capabilities. Delegated registration maps only to the delegated identity-provider runner. Portable evidence is not reused to make customer-owned or MIS cells pass.
 
 Still unmapped and therefore always incomplete: audit history/append-only verification, delegated proofing, sessions expiry outside standalone first-party, and first-party registration/proofing/lifecycle for customer-owned and MIS cells. The runner does not claim independent evidence authentication or production qualification.
+
+
+## Portable audit-history qualification update (2026-12-15)
+
+The standalone/first-party portable authority contract is advanced to version 1.1.0 and now requires two explicit read-side operations in addition to append receipts:
+
+- readAuditHistory: tenant-scoped, bounded history retrieval for a synthetic event.
+- verifyAuditHistory: independent verification of the receipt's append-only chain and tenant binding.
+
+The portable authority process runner now appends a uniquely identified conformance event, reads it back, checks its receipt/event binding, monotonic sequence and digest shape, then asks the authority to verify append-only integrity and tenant binding. The shared evidence normalizer maps audit.history only when the append receipt, readback and independent integrity checks are all observed as passing in the standalone.first-party cell.
+
+This is an executable client-side qualification contract, not a server-side implementation. The external authority must implement both operations and prove that history cannot be altered, reordered, truncated or read across tenants. No live authority has been supplied or qualified. Other cells continue to have no audit-history mapping, and all normalized evidence remains unauthenticated and non-production-qualified.
