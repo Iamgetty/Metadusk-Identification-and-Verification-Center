@@ -151,7 +151,16 @@ export class DiiTenantState extends DurableObject {
     }
     const keyId = health.activeKid;
     const header = encodeBase64Url(json({ alg: 'EdDSA', typ: 'JWT', kid: keyId }));
-    const claims = encodeBase64Url(json({ ...payload, keyId }));
+    const claimsValue = Object.hasOwn(payload, 'receiptId')
+      ? {
+          version: payload.version, keyId, tenantId: payload.tenantId,
+          receiptId: payload.receiptId, digest: payload.digest, issuedAt: payload.issuedAt,
+        }
+      : {
+          version: payload.version, keyId, tenantId: payload.tenantId,
+          treeSize: payload.treeSize, rootHash: payload.rootHash, issuedAt: payload.issuedAt,
+        };
+    const claims = encodeBase64Url(json(claimsValue));
     const signingInput = header + '.' + claims;
     const signResponse = await signer.fetch(new Request(
       'https://metadusk-dii-signer/internal/signing/v1/sign',
