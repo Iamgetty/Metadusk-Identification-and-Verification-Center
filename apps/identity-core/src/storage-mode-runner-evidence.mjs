@@ -76,6 +76,7 @@ const RUNNER_CHECKS = Object.freeze({
     'portable-credential-recovery-and-key-rotation',
     'portable-privacy-export', 'portable-privacy-deletion',
     'portable-oidc-session-expiry', 'portable-audit-receipt',
+    'portable-audit-history-readback', 'portable-audit-history-append-only-integrity',
   ]),
   'webauthn': Object.freeze([
     'synthetic-webauthn-fixtures', 'provider-contract', 'registration-challenge-expiry',
@@ -142,11 +143,6 @@ const SHARED_CHECK_SOURCES = Object.freeze({
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/**
- * Accepts parsed JSON output captured directly from named runner processes.
- * The caller must preserve the original runner output and invocation metadata.
- * No storage mode or authority is inferred here.
- */
 function sharedSourcesFor(checkId, context = {}) {
   const { storageMode, identityAuthority } = context;
   if (storageMode === 'standalone' && identityAuthority === 'first-party') {
@@ -158,6 +154,11 @@ function sharedSourcesFor(checkId, context = {}) {
         'portable-credential-recovery-and-key-rotation',
       ]]],
       'sessions.expiry': [['portable-identity', ['portable-oidc-session-expiry']]],
+      'audit.history': [['portable-identity', [
+        'portable-audit-receipt',
+        'portable-audit-history-readback',
+        'portable-audit-history-append-only-integrity',
+      ]]],
       'privacy.export': [['portable-identity', ['portable-privacy-export']]],
       'privacy.deletion': [['portable-identity', ['portable-privacy-deletion']]],
     };
