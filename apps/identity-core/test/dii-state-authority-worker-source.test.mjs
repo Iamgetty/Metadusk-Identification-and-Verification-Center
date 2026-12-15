@@ -35,6 +35,8 @@ test('production readiness remains closed until audit signing and independent wi
   assert.match(worker, /DII_AUDIT_WITNESS_URL/);
   assert.match(worker, /DII_AUDIT_WITNESS_TOKEN/);
   assert.match(worker, /proof_signature TEXT NOT NULL/);
+  assert.match(worker, /subjectHash: typeof subject === 'string' \? await digest\(subject\) : null/);
+  assert.match(worker, /prepared\.subjectHash/);
   assert.match(worker, /merkleConsistencyPath/);
   assert.match(worker, /merkleInclusionPath/);
   assert.match(worker, /async _verifyAuditHistory/);
