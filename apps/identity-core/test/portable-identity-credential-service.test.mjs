@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID, generateKeyPairSync } from 'node:crypto';
+import { randomUUID, generateKeyPairSync, sign } from 'node:crypto';
 import { Ed25519SigningKeyStore } from '../src/oauth-signing-keys.mjs';
 import {
   PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION,
@@ -18,7 +18,7 @@ const now = 1_800_000_000_000;
 
 function fixture(overrides = {}) {
   const keyPair = generateKeyPairSync('ed25519');
-  const holderPublicJwk = keyPair.publicKey.export({ format: 'jwk' });
+  const holderPublicJwk = keyPair.publicKey.export({ format: 'jwk' });\n  const auditKeyPair = generateKeyPairSync('ed25519');\n  const auditPublicJwk = auditKeyPair.publicKey.export({ format: 'jwk' });\n  const makeAuditProof = ({ tenantId: proofTenantId, receiptId, digest, keyId = 'dii-audit-test-key' }) => {\n    const issuedAt = now / 1000;\n    const payload = JSON.stringify([1, keyId, proofTenantId, receiptId, digest, issuedAt]);\n    return { version: 1, keyId, tenantId: proofTenantId, receiptId, digest, issuedAt,\n      signature: sign(null, Buffer.from(payload, 'utf8'), auditKeyPair.privateKey).toString('base64url') };\n  };
   const signingKeyStore = new Ed25519SigningKeyStore();
   const state = {
     status: 'active',
@@ -145,7 +145,7 @@ function fixture(overrides = {}) {
     rpId: 'example.test',
     clock: () => now,
   });
-  return { service, authority, state, holderPublicJwk, proofingVerifier, holderProofVerifier };
+  return { service, authority, state, holderPublicJwk, proofingVerifier, holderProofVerifier, makeAuditProof };
 }
 
 async function issued(fx) {
@@ -194,6 +194,21 @@ test('rejects malformed, unordered and cross-tenant audit history', async () => 
   ]) {
     const fx = fixture({ authority: { async readAuditHistory() { return { events }; } } });
     await assert.rejects(() => fx.service.readAuditHistory({ tenantId }), { code: 'PORTABLE_AUDIT_HISTORY_INVALID' });
+  }
+});
+
+test('rejects unsigned audit claims, unknown keys, tampering and cross-tenant signatures', async () => {
+  const digest = 'b'.repeat(64);
+  const cases = [
+    { verified: true, appendOnly: true, tenantBound: true, receiptId: 'receipt-1', digest },
+    { proof: { ...fixture().makeAuditProof({ tenantId, receiptId: 'receipt-1', digest }), keyId: 'unknown-key' } },
+    { proof: { ...fixture().makeAuditProof({ tenantId, receiptId: 'receipt-1', digest }), digest: 'c'.repeat(64) } },
+    { proof: fixture().makeAuditProof({ tenantId: 'another-tenant', receiptId: 'receipt-1', digest }) },
+  ];
+  for (const result of cases) {
+    const fx = fixture({ authority: { async verifyAuditHistory() { return result; } } });
+    await assert.rejects(() => fx.service.verifyAuditHistory({ tenantId, receiptId: 'receipt-1' }),
+      { code: 'PORTABLE_AUDIT_VERIFICATION_FAILED' });
   }
 });
 
