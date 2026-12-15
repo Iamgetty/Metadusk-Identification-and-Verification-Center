@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Readable } from 'node:stream';
+import { createHttpPortableIdentityCredentialAuthority } from '../adapters/http-portable-identity-credential-authority.mjs';
+import {
+  PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION,
+  PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES,
+} from '../src/portable-identity-credential-authority-contract.mjs';
+
+const env = {
+  IDENTITY_PORTABLE_CREDENTIAL_AUTHORITY_URL: 'https://authority.example.test',
+  IDENTITY_PORTABLE_CREDENTIAL_AUTHORITY_TOKEN: 'a'.repeat(48),
+};
+
+function response(result, status = 200) {
+  const body = Buffer.from(JSON.stringify({ ok: true, result }));
+  return new Response(Readable.toWeb(Readable.from([body])), {
+    status,
+    headers: { 'content-type': 'application/json', 'content-length': String(body.length) },
+  });
+}
+
+test('requires an HTTPS endpoint and secret-managed bearer token', () => {
+  assert.throws(() => createHttpPortableIdentityCredentialAuthority({
+    env: { ...env, IDENTITY_PORTABLE_CREDENTIAL_AUTHORITY_URL: 'http://authority.example.test' },
+  }), /HTTPS/);
+  assert.throws(() => createHttpPortableIdentityCredentialAuthority({
+    env: { ...env, IDENTITY_PORTABLE_CREDENTIAL_AUTHORITY_TOKEN: 'short' },
+  }), /secret manager/);
+});
+
+test('implements every authority operation over bounded no-redirect HTTPS requests', async () => {
+  const calls = [];
+  const authority = createHttpPortableIdentityCredentialAuthority({
+    env,
+    fetchImpl: async (url, options) => {
+      calls.push({ url: String(url), options });
+      return response({ status: 'ready', contractVersion: PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION,
+        guarantees: Object.fromEntries(PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES.map(name => [name, true])) });
+    },
+  });
+  assert.equal(authority.contractVersion, PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION);
+  assert.equal(authority.guarantees.durableState, undefined,
+    'production guarantees must not be declared before live readiness');
+  assert.equal(await authority.healthCheck({ tenantId: 'tenant-a' }), true);
+  assert.equal(authority.guarantees.durableState, true);
+  await authority.registerCredential({ tenantId: 'tenant-a', idempotencyKey: 'case-0001' });
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].url, /registerCredential$/);
+  assert.equal(calls[1].options.redirect, 'error');
+  assert.equal(calls[1].options.headers.authorization, 'Bearer ' + env.IDENTITY_PORTABLE_CREDENTIAL_AUTHORITY_TOKEN);
+  assert.equal(calls[1].options.headers['idempotency-key'], 'case-0001');
+});
+
+test('fails closed on tenant omission, HTTP errors, invalid envelopes and transport failures', async () => {
+  const authority = createHttpPortableIdentityCredentialAuthority({ env, fetchImpl: async () => response({}) });
+  await assert.rejects(() => authority.registerCredential({}), /tenant-scoped/);
+  const unavailable = createHttpPortableIdentityCredentialAuthority({
+    env, fetchImpl: async () => response({}, 503),
+  });
+  await assert.rejects(() => unavailable.registerCredential({ tenantId: 'tenant-a' }), /rejected/);
+  const badEnvelope = createHttpPortableIdentityCredentialAuthority({
+    env, fetchImpl: async () => new Response(JSON.stringify({ result: {} }), { status: 200 }),
+  });
+  await assert.rejects(() => badEnvelope.registerCredential({ tenantId: 'tenant-a' }), /invalid response envelope/);
+  const transport = createHttpPortableIdentityCredentialAuthority({
+    env, fetchImpl: async () => { throw new Error('private transport details'); },
+  });
+  await assert.rejects(() => transport.registerCredential({ tenantId: 'tenant-a' }), /unavailable/);
+});
