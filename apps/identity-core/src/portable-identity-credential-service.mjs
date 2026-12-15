@@ -312,6 +312,8 @@ export function createPortableIdentityCredentialService({
         requireUserVerification: true,
       });
       proofValid = proofResult?.verified === true &&
+        proofResult.userPresent === true && proofResult.userVerified === true &&
+        proofResult.rpId === rpId &&
         Number.isInteger(proofResult.signCount) && proofResult.signCount >= 0;
     } catch {
       proofValid = false;
