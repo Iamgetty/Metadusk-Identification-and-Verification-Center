@@ -41,7 +41,9 @@ test('portable authority OIDC state adapter hashes and consumes login state thro
   const { authority, calls } = authorityFixture();
   const store = createPortableCredentialOidcStateStore({ authority, tenantId });
   const state = Buffer.from('synthetic-state-hash');
-  await store.saveOidcLoginState(state, { nonce: 'nonce-1', redirectUri: 'https://client.example/cb' }, 1893456000);
+  await store.saveOidcLoginState(state, {
+    nonce: 'nonce-1', redirectUri: 'https://client.example/cb', kind: 'attacker-controlled',
+  }, 1893456000);
   const saved = calls.find(call => call.name === 'createOAuthState');
   assert.equal(saved.input.stateHash, state.toString('base64url'));
   assert.equal(saved.input.value.kind, 'oidc-login');
