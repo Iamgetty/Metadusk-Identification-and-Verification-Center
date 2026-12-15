@@ -318,7 +318,7 @@ export class DiiTenantState extends DurableObject {
   _commitAudit(prepared) {
     const result = this.ctx.storage.sql.exec(
       'INSERT INTO audit_events(receipt_id,event_type,subject,digest,created_at,key_id,proof_signature,proof_issued_at) VALUES(?,?,?,?,?,?,?,?) RETURNING sequence',
-      prepared.receiptId, prepared.eventType, null, prepared.eventDigest, prepared.createdAt,
+      prepared.receiptId, prepared.eventType, prepared.subject, prepared.eventDigest, prepared.createdAt,
       prepared.keyId, prepared.proofSignature, prepared.proofIssuedAt,
     ).one();
     return { receiptId: prepared.receiptId, integrityProof: prepared.proofSignature,
