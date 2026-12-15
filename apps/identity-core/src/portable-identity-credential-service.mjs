@@ -65,12 +65,12 @@ function trustedAuditKeys(value) {
   return keys;
 }
 
-function verifyAuditProof(proof, trustedKeys, { tenantId, receiptId }) {
+function verifyAuditProof(proof, trustedKeys, { tenantId, receiptId, now }) {
   if (!proof || typeof proof !== 'object' || Array.isArray(proof) ||
       proof.version !== 1 || proof.tenantId !== tenantId || proof.receiptId !== receiptId ||
       typeof proof.keyId !== 'string' || typeof proof.digest !== 'string' ||
       !/^[a-f0-9]{64}$/i.test(proof.digest) ||
-      !Number.isSafeInteger(proof.issuedAt) || proof.issuedAt < 1 ||
+      !Number.isSafeInteger(proof.issuedAt) || proof.issuedAt < 1 || proof.issuedAt > now + 30 ||
       typeof proof.signature !== 'string' || !/^[A-Za-z0-9_-]{86}$/.test(proof.signature)) return null;
   const publicKey = trustedKeys.get(proof.keyId);
   if (!publicKey) return null;
@@ -651,7 +651,7 @@ export function createPortableIdentityCredentialService({
       throw fail('The external audit-integrity authority is unavailable.',
         'PORTABLE_AUDIT_VERIFICATION_UNAVAILABLE');
     }
-    const proof = verifyAuditProof(result?.proof, trustedAuditVerificationKeys, { tenantId, receiptId });
+    const proof = verifyAuditProof(result?.proof, trustedAuditVerificationKeys, { tenantId, receiptId, now: nowSeconds() });
     if (!proof) {
       throw fail('The authority did not provide a valid DII-trusted signature over the tenant-bound audit digest.',
         'PORTABLE_AUDIT_VERIFICATION_FAILED');
