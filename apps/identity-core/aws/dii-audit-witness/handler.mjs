@@ -340,41 +340,26 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
         !Array.isArray(consistencyPath) || consistencyPath.length > 64 ||
         !validateCheckpoint(checkpoint, tenantId, publicKeys)) return { advanced: false };
 
-    const existing = await read(tenantId);
+    const existing = await readRaw(tenantId);
+    const archived = await latestArchivedCheckpoint(tenantId);
     if (existing === null) {
-      if (expectedTreeSize !== 0 || expectedRootHash !== null ||
+      if (archived !== null || expectedTreeSize !== 0 || expectedRootHash !== null ||
           checkpoint.treeSize !== 1 || consistencyPath.length !== 0) return { advanced: false };
     } else {
+      if (archived && (archived.treeSize > existing.treeSize ||
+          (archived.treeSize === existing.treeSize && archived.rootHash !== existing.rootHash))) {
+        throw new Error('DII audit witness rollback detected.');
+      }
       if (existing.treeSize !== expectedTreeSize || existing.rootHash !== expectedRootHash ||
+          existing.keyId !== checkpoint.keyId ||
           !verifyConsistency(existing, checkpoint, consistencyPath, publicKeys)) {
         return { advanced: false };
       }
       if (existing.treeSize === checkpoint.treeSize && existing.rootHash === checkpoint.rootHash) {
+        await ensureArchive(tenantId, checkpoint);
         return { advanced: true, treeSize: checkpoint.treeSize, rootHash: checkpoint.rootHash };
       }
     }
-
-    const archiveKey = checkpointArchiveKey(tenantId, checkpoint);
-    const archiveBody = JSON.stringify({
-      version: 1,
-      tenantId,
-      checkpoint,
-      archivedAt: now().toISOString(),
-    });
-    const retainUntil = new Date(Date.now() + retentionDays * 86400_000);
-    // Archive first. If the DynamoDB CAS loses a race, this immutable object is
-    // an unreferenced archive record, not an authoritative checkpoint.
-    await s3Client.send(new commands.PutObjectCommand({
-      Bucket: env.DII_AUDIT_ARCHIVE_BUCKET,
-      Key: archiveKey,
-      Body: archiveBody,
-      ContentType: 'application/json',
-      ServerSideEncryption: 'aws:kms',
-      SSEKMSKeyId: env.DII_AUDIT_ARCHIVE_KMS_KEY_ARN,
-      ObjectLockMode: 'COMPLIANCE',
-      ObjectLockRetainUntilDate: retainUntil,
-      Metadata: { tenant: tenantId, treeSize: String(checkpoint.treeSize), rootHash: checkpoint.rootHash },
-    }));
 
     const names = { '#treeSize': 'treeSize', '#rootHash': 'rootHash', '#checkpoint': 'checkpoint', '#updatedAt': 'updatedAt' };
     const values = {
@@ -399,11 +384,22 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
         ExpressionAttributeNames: names,
         ExpressionAttributeValues: values,
       }));
-      return { advanced: true, treeSize: checkpoint.treeSize, rootHash: checkpoint.rootHash };
     } catch (error) {
-      if (error?.name === 'ConditionalCheckFailedException') return { advanced: false };
+      if (error?.name === 'ConditionalCheckFailedException') {
+        const winner = await readRaw(tenantId);
+        if (winner?.treeSize === checkpoint.treeSize && winner.rootHash === checkpoint.rootHash) {
+          await ensureArchive(tenantId, checkpoint);
+          return { advanced: true, treeSize: checkpoint.treeSize, rootHash: checkpoint.rootHash };
+        }
+        return { advanced: false };
+      }
       throw error;
     }
+    // DynamoDB CAS is the authoritative monotonic pointer. If the immutable
+    // archive write fails, a repeated advance repairs it; read() remains
+    // available but health stays degraded until the archive matches.
+    await ensureArchive(tenantId, checkpoint);
+    return { advanced: true, treeSize: checkpoint.treeSize, rootHash: checkpoint.rootHash };
   }
 
   return async event => {
