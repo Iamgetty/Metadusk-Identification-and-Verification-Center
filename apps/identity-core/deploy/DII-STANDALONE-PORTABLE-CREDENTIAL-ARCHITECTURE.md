@@ -69,7 +69,17 @@ Audit receipts contain event type, tenant-scoped subject/credential references, 
 
 The user holds the portable credential. The customer/relying party remains responsible for downstream copies and records it controls. DII and the external authority must expose export and deletion outcomes without claiming to erase credentials already copied to user devices or relying parties.
 
-## 7. Production gate
+## 7. Cryptographic audit-history verification
+
+Audit-history verification does not trust provider-returned `verified`, `appendOnly` or `tenantBound` booleans. DII requires a detached Ed25519 signature from an explicitly configured DII trust anchor. The signed canonical payload is the UTF-8 JSON encoding of this ordered array:
+
+`[1, keyId, tenantId, receiptId, digest, issuedAt]`
+
+The authority returns a proof object containing `version`, `keyId`, `tenantId`, `receiptId`, `digest`, `issuedAt` and a base64url Ed25519 `signature`. DII verifies the signature against its configured public-key set and independently checks the tenant, receipt ID, digest format, key ID and timestamp. Unsigned claims, unknown keys, tampering and cross-tenant proofs fail closed.
+
+The runtime requires `IDENTITY_PORTABLE_AUDIT_VERIFICATION_KEYS_JSON`, a JSON array of `{ "keyId": "...", "publicJwk": { "kty": "OKP", "crv": "Ed25519", "x": "..." } }` entries. Only public keys belong in this setting. Private signing keys must remain in the authority's protected signing environment. Key rotation must overlap old and new public keys until all receipts signed by the old key are outside the required verification-retention window. The authority is a DII state/audit service, not an external identity provider; DII owns the trust decision.
+
+## 8. Production gate
 
 The new DII provider contract is `portable-identity-credential-authority-contract.mjs`. Its declared guarantees are assertions, not proof. Qualification must execute the real authority and prove:
 
