@@ -35,6 +35,7 @@ function signedProof({ leaves, leafIndex = 0, path = [], overrides = {} }) {
   checkpoint.signature = sign(null, Buffer.from(payload, 'utf8'), pair.privateKey).toString('base64url');
   return {
     publicKey: pair.publicKey,
+    privateKey: pair.privateKey,
     receiptId: leaves[leafIndex].receiptId,
     digest: leaves[leafIndex].digest,
     proof: {
@@ -108,4 +109,21 @@ test('rejects tampered paths, cross-tenant leaves, bad checkpoint signatures and
     });
     assert.equal(result.verified, false);
   }
+});
+
+test('verifies a checkpoint signed through the dedicated DII signer JWS interface', () => {
+  const event = leaf(1, 'receipt-jws');
+  const fx = signedProof({ leaves: [event] });
+  const checkpoint = fx.proof.checkpoint;
+  const header = Buffer.from(JSON.stringify({ alg: 'EdDSA', typ: 'JWT', kid: checkpoint.keyId })).toString('base64url');
+  const claims = Buffer.from(JSON.stringify({
+    version: checkpoint.version, keyId: checkpoint.keyId, tenantId: checkpoint.tenantId,
+    treeSize: checkpoint.treeSize, rootHash: checkpoint.rootHash, issuedAt: checkpoint.issuedAt,
+  })).toString('base64url');
+  checkpoint.signature = sign(null, Buffer.from(header + '.' + claims), fx.privateKey).toString('base64url');
+  const result = verifyPortableAuditMerkleInclusion({
+    proof: fx.proof, publicKey: fx.publicKey, expectedKeyId: keyId, tenantId,
+    receiptId: fx.receiptId, digest: fx.digest, nowSeconds,
+  });
+  assert.equal(result.verified, true);
 });
