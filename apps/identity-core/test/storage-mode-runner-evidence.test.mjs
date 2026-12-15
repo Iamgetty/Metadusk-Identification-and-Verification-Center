@@ -99,3 +99,54 @@ test('normalizes the standardized OIDC runner envelope without tenant data', () 
   assert.equal(result.checks.find(check => check.id === 'sessions.validation').status, 'incomplete');
   assert.equal(JSON.stringify(result).includes('must-not-be-returned'), false);
 });
+
+
+test('maps standalone first-party registration, proofing, lifecycle, expiry and privacy only to executed portable authority checks', () => {
+  const result = normalizeDiiRunnerEvidence([{
+    runnerId: 'portable-identity',
+    report: {
+      runId: randomUUID(),
+      passed: true,
+      checks: [
+        'portable-credential-issued',
+        'portable-proofing-result-bound',
+        'portable-credential-revocation-and-session-invalidation',
+        'portable-credential-recovery-and-key-rotation',
+        'portable-oidc-session-expiry',
+        'portable-privacy-export',
+        'portable-privacy-deletion',
+      ].map(id => ({ id, passed: true })),
+    },
+  }], { storageMode: 'standalone', identityAuthority: 'first-party' });
+  for (const id of [
+    'identity.registration', 'identity.proofing', 'identity.lifecycle',
+    'sessions.expiry', 'privacy.export', 'privacy.deletion',
+  ]) {
+    assert.equal(result.checks.find(check => check.id === id).passed, true, id);
+  }
+  assert.equal(result.checks.find(check => check.id === 'audit.history').passed, false);
+});
+
+test('delegated registration maps only to the delegated provider runner; proofing and lifecycle remain incomplete', () => {
+  const result = normalizeDiiRunnerEvidence([
+    report(['identity-registration-delegation']),
+  ], { storageMode: 'customer-owned', identityAuthority: 'delegated' });
+  assert.equal(result.checks.find(check => check.id === 'identity.registration').passed, true);
+  for (const id of ['identity.proofing', 'identity.lifecycle']) {
+    assert.equal(result.checks.find(check => check.id === id).passed, false);
+  }
+});
+
+test('portable first-party evidence does not qualify customer-owned or MIS cells', () => {
+  const entry = {
+    runnerId: 'portable-identity',
+    report: {
+      runId: randomUUID(), passed: true,
+      checks: ['portable-credential-issued'].map(id => ({ id, passed: true })),
+    },
+  };
+  for (const storageMode of ['customer-owned', 'metadusk-mis']) {
+    const result = normalizeDiiRunnerEvidence([entry], { storageMode, identityAuthority: 'first-party' });
+    assert.equal(result.checks.find(check => check.id === 'identity.registration').passed, false);
+  }
+});
