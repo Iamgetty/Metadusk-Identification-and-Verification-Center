@@ -30,6 +30,7 @@ import { createGracefulShutdown, safeStartupErrorCode } from './runtime-lifecycl
 import { configureHttpServerPolicy } from './http-runtime-policy.mjs';
 import { validateSelfHostedEnvironment } from '../scripts/self-hosted-preflight.mjs';
 import { createEphemeralAccountSecurityRateLimiter } from './ephemeral-account-security-rate-limiter.mjs';
+import { createRuntimeCapabilityDocument } from './runtime-capabilities.mjs';
 
 async function loadCustomerIdentityServices(metadataStore = null) {
   const modulePath = process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE;
@@ -391,11 +392,51 @@ async function main() {
     registry: federationRegistry, applications: applicationRegistry, identities: identityService,
     oidcServer, signingKeys, issuer, revocationStore: customerMetadata?.revocationStore ?? persistence?.revocationStore,
   });
+  const activeAccountSecurityService = customerServices?.accountSecurityService ?? firstPartyAccountSecurity;
+  const accountSecurityCapability = (name, fallback) =>
+    activeAccountSecurityService?.capabilities &&
+    typeof activeAccountSecurityService.capabilities[name] === 'boolean'
+      ? activeAccountSecurityService.capabilities[name]
+      : fallback;
+  const capabilityDocument = createRuntimeCapabilityDocument({
+    storageMode: process.env.IDENTITY_STORAGE_MODE ?? 'unselected',
+    authority,
+    profile: process.env.IDENTITY_RUNTIME_PROFILE ?? (process.env.NODE_ENV === 'production' ? 'production' : 'development'),
+    services: {
+      registration: typeof identityService?.register === 'function',
+      proofing: false,
+      authentication: typeof authenticationService?.authenticate === 'function',
+      lifecycle: typeof identityService?.updateProfile === 'function' && typeof identityService?.setStatus === 'function',
+      mfaEnrollment: accountSecurityCapability('beginMfaEnrollment', typeof activeAccountSecurityService?.beginMfaEnrollment === 'function') &&
+        accountSecurityCapability('confirmMfaEnrollment', typeof activeAccountSecurityService?.confirmMfaEnrollment === 'function'),
+      mfaChallenge: accountSecurityCapability('completeMfaLogin', typeof authenticationService?.completeMfaLogin === 'function'),
+      mfaRecovery: activeAccountSecurityService?.capabilities?.recoveryCodes === true ||
+        activeAccountSecurityService?.capabilities?.mfaRecovery === true,
+      accountRecovery: accountSecurityCapability('requestPasswordReset', typeof activeAccountSecurityService?.requestPasswordReset === 'function') &&
+        accountSecurityCapability('completePasswordReset', typeof activeAccountSecurityService?.completePasswordReset === 'function'),
+      sessionValidation: typeof authenticationService?.authenticate === 'function',
+      sessionRevocation: typeof authenticationService?.logout === 'function' ||
+        accountSecurityCapability('revokeSession', typeof activeAccountSecurityService?.revokeSession === 'function') ||
+        accountSecurityCapability('revokeAllSessions', typeof activeAccountSecurityService?.revokeAllSessions === 'function'),
+      oidc: Boolean(oidcServer),
+      auditHistory: false,
+      privacyExport: false,
+      privacyDeletion: accountDeletionService?.capabilities
+        ? accountDeletionService.capabilities.request === true
+        : Boolean(accountDeletionService),
+      tenantIsolation: Boolean((customerServices && customerMetadata) || persistence),
+      rateLimiting: typeof accountSecurityRateLimiter === 'function',
+      signing: Boolean(signingKeys),
+      keyRotation: signingKeys?.capabilities?.keyRotation === true ||
+        (signingKeys instanceof Ed25519SigningKeyStore && typeof signingKeys.rotate === 'function'),
+    },
+  });
   const server = createIdentityHttpServer({
     federationRegistry, federationService, identityService, authenticationService,
     applicationRegistry, organisationRegistry, organisationService, serviceIdentityRegistry,
     readinessCheck,
-    accountSecurityService: customerServices?.accountSecurityService ?? firstPartyAccountSecurity,
+    capabilityDocument,
+    accountSecurityService: activeAccountSecurityService,
     accountDeletionService,
     accountSecurityRateLimiter,
     oidcLoginProvider: customerServices?.oidcLoginProvider,
