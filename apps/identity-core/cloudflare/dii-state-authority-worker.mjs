@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { toHex, merkleRoot, merkleInclusionPath, merkleConsistencyPath } from '../src/portable-audit-merkle-builder.mjs';
+import { createPortableAuditMerkleIndex } from '../src/portable-audit-merkle-index.mjs';
 
 const CONTRACT_VERSION = '1.2.0';
 const AUDITED_OPERATIONS = new Set([
@@ -86,6 +86,7 @@ export class DiiTenantState extends DurableObject {
     super(ctx, env);
     this.ctx = ctx;
     this.env = env;
+    this.auditSyncPromise = Promise.resolve();
     ctx.blockConcurrencyWhile(async () => {
       const sql = ctx.storage.sql;
       sql.exec('CREATE TABLE IF NOT EXISTS tenant_metadata (tenant_id TEXT PRIMARY KEY)');
@@ -97,6 +98,12 @@ export class DiiTenantState extends DurableObject {
         'sequence INTEGER PRIMARY KEY AUTOINCREMENT, receipt_id TEXT NOT NULL UNIQUE, ' +
         'event_type TEXT NOT NULL, subject TEXT, digest TEXT NOT NULL, created_at INTEGER NOT NULL, ' +
         'key_id TEXT NOT NULL, proof_signature TEXT NOT NULL, proof_issued_at INTEGER NOT NULL)');
+      sql.exec('CREATE TABLE IF NOT EXISTS audit_merkle_nodes (' +
+        'level INTEGER NOT NULL, node_index INTEGER NOT NULL, hash TEXT NOT NULL, ' +
+        'PRIMARY KEY (level, node_index))');
+      sql.exec('CREATE TABLE IF NOT EXISTS audit_merkle_state (' +
+        'id INTEGER PRIMARY KEY CHECK (id = 1), tree_size INTEGER NOT NULL)');
+      sql.exec('INSERT OR IGNORE INTO audit_merkle_state (id, tree_size) VALUES (1, 0)');
       sql.exec('CREATE TABLE IF NOT EXISTS idempotency (' +
         'operation TEXT NOT NULL, idempotency_key TEXT NOT NULL, result_json TEXT NOT NULL, ' +
         'created_at INTEGER NOT NULL, PRIMARY KEY (operation, idempotency_key))');
@@ -233,40 +240,92 @@ export class DiiTenantState extends DurableObject {
     return this._verifyAuditHistory({ tenantId, receiptId });
   }
 
+  _merkleIndex() {
+    const sql = this.ctx.storage.sql;
+    return createPortableAuditMerkleIndex({
+      readNode: async (level, nodeIndex) => {
+        const row = sql.exec(
+          'SELECT hash FROM audit_merkle_nodes WHERE level = ? AND node_index = ?',
+          level, nodeIndex,
+        ).toArray()[0];
+        return row?.hash ?? null;
+      },
+      writeNodes: async (nodes, treeSize) => {
+        this.ctx.storage.transactionSync(() => {
+          for (const node of nodes) {
+            sql.exec(
+              'INSERT INTO audit_merkle_nodes (level, node_index, hash) VALUES (?, ?, ?)',
+              node.level, node.index, node.hash,
+            );
+          }
+          sql.exec('UPDATE audit_merkle_state SET tree_size = ? WHERE id = 1', treeSize);
+        });
+      },
+      readSize: async () => {
+        const row = sql.exec('SELECT tree_size FROM audit_merkle_state WHERE id = 1').toArray()[0];
+        return row?.tree_size ?? 0;
+      },
+    });
+  }
+
+  async _syncAuditMerkle(tenantId) {
+    const index = this._merkleIndex();
+    const sql = this.ctx.storage.sql;
+    while (true) {
+      const size = await index.size();
+      const rows = sql.exec(
+        'SELECT sequence,receipt_id,digest,created_at FROM audit_events ' +
+        'WHERE sequence > ? ORDER BY sequence ASC LIMIT 100',
+        size,
+      ).toArray();
+      if (rows.length === 0) break;
+      for (const row of rows) {
+        if (row.sequence !== (await index.size()) + 1 ||
+            typeof row.receipt_id !== 'string' || !/^[a-f0-9]{64}$/.test(row.digest) ||
+            !Number.isSafeInteger(row.created_at) || row.created_at < 1) {
+          throw new Error('AUDIT_EVENT_CORRUPT');
+        }
+        await index.append({
+          tenantId, receiptId: row.receipt_id, sequence: row.sequence,
+          digest: row.digest, createdAt: row.created_at,
+        });
+      }
+    }
+    return index;
+  }
+
   async _verifyAuditHistory({ tenantId, receiptId }) {
     if (typeof receiptId !== 'string' || receiptId.length < 1 || receiptId.length > 256) {
       throw new Error('AUDIT_RECEIPT_ID_INVALID');
     }
-    const rows = this.ctx.storage.sql.exec(
+    const index = await this._syncAuditMerkle(tenantId);
+    const target = this.ctx.storage.sql.exec(
       'SELECT sequence,receipt_id,digest,created_at,key_id,proof_signature,proof_issued_at ' +
-      'FROM audit_events ORDER BY sequence ASC',
-    ).toArray();
-    if (rows.length < 1 || rows.length > 10000) throw new Error('AUDIT_TREE_CAPACITY_EXCEEDED');
-    const index = rows.findIndex(row => row.receipt_id === receiptId);
-    if (index < 0) throw new Error('AUDIT_RECEIPT_NOT_FOUND');
-    const leaves = rows.map((row, i) => {
-      if (row.sequence !== i + 1 || !/^[a-f0-9]{64}$/.test(row.digest) ||
-          !Number.isInteger(row.created_at) || typeof row.key_id !== 'string' ||
-          !/^[A-Za-z0-9._-]{1,128}$/.test(row.key_id) ||
-          !/^[A-Za-z0-9_-]{86}$/.test(row.proof_signature) ||
-          !Number.isInteger(row.proof_issued_at)) throw new Error('AUDIT_EVENT_CORRUPT');
-      return {
-        version: 1, tenantId, receiptId: row.receipt_id, sequence: row.sequence,
-        digest: row.digest, createdAt: row.created_at,
-      };
-    });
-    const target = rows[index];
-    const rootHash = toHex(await merkleRoot(leaves));
+      'FROM audit_events WHERE receipt_id = ?',
+      receiptId,
+    ).toArray()[0];
+    if (!target) throw new Error('AUDIT_RECEIPT_NOT_FOUND');
+    if (!Number.isSafeInteger(target.sequence) || target.sequence < 1 ||
+        !/^[a-f0-9]{64}$/.test(target.digest) ||
+        !Number.isSafeInteger(target.created_at) || target.created_at < 1 ||
+        typeof target.key_id !== 'string' || !/^[A-Za-z0-9._-]{1,128}$/.test(target.key_id) ||
+        !/^[A-Za-z0-9_-]{86}$/.test(target.proof_signature) ||
+        !Number.isSafeInteger(target.proof_issued_at)) {
+      throw new Error('AUDIT_EVENT_CORRUPT');
+    }
+    const treeSize = await index.size();
+    if (treeSize < 1 || target.sequence > treeSize) throw new Error('AUDIT_MERKLE_STATE_INVALID');
+    const rootHash = await index.root(treeSize);
     const checkpointBase = {
-      version: 1, tenantId, treeSize: leaves.length, rootHash, issuedAt: nowSeconds(),
+      version: 1, tenantId, treeSize, rootHash, issuedAt: nowSeconds(),
     };
     const signedCheckpoint = await this._signAuditPayload(checkpointBase);
     const checkpoint = {
       ...checkpointBase, keyId: signedCheckpoint.keyId, signature: signedCheckpoint.signature,
     };
     let existing = await this._callWitness('read', { tenantId });
-    if (existing === null && leaves.length > 1) {
-      const firstRootHash = toHex(await merkleRoot(leaves.slice(0, 1)));
+    if (existing === null && treeSize > 1) {
+      const firstRootHash = await index.root(1);
       const firstBase = {
         version: 1, tenantId, treeSize: 1, rootHash: firstRootHash, issuedAt: nowSeconds(),
       };
@@ -283,24 +342,25 @@ export class DiiTenantState extends DurableObject {
         : await this._callWitness('read', { tenantId });
       if (!validObject(existing) || existing.tenantId !== tenantId ||
           !Number.isSafeInteger(existing.treeSize) || existing.treeSize < 1 ||
-          existing.treeSize > leaves.length ||
-          existing.rootHash !== toHex(await merkleRoot(leaves.slice(0, existing.treeSize)))) {
+          existing.treeSize > treeSize ||
+          existing.rootHash !== await index.root(existing.treeSize)) {
         throw new Error('AUDIT_WITNESS_BOOTSTRAP_FAILED');
       }
     }
     let consistencyPath = [];
     if (existing !== null) {
-      if (!validObject(existing) || existing.tenantId !== tenantId || !Number.isInteger(existing.treeSize) ||
-          existing.treeSize < 1 || existing.treeSize > leaves.length) {
+      if (!validObject(existing) || existing.tenantId !== tenantId ||
+          !Number.isSafeInteger(existing.treeSize) || existing.treeSize < 1 ||
+          existing.treeSize > treeSize) {
         throw new Error('AUDIT_WITNESS_STATE_INVALID');
       }
-      if (existing.treeSize === leaves.length) {
+      if (existing.treeSize === treeSize) {
         if (existing.rootHash !== rootHash) throw new Error('AUDIT_WITNESS_FORK_DETECTED');
       } else {
-        consistencyPath = await merkleConsistencyPath(existing.treeSize, leaves);
+        consistencyPath = await index.consistencyPath(existing.treeSize, treeSize);
       }
     }
-    const inclusionPath = await merkleInclusionPath(leaves, index);
+    const inclusionPath = await index.inclusionPath(treeSize, target.sequence - 1);
     const witnessed = await this._callWitness('advance', {
       tenantId,
       expectedTreeSize: existing?.treeSize ?? 0,
@@ -319,8 +379,11 @@ export class DiiTenantState extends DurableObject {
       },
       inclusionProof: {
         checkpoint,
-        leaf: leaves[index],
-        leafIndex: index,
+        leaf: {
+          version: 1, tenantId, receiptId: target.receipt_id, sequence: target.sequence,
+          digest: target.digest, createdAt: target.created_at,
+        },
+        leafIndex: target.sequence - 1,
         inclusionPath,
       },
       checkpoint,
@@ -810,8 +873,14 @@ export class DiiTenantState extends DurableObject {
           receiptIds.add(value.receiptId);
         }
       }
-      for (const receiptId of receiptIds) {
-        await this._verifyAuditHistory({ tenantId: input.tenantId, receiptId });
+      if (receiptIds.size > 0) {
+        const task = this.auditSyncPromise.catch(() => undefined).then(async () => {
+          for (const receiptId of receiptIds) {
+            await this._verifyAuditHistory({ tenantId: input.tenantId, receiptId });
+          }
+        });
+        this.auditSyncPromise = task;
+        await task;
       }
     }
     return result;
