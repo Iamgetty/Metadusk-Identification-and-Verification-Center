@@ -27,6 +27,19 @@ function providerFixture() {
   };
 }
 
+test('managed signer advertises rotation only when its provider supports it', () => {
+  const rotatingProvider = providerFixture();
+  const rotatingStore = new ManagedEd25519SigningKeyStore(rotatingProvider);
+  assert.equal(typeof rotatingStore.rotate, 'function');
+  assert.equal(rotatingStore.capabilities.keyRotation, true);
+
+  const fixedProvider = providerFixture();
+  delete fixedProvider.rotate;
+  const fixedStore = new ManagedEd25519SigningKeyStore(fixedProvider);
+  assert.equal(typeof fixedStore.rotate, 'function');
+  assert.equal(fixedStore.capabilities.keyRotation, false);
+});
+
 test('managed provider signs JWTs remotely and verifies using published public keys only', async () => {
   const provider = providerFixture(), store = new ManagedEd25519SigningKeyStore(provider);
   const token = await store.signClaims({ sub: 'mdi_test', aud: 'api', exp: 1234567890 });
