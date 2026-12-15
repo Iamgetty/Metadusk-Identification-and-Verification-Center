@@ -190,6 +190,7 @@ test('rejects malformed, unordered and cross-tenant audit history', async () => 
     [{ receiptId: 'r1', eventType: 'credential.issued', sequence: 2, digest: 'a'.repeat(64), createdAt: now },
      { receiptId: 'r2', eventType: 'credential.issued', sequence: 1, digest: 'b'.repeat(64), createdAt: now }],
     [{ receiptId: 'r1', eventType: 'credential.issued', sequence: 1, digest: 'a'.repeat(64), createdAt: now, tenantId: 'other-tenant' }],
+    [{ receiptId: 'r1', eventType: 'credential.issued', sequence: 1, digest: 'a'.repeat(64), createdAt: now }],
   ]) {
     const fx = fixture({ authority: { async readAuditHistory() { return { events }; } } });
     await assert.rejects(() => fx.service.readAuditHistory({ tenantId }), { code: 'PORTABLE_AUDIT_HISTORY_INVALID' });
