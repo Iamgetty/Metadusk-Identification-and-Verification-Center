@@ -17,7 +17,9 @@ function hashNode(left, right) {
 function signedProof({ leaves, leafIndex = 0, path = [], overrides = {} }) {
   const pair = generateKeyPairSync('ed25519');
   const leafHashes = leaves.map(hashLeaf);
-  const root = leaves.length === 1 ? leafHashes[0] : hashNode(leafHashes[0], leafHashes[1]);
+  const root = leaves.length === 1 ? leafHashes[0]
+    : leaves.length === 2 ? hashNode(leafHashes[0], leafHashes[1])
+      : hashNode(hashNode(leafHashes[0], leafHashes[1]), leafHashes[2]);
   const checkpoint = {
     version: 1,
     keyId,
@@ -72,6 +74,20 @@ test('verifies an inclusion path for a two-leaf checkpoint', () => {
   });
   assert.equal(result.verified, true);
   assert.equal(result.treeSize, 2);
+});
+
+
+test('verifies an odd-sized Merkle tree inclusion path', () => {
+  const events = [leaf(1, 'receipt-one'), leaf(2, 'receipt-two'), leaf(3, 'receipt-three')];
+  const leftSubtree = hashNode(hashLeaf(events[0]), hashLeaf(events[1]));
+  const fx = signedProof({ leaves: events, leafIndex: 2, path: [leftSubtree.toString('hex')] });
+  const result = verifyPortableAuditMerkleInclusion({
+    proof: fx.proof, publicKey: fx.publicKey, expectedKeyId: keyId, tenantId,
+    receiptId: fx.receiptId, digest: fx.digest, nowSeconds,
+  });
+  assert.equal(result.verified, true);
+  assert.equal(result.treeSize, 3);
+  assert.equal(result.leafIndex, 2);
 });
 
 test('rejects tampered paths, cross-tenant leaves, bad checkpoint signatures and future checkpoints', () => {
