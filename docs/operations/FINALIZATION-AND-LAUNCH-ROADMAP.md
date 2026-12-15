@@ -583,3 +583,10 @@ No PR was merged, no production image was published, no provider was activated, 
 ### Additional first-party runtime integration gap — do not overlook
 
 The portable credential runtime factory and its durable OIDC state adapter are implemented, but they are not yet wired into the main production HTTP runtime in index.mjs. The public first-party standalone registration/authentication routes and identity-service adapter are not complete. The current WebAuthn work verifies assertions; authenticator attestation/registration and replacement lifecycle are not yet qualified. Therefore the portable credential code must not be described as an end-to-end standalone first-party login flow. This is a Batch 2/3 implementation task, not a production-ready capability.
+
+
+### Exact-head CI feedback and corrections — 2026-12-15
+
+- First full integration run #49574317563 (head 74c11d4) executed the Identity Core suite and found two concrete defects: the portable credential service referenced a missing bounded audit-receipt validator, and the two-leaf Merkle unit test omitted the expected trusted key ID.
+- Added the missing bounded receipt validator and corrected the test's trusted key binding.
+- A new full CI run was queued for head d9e4a76a0e7645c4fe98b9bc66698bccc8e3ec74. Its result is pending; the earlier run is a failure and must not be counted as passing.
