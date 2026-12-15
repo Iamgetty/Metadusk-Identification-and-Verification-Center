@@ -1,42 +1,59 @@
-# Exact fingerprints for reviewed, non-secret test fixtures, documented identifiers and example configuration values.
-# Each finding was inspected at its referenced commit/path/line; this is not a path-wide or rule-wide suppression.
-e9e74126c9a5b328f7afbcfc38ae568a4b711899:apps/identity-core/deploy/DII-FIRST-PARTY-PRODUCTION-INSTALLATION.md:generic-api-key:30
-e9e74126c9a5b328f7afbcfc38ae568a4b711899:apps/identity-core/deploy/FIRST-PARTY-PRODUCTION-QUALIFICATION.md:generic-api-key:19
-5e1a1200a163985fed19ff25a26fef7e48e97dbb:apps/identity-core/deploy/trademate-customer-production.env.example:generic-api-key:33
-e7ee59e6a34b2eefbdf2e574fe62fb594ed614e2:docs/release/FIRST-PARTY-PROVIDER-QUALIFICATION-RECHECK-2026-12-14.md:generic-api-key:133
-e7ee59e6a34b2eefbdf2e574fe62fb594ed614e2:docs/release/FIRST-PARTY-PROVIDER-QUALIFICATION-RECHECK-2026-12-14.md:generic-api-key:135
-e9e74126c9a5b328f7afbcfc38ae568a4b711899:docs/release/FIRST-PARTY-PROVIDER-QUALIFICATION-RECHECK-2026-12-14.md:generic-api-key:133
-e9e74126c9a5b328f7afbcfc38ae568a4b711899:docs/release/FIRST-PARTY-PROVIDER-QUALIFICATION-RECHECK-2026-12-14.md:generic-api-key:135
-1a4d4dbb71f7edf9c202adbaac478ac785ef552c:apps/identity-core/deploy/DII-FIRST-PARTY-PRODUCTION-INSTALLATION.md:generic-api-key:30
-818a3eba8ade55be9a97164ce73a33a27ebc595e:apps/identity-core/test/trademate-db-egress-proxy.test.mjs:aws-access-token:57
-99cd102a8d0c852617a9fb54f80a9a737258e94c:apps/identity-core/deploy/FIRST-PARTY-PRODUCTION-QUALIFICATION.md:generic-api-key:19
+1804a7c72a0d902ee9d3816ee880a4edbb6a7492:packages/verification-sdk/test/client.test.mjs:generic-api-key:5
+cd2011a1babd439f3e0b7e62f9473045a46cf4aa:packages/verification-sdk/test/client.test.mjs:generic-api-key:5
+c4639ddab9ea1de05c99afb8bb61c223c4619484:apps/identity-core/test/trademate-customer-database-auth.test.mjs:generic-api-key:6
+30e22ba846e01101d9bc26aa211479b17a1c546e:packages/verification-sdk/test/client.test.mjs:jwt:6
+cc58dc2e7e20caad7071216173ba137fc0217468:packages/verification-sdk/test/client.test.mjs:jwt:6
+73772f625671c254ab835b69cfdbd12ef657b96a:packages/dii-sdk/test/client.test.mjs:generic-api-key:4
+c5a860d27adcad2cde6a6896268b78932801da2e:packages/mts-sdk/test/client.test.mjs:generic-api-key:4
+3eb5fbd32d2725b550a80fdcb5823cdcb96192cb:apps/verification/scripts/qualify-arm64-parser-sidecar.sh:generic-api-key:8
+60d6ed78b7c266240376d5582468dd20a0f6770f:apps/verification/scripts/qualify-arm64-parser-sidecar.sh:generic-api-key:8
+60d6ed78b7c266240376d5582468dd20a0f6770f:apps/verification/scripts/qualify-arm64-parser-sidecar.sh:generic-api-key:33
+# Exact fingerprints for synthetic fixtures only.
+
+# Synthetic AWS KMS command fixtures: KeyId/KeyMetadata field names, not credentials or key material.
+# Synthetic AWS KMS test response field names only; the values are public algorithm identifiers and mock DER key data.
 e317fcabfe714079a5b41f5cda5f627a9596ee44:apps/identity-core/test/aws-kms-signing-provider.test.mjs:generic-api-key:44
 e317fcabfe714079a5b41f5cda5f627a9596ee44:apps/identity-core/test/aws-kms-signing-provider.test.mjs:generic-api-key:48
-75a0d6a16aa906872eea5e74f6061f3f956ae6e6:apps/identity-core/deploy/trademate-customer-production-secret.env.example:generic-api-key:3
-4d89f58b0f8bf60ad02425ebb213cfbe45b30e9d:apps/identity-core/deploy/production/identity.env.example:generic-api-key:30
-2857b861d54aeaf926dd8456da89add9083a2a97:infra/aws/mts-production-artifacts/packer/install-mts-host-runtime.sh:generic-api-key:96
-155ff902bb42c0569cdbddbbd48b2f7932f308a6:infra/aws/mts-production-artifacts/packer/install-mts-host-runtime.sh:generic-api-key:97
-e9d324ad63ccddadc7cfd5a4f677a6393d529044:apps/identity-core/deploy/bootstrap-trademate-customer-env.sh:generic-api-key:13
-8d5c922701f045a185dfd6cbab1140246c661dad:apps/identity-core/deploy/bootstrap-trademate-customer-env.sh:generic-api-key:13
-60bc0bf4772b2f5ad60ad89cdd6120ec1ebd78bd:docs/providers/PERSONA-SANDBOX-ADAPTER-INTEGRATION-CONTRACT.md:generic-api-key:323
-b9a569a826e1e120b6638008e5cf354f84284cd0:docs/providers/PERSONA-SANDBOX-ADAPTER-INTEGRATION-CONTRACT.md:generic-api-key:318
-dedb4afcd5fca69cfb2e51569dd371d5d66ac2f3:apps/identity-core/test/managed-provider-adapters.test.mjs:generic-api-key:225
-dedb4afcd5fca69cfb2e51569dd371d5d66ac2f3:apps/identity-core/test/managed-provider-adapters.test.mjs:generic-api-key:226
+# Exact documentation false positive: AWS KMS public algorithm and usage enum names, not credentials or key material.
+1a4d4dbb71f7edf9c202adbaac478ac785ef552c:apps/identity-core/deploy/DII-FIRST-PARTY-PRODUCTION-INSTALLATION.md:generic-api-key:30
 dd73d04eec9f3d92e4ceb56bdda58a195fa84fc7:apps/identity-core/test/managed-provider-adapters.test.mjs:generic-api-key:60
 dd73d04eec9f3d92e4ceb56bdda58a195fa84fc7:apps/identity-core/test/managed-provider-adapters.test.mjs:generic-api-key:61
 15412edde1d7c09f38e2f3c9e6f423a73035d656:apps/identity-core/test/managed-provider-adapters.test.mjs:generic-api-key:59
 15412edde1d7c09f38e2f3c9e6f423a73035d656:apps/identity-core/test/managed-provider-adapters.test.mjs:generic-api-key:60
-c5a860d27adcad2cde6a6896268b78932801da2e:packages/mts-sdk/test/client.test.mjs:generic-api-key:4
-73772f625671c254ab835b69cfdbd12ef657b96a:packages/dii-sdk/test/client.test.mjs:generic-api-key:4
-3eb5fbd32d2725b550a80fdcb5823cdcb96192cb:apps/verification/scripts/qualify-arm64-parser-sidecar.sh:generic-api-key:8
-60d6ed78b7c266240376d5582468dd20a0f6770f:apps/verification/scripts/qualify-arm64-parser-sidecar.sh:generic-api-key:8
-60d6ed78b7c266240376d5582468dd20a0f6770f:apps/verification/scripts/qualify-arm64-parser-sidecar.sh:generic-api-key:33
-30e22ba846e01101d9bc26aa211479b17a1c546e:packages/verification-sdk/test/client.test.mjs:jwt:6
-cc58dc2e7e20caad7071216173ba137fc0217468:packages/verification-sdk/test/client.test.mjs:jwt:6
-c4639ddab9ea1de05c99afb8bb61c223c4619484:apps/identity-core/test/trademate-customer-database-auth.test.mjs:generic-api-key:6
-cd2011a1babd439f3e0b7e62f9473045a46cf4aa:packages/verification-sdk/test/client.test.mjs:generic-api-key:5
-1804a7c72a0d902ee9d3816ee880a4edbb6a7492:packages/verification-sdk/test/client.test.mjs:generic-api-key:5
+dedb4afcd5fca69cfb2e51569dd371d5d66ac2f3:apps/identity-core/test/managed-provider-adapters.test.mjs:generic-api-key:225
+dedb4afcd5fca69cfb2e51569dd371d5d66ac2f3:apps/identity-core/test/managed-provider-adapters.test.mjs:generic-api-key:226
+# Exact reviewed documentation false positive: prose describing webhook-secret test cases; no credential value is present.
+b9a569a826e1e120b6638008e5cf354f84284cd0:docs/providers/PERSONA-SANDBOX-ADAPTER-INTEGRATION-CONTRACT.md:generic-api-key:318
+60bc0bf4772b2f5ad60ad89cdd6120ec1ebd78bd:docs/providers/PERSONA-SANDBOX-ADAPTER-INTEGRATION-CONTRACT.md:generic-api-key:323
+# Exact reviewed false positive: public-only P-384 verification JWK (x/y coordinates only; no private d parameter).
+8d5c922701f045a185dfd6cbab1140246c661dad:apps/identity-core/deploy/bootstrap-trademate-customer-env.sh:generic-api-key:13
+# Exact reviewed false positive: public JWT audience identifier; it is only compared with the aud claim and is not signing or bearer secret material.
+e9d324ad63ccddadc7cfd5a4f677a6393d529044:apps/identity-core/deploy/bootstrap-trademate-customer-env.sh:generic-api-key:13
+# AWS CLI Team public verification key embedded for vendor signature verification; public key material only.
+2857b861d54aeaf926dd8456da89add9083a2a97:infra/aws/mts-production-artifacts/packer/install-mts-host-runtime.sh:generic-api-key:96
+# Same AWS CLI vendor public verification key; exact fingerprint for the MTS host installer revision.
+155ff902bb42c0569cdbddbbd48b2f7932f308a6:infra/aws/mts-production-artifacts/packer/install-mts-host-runtime.sh:generic-api-key:97
+# Exact false positive: non-secret placeholder URL in the TradeMate customer PostgreSQL environment template.
+4d89f58b0f8bf60ad02425ebb213cfbe45b30e9d:apps/identity-core/deploy/production/identity.env.example:generic-api-key:30
+# Exact false positive: non-secret customer PostgreSQL URL placeholder in the first-party qualification guide.
+99cd102a8d0c852617a9fb54f80a9a737258e94c:apps/identity-core/deploy/FIRST-PARTY-PRODUCTION-QUALIFICATION.md:generic-api-key:19
+# Exact false positive: generated-at-install-time placeholders in the TradeMate secret-file example; no credential value is committed.
+75a0d6a16aa906872eea5e74f6061f3f956ae6e6:apps/identity-core/deploy/trademate-customer-production-secret.env.example:generic-api-key:3
+# Exact false positive: synthetic AWS instance-role AccessKeyId in the KMS egress-proxy unit test; it is not a valid credential.
+818a3eba8ade55be9a97164ce73a33a27ebc595e:apps/identity-core/test/trademate-db-egress-proxy.test.mjs:aws-access-token:57
+# Exact false positive: public Cloudflare Access application audience identifier in DII runtime configuration, not a credential.
+5e1a1200a163985fed19ff25a26fef7e48e97dbb:apps/identity-core/deploy/trademate-customer-production.env.example:generic-api-key:33
+# Exact false positives in the merged launch docs: AWS KMS key-spec names and VPC endpoint IDs are public resource identifiers, not credentials.
+e9e74126c9a5b328f7afbcfc38ae568a4b711899:apps/identity-core/deploy/DII-FIRST-PARTY-PRODUCTION-INSTALLATION.md:generic-api-key:30
+e9e74126c9a5b328f7afbcfc38ae568a4b711899:apps/identity-core/deploy/FIRST-PARTY-PRODUCTION-QUALIFICATION.md:generic-api-key:19
+e7ee59e6a34b2eefbdf2e574fe62fb594ed614e2:docs/release/FIRST-PARTY-PROVIDER-QUALIFICATION-RECHECK-2026-12-14.md:generic-api-key:133
+e7ee59e6a34b2eefbdf2e574fe62fb594ed614e2:docs/release/FIRST-PARTY-PROVIDER-QUALIFICATION-RECHECK-2026-12-14.md:generic-api-key:135
+e9e74126c9a5b328f7afbcfc38ae568a4b711899:docs/release/FIRST-PARTY-PROVIDER-QUALIFICATION-RECHECK-2026-12-14.md:generic-api-key:133
+e9e74126c9a5b328f7afbcfc38ae568a4b711899:docs/release/FIRST-PARTY-PROVIDER-QUALIFICATION-RECHECK-2026-12-14.md:generic-api-key:135
+# Exact reviewed false positives: synthetic idempotency keys in portable-credential unit tests; test-only labels, not API keys or credentials.
 aab795e530e2b0aedb002fd93944d94434691190:apps/identity-core/test/portable-identity-credential-service.test.mjs:generic-api-key:189
 a96ebc73fe17703cf8f3b817e9a3020df5fe306b:apps/identity-core/test/portable-identity-credential-service.test.mjs:generic-api-key:192
+# Exact fingerprints for reviewed, non-secret test fixtures, documented identifiers and example configuration values.
+# Each finding was inspected at its referenced commit/path/line; this is not a path-wide or rule-wide suppression.
 # Synthetic high-entropy test password used only in an early test commit; the fixture was removed in c2b8bad3ee9fe2198c2f7e6f9f037dad06491189. Exact historical finding only.
 24fd2cfe29e600ed8c38ffe56842c40875b0d878:apps/identity-core/test/native-identity-provider.test.mjs:generic-api-key:19
