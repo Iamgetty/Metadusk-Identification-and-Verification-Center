@@ -104,3 +104,14 @@ The active package command `conformance:oidc-provider` invokes `run-oidc-authori
 ## Delegated registration authority check
 
 The customer identity-provider conformance runner now calls the delegated adapter's registration method with synthetic-only data and requires the explicit `IDENTITY_REGISTRATION_DELEGATED` / HTTP 409 response. This verifies that DII does not create shadow customer accounts in delegated mode. It does not qualify first-party registration and is deliberately not mapped as a generic `identity.registration` pass; first-party registration needs its own positive registration test and the shared evidence mapping must remain authority-aware.
+
+
+## Portable first-party runner extension (2026-12-15)
+
+The process-backed matrix now has an additional `portable-identity` runner for the `standalone.first-party` cell only. It executes `scripts/run-portable-identity-authority-conformance.mjs` in a separate Node process and requires an absolute, protected fixture module plus the live HTTPS authority endpoint/token in that cell's protected environment file.
+
+The runner exercises real external authority calls for portable credential issuance, proofing subject binding, holder presentation, revocation/session invalidation, recovery/key rotation, privacy export/deletion, expired OIDC session rejection and audit receipt creation. It is not a synthetic in-memory authority test. Its fixture module must provide real signing, proofing and WebAuthn assertion verifiers suitable for the isolated staging tenant.
+
+The normalizer now receives the cell's storage mode and authority profile. It maps the portable runner's observations only to standalone/first-party capabilities. Delegated registration maps only to the delegated identity-provider runner. Portable evidence is not reused to make customer-owned or MIS cells pass.
+
+Still unmapped and therefore always incomplete: audit history/append-only verification, delegated proofing, sessions expiry outside standalone first-party, and first-party registration/proofing/lifecycle for customer-owned and MIS cells. The runner does not claim independent evidence authentication or production qualification.
