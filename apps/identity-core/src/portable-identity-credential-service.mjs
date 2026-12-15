@@ -163,7 +163,8 @@ export function createPortableIdentityCredentialService({
     if (!result || result.verified !== true ||
         typeof result.subject !== 'string' || !SUBJECT.test(result.subject) ||
         typeof result.assuranceLevel !== 'string' || !/^[A-Za-z0-9._:-]{1,64}$/.test(result.assuranceLevel) ||
-        result.tenantId !== tenantId || !Number.isFinite(result.verifiedAt)) {
+        result.tenantId !== tenantId || !Number.isFinite(result.verifiedAt) ||
+        result.verifiedAt <= 0 || result.verifiedAt > clock() + 30_000) {
       throw fail('The external proofing result is not verified or does not meet the credential contract.',
         'PORTABLE_PROOFING_NOT_VERIFIED');
     }
