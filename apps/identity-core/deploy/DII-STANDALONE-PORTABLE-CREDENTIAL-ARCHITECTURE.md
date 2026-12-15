@@ -116,3 +116,17 @@ The state authority's `consumeHolderChallenge` operation is responsible for enfo
 - Successful authority responses must explicitly attest `authenticatorCredentialBound=true`, `authenticatorCounterAccepted=true`, and `authenticatorCounterMode=monotonic|zero-counter`. DII rejects responses without those attestations.
 
 This contract is now enforced by the DII service and covered by regression tests. It does not mean a real authority has been qualified; its transaction, replay and concurrency behaviour still requires live multi-instance conformance.
+
+
+## Audit Merkle inclusion proof protocol
+
+DII now has a verifier for an RFC 6962-style Merkle inclusion proof. The portable authority may return an inclusion proof alongside the signed receipt statement:
+
+- A checkpoint contains version, trusted key ID, tenant ID, tree size, SHA-256 root hash and issue time, signed by a DII-trusted Ed25519 audit key.
+- A leaf binds version, tenant ID, receipt ID, monotonic sequence, event digest and creation time.
+- The proof supplies the zero-based leaf index and bounded SHA-256 sibling path.
+- DII verifies the checkpoint signature, key-ID/tenant/receipt/digest binding, leaf sequence/index relation and Merkle path to the signed root.
+
+A valid inclusion proof establishes that one event is included in one signed checkpoint. It does **not** establish that a later checkpoint extends an earlier checkpoint, nor prevent an authority from presenting an older valid checkpoint. DII therefore continues to report append-only verification as false.
+
+Production append-only qualification additionally requires a cryptographic consistency proof between successive tree checkpoints and a durable, independently protected witness of the highest accepted checkpoint per tenant. The witness must survive DII restarts and detect rollback/fork attempts. No process-local checkpoint cache may be treated as a production witness. The portable authority conformance gate separately requires inclusion proof and deliberately fails append-only integrity until consistency and witness qualification pass.
