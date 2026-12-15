@@ -597,3 +597,13 @@ The portable credential runtime factory and its durable OIDC state adapter are i
 - Combined integration CI run **#49575258212** completed successfully on head `c750bd056b17e981f16ee82649f5680c24aaa54d`.
 - All 12 workflow jobs passed, including Identity Core unit + PostgreSQL integration tests, service tests/typecheck, SDK builds/tests, CLI tests, container/Compose validation, MTS isolated runtime qualification, x86_64/aarch64 seccomp, secret/dependency/SBOM checks and the release-boundary gate.
 - This is a code/CI pass only. It does not qualify a real portable authority, run the six-cell matrix against six real providers, complete append-only witness qualification, approve production, or override the independent review and recovery gates.
+
+
+## Batch 3 — independent audit checkpoint witness implementation — 2026-12-15
+
+- Added `portable-audit-merkle-consistency.mjs` with signed checkpoint verification and RFC 6962-style consistency proof validation for old-to-new tree checkpoints.
+- Added `portable-audit-checkpoint-witness.mjs`, which requires a separately supplied durable witness with tenant-scoped read and atomic compare-and-set advance operations. It verifies the signed bootstrap checkpoint, rejects rollback and same-size forks, requires consistency proofs for extensions, and fails closed on witness CAS conflicts.
+- Added tests for first-checkpoint bootstrap, monotonic advancement, rollback/fork rejection, invalid consistency proofs, tenant binding and CAS races.
+- This is the DII-side verifier and witness orchestration only. No independent witness backend or endpoint has been selected, provisioned or qualified; no claim of production rollback resistance is made until that external witness is independently operated and passes live multi-instance conformance.
+- Exact-head CI run #49578107113 was triggered for head `ae5572ad176c5e6b7fc4e577c85c880c3702d4cf`; it was pending at the time of this documentation update. The previous consistency-verifier run #49577050850 is not a substitute for this latest witness implementation's exact-head result.
+- The integration branch remains draft PR #254 and must not be merged until the first-party runtime, authenticator lifecycle, external witness qualification and branch reconciliation are complete.
