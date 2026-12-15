@@ -218,8 +218,9 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
   }
 
   async function health(tenantId) {
-    const [table, bucket, lock, versioning] = await Promise.all([
+    const [table, backups, bucket, lock, versioning] = await Promise.all([
       ddbClient.send(new commands.DescribeTableCommand({ TableName: env.DII_AUDIT_WITNESS_TABLE })),
+      ddbClient.send(new commands.DescribeContinuousBackupsCommand({ TableName: env.DII_AUDIT_WITNESS_TABLE })),
       s3Client.send(new commands.HeadBucketCommand({ Bucket: env.DII_AUDIT_ARCHIVE_BUCKET })),
       s3Client.send(new commands.GetObjectLockConfigurationCommand({ Bucket: env.DII_AUDIT_ARCHIVE_BUCKET })),
       s3Client.send(new commands.GetBucketVersioningCommand({ Bucket: env.DII_AUDIT_ARCHIVE_BUCKET })),
@@ -227,14 +228,19 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
     const immutableArchive = lock.ObjectLockConfiguration?.ObjectLockEnabled === 'Enabled' &&
       lock.ObjectLockConfiguration?.Rule?.DefaultRetention?.Mode === 'COMPLIANCE' &&
       versioning.Status === 'Enabled';
+    const pointInTimeRecovery = backups.ContinuousBackupsDescription?.PointInTimeRecoveryDescription?.PointInTimeRecoveryStatus === 'ENABLED';
+    const encryptedTable = table.Table?.SSEDescription?.Status === 'ENABLED';
+    const ready = table.Table?.TableStatus === 'ACTIVE' && bucket.$metadata?.httpStatusCode === 200 &&
+      immutableArchive && pointInTimeRecovery && encryptedTable;
     return {
-      status: table.Table?.TableStatus === 'ACTIVE' && bucket.$metadata?.httpStatusCode === 200 &&
-        immutableArchive ? 'ready' : 'degraded',
+      status: ready ? 'ready' : 'degraded',
       tenantId,
       atomicCompareAndSet: true,
       tenantIsolation: true,
-      durable: true,
+      durable: ready,
       immutableArchive,
+      pointInTimeRecovery,
+      encryptedTable,
     };
   }
 
@@ -361,6 +367,7 @@ async function getRuntime(env) {
       GetCommand: libSdk.GetCommand,
       UpdateCommand: libSdk.UpdateCommand,
       DescribeTableCommand: ddbSdk.DescribeTableCommand,
+      DescribeContinuousBackupsCommand: ddbSdk.DescribeContinuousBackupsCommand,
       HeadBucketCommand: s3Sdk.HeadBucketCommand,
       HeadObjectCommand: s3Sdk.HeadObjectCommand,
       GetObjectLockConfigurationCommand: s3Sdk.GetObjectLockConfigurationCommand,
