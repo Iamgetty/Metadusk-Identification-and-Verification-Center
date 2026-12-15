@@ -358,16 +358,10 @@ test('enables Persona only when all eight country mappings have current evidence
 });
 
 test('requires every country/product/assurance route to resolve to its own Persona adapter', () => {
-  const adapters = loadPersonaWorkflowAdaptersFromEnv(
-    (() => {
-      let result: NodeJS.ProcessEnv = {};
-      withPersonaConfig(PERSONA_COUNTRIES.map(approvedPersonaCountryConfiguration), env => { result = env; });
-      return result;
-    })(),
-    PERSONA_API_KEY,
-    PERSONA_TEMPLATE,
-    PERSONA_NOW,
-  );
+  let adapters: ReturnType<typeof loadPersonaWorkflowAdaptersFromEnv> = Object.freeze([]);
+  withPersonaConfig(PERSONA_COUNTRIES.map(approvedPersonaCountryConfiguration), env => {
+    adapters = loadPersonaWorkflowAdaptersFromEnv(env, PERSONA_API_KEY, PERSONA_TEMPLATE, PERSONA_NOW);
+  });
   const coverage = {
     version: 'persona-cohort-test-v1',
     entries: PERSONA_COUNTRIES.map(countryCode => ({
