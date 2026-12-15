@@ -545,8 +545,14 @@ export default {
     }
     const operation = url.pathname.slice('/v1/dii/portable-identity/'.length);
     if (!OPERATIONS.has(operation)) return Response.json({ ok: false, error: 'NOT_FOUND' }, { status: 404 });
-    if (!constantTimeEqual(request.headers.get('authorization') ?? '', 'Bearer ' + env.DII_STATE_AUTHORITY_TOKEN)) {
-      return Response.json({ ok: false, error: 'UNAUTHORIZED' }, { status: 401, headers: { 'cache-control': 'no-store' } });
+    const serviceToken = env.DII_STATE_AUTHORITY_TOKEN;
+    if (typeof serviceToken !== 'string' || serviceToken.length < 32 || serviceToken.length > 4096) {
+      return Response.json({ ok: false, error: 'SERVICE_AUTH_NOT_CONFIGURED' },
+        { status: 503, headers: { 'cache-control': 'no-store' } });
+    }
+    if (!constantTimeEqual(request.headers.get('authorization') ?? '', 'Bearer ' + serviceToken)) {
+      return Response.json({ ok: false, error: 'UNAUTHORIZED' },
+        { status: 401, headers: { 'cache-control': 'no-store' } });
     }
     let input;
     try { input = await readBoundedJson(request); }
