@@ -82,8 +82,8 @@ export function createHttpPortableAuditCheckpointWitness({ env = process.env, fe
 
   return Object.freeze({
     read: ({ tenantId }) => call('read', { tenantId }),
-    advance: ({ tenantId, expectedTreeSize, expectedRootHash, checkpoint }) =>
-      call('advance', { tenantId, expectedTreeSize, expectedRootHash, checkpoint }),
+    advance: ({ tenantId, expectedTreeSize, expectedRootHash, checkpoint, consistencyPath }) =>
+      call('advance', { tenantId, expectedTreeSize, expectedRootHash, checkpoint, consistencyPath }),
     healthCheck: async ({ tenantId }) => {
       const result = await call('health', { tenantId });
       return result?.status === 'ready' && result?.atomicCompareAndSet === true &&
