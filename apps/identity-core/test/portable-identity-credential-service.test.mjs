@@ -270,6 +270,25 @@ test('reports an orphaned registration if signing fails and compensation cannot 
   assert.equal(fx.state.status, 'active');
 });
 
+test('rejects malformed holder challenge identifiers from the authority', async () => {
+  const fx = fixture({
+    authority: {
+      async createHolderChallenge() {
+        return {
+          challengeId: 'short',
+          challenge: Buffer.from(randomUUID() + randomUUID()).toString('base64url'),
+          expiresAt: now / 1000 + 60,
+        };
+      },
+    },
+  });
+  const credential = await issued(fx);
+  await assert.rejects(() => fx.service.createHolderChallenge({
+    credential: credential.credential,
+    tenantId,
+  }), { code: 'PORTABLE_CHALLENGE_INVALID' });
+});
+
 test('creates a one-time holder challenge and verifies proof of possession against current status', async () => {
   const fx = fixture();
   const issuedCredential = await issued(fx);
