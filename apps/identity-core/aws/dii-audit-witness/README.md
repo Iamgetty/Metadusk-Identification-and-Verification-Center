@@ -1,0 +1,38 @@
+# DII independent audit checkpoint witness
+
+This is a DII-only AWS Lambda/API Gateway service. It is intentionally separate from the Cloudflare Durable Object that stores primary DII identity state.
+
+## Endpoints
+
+All requests are authenticated with a bearer token stored in AWS Secrets Manager. Responses use the `{ ok, result }` envelope expected by DII's existing `createHttpPortableAuditCheckpointWitness` adapter.
+
+- `POST /v1/dii/audit-witness/health`
+- `POST /v1/dii/audit-witness/read`
+- `POST /v1/dii/audit-witness/advance`
+
+The Lambda verifies Ed25519 signatures over the exact canonical checkpoint tuple used by DII:
+`[version, keyId, tenantId, treeSize, rootHash, issuedAt]`.
+
+## State and immutability
+
+- DynamoDB stores one authoritative checkpoint per tenant.
+- `UpdateItem` uses a conditional expression against the expected prior tree size and root hash. A stale writer, concurrent fork, or rollback attempt returns `advanced: false`.
+- The signed checkpoint is archived to S3 Object Lock in COMPLIANCE mode before the DynamoDB compare-and-set. A losing concurrent writer can leave an unreferenced immutable archive object; it cannot replace the authoritative DynamoDB checkpoint.
+- The archive stores checkpoint metadata only. It does not store credential records, identity attributes, proofing documents, holder keys or raw audit events.
+- DynamoDB point-in-time recovery and S3 versioning/Object Lock are enabled by the template.
+
+## Required deployment inputs
+
+The SAM template deliberately has no default for:
+- `AuditPublicKeysJson`: DII's trusted Ed25519 audit verification public-key set.
+- `AuditRetentionDays`: approved retention period for COMPLIANCE Object Lock. Once objects are locked, retention cannot be shortened.
+
+The template creates a random bearer token in Secrets Manager. After a separately approved deployment, that token must be installed as a secret on the dedicated DII State Authority Worker. Do not put it in source, TOML, a plain-text variable, or a shared Worker.
+
+## Local checks
+
+The handler exposes `createWitnessHandler` so tests can inject fake AWS clients without connecting to AWS. The tests live in `apps/identity-core/test/dii-audit-witness.test.mjs` and are included in the Identity Core Node test glob.
+
+## Current integration status
+
+The AWS handler, resource template and unit tests are implemented in this PR. They have not been deployed. The Cloudflare State Authority still needs to generate signed Merkle checkpoints and return valid consistency proofs before this witness can be connected. No production resources, IAM roles, secrets, API Gateway routes, buckets or tables have been created by this PR.
