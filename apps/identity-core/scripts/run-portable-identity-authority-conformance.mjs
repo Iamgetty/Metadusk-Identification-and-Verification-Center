@@ -177,8 +177,10 @@ async function main() {
       verification?.tenantBound === true && verification?.receiptId === audit.receiptId &&
       verification?.digest === observed?.digest,
       'DII verifies the authority signature and tenant/receipt/digest binding.');
+    record('portable-audit-history-merkle-inclusion', verification?.inclusionVerified === true,
+      'A DII-trusted signed checkpoint and RFC 6962-style inclusion path bind the audit receipt to the checkpoint root.');
     record('portable-audit-history-append-only-integrity', false,
-      'Not qualified: a signed receipt digest is not a cryptographic append-only or checkpoint-consistency proof.');
+      'Not qualified: inclusion in one checkpoint does not prove consistency between checkpoints or prevent rollback; a durable witness and consistency proof are still required.');
   } finally {
     await runtime.close();
   }
