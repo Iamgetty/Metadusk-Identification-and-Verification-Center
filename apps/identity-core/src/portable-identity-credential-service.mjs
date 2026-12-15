@@ -120,6 +120,7 @@ export function createPortableIdentityCredentialService({
   proofingVerifier,
   holderProofVerifier,
   auditVerificationKeys,
+  auditCheckpointWitness,
   issuer,
   audience,
   expectedOrigins,
@@ -696,6 +697,23 @@ export function createPortableIdentityCredentialService({
     });
   }
 
+  async function verifyAndWitnessAuditCheckpoint({ tenantId, checkpoint, consistencyPath } = {}) {
+    if (!auditCheckpointWitness || typeof auditCheckpointWitness.verifyAndAdvance !== 'function') {
+      throw fail('An independent durable audit checkpoint witness is not configured.',
+        'PORTABLE_AUDIT_WITNESS_UNAVAILABLE');
+    }
+    if (typeof tenantId !== 'string' || !TENANT.test(tenantId)) {
+      throw fail('Audit checkpoint tenant is invalid.', 'PORTABLE_AUDIT_VERIFICATION_INVALID');
+    }
+    try {
+      return await auditCheckpointWitness.verifyAndAdvance({ tenantId, checkpoint, consistencyPath });
+    } catch (error) {
+      if (error?.code?.startsWith('PORTABLE_AUDIT_')) throw error;
+      throw fail('Independent audit checkpoint witnessing failed closed.',
+        'PORTABLE_AUDIT_WITNESS_UNAVAILABLE');
+    }
+  }
+
   async function verifyAuditHistory({ tenantId, receiptId } = {}) {
     if (typeof tenantId !== 'string' || !TENANT.test(tenantId) ||
         typeof receiptId !== 'string' || receiptId.length < 1 || receiptId.length > 256) {
@@ -750,5 +768,6 @@ export function createPortableIdentityCredentialService({
     deleteIdentity,
     readAuditHistory,
     verifyAuditHistory,
+    verifyAndWitnessAuditCheckpoint,
   });
 }
