@@ -12,7 +12,7 @@ MTS remains a headless, stateless, no-persistence verification service. Persona 
 
 Treat these as separate evidence tracks; a green build is not proof of production readiness.
 
-- **Batch 4 — verification engine:** provider-neutral runtime, Persona API-triggered Workflow adapter, Nigeria mapping, parser isolation and regression hardening already exist. Independent malformed-image/PDF fuzz assessment and an independent security assessment remain acceptance evidence; do not repeat existing unit tests and call that independent assurance.
+- **Batch 4 — verification engine:** provider-neutral runtime, Persona API-triggered Workflow adapter, Nigeria mapping, parser isolation and regression hardening already exist. Existing deterministic parser tests and internal security checks are pre-launch evidence. The independent third-party parser/security assessment is explicitly deferred to the post-launch assurance plan below; it is not represented as completed.
 - **Batch 5 — country/product qualification:** the engineering cohort is NG, KE, ZA, GH, EG, UG, RW and SN. Cohort membership is not country approval. Persona activation requires complete, current country-specific mapping and partner-admin approval evidence, product/assurance coverage, and privacy/legal approval. Only the Nigeria field mapping is currently confirmed; never infer mappings for the other countries.
 - **Batch 6 — operations:** the production artifact pipeline, hardened image/parser artifacts and infrastructure templates exist. Production host deployment/origin verification, protected tunnel configuration, restricted operator access, logging/retention qualification, recovery/rollback exercises and independent operational acceptance remain separate gates.
 
@@ -106,18 +106,24 @@ Run this as a non-production simulation first. A production exercise requires a 
 - [ ] Record elapsed recovery time, operator actions, failed assumptions and evidence links.
 - [ ] Obtain independent reviewer sign-off; do not claim recovery readiness from a written procedure alone.
 
-## Independent Batch 4 assurance
+## Post-launch assurance (deferred)
 
-The independent assessor's scope should include:
+The independent third-party security assessment is a planned post-launch activity. Deferring it does not mean the assessment passed, and it must remain visible in the post-launch work register until completed.
 
-- malformed, truncated and adversarial JPEG/PNG/PDF inputs, including parser differential and resource-exhaustion cases;
-- file-type/content mismatches, metadata edge cases, oversized and decompression-bomb-like inputs within a safe isolated test harness;
+Before engaging an assessor, freeze the exact post-launch target: source commit, immutable image digest, SBOM, build provenance, parser configuration and test environment. Use synthetic fixtures only; do not provide real customer identity evidence, production credentials or unrestricted production access.
+
+The independent assessment should cover:
+
+- malformed, truncated and adversarial JPEG/PNG/PDF inputs, parser differential behavior and resource exhaustion;
+- file-type/content mismatches, metadata edge cases, oversized inputs and decompression-bomb-like inputs in an isolated harness;
 - parser sandbox escape resistance, seccomp behavior on supported architectures, filesystem/network restrictions and process/resource limits;
-- dependency and image vulnerability review, secrets exposure, tenant isolation and error/log redaction;
-- provider response tampering, ambiguous/multiple Inquiry matches, pagination, reference/template mismatch, retry and rate-limit behavior;
-- evidence that all unknown, malformed and partial states fail closed.
+- dependency/image vulnerabilities, secrets exposure, tenant isolation and error/log redaction;
+- provider response tampering, ambiguous/multiple Inquiry matches, pagination, reference/template mismatch, retries and rate limits;
+- fail-closed behavior for unknown, malformed and partial states.
 
-The assessor must identify the exact commit/image digest, test corpus/method, environment, findings, severity, remediation references and retest outcome. Existing deterministic mutation tests and CI checks are supporting evidence, not a substitute for independent assessment. Do not send real customer identity evidence to the assessor; use synthetic fixtures.
+Require a written scope and rules of engagement, assessor independence/qualification details, severity-graded findings, remediation owners, retest evidence and a final report tied to the exact assessed commit and artifact. Track findings to closure. Do not describe the assessment as complete until the report and retest evidence exist.
+
+This post-launch activity does not waive the pre-launch internal CI, parser regression, privacy, provider qualification, infrastructure or operational acceptance gates. It does not authorize production changes or active testing against production.
 
 ## Approval record
 
