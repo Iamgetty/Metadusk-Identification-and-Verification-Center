@@ -55,7 +55,7 @@ test('verifies a signed single-leaf audit checkpoint', () => {
   const event = leaf(1, 'receipt-one');
   const fx = signedProof({ leaves: [event] });
   const result = verifyPortableAuditMerkleInclusion({
-    proof: fx.proof, publicKey: fx.publicKey, tenantId,
+    proof: fx.proof, publicKey: fx.publicKey, expectedKeyId: keyId, tenantId,
     receiptId: fx.receiptId, digest: fx.digest, nowSeconds,
   });
   assert.equal(result.verified, true);
