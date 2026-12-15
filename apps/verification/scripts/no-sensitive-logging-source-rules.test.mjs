@@ -42,8 +42,8 @@ test('parser child stdout is restricted to its one-byte result protocol', () => 
 });
 
 const parserSupervisor = source('src/evidence-parser-supervisor.ts');
-const edgeGateway = source('../../identity-core/src/cloudflare-worker.mjs');
-const edgeSigningWorker = source('../../identity-core/src/cloudflare-signing-worker.mjs');
+const edgeGateway = source('../identity-core/src/cloudflare-worker.mjs');
+const edgeSigningWorker = source('../identity-core/src/cloudflare-signing-worker.mjs');
 
 test('isolated parser supervisor does not emit diagnostics or request material', () => {
   assertNoApplicationLogger(parserSupervisor, 'parser supervisor');
