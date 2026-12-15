@@ -7,7 +7,6 @@ import {
   DII_STORAGE_MODES,
 } from '../src/storage-mode-conformance.mjs';
 import {
-  DII_STORAGE_MODE_RUNNER_IDS,
   runDiiStorageModeCell,
   evaluateDiiStorageModeCellRuns,
 } from '../src/storage-mode-cell-runner.mjs';
@@ -54,7 +53,6 @@ async function main() {
         storageMode,
         identityAuthority,
         runners,
-        requiredRunnerIds: DII_STORAGE_MODE_RUNNER_IDS,
       });
       cells.push(run);
       process.stdout.write(JSON.stringify({
