@@ -537,16 +537,24 @@ export function createPortableIdentityCredentialService({
       throw fail('Credential recovery did not atomically replace the previous holder binding.',
         'PORTABLE_RECOVERY_FAILED');
     }
-    const credential = await signCredential({
-      tenantId: previous.tenant_id,
-      subject: previous.sub,
-      credentialId: newCredentialId,
-      holderJwk,
-      proofingReference,
-      assuranceLevel: proofing.assuranceLevel,
-      verifiedAt: proofing.verifiedAt,
-      statusVersion: recovered.statusVersion,
-    });
+    let credential;
+    try {
+      credential = await signCredential({
+        tenantId: previous.tenant_id,
+        subject: previous.sub,
+        credentialId: newCredentialId,
+        holderJwk,
+        proofingReference,
+        assuranceLevel: proofing.assuranceLevel,
+        verifiedAt: proofing.verifiedAt,
+        statusVersion: recovered.statusVersion,
+      });
+    } catch {
+      throw fail(
+        'Credential recovery committed; retry with the same idempotency key to complete signing.',
+        'PORTABLE_RECOVERY_SIGNING_FAILED_RETRYABLE',
+      );
+    }
     return Object.freeze({
       credential,
       credentialId: newCredentialId,
