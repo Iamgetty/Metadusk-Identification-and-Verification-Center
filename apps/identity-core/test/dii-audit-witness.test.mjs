@@ -22,7 +22,7 @@ const env = {
 
 function commands() {
   return Object.fromEntries([
-    'GetCommand','UpdateCommand','DescribeTableCommand','HeadBucketCommand',
+    'GetCommand','UpdateCommand','DescribeTableCommand','DescribeContinuousBackupsCommand','HeadBucketCommand',
     'HeadObjectCommand','GetObjectLockConfigurationCommand','GetBucketVersioningCommand','PutObjectCommand','GetSecretValueCommand',
   ].map(name => [name, class { constructor(input) { this.name = name; this.input = input; } }]));
 }
@@ -75,7 +75,14 @@ function fixture({ conditionalFailure = false, existingCheckpoint = null } = {})
   } };
   const ddbClient = { async send(command) {
     calls.push(command);
-    if (command.name === 'DescribeTableCommand') return { Table: { TableStatus: 'ACTIVE' } };
+    if (command.name === 'DescribeTableCommand') return {
+      Table: { TableStatus: 'ACTIVE', SSEDescription: { Status: 'ENABLED' } },
+    };
+    if (command.name === 'DescribeContinuousBackupsCommand') return {
+      ContinuousBackupsDescription: {
+        PointInTimeRecoveryDescription: { PointInTimeRecoveryStatus: 'ENABLED' },
+      },
+    };
     throw new Error('unexpected DynamoDB client command ' + command.name);
   } };
   const s3Client = { async send(command) {
@@ -114,7 +121,7 @@ test('health reports ready only when DynamoDB and the locked archive bucket are 
   const response = await f.run(event('health'));
   assert.equal(response.statusCode, 200);
   assert.deepEqual((await body(response)).result, {
-    status: 'ready', tenantId, atomicCompareAndSet: true, tenantIsolation: true, durable: true, immutableArchive: true,
+    status: 'ready', tenantId, atomicCompareAndSet: true, tenantIsolation: true, durable: true, immutableArchive: true, pointInTimeRecovery: true, encryptedTable: true,
   });
 });
 
