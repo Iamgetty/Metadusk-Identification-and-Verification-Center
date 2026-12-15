@@ -6,11 +6,11 @@ Standalone, provider-neutral HTTP service. It must not depend on an integrator's
 
 This is a headless API. It does not provide dashboards, login screens, verification forms, consent screens, document/biometric capture UX, onboarding flows or end-user portals. Integrators own those experiences. The integrator's frontend must call its own backend; that backend calls this service server-to-server. Never expose service credentials in browser or mobile code.
 
-## Stateless data handling
+## Data handling and minimal persistence transition
 
-Identity information is processed transiently in memory to perform a requested check and return a normalized response. Do not retain identity evidence, biometrics, government identifiers, end-user credentials or raw provider responses. Do not write sensitive values to logs, traces, analytics, metrics labels or error reports.
+The former strict no-persistence design is being replaced by the owner-approved minimal-persistence policy in [MTS-MINIMAL-PERSISTENCE-AND-PERSONA-PRODUCTION-POLICY.md](./docs/MTS-MINIMAL-PERSISTENCE-AND-PERSONA-PRODUCTION-POLICY.md). The target model permits only allowlisted verification metadata, normalized outcomes and minimum audit evidence. Identity documents, biometrics, raw Persona payloads, provider free text, credentials and full customer profiles remain prohibited from durable MTS storage and telemetry.
 
-No database, persistence adapter, evidence/result cache, durable queue, file/object storage or other durable operational store is permitted. Mutable buffers should be cleared where practical; managed runtimes do not guarantee physical memory erasure.
+**Transition status:** the policy direction is approved, but the persistence schema/adapter, storage boundary, retention schedule and lifecycle controls are not yet implemented or production-qualified. The existing runtime remains fail-closed and must not be bypassed. No database technology or production storage resource has been selected or authorized. Mutable evidence buffers should be cleared where practical; managed runtimes do not guarantee physical memory erasure.
 
 ## Local development
 
@@ -27,13 +27,13 @@ The service listens on `0.0.0.0:8080` by default. Set `PORT` and `HOST` to overr
 
 ## Runtime and release gate
 
-The standalone `npm start` entrypoint forces `NODE_ENV=production` before loading runtime configuration or binding the HTTP listener. This makes the standalone service fail closed even if its supervisor inherits `NODE_ENV=development`, `test` or an unset value. In production mode, verification readiness remains blocked and verification POST requests return HTTP 503 with `verification_disabled_by_no_persistence_policy`.
+The standalone `npm start` entrypoint forces `NODE_ENV=production` before loading runtime configuration or binding the HTTP listener. This makes the standalone service fail closed even if its supervisor inherits `NODE_ENV=development`, `test` or an unset value. In production mode, verification readiness remains blocked and verification POST requests return HTTP 503 with `verification_disabled_by_no_persistence_policy` until the approved minimal-persistence implementation and release gates replace the legacy runtime policy.
 
 The exported `createVerificationServer()` factory is also used for local development/test and explicitly approved isolated staging (`NODE_ENV=staging` with `METADUSK_VERIFICATION_STAGING_APPROVED=true`). A custom or embedded production bootstrap must not invoke the factory under a permissive environment; it must use the hardened standalone entrypoint or establish an independently reviewed production policy before server construction. Deployment launch paths still require host-level qualification.
 
 An explicit non-production executable is available as `npm run start:staging`. It requires `NODE_ENV=staging` and `METADUSK_VERIFICATION_STAGING_APPROVED=true`, rejects production Smile ID credentials, and requires explicit OIDC issuer plus country-coverage configuration. Configure only sandbox credentials and approved staging tenant/provider metadata. The default `npm start` entrypoint remains production-forced and fail-closed; do not change its startup policy to enable staging. The container also exposes a separate `staging` build target (`docker build --target staging -f apps/verification/Dockerfile ...`); it defaults the staging approval flag to `false`, so the operator must explicitly set it to `true` only in the isolated non-production environment. The final/default Docker build target remains production-forced.
 
-The production verification POST route intentionally returns HTTP 503 with `verification_disabled_by_no_persistence_policy`, regardless of runtime/provider configuration. Do not override this gate or introduce persistent coordination state. Process-local rate and concurrency controls are bounded defense-in-depth only; they do not provide fleet-wide quotas, distributed concurrency limits or durable replay prevention.
+The production verification POST route currently returns HTTP 503 with `verification_disabled_by_no_persistence_policy`, regardless of runtime/provider configuration. This is a transitional fail-closed gate, not the target product policy. Do not remove it until durable status, tenant isolation, idempotency, callback replay protection, retention/deletion, recovery and privacy/security acceptance are implemented. Process-local rate and concurrency controls do not provide fleet-wide quotas, distributed concurrency limits or durable replay prevention.
 
 The production parser requires a separately approved isolated parser socket. Reference systemd units are templates only, not an approved or deployed configuration. No host, provider, country route, issuer, production key or infrastructure change is authorized by this repository.
 
@@ -103,7 +103,7 @@ The public integration contract is provider-neutral. Customers submit requests t
 
 An async-capable route accepts an opaque customer-generated `correlationId` and returns HTTP 202 with a provider-neutral verification result whose status is `accepted`. The customer callback destination and signing secret are provisioned separately in trusted tenant runtime configuration; neither may be supplied in the verification request. The authenticated request path passes the validated tenant context and callback configuration to an internal async adapter. MTS must not persist callback state; customers remain responsible for durable correlation, replay protection, idempotency and final decision records in their own systems. No customer integration should receive or process an upstream provider callback directly.
 
-Asynchronous verification and customer callback delivery remain disabled in the current release. The callback relay and sandbox-only async adapter are implemented but not activated. The production no-persistence release gate remains in force.
+Asynchronous verification and customer callback delivery remain disabled in the current release. The callback relay and sandbox-only provider adapters are not production-qualified. Durable state transitions, callback replay protection and idempotency must be implemented under the minimal-persistence policy before production activation.
 
 ### Evidence processing
 
@@ -123,7 +123,7 @@ Evidence policies are explicit:
 
 The registry is checked against the least-privilege scope catalogue. Scope drift, duplicate product identifiers, empty operation/kind/subject declarations, or an attempt to advertise provider activation, operational availability or customer-data retention causes registry validation to fail. The endpoint returns defensive copies of all public arrays.
 
-This capability contract is part of implementation batch 6. It does not activate a provider, alter the production no-persistence gate, enable a country route or claim any product is ready for production.
+This capability contract does not activate a provider or country route, and does not claim any product is ready for production. The current capability registry still reflects the legacy disabled/no-retention runtime state and must be reconciled with the approved minimal-persistence contract in a reviewed implementation change.
 
 
 ## Provider orchestration and routing policy
@@ -140,10 +140,10 @@ This routing behavior is part of Batch 7 implementation. It does not activate an
 - **Batch 6 — architecture/capabilities:** the capability registry is validated at module initialization. Each product publishes a least-privilege scope, subject types, evidence policy and explicit consent/provider/country approval gates. Provider activation and operational availability remain hard-coded off until a separately reviewed release mechanism exists.
 - **Batch 7 — API/orchestration:** country policy controls deterministic provider priority. The service does not silently retry a second provider after a failed submission. Transaction amounts remain decimal strings and are validated without floating-point conversion.
 - **Batch 8 — documents/evidence:** PDF parsing, PNG scanline reconstruction and full baseline/progressive JPEG pixel decoding run in a disposable bounded process. The JPEG decoder is pinned to `@jsquash/jpeg@1.6.0` (MozJPEG WebAssembly); decoded pixels are discarded immediately. This is not malware scanning, document-authenticity verification or liveness determination. Independent fuzzing, reproducible build/provenance review and security sign-off remain outstanding.
-- **Batch 9 — privacy/statelessness:** response caching is disabled; source-level architecture tests prohibit database, cache, object-storage and durable filesystem dependencies. Best-effort cleanup traverses ordinary objects, arrays, typed arrays, ArrayBuffers, Maps and Sets for request, provider and native-stage output graphs.
+- **Legacy Batch 9 — privacy/statelessness (superseded policy):** the source-level architecture tests currently prohibit database, cache, object-storage and durable filesystem dependencies. These guards must be replaced with narrowly scoped allowlists and data-leakage regression tests as part of the reviewed minimal-persistence implementation; do not simply remove the guards. Best-effort cleanup traverses ordinary objects, arrays, typed arrays, ArrayBuffers, Maps and Sets for request, provider and native-stage output graphs.
 - **Batch 10 — personal identity:** age, address, phone and email checks accept only evidence-free individual-subject requests with explicit consent and opaque customer-owned references. Provider reason codes are allowlisted; arbitrary provider text is never copied into the result.
 
-These controls reduce exposure but do not guarantee physical erasure of immutable JavaScript strings or managed-runtime copies. They also do not establish provider qualification, country approval, legal basis, operational readiness or production approval. MTS remains disabled for production verification under the current no-persistence release policy.
+These controls reduce exposure but do not guarantee physical erasure of immutable JavaScript strings or managed-runtime copies. They also do not establish provider qualification, country approval, legal basis, operational readiness or production approval. MTS remains disabled for production verification while the approved minimal-persistence transition is implemented and independently qualified; the legacy no-persistence runtime gate remains active until then.
 
 
 The isolated document decoder qualification gate and its acceptance criteria are maintained in [DOCUMENT-PROCESSING-QUALIFICATION.md](./DOCUMENT-PROCESSING-QUALIFICATION.md). Third-party decoder licensing is recorded in [THIRD-PARTY-NOTICES.md](./THIRD-PARTY-NOTICES.md). The implementation now exercises real baseline and progressive JPEG decoding, but the overall gate remains open pending adversarial qualification and independent review.
