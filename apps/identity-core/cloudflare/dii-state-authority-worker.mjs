@@ -334,22 +334,44 @@ export class DiiTenantState extends DurableObject {
         credential.holderPublicJwk = input.newHolderPublicJwk;
         credential.authenticatorSignCount = 0;
         credential.statusVersion += 1;
-        const receipt = await this._audit(input.tenantId, 'credential.holder-key-rotated', credential.subject);
-        this._put('credential', input.credentialId, credential);
-        return { status: 'active', statusVersion: credential.statusVersion, auditReceipt: receipt };
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'credential.holder-key-rotated', credential.subject);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const latest = this._get('credential', input.credentialId);
+          if (!latest || latest.statusVersion !== input.expectedStatusVersion || latest.status !== 'active') {
+            throw new Error('HOLDER_KEY_ROTATION_INVALID');
+          }
+          latest.holderPublicJwk = input.newHolderPublicJwk;
+          latest.authenticatorSignCount = 0;
+          latest.statusVersion += 1;
+          const receipt = this._commitAudit(preparedAudit);
+          this._put('credential', input.credentialId, latest);
+          result = { status: 'active', statusVersion: latest.statusVersion, auditReceipt: receipt };
+        });
+        return result;
       }
 
       case 'revokeAllSessions': {
-        this._revokeSubjectSessions(input.subject);
-        const receipt = await this._audit(input.tenantId, 'sessions.revoked', input.subject);
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'sessions.revoked', input.subject);
+        let receipt;
+        this.ctx.storage.transactionSync(() => {
+          this._revokeSubjectSessions(input.subject);
+          receipt = this._commitAudit(preparedAudit);
+        });
         return { revoked: true, auditReceipt: receipt };
       }
 
       case 'appendAuditEvent': {
         const cached = this._idempotent(operation, input.idempotencyKey);
         if (cached) return cached;
-        const receipt = await this._audit(input.tenantId, input.eventType, input.subject ?? null);
-        this._remember(operation, input.idempotencyKey, receipt);
+        const preparedAudit = await this._prepareAudit(input.tenantId, input.eventType, input.subject ?? null);
+        let receipt;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { receipt = retry; return; }
+          receipt = this._commitAudit(preparedAudit);
+          this._remember(operation, input.idempotencyKey, receipt);
+        });
         return receipt;
       }
 
@@ -370,7 +392,9 @@ export class DiiTenantState extends DurableObject {
       case 'exportIdentity': {
         const credential = this._get('credential', input.credentialId);
         if (!credential || credential.subject !== input.subject) throw new Error('IDENTITY_NOT_FOUND');
-        const receipt = await this._audit(input.tenantId, 'identity.exported', input.subject);
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'identity.exported', input.subject);
+        let receipt;
+        this.ctx.storage.transactionSync(() => { receipt = this._commitAudit(preparedAudit); });
         return { exportId: crypto.randomUUID(), package: { format: 'dii-portable-identity-v1',
           identity: { subject: credential.subject, credentials: [{ credentialId: credential.credentialId,
             status: credential.status, statusVersion: credential.statusVersion,
@@ -383,11 +407,16 @@ export class DiiTenantState extends DurableObject {
         if (!credential || credential.subject !== input.subject ||
             credential.statusVersion !== input.expectedStatusVersion) throw new Error('IDENTITY_DELETE_PRECONDITION_FAILED');
         const previousStatusVersion = credential.statusVersion;
-        const receipt = await this._audit(input.tenantId, 'identity.deleted', input.subject);
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'identity.deleted', input.subject);
+        let receipt;
         this.ctx.storage.transactionSync(() => {
-          credential.status = 'deleted';
-          credential.statusVersion += 1;
-          this._put('credential', input.credentialId, credential);
+          const latest = this._get('credential', input.credentialId);
+          if (!latest || latest.subject !== input.subject ||
+              latest.statusVersion !== input.expectedStatusVersion) throw new Error('IDENTITY_DELETE_PRECONDITION_FAILED');
+          receipt = this._commitAudit(preparedAudit);
+          latest.status = 'deleted';
+          latest.statusVersion += 1;
+          this._put('credential', input.credentialId, latest);
           this._revokeSubjectSessions(input.subject);
           this._deleteSubjectOidcIdentity(input.subject);
         });
@@ -406,8 +435,10 @@ export class DiiTenantState extends DurableObject {
         const kind = operation === 'createOAuthState' ? 'oauth-state' :
           operation === 'createAuthorizationCode' ? 'authorization-code' : 'oidc-session';
         const expiry = Number.isInteger(input.expiresAt) ? input.expiresAt : null;
-        if (this._get(kind, key)) throw new Error('OIDC_STATE_ALREADY_EXISTS');
-        this._put(kind, key, input.value, expiry);
+        this.ctx.storage.transactionSync(() => {
+          if (this._get(kind, key)) throw new Error('OIDC_STATE_ALREADY_EXISTS');
+          this._put(kind, key, input.value, expiry);
+        });
         return { created: true };
       }
 
@@ -415,11 +446,15 @@ export class DiiTenantState extends DurableObject {
       case 'redeemAuthorizationCode': {
         const key = operation === 'consumeOAuthState' ? input.stateHash : input.codeHash;
         const kind = operation === 'consumeOAuthState' ? 'oauth-state' : 'authorization-code';
-        const value = this._get(kind, key);
-        if (!value) return null;
-        if (operation === 'redeemAuthorizationCode' &&
-            (value.clientId !== input.clientId || value.redirectUri !== input.redirectUri)) return null;
-        this._delete(kind, key);
+        let value = null;
+        this.ctx.storage.transactionSync(() => {
+          const current = this._get(kind, key);
+          if (!current) return;
+          if (operation === 'redeemAuthorizationCode' &&
+              (current.clientId !== input.clientId || current.redirectUri !== input.redirectUri)) return;
+          value = current;
+          this._delete(kind, key);
+        });
         return value;
       }
 
