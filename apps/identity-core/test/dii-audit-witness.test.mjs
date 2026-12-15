@@ -23,7 +23,7 @@ const env = {
 function commands() {
   return Object.fromEntries([
     'GetCommand','UpdateCommand','DescribeTableCommand','DescribeContinuousBackupsCommand','HeadBucketCommand',
-    'HeadObjectCommand','GetObjectLockConfigurationCommand','GetBucketVersioningCommand','PutObjectCommand','GetSecretValueCommand',
+    'HeadObjectCommand','GetObjectLockConfigurationCommand','GetBucketVersioningCommand','GetBucketEncryptionCommand','PutObjectCommand','GetSecretValueCommand',
   ].map(name => [name, class { constructor(input) { this.name = name; this.input = input; } }]));
 }
 function event(operation, body = {}, authorization = 'Bearer ' + token, stage = undefined) {
@@ -101,6 +101,13 @@ function fixture({ conditionalFailure = false, existingCheckpoint = null } = {})
       ObjectLockConfiguration: { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE' } } },
     };
     if (command.name === 'GetBucketVersioningCommand') return { Status: 'Enabled' };
+    if (command.name === 'GetBucketEncryptionCommand') return {
+      ServerSideEncryptionConfiguration: {
+        Rules: [{ ApplyServerSideEncryptionByDefault: {
+          SSEAlgorithm: 'aws:kms', KMSMasterKeyID: env.DII_AUDIT_ARCHIVE_KMS_KEY_ARN,
+        } }],
+      },
+    };
     if (command.name === 'PutObjectCommand') return {};
     throw new Error('unexpected S3 command ' + command.name);
   } };
@@ -121,7 +128,7 @@ test('health reports ready only when DynamoDB and the locked archive bucket are 
   const response = await f.run(event('health'));
   assert.equal(response.statusCode, 200);
   assert.deepEqual((await body(response)).result, {
-    status: 'ready', tenantId, atomicCompareAndSet: true, tenantIsolation: true, durable: true, immutableArchive: true, pointInTimeRecovery: true, encryptedTable: true,
+    status: 'ready', tenantId, atomicCompareAndSet: true, tenantIsolation: true, durable: true, immutableArchive: true, encryptedArchive: true, pointInTimeRecovery: true, encryptedTable: true,
   });
 });
 
