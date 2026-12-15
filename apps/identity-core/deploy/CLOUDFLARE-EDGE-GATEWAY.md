@@ -1,7 +1,8 @@
 # Metadusk Identity shared Cloudflare gateway
 
-The Worker is a stateless edge router. It stores no identities, credentials, sessions,
-MFA secrets, verification evidence, provider jobs or durable metadata.
+The `metadusk-identity` Worker is a stateless edge router. It stores no
+identities, credentials, sessions, MFA secrets, verification evidence, provider
+jobs or durable metadata.
 
 ## Public routing
 
@@ -14,25 +15,63 @@ One hostname serves both independently deployed services:
 - DII: all paths outside `/mts/`.
 - MTS: paths below `/mts/`; the Worker strips this prefix before forwarding.
 
+The Worker and its hostname are shared infrastructure. DII and MTS backends
+must remain isolated and use their own VPC Service and tunnel.
+
+## Required production topology
+
+The following is the target production topology after DII runtime health is
+verified and the controlled DII-only VPC cutover is completed:
+
+- `DII_BACKEND` -> existing VPC Service
+  `01a24093-3777-7cd0-9dc0-e818b99174e2`, HTTP port `8788`, host
+  `10.82.7.98`, over the dedicated tunnel
+  `metadusk-dii-production-vpc`
+  (`47b5d02d-9106-4357-b6d2-5978cc84a4bb`).
+- `MTS_BACKEND` -> existing VPC Service
+  `01a24093-3b3f-7492-8339-6ad95914c235`, HTTP port `8080`, host
+  `172.21.0.5`, over the existing tunnel
+  `metadusk-identity-vpc`
+  (`2223bd35-8b99-424b-961b-7c1e32d46ffb`).
+
+The DII and MTS VPC Services are separately scoped to one private host and
+HTTP port each. The shared Worker, public hostname, and MTS VPC Service must
+not be replaced or reconfigured during DII deployment.
+
+## Observed pre-cutover state (2026-12-15)
+
+The live Cloudflare configuration has not yet reached the target topology:
+
+- The DII VPC Service currently points to `172.22.0.10:8788` over
+  `metadusk-identity-vpc`; this is not the dedicated production EC2 origin.
+- The MTS VPC Service points to `172.21.0.5:8080` over
+  `metadusk-identity-vpc`.
+- `metadusk-identity-vpc` is healthy and has active connectors.
+- `metadusk-dii-production-vpc` is inactive and has no active connections.
+  Its current remote ingress configuration still contains the legacy
+  `dii-aws-oidc-prod.trademate.cfd` and
+  `dii-aws-oidc-token.trademate.cfd` hostname routes to
+  `10.82.7.98:8788`.
+
+Treat this as configuration drift, not a completed production cutover.
+Before enabling the dedicated production tunnel, remove the legacy public
+hostname ingress entries and retain only the catch-all `http_status:404`
+ingress rule; keep WARP routing disabled. Do not expose DII through a public
+tunnel hostname.
+
 ## Private backend connectivity
 
-The Worker uses Cloudflare Workers VPC Service bindings, not public backend URLs
-and not Worker-to-Worker service bindings:
+The Worker uses Cloudflare Workers VPC Service bindings, not public backend
+URLs and not Worker-to-Worker service bindings. Cloudflare Tunnel carries
+traffic from Cloudflare to the connector over its outbound encrypted
+connection. No service port is published publicly on the EC2 host and no
+backend public DNS name is required.
 
-- `DII_BACKEND` -> VPC Service `metadusk-dii-identity-api`, private host
-  `172.22.0.4:8788` over the dedicated Metadusk tunnel.
-- `MTS_BACKEND` -> VPC Service `metadusk-mts-verification-api`, private host
-  `172.21.0.2:8080` over the same dedicated Metadusk tunnel.
-
-The VPC Services are separately scoped to one private host and HTTP port each.
-The Worker sends HTTP requests through the VPC binding; Cloudflare Tunnel carries
-traffic from Cloudflare to the connector over its outbound encrypted connection.
-No service port is published on the EC2 host and no backend public DNS name is
-required. The DII and MTS Docker networks remain separate; the dedicated tunnel
-connector is the only network bridge between Cloudflare and those two API targets.
-
-The tunnel is named `metadusk-identity-vpc`. It is separate from all TradeMate
-tunnels and resources. Never attach this Worker to a TradeMate tunnel or database.
+The dedicated DII connector runs on the DII production host and connects only
+the DII API network. The existing `metadusk-identity-vpc` connector and MTS
+network remain unchanged. Do not bridge the DII and MTS Docker networks, and
+do not expose PostgreSQL, Mailpit, the MTS parser sidecar, or any other
+internal service through Workers VPC.
 
 ## Health behavior
 
@@ -46,48 +85,57 @@ tunnels and resources. Never attach this Worker to a TradeMate tunnel or databas
   guard remain authoritative for verification activation.
 
 Missing bindings or unavailable backends fail closed with HTTP 503. There is no
-fallback from one service to the other.
+fallback from one service to the other. Runtime readiness is not production
+qualification.
 
 ## Security behavior
 
 - DII and MTS requests use only their matching VPC Service binding.
-- Client-supplied `Forwarded`, `X-Forwarded-*`, and `X-Real-IP` values are removed;
-  the gateway sets trusted host/protocol metadata.
+- Client-supplied `Forwarded`, `X-Forwarded-*`, and `X-Real-IP` values are
+  removed; the gateway sets trusted host/protocol metadata.
 - Hop-by-hop headers, including headers nominated by `Connection`, are removed.
-- Internal redirects are rewritten to the public hostname and retain the `/mts`
-  prefix for MTS.
-- Authorization and session-cookie headers are forwarded. Responses are `no-store`.
-- The Worker does not bind to the MTS parser sidecar, database, or Mailpit.
-- No public backend URL, public inbound security-group rule, new paid AWS resource,
-  or TradeMate infrastructure is introduced.
+- Internal redirects are rewritten to the public hostname and retain the
+  `/mts` prefix for MTS.
+- Authorization and session-cookie headers are forwarded. Responses are
+  `no-store`.
+- No public backend URL, public inbound security-group rule, new paid AWS
+  resource, or TradeMate infrastructure is introduced.
 
-## Operations and release gates
+## DII production connector installation
 
-The Cloudflare tunnel connector must be running on the Metadusk non-production host
-and attached only to the DII API and MTS API networks. Do not expose PostgreSQL,
-Mailpit, the MTS parser sidecar, or any other internal service through Workers VPC.
-Preserve DII production startup controls and MTS's no-persistence verification
-release gate. Runtime readiness is not production qualification.
+The dedicated production tunnel credential is stored only in AWS Secrets
+Manager as `metadusk/dii/production/cloudflare-tunnel-token`. The dedicated
+DII EC2 runtime role may read only this tunnel-token secret. Never pass the
+token as a command-line argument, print it, or commit it.
+
+After the DII application passes its private origin health checks:
+
+1. Run `sudo bash deploy/scripts/install-cloudflare-tunnel-credential.sh`
+   from the DII release directory. It writes the token to
+   `/etc/cloudflared-dii/token` with restricted ownership and permissions.
+2. Install
+   `deploy/systemd/cloudflared-dii.service` as
+   `/etc/systemd/system/cloudflared-dii.service`.
+3. Run `sudo systemctl daemon-reload` and
+   `sudo systemctl enable --now cloudflared-dii.service`.
+4. Verify that the dedicated tunnel is healthy and the DII origin remains
+   private. Its remote ingress must contain only the catch-all 404 rule and
+   WARP routing must remain disabled.
+5. Update only the existing DII VPC Service to the target host and dedicated
+   tunnel listed above. Preserve the MTS VPC Service byte-for-byte.
+6. Verify DII health and OIDC discovery through the shared Worker, then verify
+   MTS health and representative MTS routes both before and after the DII-only
+   cutover. Roll back only the DII VPC Service if DII smoke tests fail.
+
+The SSM parameter
+`/metadusk/nonprod/cloudflare/metadusk-identity-vpc-token` belongs to the
+existing non-production/shared `metadusk-identity-vpc` connector. It is not
+the credential source for the dedicated DII production tunnel.
 
 ## Tests
 
 Run `node --test apps/identity-core/test/cloudflare-worker.test.mjs`.
-The tests cover independent routing, prefix stripping, no cross-service fallback,
-aggregate readiness, fixed origins, header sanitation, redirect rewriting and
-generic backend failure behavior. These are synthetic tests, not live deployment evidence.
-
-## Connector installation
-
-The dedicated connector is installed with the fixed AWS SSM Command document
-`Metadusk-Install-Cloudflare-VPC-Connector-Document`. Its only credential source is
-the Standard-tier SecureString parameter
-`/metadusk/nonprod/cloudflare/metadusk-identity-vpc-token`. The parameter must
-contain the token for tunnel `metadusk-identity-vpc`; the installer rejects the
-placeholder value. The EC2 role can read only this parameter and decrypt only its
-SSM KMS key. Never pass the token as a command-line argument, print it, or commit it.
-
-After the token is populated, run that fixed document against the existing
-Metadusk non-production host. It creates a restricted cloudflared container with
-`--token-file`, attaches it to the DII and MTS API networks, and publishes no
-host ports. Keep the existing TradeMate tunnel and the old DII Quick Tunnel
-separate; do not use either for this connection.
+The tests cover independent routing, prefix stripping, no cross-service
+fallback, aggregate readiness, fixed origins, header sanitation, redirect
+rewriting and generic backend failure behavior. These are synthetic tests,
+not live deployment evidence.
