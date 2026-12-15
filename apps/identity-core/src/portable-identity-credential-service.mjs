@@ -422,6 +422,15 @@ export function createPortableIdentityCredentialService({
       throw fail('Holder challenge was already consumed, expired or mismatched.',
         'PORTABLE_CHALLENGE_REPLAY');
     }
+    const counterMode = consumed.authenticatorCounterMode;
+    if (consumed.authenticatorCredentialBound !== true ||
+        consumed.authenticatorCounterAccepted !== true ||
+        !['monotonic', 'zero-counter'].includes(counterMode) ||
+        (proofResult.signCount > 0 && counterMode !== 'monotonic') ||
+        (proofResult.signCount === 0 && counterMode !== 'zero-counter')) {
+      throw fail('The authority did not attest atomic authenticator binding and counter enforcement.',
+        'PORTABLE_AUTHENTICATOR_COUNTER_UNVERIFIED');
+    }
     if (!validReceipt(consumed.auditReceipt)) {
       throw fail('Challenge consumption did not return its atomic audit receipt.',
         'PORTABLE_AUDIT_RECEIPT_INVALID');
