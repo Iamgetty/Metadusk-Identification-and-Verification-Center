@@ -218,20 +218,25 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
   }
 
   async function health(tenantId) {
-    const [table, backups, bucket, lock, versioning] = await Promise.all([
+    const [table, backups, bucket, lock, versioning, encryption] = await Promise.all([
       ddbClient.send(new commands.DescribeTableCommand({ TableName: env.DII_AUDIT_WITNESS_TABLE })),
       ddbClient.send(new commands.DescribeContinuousBackupsCommand({ TableName: env.DII_AUDIT_WITNESS_TABLE })),
       s3Client.send(new commands.HeadBucketCommand({ Bucket: env.DII_AUDIT_ARCHIVE_BUCKET })),
       s3Client.send(new commands.GetObjectLockConfigurationCommand({ Bucket: env.DII_AUDIT_ARCHIVE_BUCKET })),
       s3Client.send(new commands.GetBucketVersioningCommand({ Bucket: env.DII_AUDIT_ARCHIVE_BUCKET })),
+      s3Client.send(new commands.GetBucketEncryptionCommand({ Bucket: env.DII_AUDIT_ARCHIVE_BUCKET })),
     ]);
     const immutableArchive = lock.ObjectLockConfiguration?.ObjectLockEnabled === 'Enabled' &&
       lock.ObjectLockConfiguration?.Rule?.DefaultRetention?.Mode === 'COMPLIANCE' &&
+      lock.ObjectLockConfiguration?.Rule?.DefaultRetention?.Days === retentionDays &&
       versioning.Status === 'Enabled';
+    const encryptedArchive = encryption.ServerSideEncryptionConfiguration?.Rules?.some(rule =>
+      rule.ApplyServerSideEncryptionByDefault?.SSEAlgorithm === 'aws:kms' &&
+      rule.ApplyServerSideEncryptionByDefault?.KMSMasterKeyID === env.DII_AUDIT_ARCHIVE_KMS_KEY_ARN);
     const pointInTimeRecovery = backups.ContinuousBackupsDescription?.PointInTimeRecoveryDescription?.PointInTimeRecoveryStatus === 'ENABLED';
     const encryptedTable = table.Table?.SSEDescription?.Status === 'ENABLED';
     const ready = table.Table?.TableStatus === 'ACTIVE' && bucket.$metadata?.httpStatusCode === 200 &&
-      immutableArchive && pointInTimeRecovery && encryptedTable;
+      immutableArchive && encryptedArchive && pointInTimeRecovery && encryptedTable;
     return {
       status: ready ? 'ready' : 'degraded',
       tenantId,
@@ -239,6 +244,7 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
       tenantIsolation: true,
       durable: ready,
       immutableArchive,
+      encryptedArchive,
       pointInTimeRecovery,
       encryptedTable,
     };
@@ -372,6 +378,7 @@ async function getRuntime(env) {
       HeadObjectCommand: s3Sdk.HeadObjectCommand,
       GetObjectLockConfigurationCommand: s3Sdk.GetObjectLockConfigurationCommand,
       GetBucketVersioningCommand: s3Sdk.GetBucketVersioningCommand,
+      GetBucketEncryptionCommand: s3Sdk.GetBucketEncryptionCommand,
       PutObjectCommand: s3Sdk.PutObjectCommand,
       GetSecretValueCommand: secretsSdk.GetSecretValueCommand,
     },
