@@ -6,7 +6,7 @@
  * It owns durable status, one-time challenge consumption, recovery state,
  * revocation and audit receipts. DII owns credential signing and verification.
  */
-export const PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION = '1.1.0';
+export const PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION = '1.2.0';
 
 export const PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_OPERATIONS = Object.freeze([
   'healthCheck',
@@ -49,6 +49,9 @@ export const PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES = Object.freeze([
   'immediateRevocation',
   'crossInstanceConsistency',
   'recoverableHolderKeyBinding',
+  'authenticatorCredentialBinding',
+  'authenticatorCounterPolicy',
+  'atomicAuthenticatorCounterUpdate',
   'appendOnlyAuditReceipts',
   'verifiableAuditHistory',
   'privacyExport',
@@ -58,6 +61,36 @@ export const PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES = Object.freeze([
   'boundedStatusFreshness',
   'noDiiPersistentState',
 ]);
+
+
+/**
+ * Required semantics for consumeHolderChallenge():
+ * - Atomically bind the presented assertion to the registered credential ID
+ *   and registered public key, consume the single-use challenge, and update
+ *   authenticator counter state in one durable transaction.
+ * - When both the stored and presented signCount are non-zero, the new value
+ *   MUST be strictly greater than the stored value; otherwise reject.
+ * - A zero signCount means the authenticator does not provide a usable counter.
+ *   It is not evidence of monotonicity; use challenge single-use and signature
+ *   verification, and report counterMode="zero-counter".
+ * - A successful response MUST include authenticatorCredentialBound=true,
+ *   authenticatorCounterAccepted=true, and counterMode "monotonic" or
+ *   "zero-counter". Non-zero presented counters require "monotonic".
+ * - Challenge consumption and counter update must commit atomically. A failed
+ *   comparison must not consume the challenge or change stored counter state.
+ */
+export const PORTABLE_AUTHENTICATOR_COUNTER_POLICY = Object.freeze({
+  operation: 'consumeHolderChallenge',
+  credentialBinding: 'registered-credential-id-and-public-key',
+  nonZeroCounter: 'strictly-increasing-when-previous-and-presented-are-non-zero',
+  zeroCounter: 'unsupported-zero-counter; challenge-single-use-and-signature-only',
+  transaction: 'challenge-consumption-and-counter-update-atomic',
+  successFields: Object.freeze([
+    'authenticatorCredentialBound',
+    'authenticatorCounterAccepted',
+    'authenticatorCounterMode',
+  ]),
+});
 
 const fail = (message, code = 'PORTABLE_CREDENTIAL_AUTHORITY_INVALID') =>
   Object.assign(new TypeError(message), { code });
