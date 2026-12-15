@@ -48,12 +48,12 @@ function checkpoint(overrides = {}) {
   value.signature = sign(null, Buffer.from(payload), keyPair.privateKey).toString('base64url');
   return value;
 }
-function fixture({ conditionalFailure = false } = {}) {
+function fixture({ conditionalFailure = false, existingCheckpoint = null } = {}) {
   const calls = [];
   const cmd = commands();
   const docClient = { async send(command) {
     calls.push(command);
-    if (command.name === 'GetCommand') return { Item: null };
+    if (command.name === 'GetCommand') return { Item: existingCheckpoint ? { checkpoint: existingCheckpoint } : null };
     if (command.name === 'UpdateCommand') {
       if (conditionalFailure) throw Object.assign(new Error('conditional'), { name: 'ConditionalCheckFailedException' });
       return {};
@@ -95,7 +95,7 @@ test('health reports ready only when DynamoDB and the locked archive bucket are 
 test('advances a signed bootstrap checkpoint with archive-before-CAS ordering', async () => {
   const f = fixture();
   const response = await f.run(event('advance', {
-    expectedTreeSize: 0, expectedRootHash: null, checkpoint: checkpoint(),
+    expectedTreeSize: 0, expectedRootHash: null, consistencyPath: [], checkpoint: checkpoint(),
   }));
   assert.equal(response.statusCode, 200);
   assert.deepEqual((await body(response)).result, {
@@ -112,7 +112,7 @@ test('rejects an invalid checkpoint signature before archiving or advancing', as
   const f = fixture();
   const bad = { ...checkpoint(), signature: 'A'.repeat(86) };
   const response = await f.run(event('advance', {
-    expectedTreeSize: 0, expectedRootHash: null, checkpoint: bad,
+    expectedTreeSize: 0, expectedRootHash: null, consistencyPath: [], checkpoint: bad,
   }));
   assert.equal(response.statusCode, 200);
   assert.deepEqual((await body(response)).result, { advanced: false });
@@ -123,7 +123,7 @@ test('rejects an invalid checkpoint signature before archiving or advancing', as
 test('conditional checkpoint race returns advanced false without overwriting the witness', async () => {
   const f = fixture({ conditionalFailure: true });
   const response = await f.run(event('advance', {
-    expectedTreeSize: 0, expectedRootHash: null, checkpoint: checkpoint(),
+    expectedTreeSize: 0, expectedRootHash: null, consistencyPath: [], checkpoint: checkpoint(),
   }));
   assert.equal(response.statusCode, 200);
   assert.deepEqual((await body(response)).result, { advanced: false });
@@ -135,7 +135,7 @@ test('rejects unauthorized callers and cross-tenant checkpoints', async () => {
   assert.equal(unauthorized.statusCode, 401);
   const crossTenant = await f.run(event('advance', {
     expectedTreeSize: 0, expectedRootHash: null,
-    checkpoint: checkpoint({ tenantId: 'another-tenant' }),
+    consistencyPath: [], checkpoint: checkpoint({ tenantId: 'another-tenant' }),
   }));
   assert.equal(crossTenant.statusCode, 200);
   assert.deepEqual((await body(crossTenant)).result, { advanced: false });
@@ -164,4 +164,36 @@ test('AWS API is an explicit DII-only HTTP API stage', () => {
   assert.match(template, /ApiId: !Ref WitnessApi/);
   assert.match(template, /StageName: prod/);
   assert.match(template, /AuditRetentionDays:/);
+});
+
+test('rejects a checkpoint fork or malformed consistency path before archive write', async () => {
+  const existing = checkpoint();
+  const f = fixture({ existingCheckpoint: existing });
+  const next = checkpoint({ treeSize: 2, rootHash: 'b'.repeat(64) });
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 1,
+    expectedRootHash: existing.rootHash,
+    consistencyPath: ['not-a-merkle-hash'],
+    checkpoint: next,
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, { advanced: false });
+  assert.equal(f.calls.some(x => x.name === 'PutObjectCommand'), false);
+  assert.equal(f.calls.some(x => x.name === 'UpdateCommand'), false);
+});
+
+test('treats an already witnessed identical checkpoint as an idempotent success', async () => {
+  const existing = checkpoint();
+  const f = fixture({ existingCheckpoint: existing });
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 1,
+    expectedRootHash: existing.rootHash,
+    consistencyPath: [],
+    checkpoint: existing,
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, {
+    advanced: true, treeSize: existing.treeSize, rootHash: existing.rootHash,
+  });
+  assert.equal(f.calls.some(x => x.name === 'PutObjectCommand'), false);
 });
