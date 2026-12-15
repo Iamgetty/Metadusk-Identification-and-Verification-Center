@@ -4,6 +4,7 @@ import {
   PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION,
   PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_OPERATIONS,
   PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES,
+  PORTABLE_AUTHENTICATOR_COUNTER_POLICY,
   assertPortableIdentityCredentialAuthority,
 } from '../src/portable-identity-credential-authority-contract.mjs';
 
@@ -49,4 +50,14 @@ test('guarantee declarations are not treated as evidence by themselves', () => {
   // Contract validation only checks the shape. Live concurrency, restart,
   // recovery, revocation and audit qualification remain separate gates.
   assert.equal(assertPortableIdentityCredentialAuthority(value), value);
+});
+
+test('publishes atomic WebAuthn credential-binding and authenticator-counter semantics', () => {
+  assert.equal(PORTABLE_AUTHENTICATOR_COUNTER_POLICY.operation, 'consumeHolderChallenge');
+  assert.equal(PORTABLE_AUTHENTICATOR_COUNTER_POLICY.transaction,
+    'challenge-consumption-and-counter-update-atomic');
+  assert.ok(PORTABLE_AUTHENTICATOR_COUNTER_POLICY.successFields.includes('authenticatorCounterMode'));
+  assert.ok(PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES.includes('authenticatorCredentialBinding'));
+  assert.ok(PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES.includes('authenticatorCounterPolicy'));
+  assert.ok(PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES.includes('atomicAuthenticatorCounterUpdate'));
 });
