@@ -23,7 +23,7 @@ const env = {
 function commands() {
   return Object.fromEntries([
     'GetCommand','UpdateCommand','DescribeTableCommand','HeadBucketCommand',
-    'GetObjectLockConfigurationCommand','GetBucketVersioningCommand','PutObjectCommand','GetSecretValueCommand',
+    'HeadObjectCommand','GetObjectLockConfigurationCommand','GetBucketVersioningCommand','PutObjectCommand','GetSecretValueCommand',
   ].map(name => [name, class { constructor(input) { this.name = name; this.input = input; } }]));
 }
 function event(operation, body = {}, authorization = 'Bearer ' + token, stage = undefined) {
@@ -81,6 +81,15 @@ function fixture({ conditionalFailure = false, existingCheckpoint = null } = {})
   const s3Client = { async send(command) {
     calls.push(command);
     if (command.name === 'HeadBucketCommand') return { $metadata: { httpStatusCode: 200 } };
+    if (command.name === 'HeadObjectCommand') return {
+      ObjectLockMode: 'COMPLIANCE',
+      ObjectLockRetainUntilDate: new Date(Date.now() + 86400_000),
+      Metadata: {
+        tenant: existingCheckpoint?.tenantId ?? tenantId,
+        treesize: String(existingCheckpoint?.treeSize ?? 1),
+        roothash: existingCheckpoint?.rootHash ?? 'a'.repeat(64),
+      },
+    };
     if (command.name === 'GetObjectLockConfigurationCommand') return {
       ObjectLockConfiguration: { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE' } } },
     };
