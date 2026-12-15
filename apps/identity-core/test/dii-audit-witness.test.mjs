@@ -35,7 +35,7 @@ function event(operation, body = {}, authorization = 'Bearer ' + token) {
     isBase64Encoded: false,
   };
 }
-function checkpoint(overrides = {}) {
+function checkpoint(overrides = {}, signatureFormat = 'raw') {
   const value = {
     version: 1, keyId: 'dii-audit-test-key', tenantId, treeSize: 1,
     rootHash: 'a'.repeat(64), issuedAt: Math.floor(Date.now() / 1000),
@@ -45,7 +45,13 @@ function checkpoint(overrides = {}) {
     value.version, value.keyId, value.tenantId, value.treeSize,
     value.rootHash, value.issuedAt,
   ]);
-  value.signature = sign(null, Buffer.from(payload), keyPair.privateKey).toString('base64url');
+  const header = Buffer.from(JSON.stringify({ alg: 'EdDSA', typ: 'JWT', kid: value.keyId })).toString('base64url');
+  const claims = Buffer.from(JSON.stringify({
+    version: value.version, keyId: value.keyId, tenantId: value.tenantId,
+    treeSize: value.treeSize, rootHash: value.rootHash, issuedAt: value.issuedAt,
+  })).toString('base64url');
+  const signingInput = signatureFormat === 'jws' ? header + '.' + claims : payload;
+  value.signature = sign(null, Buffer.from(signingInput), keyPair.privateKey).toString('base64url');
   return value;
 }
 function merkleLeaf(receiptId, sequence, eventDigest, createdAt) {
@@ -231,4 +237,17 @@ test('accepts a valid append-only extension from the independently witnessed roo
   });
   assert.ok(f.calls.some(x => x.name === 'PutObjectCommand'));
   assert.ok(f.calls.some(x => x.name === 'UpdateCommand'));
+});
+
+test('accepts JWS signatures from the dedicated DII signer', async () => {
+  const f = fixture();
+  const signed = checkpoint({}, 'jws');
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 0, expectedRootHash: null,
+    consistencyPath: [], checkpoint: signed,
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, {
+    advanced: true, treeSize: 1, rootHash: signed.rootHash,
+  });
 });
