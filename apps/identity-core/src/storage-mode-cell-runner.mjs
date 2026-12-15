@@ -44,10 +44,15 @@ export async function runDiiStorageModeCell({
       !DII_IDENTITY_AUTHORITIES.includes(identityAuthority)) {
     throw new TypeError('A supported storage mode and identity authority are required.');
   }
-  if (!isRecord(runners) || !Array.isArray(requiredRunnerIds) ||
-      requiredRunnerIds.length === 0 ||
-      new Set(requiredRunnerIds).size !== requiredRunnerIds.length ||
-      requiredRunnerIds.some(id => !DII_STORAGE_MODE_RUNNER_IDS.includes(id))) {
+  const effectiveRunnerIds = requiredRunnerIds ?? [
+    ...DII_STORAGE_MODE_RUNNER_IDS,
+    ...(storageMode === 'standalone' && identityAuthority === 'first-party'
+      ? ['portable-identity'] : []),
+  ];
+  if (!isRecord(runners) || !Array.isArray(effectiveRunnerIds) ||
+      effectiveRunnerIds.length === 0 ||
+      new Set(effectiveRunnerIds).size !== effectiveRunnerIds.length ||
+      effectiveRunnerIds.some(id => ![...DII_STORAGE_MODE_RUNNER_IDS, 'portable-identity'].includes(id))) {
     throw new TypeError('A valid runner registry and unique required runner IDs are required.');
   }
 
@@ -56,7 +61,7 @@ export async function runDiiStorageModeCell({
   const executionErrors = [];
   const seenRunIds = new Set();
 
-  for (const runnerId of requiredRunnerIds) {
+  for (const runnerId of effectiveRunnerIds) {
     const runner = runners[runnerId];
     if (typeof runner !== 'function') {
       executionErrors.push('runner-not-configured:' + runnerId);
@@ -85,7 +90,7 @@ export async function runDiiStorageModeCell({
     sourceReports.push({ runnerId, report });
   }
 
-  const normalized = normalizeDiiRunnerEvidence(sourceReports);
+  const normalized = normalizeDiiRunnerEvidence(sourceReports, { storageMode, identityAuthority });
   const checks = normalized.checks.map(check => Object.freeze({
     id: check.id,
     passed: check.passed === true,
