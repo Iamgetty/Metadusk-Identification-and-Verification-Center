@@ -22,6 +22,7 @@ function fixture() {
   const pair = generateKeyPairSync('ed25519');
   const leaves = ['a', 'b', 'c'].map(value => hashLeaf(Buffer.from(value)));
   return {
+    pair,
     publicKey: pair.publicKey,
     oldOne: checkpoint(pair, 1, leaves[0]),
     newTwo: checkpoint(pair, 2, hashNode(leaves[0], leaves[1])),
