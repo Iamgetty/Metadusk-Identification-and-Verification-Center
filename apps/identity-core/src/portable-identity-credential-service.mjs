@@ -262,6 +262,7 @@ export function createPortableIdentityCredentialService({
     const holderJwk = publicHolderJwk(holderPublicJwk);
     const proofing = await verifyProofing({ tenantId, proofingReference });
     const credentialId = stableUuid('dii-portable-credential:' + tenantId + ':' + idempotencyKey);
+    let registeredRecord = null;
     try {
       const record = await authority.registerCredential({
         tenantId,
@@ -280,11 +281,39 @@ export function createPortableIdentityCredentialService({
         throw fail('Credential authority returned an invalid registration result.',
           'PORTABLE_CREDENTIAL_REGISTRATION_INVALID');
       }
-      const credential = await signCredential({
-        tenantId, subject: proofing.subject, credentialId, holderJwk,
-        proofingReference, assuranceLevel: proofing.assuranceLevel,
-        verifiedAt: proofing.verifiedAt, statusVersion: record.statusVersion,
-      });
+      registeredRecord = record;
+      let credential;
+      try {
+        credential = await signCredential({
+          tenantId, subject: proofing.subject, credentialId, holderJwk,
+          proofingReference, assuranceLevel: proofing.assuranceLevel,
+          verifiedAt: proofing.verifiedAt, statusVersion: record.statusVersion,
+        });
+      } catch {
+        let revoked = false;
+        try {
+          const abort = await authority.revokeCredential({
+            tenantId,
+            credentialId,
+            reason: 'issuer-signing-failed',
+            expectedStatusVersion: record.statusVersion,
+            idempotencyKey: 'issue-abort:' + idempotencyKey,
+          });
+          revoked = abort?.status === 'revoked' &&
+            abort.previousStatusVersion === record.statusVersion &&
+            abort.sessionsRevoked === true &&
+            Number.isInteger(abort.statusVersion) && abort.statusVersion > record.statusVersion &&
+            validReceipt(abort.auditReceipt);
+        } catch {
+          revoked = false;
+        }
+        throw fail(
+          revoked
+            ? 'Credential signing failed; the newly registered credential was revoked.'
+            : 'Credential signing failed and the registered credential could not be safely revoked.',
+          revoked ? 'PORTABLE_CREDENTIAL_ISSUANCE_FAILED' : 'PORTABLE_CREDENTIAL_ISSUANCE_ORPHANED',
+        );
+      }
       return Object.freeze({
         credential,
         credentialId,
