@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { computePersonaWorkflowCountryApprovalConfigDigest, computeSmileIdPartnerApprovalConfigDigest, loadAsyncProviderRuntimeFromEnv, loadPersonaWorkflowAdaptersFromEnv, loadPersonaWorkflowSecretsFromEnv, assertPersonaWorkflowTriggerFields } from './async-provider-runtime.js';
+import { assertPersonaWorkflowCountryCohortQualified, computePersonaWorkflowCountryApprovalConfigDigest, computeSmileIdPartnerApprovalConfigDigest, loadAsyncProviderRuntimeFromEnv, loadPersonaWorkflowAdaptersFromEnv, loadPersonaWorkflowSecretsFromEnv, assertPersonaWorkflowTriggerFields } from './async-provider-runtime.js';
 import { loadVerificationRuntimeFromEnv } from './runtime-config.js';
 
 const sandbox = { partnerId: 'partner-test', apiKey: 'sandbox-test-secret', environment: 'sandbox' as const };
@@ -355,6 +355,87 @@ test('enables Persona only when all eight country mappings have current evidence
     assert.ok(adapters.every(adapter => adapter.status === 'enabled'));
     assert.ok(adapters.every(adapter => adapter.productIds.includes('kyc')));
   });
+});
+
+test('requires every country/product/assurance route to resolve to its own Persona adapter', () => {
+  const adapters = loadPersonaWorkflowAdaptersFromEnv(
+    (() => {
+      let result: NodeJS.ProcessEnv = {};
+      withPersonaConfig(PERSONA_COUNTRIES.map(approvedPersonaCountryConfiguration), env => { result = env; });
+      return result;
+    })(),
+    PERSONA_API_KEY,
+    PERSONA_TEMPLATE,
+    PERSONA_NOW,
+  );
+  const coverage = {
+    version: 'persona-cohort-test-v1',
+    entries: PERSONA_COUNTRIES.map(countryCode => ({
+      countryCode,
+      productId: 'kyc',
+      status: 'live' as const,
+      supportedSubjectTypes: ['person' as const],
+      assuranceLevels: ['standard'],
+      approvedAdapterKeys: ['persona-workflow-' + countryCode.toLowerCase()],
+      policyVersion: 'persona-cohort-v1',
+      effectiveFrom: '2026-12-15T00:00:00.000Z',
+      reviewedAt: '2026-12-15T11:00:00.000Z',
+      approvals: { legal: true, providerContract: true, security: true, operations: true, privacyAndTransfer: true },
+    })),
+  };
+  assert.doesNotThrow(() => assertPersonaWorkflowCountryCohortQualified(
+    coverage, adapters, new Date(PERSONA_NOW),
+  ));
+});
+
+test('rejects partial, stale or non-Persona country coverage for the enabled cohort', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'mts-persona-cohort-coverage-'));
+  const path = join(directory, 'persona-workflow.json');
+  const config = {
+    environment: 'sandbox',
+    enabled: true,
+    countries: PERSONA_COUNTRIES.map(approvedPersonaCountryConfiguration),
+  };
+  try {
+    writeFileSync(path, JSON.stringify(config), { mode: 0o600 });
+    chmodSync(path, 0o600);
+    const adapters = loadPersonaWorkflowAdaptersFromEnv({
+      METADUSK_PERSONA_WORKFLOW_CONFIG_FILE: path,
+      METADUSK_PERSONA_WORKFLOW_ENABLED: 'true',
+    }, PERSONA_API_KEY, PERSONA_TEMPLATE, PERSONA_NOW);
+    const complete = PERSONA_COUNTRIES.map(countryCode => ({
+      countryCode,
+      productId: 'kyc',
+      status: 'live' as const,
+      supportedSubjectTypes: ['person' as const],
+      assuranceLevels: ['standard'],
+      approvedAdapterKeys: ['persona-workflow-' + countryCode.toLowerCase()],
+      policyVersion: 'persona-cohort-v1',
+      effectiveFrom: '2026-12-15T00:00:00.000Z',
+      reviewedAt: '2026-12-15T11:00:00.000Z',
+      approvals: { legal: true, providerContract: true, security: true, operations: true, privacyAndTransfer: true },
+    }));
+    assert.throws(() => assertPersonaWorkflowCountryCohortQualified(
+      { version: 'test-v1', entries: complete.slice(0, 7) }, adapters, new Date(PERSONA_NOW),
+    ));
+    assert.throws(() => assertPersonaWorkflowCountryCohortQualified(
+      { version: 'test-v1', entries: complete.map((entry, index) => index === 3
+        ? { ...entry, approvedAdapterKeys: ['persona-workflow-ng'] } : entry) },
+      adapters, new Date(PERSONA_NOW),
+    ));
+    assert.throws(() => assertPersonaWorkflowCountryCohortQualified(
+      { version: 'test-v1', entries: complete.map((entry, index) => index === 4
+        ? { ...entry, status: 'planned' as const } : entry) },
+      adapters, new Date(PERSONA_NOW),
+    ));
+    assert.throws(() => assertPersonaWorkflowCountryCohortQualified(
+      { version: 'test-v1', entries: complete.map((entry, index) => index === 5
+        ? { ...entry, approvals: { ...entry.approvals, privacyAndTransfer: false } } : entry) },
+      adapters, new Date(PERSONA_NOW),
+    ));
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
 });
 
 test('rejects Persona partner evidence when a country mapping or product scope changes after approval', () => {

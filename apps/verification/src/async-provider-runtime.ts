@@ -6,7 +6,7 @@ import { createSmileIdWebApiAdapter } from './smile-id-webapi-adapter.js';
 import type { RuntimeProviderAdapter } from './provider-runtime-registry.js';
 import { resolveTenantCallbackTarget, type TenantCallbackRegistry, type TenantCallbackRegistration } from './tenant-callback-configuration.js';
 import { GOVERNMENT_ID_CLASSES, type VerificationKind, type VerificationEvidenceType } from './contracts.js';
-import type { AfricanCountryCode } from './country-coverage.js';
+import { resolveCountryCoverage, type AfricanCountryCode, type CountryCoverageRegistry } from './country-coverage.js';
 import { MTS_INITIAL_LAUNCH_COUNTRIES } from './mts-launch-countries.js';
 import { createPersonaInquiryPollClient } from './persona-inquiry-poll-client.js';
 import { createPersonaWorkflowAdapter, type PersonaWorkflowCountryFieldMapping } from './persona-workflow-adapter.js';
@@ -278,6 +278,65 @@ export function computePersonaWorkflowCountryApprovalConfigDigest(
     assuranceLevels: [...configuration.assuranceLevels].sort(),
   };
   return createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex');
+}
+
+/**
+ * Prevents a partial country/product rollout. When Persona is enabled, every
+ * country in the agreed MTS cohort must resolve to its own Persona adapter
+ * through a current, fully approved live coverage record.
+ */
+export function assertPersonaWorkflowCountryCohortQualified(
+  registry: CountryCoverageRegistry,
+  adapters: readonly RuntimeProviderAdapter[],
+  now: Date = new Date(),
+): void {
+  const expectedCountries = MTS_INITIAL_LAUNCH_COUNTRIES.map(({ code }) => code);
+  const personaAdapters = adapters.filter(adapter => adapter.adapterKey.startsWith('persona-workflow-'));
+  if (!Number.isFinite(now.getTime()) ||
+      personaAdapters.length !== expectedCountries.length ||
+      adapters.some(adapter => adapter.adapterKey.startsWith('persona-workflow-') &&
+        adapter.status !== 'enabled')) {
+    throw new Error('Persona eight-country launch cohort is not fully qualified.');
+  }
+
+  const products = [...(personaAdapters[0]?.productIds ?? [])].sort();
+  const assuranceLevels = [...(personaAdapters[0]?.assuranceLevels ?? [])].sort();
+  if (products.length !== 1 || products[0] !== 'kyc' ||
+      assuranceLevels.length < 1 ||
+      personaAdapters.some(adapter =>
+        [...adapter.productIds].sort().join('|') !== products.join('|') ||
+        [...adapter.assuranceLevels].sort().join('|') !== assuranceLevels.join('|'))) {
+    throw new Error('Persona eight-country launch cohort must share one KYC product and assurance scope.');
+  }
+
+  for (const countryCode of expectedCountries) {
+    const expectedAdapterKey = 'persona-workflow-' + countryCode.toLowerCase();
+    const personaAdapter = personaAdapters.find(adapter => adapter.adapterKey === expectedAdapterKey);
+    if (!personaAdapter || personaAdapter.status !== 'enabled' ||
+        personaAdapter.countryCodes.length !== 1 ||
+        personaAdapter.countryCodes[0] !== countryCode ||
+        !personaAdapter.capabilities.countryCodes.includes(countryCode) ||
+        !personaAdapter.capabilities.verificationKinds.includes('government_id')) {
+      throw new Error('Persona eight-country launch cohort is not fully qualified.');
+    }
+    for (const assuranceLevel of assuranceLevels) {
+      try {
+        const resolved = resolveCountryCoverage(registry, adapters, {
+          countryCode,
+          productId: 'kyc',
+          subjectType: 'person',
+          assuranceLevel,
+          verificationKind: 'government_id',
+          now,
+        });
+        if (resolved.adapter.adapterKey !== expectedAdapterKey) {
+          throw new Error('The approved Persona adapter does not match the country route.');
+        }
+      } catch {
+        throw new Error('Persona eight-country launch cohort is not fully qualified.');
+      }
+    }
+  }
 }
 
 function hasCurrentPersonaPartnerApproval(
