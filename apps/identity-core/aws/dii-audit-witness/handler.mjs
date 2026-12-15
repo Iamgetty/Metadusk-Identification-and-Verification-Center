@@ -297,7 +297,10 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
   return async event => {
     if (!await authorized(event)) return response(401, { ok: false, error: 'unauthorized' });
     const method = event.requestContext?.http?.method ?? event.httpMethod ?? '';
-    const path = event.rawPath ?? event.path ?? '';
+    const rawPath = event.rawPath ?? event.path ?? '';
+    const stage = event.requestContext?.stage;
+    const path = typeof stage === 'string' && stage !== '$default' &&
+      rawPath.startsWith('/' + stage + '/') ? rawPath.slice(stage.length + 1) : rawPath;
     if (method !== 'POST' || !path.startsWith('/v1/dii/audit-witness/')) {
       return response(404, { ok: false, error: 'not_found' });
     }
