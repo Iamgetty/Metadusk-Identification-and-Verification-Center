@@ -521,6 +521,9 @@ export class DiiTenantState extends DurableObject {
   }
 
   _revokeSubjectSessions(subject) {
+    const identityRecord = this._get('oidc-identity', subject);
+    const identityIds = new Set([subject, identityRecord?.identityId, identityRecord?.id]
+      .filter(value => typeof value === 'string' && value.length > 0));
     for (const kind of ['oidc-session', 'oauth-state', 'authorization-code', 'issued-token']) {
       const rows = this.ctx.storage.sql.exec(
         'SELECT record_key FROM state_records WHERE kind = ?', kind,
@@ -528,8 +531,9 @@ export class DiiTenantState extends DurableObject {
       for (const row of rows) {
         const value = this._get(kind, row.record_key);
         const identity = value?.identity;
-        const matches = value?.subject === subject || value?.identityId === subject ||
-          identity?.subject === subject || identity?.sub === subject || value?.sub === subject;
+        const matches = value?.subject === subject || identityIds.has(value?.identityId) ||
+          identityIds.has(identity?.subject) || identityIds.has(identity?.sub) ||
+          identityIds.has(value?.sub);
         if (!matches) continue;
         if (kind === 'issued-token') {
           this._put('revoked-token', row.record_key, {
@@ -560,13 +564,16 @@ export class DiiTenantState extends DurableObject {
   }
 
   _deleteSubjectOidcIdentity(subject) {
+    const identityRecord = this._get('oidc-identity', subject);
+    const identityIds = new Set([subject, identityRecord?.identityId, identityRecord?.id]
+      .filter(value => typeof value === 'string' && value.length > 0));
     this._delete('oidc-identity', subject);
     const rows = this.ctx.storage.sql.exec(
       'SELECT record_key, value_json FROM state_records WHERE kind = ?', 'consent',
     ).toArray();
     for (const row of rows) {
       const consent = parse(row.value_json);
-      if (consent?.identityId === subject) this._delete('consent', row.record_key);
+      if (identityIds.has(consent?.identityId)) this._delete('consent', row.record_key);
     }
   }
 }
