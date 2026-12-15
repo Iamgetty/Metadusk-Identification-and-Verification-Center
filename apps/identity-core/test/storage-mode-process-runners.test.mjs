@@ -63,9 +63,9 @@ test('child runners do not inherit unrelated parent secrets and reject inherited
   try {
     await mkdir(join(cwd, 'scripts'));
     const report = { runId: randomUUID(), passed: true, checks: [] };
-    await writeFile(join(cwd, 'scripts', 'run-customer-identity-provider-conformance.mjs'),
-      'process.stdout.write(JSON.stringify({ ...' + JSON.stringify(report) +
-      ', leakedSecret: process.env.DII_UNRELATED_PRODUCTION_SECRET ?? null }) + "\\n");\\n');
+    const childSource = 'process.stdout.write(JSON.stringify({ ...' + JSON.stringify(report) +
+      ', leakedSecret: process.env.DII_UNRELATED_PRODUCTION_SECRET ?? null }) + ' + JSON.stringify('\\n') + ');';
+    await writeFile(join(cwd, 'scripts', 'run-customer-identity-provider-conformance.mjs'), childSource);
     process.env.NODE_ENV = 'test';
     process.env.DII_UNRELATED_PRODUCTION_SECRET = 'must-not-cross-process-boundary';
     const runners = createDiiProcessBackedRunners({
