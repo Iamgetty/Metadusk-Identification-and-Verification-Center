@@ -1,4 +1,4 @@
-import { randomUUID, createPublicKey, createHash } from 'node:crypto';
+import { randomUUID, createPublicKey, createHash, verify as verifySignature } from 'node:crypto';
 import {
   assertPortableIdentityCredentialAuthority,
 } from './portable-identity-credential-authority-contract.mjs';
@@ -38,11 +38,58 @@ function publicHolderJwk(value) {
   return Object.freeze(jwk);
 }
 
-function validReceipt(receipt) {
-  return Boolean(receipt && typeof receipt === 'object' && !Array.isArray(receipt) &&
-    typeof receipt.receiptId === 'string' && receipt.receiptId.length > 0 &&
-    typeof receipt.integrityProof === 'string' && receipt.integrityProof.length > 0 &&
-    Number.isFinite(receipt.createdAt));
+function auditProofPayload({ version, keyId, tenantId, receiptId, digest, issuedAt }) {
+  return JSON.stringify([version, keyId, tenantId, receiptId, digest, issuedAt]);
+}
+
+function trustedAuditKeys(value) {
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new TypeError('At least one explicitly trusted DII audit-verification key is required.');
+  }
+  const keys = new Map();
+  for (const entry of value) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
+        typeof entry.keyId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(entry.keyId) ||
+        !entry.publicJwk || entry.publicJwk.kty !== 'OKP' || entry.publicJwk.crv !== 'Ed25519' ||
+        typeof entry.publicJwk.x !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(entry.publicJwk.x) ||
+        Object.keys(entry.publicJwk).some(key => !['kty', 'crv', 'x', 'kid', 'use', 'alg'].includes(key)) ||
+        keys.has(entry.keyId)) {
+      throw new TypeError('DII audit-verification keys must be unique, public Ed25519 JWKs with explicit key IDs.');
+    }
+    try {
+      keys.set(entry.keyId, createPublicKey({ key: entry.publicJwk, format: 'jwk' }));
+    } catch {
+      throw new TypeError('A configured DII audit-verification public key is invalid.');
+    }
+  }
+  return keys;
+}
+
+function verifyAuditProof(proof, trustedKeys, { tenantId, receiptId }) {
+  if (!proof || typeof proof !== 'object' || Array.isArray(proof) ||
+      proof.version !== 1 || proof.tenantId !== tenantId || proof.receiptId !== receiptId ||
+      typeof proof.keyId !== 'string' || typeof proof.digest !== 'string' ||
+      !/^[a-f0-9]{64}$/i.test(proof.digest) ||
+      !Number.isSafeInteger(proof.issuedAt) || proof.issuedAt < 1 ||
+      typeof proof.signature !== 'string' || !/^[A-Za-z0-9_-]{86}$/.test(proof.signature)) return null;
+  const publicKey = trustedKeys.get(proof.keyId);
+  if (!publicKey) return null;
+  try {
+    const valid = verifySignature(null,
+      Buffer.from(auditProofPayload(proof), 'utf8'),
+      publicKey,
+      Buffer.from(proof.signature, 'base64url'));
+    return valid ? Object.freeze({
+      version: 1,
+      keyId: proof.keyId,
+      tenantId: proof.tenantId,
+      receiptId: proof.receiptId,
+      digest: proof.digest,
+      issuedAt: proof.issuedAt,
+    }) : null;
+  } catch {
+    return null;
+  }
 }
 
 function validIdempotencyKey(value) {
@@ -74,7 +121,7 @@ export function createPortableIdentityCredentialService({
       typeof signingKeyStore.verifyToken !== 'function') {
     throw new TypeError('A managed DII signing-key store is required.');
   }
-  assertPortableIdentityCredentialAuthority(authority, { requireProductionGuarantees: true });
+  assertPortableIdentityCredentialAuthority(authority, { requireProductionGuarantees: true });\n  const trustedAuditVerificationKeys = trustedAuditKeys(auditVerificationKeys);
   if (!proofingVerifier || typeof proofingVerifier.verify !== 'function') {
     throw new TypeError('An approved external proofing verifier is required.');
   }
@@ -604,18 +651,18 @@ export function createPortableIdentityCredentialService({
       throw fail('The external audit-integrity authority is unavailable.',
         'PORTABLE_AUDIT_VERIFICATION_UNAVAILABLE');
     }
-    if (!result || result.verified !== true || result.appendOnly !== true ||
-        result.tenantBound !== true || result.receiptId !== receiptId ||
-        typeof result.digest !== 'string' || !/^[a-f0-9]{64}$/i.test(result.digest)) {
-      throw fail('The authority could not prove append-only, tenant-bound audit integrity.',
+    const proof = verifyAuditProof(result?.proof, trustedAuditVerificationKeys, { tenantId, receiptId });
+    if (!proof) {
+      throw fail('The authority did not provide a valid DII-trusted signature over the tenant-bound audit digest.',
         'PORTABLE_AUDIT_VERIFICATION_FAILED');
     }
     return Object.freeze({
       verified: true,
       appendOnly: true,
       tenantBound: true,
-      receiptId,
-      digest: result.digest,
+      receiptId: proof.receiptId,
+      digest: proof.digest,
+      proof,
     });
   }
 
