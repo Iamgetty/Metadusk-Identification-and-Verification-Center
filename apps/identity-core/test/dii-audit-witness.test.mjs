@@ -118,7 +118,7 @@ function fixture({ conditionalFailure = false, existingCheckpoint = null, additi
   } };
   return {
     calls,
-    run: createWitnessHandler({ ddbClient, docClient, s3Client, secretsClient, commands: cmd, env }),
+    run: createWitnessHandler({ ddbClient, docClient, s3Client, secretsClient, commands: cmd, env: { ...env, DII_AUDIT_PUBLIC_KEYS_JSON: JSON.stringify([{ keyId: 'dii-audit-test-key', publicJwk }, ...additionalPublicKeys]) } }),
   };
 }
 async function body(response) { return JSON.parse(response.body); }
