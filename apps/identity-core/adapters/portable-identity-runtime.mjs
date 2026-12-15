@@ -21,6 +21,15 @@ export async function createPortableIdentityRuntime({
       !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(tenantId)) {
     throw new TypeError('A valid DII tenant identifier is required.');
   }
+  let auditVerificationKeys;
+  try {
+    auditVerificationKeys = JSON.parse(env.IDENTITY_PORTABLE_AUDIT_VERIFICATION_KEYS_JSON ?? 'null');
+  } catch {
+    throw new TypeError('IDENTITY_PORTABLE_AUDIT_VERIFICATION_KEYS_JSON must contain valid JSON.');
+  }
+  if (!Array.isArray(auditVerificationKeys) || auditVerificationKeys.length === 0) {
+    throw new TypeError('A DII-owned trusted audit-verification public-key set is required.');
+  }
   const authority = createHttpPortableIdentityCredentialAuthority({ env, fetchImpl });
   const ready = await authority.healthCheck({ tenantId });
   if (ready !== true) {
