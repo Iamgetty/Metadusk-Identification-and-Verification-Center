@@ -26,7 +26,7 @@ function fixture(overrides = {}) {
     return { version: 1, keyId, tenantId: proofTenantId, receiptId, digest, issuedAt,
       signature: sign(null, Buffer.from(payload, 'utf8'), auditKeyPair.privateKey).toString('base64url') };
   };
-  const signingKeyStore = new Ed25519SigningKeyStore();
+  const signingKeyStore = overrides.signingKeyStore ?? new Ed25519SigningKeyStore();
   const state = {
     status: 'active',
     statusVersion: 1,
@@ -241,6 +241,33 @@ test('issues a signed portable holder-bound credential without storing private k
   assert.equal(Object.hasOwn(fx.state.registered[0].holderPublicJwk, 'd'), false);
   assert.equal(result.auditReceipt.integrityProof, 'signed-audit-receipt');
   assert.ok(fx.state.audit.includes('credential.issued'));
+});
+
+test('revokes a newly registered credential when DII signing fails', async () => {
+  const fx = fixture({
+    signingKeyStore: {
+      async signClaims() { throw new Error('signer unavailable'); },
+      verifyToken() { return null; },
+    },
+  });
+  await assert.rejects(() => issued(fx), { code: 'PORTABLE_CREDENTIAL_ISSUANCE_FAILED' });
+  assert.equal(fx.state.status, 'revoked');
+  assert.equal(fx.state.statusVersion, 2);
+  assert.ok(fx.state.audit.includes('credential.revoked'));
+});
+
+test('reports an orphaned registration if signing fails and compensation cannot revoke it', async () => {
+  const fx = fixture({
+    signingKeyStore: {
+      async signClaims() { throw new Error('signer unavailable'); },
+      verifyToken() { return null; },
+    },
+    authority: {
+      async revokeCredential() { throw new Error('authority unavailable'); },
+    },
+  });
+  await assert.rejects(() => issued(fx), { code: 'PORTABLE_CREDENTIAL_ISSUANCE_ORPHANED' });
+  assert.equal(fx.state.status, 'active');
 });
 
 test('creates a one-time holder challenge and verifies proof of possession against current status', async () => {
