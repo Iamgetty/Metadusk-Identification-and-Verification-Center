@@ -718,3 +718,12 @@ Remaining Gate 2 work: run metadata and signing commands against actual customer
 
 ### Documentation PR tracking
 - Draft documentation PR #219 was opened from `docs/dii-mts-launch-readiness-2026-12-12` at exact initial head `b8fa3ba3e4099bc3591553814c1b6e7fbf3d8e5a`, based on main `5335423811f296b81fc1cb4231e227623a027849`. It contains three documentation files only; no merge or production action is authorized. The live PR metadata is authoritative for the latest branch head and check state.
+
+
+## 2026-12-14 — MIS persistence selection guard (in progress)
+
+- Reviewed the existing DII↔MIS integration contract and repository state. DII documents the target provider semantics, but the available `Metadusk-Data-Services` repository contains only product/service monorepo scaffolding on both its default and governance branch; no MIS service implementation, API schema, SDK or qualification endpoint is present. The Metadusk-Inc MIS strategy document still describes MIS as a future program with no implementation/deployment.
+- Did not invent an HTTP API or pretend an adapter exists. Added a runtime guard: `IDENTITY_PERSISTENCE_PROVIDER=metadusk-mis` now fails with `MIS_PERSISTENCE_NOT_AVAILABLE`; unknown provider values also fail rather than silently falling back to memory or customer PostgreSQL.
+- Added a process-level regression test and aligned the MIS integration contract with the owner-approved standalone full-parity requirement.
+- MIS remains an optional future storage provider and is not a prerequisite for Choices 1 or 2. The real adapter and live qualification must be built against the actual MIS API/SDK once that contract and service are available.
+- No MIS service, database, secret, route, deployment or production identity processing was changed. Exact-head CI is rerunning after correcting the test to assert the startup error code (the runtime intentionally redacts raw startup messages).

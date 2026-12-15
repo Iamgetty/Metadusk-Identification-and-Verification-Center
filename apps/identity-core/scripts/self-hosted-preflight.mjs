@@ -487,6 +487,13 @@ function validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerU
 }
 
 export function validateSelfHostedEnvironment(env = process.env, nodeVersion = process.versions.node, trustedOwnerUid = 0) {
+  const selectedPersistenceProvider = env.IDENTITY_PERSISTENCE_PROVIDER;
+  if (selectedPersistenceProvider !== undefined && selectedPersistenceProvider !== '') {
+    const message = selectedPersistenceProvider === 'metadusk-mis'
+      ? 'MIS persistence provider is not implemented or qualified; refusing fallback to memory or customer PostgreSQL.'
+      : 'IDENTITY_PERSISTENCE_PROVIDER is unsupported by this runtime build.';
+    return Object.freeze({ ok: false, errors: Object.freeze([message]) });
+  }
   if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-production') return validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerUid);
   if (env.IDENTITY_RUNTIME_PROFILE === 'delegated-production') {
     return validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUid);
