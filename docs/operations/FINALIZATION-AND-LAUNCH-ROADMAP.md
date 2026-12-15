@@ -578,3 +578,8 @@ No PR was merged, no production image was published, no provider was activated, 
 - Portable authority contract v1.2.0 now requires Merkle inclusion, checkpoint consistency and rollback-resistant witness guarantees.
 - Regression tests cover single-leaf and two-leaf inclusion plus tampered paths, cross-tenant leaves, invalid signatures and future checkpoints.
 - No exact-head CI result is claimed until the workflow completes for the current PR #254 head.
+
+
+### Additional first-party runtime integration gap — do not overlook
+
+The portable credential runtime factory and its durable OIDC state adapter are implemented, but they are not yet wired into the main production HTTP runtime in index.mjs. The public first-party standalone registration/authentication routes and identity-service adapter are not complete. The current WebAuthn work verifies assertions; authenticator attestation/registration and replacement lifecycle are not yet qualified. Therefore the portable credential code must not be described as an end-to-end standalone first-party login flow. This is a Batch 2/3 implementation task, not a production-ready capability.
