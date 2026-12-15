@@ -568,3 +568,13 @@ No PR was merged, no production image was published, no provider was activated, 
 - CI must run against the exact integration head before any test-pass claim. Earlier PR CI does not validate this combined candidate.
 - The six-cell matrix has not been run against six real provider cells; portable authority conformance has not been run against a selected real authority.
 - No production image was published, no deployment/route/tunnel/provider/database configuration was changed, and no live identity processing was enabled.
+
+## Batch 3 cryptographic audit implementation update — 2026-12-15
+
+- Added a portable RFC 6962-style Merkle inclusion verifier for signed tenant-bound audit checkpoints.
+- The verifier checks the DII-trusted Ed25519 checkpoint signature and key ID, tenant/receipt/digest binding, sequence-to-leaf-index binding, bounded sibling path and root hash.
+- The portable identity service now reports inclusion verification separately from receipt-signature verification.
+- The portable authority conformance runner now has a separate Merkle-inclusion gate. It continues to fail append-only integrity until consistency proofs between checkpoints and a durable rollback-resistant witness are implemented and qualified.
+- Portable authority contract v1.2.0 now requires Merkle inclusion, checkpoint consistency and rollback-resistant witness guarantees.
+- Regression tests cover single-leaf and two-leaf inclusion plus tampered paths, cross-tenant leaves, invalid signatures and future checkpoints.
+- No exact-head CI result is claimed until the workflow completes for the current PR #254 head.
