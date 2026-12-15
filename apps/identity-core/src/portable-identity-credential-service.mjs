@@ -542,6 +542,82 @@ export function createPortableIdentityCredentialService({
     return Object.freeze({ ...deletion, proofAuditReceipt });
   }
 
+  async function readAuditHistory({ tenantId, afterReceiptId = null, limit = 50 } = {}) {
+    if (typeof tenantId !== 'string' || !TENANT.test(tenantId) ||
+        (afterReceiptId !== null && (typeof afterReceiptId !== 'string' || afterReceiptId.length < 1 || afterReceiptId.length > 256)) ||
+        !Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw fail('Audit-history query is invalid.', 'PORTABLE_AUDIT_HISTORY_QUERY_INVALID');
+    }
+    let history;
+    try {
+      history = await authority.readAuditHistory({ tenantId, afterReceiptId, limit });
+    } catch {
+      throw fail('The external audit-history authority is unavailable.', 'PORTABLE_AUDIT_HISTORY_UNAVAILABLE');
+    }
+    if (!history || !Array.isArray(history.events) || history.events.length > limit) {
+      throw fail('The external authority returned an invalid audit-history page.', 'PORTABLE_AUDIT_HISTORY_INVALID');
+    }
+    let previousSequence = null;
+    const events = history.events.map(event => {
+      if (!event || typeof event !== 'object' || Array.isArray(event) ||
+          typeof event.receiptId !== 'string' || event.receiptId.length < 1 || event.receiptId.length > 256 ||
+          typeof event.eventType !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(event.eventType) ||
+          !Number.isInteger(event.sequence) || event.sequence < 1 ||
+          (previousSequence !== null && event.sequence <= previousSequence) ||
+          typeof event.digest !== 'string' || !/^[a-f0-9]{64}$/i.test(event.digest) ||
+          !Number.isFinite(event.createdAt) ||
+          (event.tenantId !== undefined && event.tenantId !== tenantId)) {
+        throw fail('The external authority returned malformed, unordered or cross-tenant audit history.',
+          'PORTABLE_AUDIT_HISTORY_INVALID');
+      }
+      previousSequence = event.sequence;
+      return Object.freeze({
+        receiptId: event.receiptId,
+        eventType: event.eventType,
+        sequence: event.sequence,
+        digest: event.digest,
+        createdAt: event.createdAt,
+        ...(typeof event.subject === 'string' ? { subject: event.subject } : {}),
+      });
+    });
+    if (history.nextAfterReceiptId !== undefined && history.nextAfterReceiptId !== null &&
+        (typeof history.nextAfterReceiptId !== 'string' || history.nextAfterReceiptId.length > 256)) {
+      throw fail('The external authority returned an invalid audit-history cursor.',
+        'PORTABLE_AUDIT_HISTORY_INVALID');
+    }
+    return Object.freeze({
+      events: Object.freeze(events),
+      nextAfterReceiptId: history.nextAfterReceiptId ?? null,
+    });
+  }
+
+  async function verifyAuditHistory({ tenantId, receiptId } = {}) {
+    if (typeof tenantId !== 'string' || !TENANT.test(tenantId) ||
+        typeof receiptId !== 'string' || receiptId.length < 1 || receiptId.length > 256) {
+      throw fail('Audit-history verification request is invalid.', 'PORTABLE_AUDIT_VERIFICATION_INVALID');
+    }
+    let result;
+    try {
+      result = await authority.verifyAuditHistory({ tenantId, receiptId });
+    } catch {
+      throw fail('The external audit-integrity authority is unavailable.',
+        'PORTABLE_AUDIT_VERIFICATION_UNAVAILABLE');
+    }
+    if (!result || result.verified !== true || result.appendOnly !== true ||
+        result.tenantBound !== true || result.receiptId !== receiptId ||
+        typeof result.digest !== 'string' || !/^[a-f0-9]{64}$/i.test(result.digest)) {
+      throw fail('The authority could not prove append-only, tenant-bound audit integrity.',
+        'PORTABLE_AUDIT_VERIFICATION_FAILED');
+    }
+    return Object.freeze({
+      verified: true,
+      appendOnly: true,
+      tenantBound: true,
+      receiptId,
+      digest: result.digest,
+    });
+  }
+
   return Object.freeze({
     issueCredential,
     createHolderChallenge,
@@ -549,6 +625,6 @@ export function createPortableIdentityCredentialService({
     revokeCredential,
     recoverCredential,
     exportIdentity,
-    deleteIdentity,
+    deleteIdentity,\n    readAuditHistory,\n    verifyAuditHistory,
   });
 }
