@@ -49,8 +49,6 @@ Resources:
         PointInTimeRecoveryEnabled: true
       SSESpecification:
         SSEEnabled: true
-        SSEType: KMS
-        KMSMasterKeyId: !GetAtt AuditArchiveKey.Arn
 
   AuditCheckpointArchive:
     Type: AWS::S3::Bucket
