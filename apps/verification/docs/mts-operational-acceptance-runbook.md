@@ -18,6 +18,12 @@ Treat these as separate evidence tracks; a green build is not proof of productio
 
 The Persona eight-country activation guard is proposed in PR #255. It must be reviewed and merged through normal safeguards before it can be treated as mainline enforcement. Do not bypass that process.
 
+### Production verification execution boundary
+
+The current production entrypoint forces `NODE_ENV=production`. In that mode, the verification request handler returns HTTP 503 with `verification_disabled_by_no_persistence_policy` before processing a verification request, even if provider/runtime configuration is present. Health and catalogue endpoints may still respond for safe staging/qualification purposes.
+
+This is an intentional fail-closed boundary: the current process-local rate and concurrency controls do not provide fleet-wide quotas or durable replay prevention. Do not bypass it by changing environment variables or entrypoints. Functional production verification remains blocked until an explicitly reviewed design establishes adequate cross-instance abuse/replay controls consistent with the approved no-persistence requirement, and the owner separately approves activation.
+
 ### Fresh infrastructure evidence limitation — 2026-12-15
 
 A current read-only AWS inspection attempt could not retrieve EC2, VPC, security-group, load-balancer, CloudFormation or Systems Manager inventory because the connected AWS principal is explicitly denied those read operations by an AWS Organizations service control policy. This is an access-control limitation, not evidence that the resources are absent or unchanged. Do not rely on historical AWS inventory as current production proof.
