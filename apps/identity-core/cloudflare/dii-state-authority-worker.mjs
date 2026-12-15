@@ -267,7 +267,10 @@ export class DiiTenantState extends DurableObject {
       existing = bootstrap?.advanced === true
         ? firstCheckpoint
         : await this._callWitness('read', { tenantId });
-      if (!existing || existing.treeSize !== 1 || existing.rootHash !== firstRootHash) {
+      if (!validObject(existing) || existing.tenantId !== tenantId ||
+          !Number.isSafeInteger(existing.treeSize) || existing.treeSize < 1 ||
+          existing.treeSize > leaves.length ||
+          existing.rootHash !== toHex(await merkleRoot(leaves.slice(0, existing.treeSize)))) {
         throw new Error('AUDIT_WITNESS_BOOTSTRAP_FAILED');
       }
     }
