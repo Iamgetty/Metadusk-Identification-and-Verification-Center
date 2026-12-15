@@ -398,6 +398,37 @@ test('revocation invalidates credentials and all sessions and emits an audit rec
   assert.ok(fx.state.audit.includes('credential.revoked'));
 });
 
+test('allows recovery signing to be retried with the same idempotency key', async () => {
+  const managedKeys = new Ed25519SigningKeyStore();
+  let failNextSignature = false;
+  const fx = fixture({
+    signingKeyStore: {
+      async signClaims(claims) {
+        if (failNextSignature) {
+          failNextSignature = false;
+          throw new Error('temporary signer outage');
+        }
+        return managedKeys.signClaims(claims);
+      },
+      verifyToken(token) { return managedKeys.verifyToken(token); },
+    },
+  });
+  const previous = await issued(fx);
+  const recoveryPair = generateKeyPairSync('ed25519');
+  const args = {
+    previousCredential: previous.credential,
+    proofingReference,
+    newHolderPublicJwk: recoveryPair.publicKey.export({ format: 'jwk' }),
+    idempotencyKey: 'case-recovery-retry',
+  };
+  failNextSignature = true;
+  await assert.rejects(() => fx.service.recoverCredential(args),
+    { code: 'PORTABLE_RECOVERY_SIGNING_FAILED_RETRYABLE' });
+  const recovered = await fx.service.recoverCredential(args);
+  assert.equal(typeof recovered.credential, 'string');
+  assert.ok(recovered.credentialId);
+});
+
 test('recovery requires fresh proofing and atomically replaces the previous holder key', async () => {
   const fx = fixture();
   const oldCredential = await issued(fx);
