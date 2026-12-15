@@ -1039,15 +1039,11 @@ export default {
       const id = env.TENANT_STATE.idFromName(tenantId);
       const state = env.TENANT_STATE.get(id);
       const result = await state.execute(operation, input);
-      if (validObject(result)) {
-        const receipts = new Set(Object.entries(result)
-          .filter(([key, value]) => /Receipt$/.test(key) &&
-            validObject(value) && typeof value.receiptId === 'string')
-          .map(([, value]) => value.receiptId));
-        for (const receiptId of receipts) await state.verifyAuditReceipt(tenantId, receiptId);
-      }
       return Response.json({ ok: true, result }, { headers: { 'cache-control': 'no-store' } });
-    } catch {
+    } catch (error) {
+      const code = typeof error?.message === 'string' && /^[A-Z0-9_]{1,64}$/.test(error.message)
+        ? error.message : 'UNEXPECTED_ERROR';
+      console.error(JSON.stringify({ event: 'dii_state_authority_failure', operation, code }));
       return Response.json({ ok: false, error: 'AUTHORITY_UNAVAILABLE' }, { status: 503, headers: { 'cache-control': 'no-store' } });
     }
   },
