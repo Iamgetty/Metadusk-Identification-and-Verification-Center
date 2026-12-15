@@ -29,6 +29,7 @@ function decodeHex(value) {
 export function verifyPortableAuditMerkleInclusion({
   proof,
   publicKey,
+  expectedKeyId,
   tenantId,
   receiptId,
   digest,
@@ -43,7 +44,7 @@ export function verifyPortableAuditMerkleInclusion({
         !HEX_32.test(checkpoint.rootHash ?? '') ||
         !Number.isSafeInteger(checkpoint.issuedAt) || checkpoint.issuedAt < 1 ||
         checkpoint.issuedAt > nowSeconds + 30 ||
-        typeof checkpoint.keyId !== 'string' ||
+        typeof checkpoint.keyId !== 'string' || checkpoint.keyId !== expectedKeyId ||
         !BASE64URL_64.test(checkpoint.signature ?? '') ||
         !leaf || leaf.version !== 1 || leaf.tenantId !== tenantId ||
         leaf.receiptId !== receiptId || leaf.digest !== digest ||
