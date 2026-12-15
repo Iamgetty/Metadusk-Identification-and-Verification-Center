@@ -6,10 +6,16 @@ workers_dev = true
 # Deploy only as a new DII-dedicated Worker. Do not bind to the shared
 # metadusk-identity Worker or shared tunnel. Set DII_STATE_AUTHORITY_TOKEN
 # with the Worker secret manager; never put it in vars or this file.
+# Also provision DII_SIGNER_SHARED_SECRET as a Worker secret matching the
+# dedicated metadusk-dii-signer service's existing authentication secret.
 
 [[durable_objects.bindings]]
 name = "TENANT_STATE"
 class_name = "DiiTenantState"
+
+[[services]]
+binding = "DII_SIGNER"
+service = "metadusk-dii-signer"
 
 [[migrations]]
 tag = "v1"
