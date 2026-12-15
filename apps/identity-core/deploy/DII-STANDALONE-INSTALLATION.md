@@ -1,6 +1,8 @@
 # DII standalone installation (database-free)
 
-This is the explicit standalone deployment profile. It installs DII without a customer database, customer OIDC provider, metadata API, Redis service or external distributed rate-limiter service. The runtime package supplies the identity core, in-memory repositories and a bounded process-local account-security limiter.
+This document describes the current standalone runtime boundary, not a production-ready capability claim. Standalone DII must operate without a DII-owned database, customer database, external IdP, metadata API, Redis service or external distributed rate-limiter service. The runtime package supplies the identity core, in-memory repositories and a bounded process-local account-security limiter.
+
+DII is the native IAM and identity provider. Google, Microsoft Entra ID, Okta, Auth0 and other external login providers are optional federation connectors and are not required to run standalone DII. The current standalone runtime's missing native OAuth/OIDC issuance, JWKS and durable credential lifecycle are implementation gaps. Do not declare standalone launch-ready or process production identities until these gaps have been closed and the no-database credential, session, revocation, recovery and audit semantics have passed the approved conformance suite.
 
 ## Important durability boundary
 
@@ -11,7 +13,7 @@ Standalone mode is deliberately non-durable and single-instance:
 - Do not use this mode where durable identity records, reliable revocation across restarts, audit retention, account recovery or high availability are requirements.
 - The local limiter is bounded and fails closed at capacity, but it is not distributed. Put DII behind a trusted network edge with abuse controls.
 - Email verification, password reset and other capabilities requiring an unconfigured delivery or durable-state provider must remain unavailable; do not simulate delivery or durable storage.
-- OAuth/OIDC token issuance and federation are disabled in standalone mode, so no signing provider is required. DII's local ephemeral key store is not exposed through JWKS or used to issue tokens. Durable modes enable managed signing.
+- In the current implementation, OAuth/OIDC token issuance and JWKS are disabled in standalone mode. This is a release blocker for the full native IAM product contract, not an intended permanent limitation. A production-ready standalone profile must issue DII-native tokens using approved DII signing and credential-state semantics without requiring an external IdP or an unapproved persistence service.
 
 If a customer needs durable identity state, choose the customer-owned PostgreSQL mode. MIS is a future mode only after its persistence contract and adapter conformance are complete.
 
