@@ -596,9 +596,13 @@ export class DiiTenantState extends DurableObject {
         return this._verifyAuditHistory(input);
 
       case 'exportIdentity': {
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) return cached;
         const preparedAudit = await this._prepareAudit(input.tenantId, 'identity.exported', input.subject);
         let exported;
         this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { exported = retry; return; }
           const authorizedCredential = this._get('credential', input.credentialId);
           if (!authorizedCredential || authorizedCredential.subject !== input.subject ||
               !['active', 'suspended'].includes(authorizedCredential.status)) {
@@ -624,6 +628,7 @@ export class DiiTenantState extends DurableObject {
             createdAt: nowSeconds(),
             auditReceipt: receipt,
           };
+          this._remember(operation, input.idempotencyKey, exported);
         });
         return exported;
       }
