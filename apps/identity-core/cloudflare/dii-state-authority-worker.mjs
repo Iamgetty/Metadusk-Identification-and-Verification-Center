@@ -37,7 +37,7 @@ export class DiiTenantState extends DurableObject {
     this.env = env;
     ctx.blockConcurrencyWhile(async () => {
       ctx.storage.sql.exec(`
-        CREATE TABLE IF NOT EXISTS state_records (
+        CREATE TABLE IF NOT EXISTS tenant_metadata (tenant_id TEXT PRIMARY KEY);\n        CREATE TABLE IF NOT EXISTS state_records (
           kind TEXT NOT NULL,
           record_key TEXT NOT NULL,
           value_json TEXT NOT NULL,
@@ -108,13 +108,14 @@ export class DiiTenantState extends DurableObject {
     }
   }
 
-  async _audit(eventType, subject = null) {
-    if (typeof eventType !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(eventType)) {
+  async _audit(tenantId, eventType, subject = null) {
+    if (typeof tenantId !== 'string' || !TENANT.test(tenantId) ||
+        typeof eventType !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(eventType)) {
       throw new Error('AUDIT_EVENT_INVALID');
     }
     const receiptId = crypto.randomUUID();
     const createdAt = nowSeconds();
-    const canonical = json([1, this.env.TENANT_ID ?? 'tenant', receiptId, eventType, subject, createdAt]);
+    const canonical = json([1, tenantId, receiptId, eventType, subject, createdAt]);
     const eventDigest = await digest(canonical);
     const result = this.ctx.storage.sql.exec(
       'INSERT INTO audit_events(receipt_id,event_type,subject,digest,created_at) VALUES(?,?,?,?,?) RETURNING sequence',
@@ -128,9 +129,12 @@ export class DiiTenantState extends DurableObject {
 
   async execute(operation, input) {
     if (!OPERATIONS.has(operation) || !validObject(input) ||
-        (operation !== 'healthCheck' && input.tenantId !== this.env.TENANT_ID)) {
+        typeof input.tenantId !== 'string' || !TENANT.test(input.tenantId)) {
       throw new Error('AUTHORITY_REQUEST_INVALID');
     }
+    const bound = this.ctx.storage.sql.exec('SELECT tenant_id FROM tenant_metadata LIMIT 1').toArray()[0];
+    if (bound && bound.tenant_id !== input.tenantId) throw new Error('TENANT_ISOLATION_VIOLATION');
+    if (!bound) this.ctx.storage.sql.exec('INSERT INTO tenant_metadata(tenant_id) VALUES(?)', input.tenantId);
     switch (operation) {
       case 'healthCheck':
         return {
@@ -156,7 +160,7 @@ export class DiiTenantState extends DurableObject {
           return { credentialId: existing.credentialId, subject: existing.subject,
             status: existing.status, statusVersion: existing.statusVersion, auditReceipt: existing.auditReceipt };
         }
-        const receipt = await this._audit('credential.issued', input.subject);
+        const receipt = await this._audit(input.tenantId, 'credential.issued', input.subject);
         const credential = { credentialId: input.credentialId, subject: input.subject,
           holderPublicJwk: input.holderPublicJwk, proofingReference: input.proofingReference,
           assuranceLevel: input.assuranceLevel, verifiedAt: input.verifiedAt,
@@ -216,7 +220,7 @@ export class DiiTenantState extends DurableObject {
         const presented = input.authenticatorSignCount;
         if (previous > 0 && presented > 0 && presented <= previous) return { consumed: false };
         const counterMode = presented === 0 ? 'zero-counter' : 'monotonic';
-        const receipt = await this._audit(input.auditEvent ?? 'credential.presented', credential.subject);
+        const receipt = await this._audit(input.tenantId, input.auditEvent ?? 'credential.presented', credential.subject);
         const result = { consumed: true, authenticatorCredentialBound: true,
           authenticatorCounterAccepted: true, authenticatorCounterMode: counterMode, auditReceipt: receipt };
         this.ctx.storage.transactionSync(() => {
@@ -238,7 +242,7 @@ export class DiiTenantState extends DurableObject {
         const previousStatusVersion = credential.statusVersion;
         credential.status = 'revoked';
         credential.statusVersion += 1;
-        const receipt = await this._audit('credential.revoked', credential.subject);
+        const receipt = await this._audit(input.tenantId, 'credential.revoked', credential.subject);
         const result = { status: 'revoked', previousStatusVersion, statusVersion: credential.statusVersion,
           sessionsRevoked: true, auditReceipt: receipt };
         this.ctx.storage.transactionSync(() => {
@@ -266,7 +270,7 @@ export class DiiTenantState extends DurableObject {
           holderPublicJwk: input.newHolderPublicJwk, proofingReference: input.proofingReference,
           assuranceLevel: input.assuranceLevel, verifiedAt: input.verifiedAt,
           status: 'active', statusVersion: 1, authenticatorSignCount: 0, createdAt: nowSeconds() };
-        const receipt = await this._audit('credential.recovered', input.subject);
+        const receipt = await this._audit(input.tenantId, 'credential.recovered', input.subject);
         const result = { credentialId: replacement.credentialId, subject: replacement.subject,
           status: 'active', statusVersion: 1, previousCredentialStatus: 'revoked',
           previousStatusVersion, previousSessionsRevoked: true, auditReceipt: receipt };
@@ -287,21 +291,21 @@ export class DiiTenantState extends DurableObject {
         credential.holderPublicJwk = input.newHolderPublicJwk;
         credential.authenticatorSignCount = 0;
         credential.statusVersion += 1;
-        const receipt = await this._audit('credential.holder-key-rotated', credential.subject);
+        const receipt = await this._audit(input.tenantId, 'credential.holder-key-rotated', credential.subject);
         this._put('credential', input.credentialId, credential);
         return { status: 'active', statusVersion: credential.statusVersion, auditReceipt: receipt };
       }
 
       case 'revokeAllSessions': {
         this._revokeSubjectSessions(input.subject);
-        const receipt = await this._audit('sessions.revoked', input.subject);
+        const receipt = await this._audit(input.tenantId, 'sessions.revoked', input.subject);
         return { revoked: true, auditReceipt: receipt };
       }
 
       case 'appendAuditEvent': {
         const cached = this._idempotent(operation, input.idempotencyKey);
         if (cached) return cached;
-        const receipt = await this._audit(input.eventType, input.subject ?? null);
+        const receipt = await this._audit(input.tenantId, input.eventType, input.subject ?? null);
         this._remember(operation, input.idempotencyKey, receipt);
         return receipt;
       }
@@ -323,7 +327,7 @@ export class DiiTenantState extends DurableObject {
       case 'exportIdentity': {
         const credential = this._get('credential', input.credentialId);
         if (!credential || credential.subject !== input.subject) throw new Error('IDENTITY_NOT_FOUND');
-        const receipt = await this._audit('identity.exported', input.subject);
+        const receipt = await this._audit(input.tenantId, 'identity.exported', input.subject);
         return { exportId: crypto.randomUUID(), package: { format: 'dii-portable-identity-v1',
           identity: { subject: credential.subject, credentials: [{ credentialId: credential.credentialId,
             status: credential.status, statusVersion: credential.statusVersion,
@@ -336,7 +340,7 @@ export class DiiTenantState extends DurableObject {
         if (!credential || credential.subject !== input.subject ||
             credential.statusVersion !== input.expectedStatusVersion) throw new Error('IDENTITY_DELETE_PRECONDITION_FAILED');
         const previousStatusVersion = credential.statusVersion;
-        const receipt = await this._audit('identity.deleted', input.subject);
+        const receipt = await this._audit(input.tenantId, 'identity.deleted', input.subject);
         this.ctx.storage.transactionSync(() => {
           credential.status = 'deleted';
           credential.statusVersion += 1;
@@ -512,7 +516,7 @@ export default {
       return Response.json({ ok: false, error: 'INVALID_REQUEST' }, { status: 400, headers: { 'cache-control': 'no-store' } });
     }
     try {
-      const tenantId = input.tenantId ?? 'health';
+      const tenantId = input.tenantId;
       const id = env.TENANT_STATE.idFromName(tenantId);
       const result = await env.TENANT_STATE.get(id).execute(operation, input);
       return Response.json({ ok: true, result }, { headers: { 'cache-control': 'no-store' } });
