@@ -554,16 +554,21 @@ export class DiiTenantState extends DurableObject {
       }
 
       case 'rotateHolderKey': {
+        const idempotencyKey = typeof input.idempotencyKey === 'string' &&
+          input.idempotencyKey.length >= 8 && input.idempotencyKey.length <= 256
+          ? input.idempotencyKey
+          : await digest(json([input.tenantId, input.credentialId, input.expectedStatusVersion, input.newHolderPublicJwk]));
+        const cached = this._idempotent(operation, idempotencyKey);
+        if (cached) return cached;
         const credential = this._get('credential', input.credentialId);
         if (!credential || credential.statusVersion !== input.expectedStatusVersion ||
             credential.status !== 'active' || !validObject(input.newHolderPublicJwk) ||
             Object.hasOwn(input.newHolderPublicJwk, 'd')) throw new Error('HOLDER_KEY_ROTATION_INVALID');
-        credential.holderPublicJwk = input.newHolderPublicJwk;
-        credential.authenticatorSignCount = 0;
-        credential.statusVersion += 1;
         const preparedAudit = await this._prepareAudit(input.tenantId, 'credential.holder-key-rotated', credential.subject);
         let result;
         this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, idempotencyKey);
+          if (retry) { result = retry; return; }
           const latest = this._get('credential', input.credentialId);
           if (!latest || latest.statusVersion !== input.expectedStatusVersion || latest.status !== 'active') {
             throw new Error('HOLDER_KEY_ROTATION_INVALID');
@@ -574,18 +579,29 @@ export class DiiTenantState extends DurableObject {
           const receipt = this._commitAudit(preparedAudit);
           this._put('credential', input.credentialId, latest);
           result = { status: 'active', statusVersion: latest.statusVersion, auditReceipt: receipt };
+          this._remember(operation, idempotencyKey, result);
         });
         return result;
       }
 
       case 'revokeAllSessions': {
+        const idempotencyKey = typeof input.idempotencyKey === 'string' &&
+          input.idempotencyKey.length >= 8 && input.idempotencyKey.length <= 256
+          ? input.idempotencyKey
+          : await digest(json([input.tenantId, input.subject, 'sessions.revoked']));
+        const cached = this._idempotent(operation, idempotencyKey);
+        if (cached) return cached;
         const preparedAudit = await this._prepareAudit(input.tenantId, 'sessions.revoked', input.subject);
-        let receipt;
+        let result;
         this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, idempotencyKey);
+          if (retry) { result = retry; return; }
           this._revokeSubjectSessions(input.subject);
-          receipt = this._commitAudit(preparedAudit);
+          const receipt = this._commitAudit(preparedAudit);
+          result = { revoked: true, auditReceipt: receipt };
+          this._remember(operation, idempotencyKey, result);
         });
-        return { revoked: true, auditReceipt: receipt };
+        return result;
       }
 
       case 'appendAuditEvent': {
