@@ -887,8 +887,7 @@ export default {
       return Response.json({ ok: false, error: error.message === 'BODY_TOO_LARGE' ? 'BODY_TOO_LARGE' : 'INVALID_JSON' },
         { status: error.message === 'BODY_TOO_LARGE' ? 413 : 400, headers: { 'cache-control': 'no-store' } });
     }
-    if (!validObject(input) || (operation !== 'healthCheck' &&
-        (typeof input.tenantId !== 'string' || !TENANT.test(input.tenantId)))) {
+    if (!validObject(input) || (typeof input.tenantId !== 'string' || !TENANT.test(input.tenantId))) {
       return Response.json({ ok: false, error: 'INVALID_REQUEST' }, { status: 400, headers: { 'cache-control': 'no-store' } });
     }
     try {
