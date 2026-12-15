@@ -145,6 +145,7 @@ Resources:
                   - s3:ListBucket
                   - s3:GetBucketObjectLockConfiguration
                   - s3:GetBucketVersioning
+                  - s3:GetEncryptionConfiguration
                   - s3:PutObjectRetention
                   - s3:GetBucketLocation
                 Resource:
