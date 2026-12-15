@@ -151,3 +151,17 @@ test('AWS witness template is isolated, encrypted, and immutable by retention po
   assert.match(template, /metadusk-dii-audit-witness/);
   assert.doesNotMatch(template, /metadusk-identity-vpc|metadusk-identity-worker/);
 });
+
+test('read returns the current checkpoint without inventing one', async () => {
+  const f = fixture();
+  const response = await f.run(event('read'));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(await body(response), { ok: true, result: null });
+});
+
+test('AWS API is an explicit DII-only HTTP API stage', () => {
+  assert.match(template, /WitnessApi:/);
+  assert.match(template, /ApiId: !Ref WitnessApi/);
+  assert.match(template, /StageName: prod/);
+  assert.match(template, /AuditRetentionDays:/);
+});
