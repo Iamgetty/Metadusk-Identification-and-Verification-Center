@@ -1,0 +1,12 @@
+title = "Metadusk repository secret scanning"
+
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Exact historical synthetic in-memory test password false positive; scoped to one immutable test line and commit."
+condition = "AND"
+commits = ["24fd2cfe29e600ed8c38ffe56842c40875b0d878"]
+paths = ['''^apps/identity-core/test/native-identity-provider\.test\.mjs$''']
+regexTarget = "line"
+regexes = ['''^\s+password:\s+'.+',$''']
