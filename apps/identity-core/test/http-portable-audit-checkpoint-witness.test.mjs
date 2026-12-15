@@ -27,10 +27,10 @@ test('uses bounded HTTPS tenant-scoped calls and verifies witness readiness guar
  assert.equal(calls[0].options.headers.authorization,'Bearer '+'x'.repeat(48));
  assert.equal(calls[1].options.body,JSON.stringify({tenantId:'tenant-a'}));
 });
-test('rejects unsafe endpoint configuration and invalid tenant scope',()=>{
+test('rejects unsafe endpoint configuration and invalid tenant scope',async()=>{
  assert.throws(()=>createHttpPortableAuditCheckpointWitness({env:{...env,IDENTITY_PORTABLE_AUDIT_WITNESS_URL:'http://witness.example'}}),/HTTPS/);
  const adapter=createHttpPortableAuditCheckpointWitness({env,fetchImpl:async()=>response({ok:true,result:null})});
- assert.throws(()=>adapter.read({tenantId:'../other'}),/tenant-scoped/);
+ await assert.rejects(adapter.read({tenantId:'../other'}),/tenant-scoped/);
 });
 test('fails closed on invalid response envelopes',async()=>{
  const adapter=createHttpPortableAuditCheckpointWitness({env,fetchImpl:async()=>response({ok:false,result:null})});
