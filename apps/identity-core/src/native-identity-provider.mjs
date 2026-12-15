@@ -20,6 +20,7 @@ export function createNativeIdentityProvider({
   revocationStore,
   oidcStateStore,
   now,
+  requireDurableState = false,
 } = {}) {
   if (!applicationRegistry || !identityService || !signingKeys) {
     throw new TypeError('DII native identity provider requires its own application registry, identity service and signing keys.');
@@ -29,6 +30,24 @@ export function createNativeIdentityProvider({
   }
   if (typeof issuer !== 'string' || !issuer.trim()) {
     throw new TypeError('DII native identity provider requires its canonical issuer URL.');
+  }
+
+  if (requireDurableState) {
+    const stateOperations = [
+      'getConsent', 'saveConsent', 'createPending', 'consumePending',
+      'createAuthorizationCode', 'getAuthorizationCodeChallenge', 'redeemAuthorizationCode',
+      'createRefreshToken', 'rotateRefreshToken', 'revokeRefreshToken',
+      'recordIssuedToken', 'isTokenRevoked', 'revokeToken', 'listConsents', 'revokeConsent',
+    ];
+    const missingState = stateOperations.filter(name => typeof oidcStateStore?.[name] !== 'function');
+    if (missingState.length) {
+      throw new TypeError('DII production identity provider requires durable OIDC state operations: ' + missingState.join(', '));
+    }
+    const revocationOperations = ['isTokenRevoked', 'revokeToken'];
+    const missingRevocation = revocationOperations.filter(name => typeof revocationStore?.[name] !== 'function');
+    if (missingRevocation.length) {
+      throw new TypeError('DII production identity provider requires durable OAuth token revocation operations: ' + missingRevocation.join(', '));
+    }
   }
 
   const shared = {
