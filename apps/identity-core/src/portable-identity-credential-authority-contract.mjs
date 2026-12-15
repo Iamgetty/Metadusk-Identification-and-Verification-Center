@@ -28,6 +28,15 @@ export const PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_OPERATIONS = Object.freeze([
   'recordIssuedToken',
   'isTokenRevoked',
   'revokeToken',
+  'getConsent',
+  'saveConsent',
+  'revokeConsent',
+  'listConsents',
+  'createOidcSession',
+  'getOidcSession',
+  'deleteOidcSession',
+  'saveOidcIdentity',
+  'getOidcIdentity',
 ]);
 
 export const PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES = Object.freeze([
