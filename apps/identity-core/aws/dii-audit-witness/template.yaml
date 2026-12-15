@@ -136,6 +136,7 @@ Resources:
                   - dynamodb:GetItem
                   - dynamodb:UpdateItem
                   - dynamodb:DescribeTable
+                  - dynamodb:DescribeContinuousBackups
                 Resource: !GetAtt AuditCheckpointTable.Arn
               - Effect: Allow
                 Action:
