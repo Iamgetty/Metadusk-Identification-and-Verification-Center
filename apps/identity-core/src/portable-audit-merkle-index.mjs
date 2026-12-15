@@ -30,7 +30,7 @@ function largestPowerOfTwoLessThan(value) {
   while (power * 2 < value) power *= 2;
   return power;
 }
-function isPowerOfTwo(value) { return value > 0 && (value & (value - 1)) === 0; }
+function isPowerOfTwo(value) { return value > 0 && Number.isInteger(Math.log2(value)); }
 
 export function createPortableAuditMerkleIndex({
   readNode,
