@@ -191,7 +191,8 @@ export class DiiTenantState extends DurableObject {
     if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
       throw new Error('AUDIT_WITNESS_URL_INVALID');
     }
-    const response = await fetch(new URL('/v1/dii/audit-witness/' + operation, endpoint), {
+    const endpointBase = endpoint.toString().replace(/\\/+$/g, '') + '/';
+    const response = await fetch(new URL('v1/dii/audit-witness/' + operation, endpointBase), {
       method: 'POST',
       headers: {
         authorization: 'Bearer ' + token,
