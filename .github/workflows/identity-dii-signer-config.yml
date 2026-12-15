@@ -35,5 +35,15 @@ jobs:
           --dry-run
           --outdir /tmp/metadusk-dii-signer-dry-run
           --config apps/identity-core/wrangler.dii-signer.toml
-      - name: Confirm dry-run bundle exists
-        run: test -n "$(find /tmp/metadusk-dii-signer-dry-run -type f -print -quit)"
+      - name: Bundle and validate DII State Authority Worker without deploying
+        env:
+          CLOUDFLARE_SEND_METRICS: "false"
+        run: >-
+          npx --yes wrangler@4.171.1 deploy
+          --dry-run
+          --outdir /tmp/metadusk-dii-state-authority-dry-run
+          --config apps/identity-core/wrangler.dii-state-authority.toml
+      - name: Confirm dry-run bundles exist
+        run: |
+          test -n "$(find /tmp/metadusk-dii-signer-dry-run -type f -print -quit)"
+          test -n "$(find /tmp/metadusk-dii-state-authority-dry-run -type f -print -quit)"
