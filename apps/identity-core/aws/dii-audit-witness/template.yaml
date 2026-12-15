@@ -1,0 +1,195 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: DII-only independent audit checkpoint witness. Does not modify MTS or shared identity infrastructure.
+
+Parameters:
+  AuditPublicKeysJson:
+    Type: String
+    NoEcho: false
+    Description: JSON array of DII checkpoint verification keys [{keyId,publicJwk}].
+  AuditRetentionDays:
+    Type: Number
+    MinValue: 1
+    MaxValue: 3650
+    Description: Immutable audit checkpoint archive retention in days. Select according to approved retention policy.
+
+Resources:
+  AuditArchiveKey:
+    Type: AWS::KMS::Key
+    Properties:
+      Description: DII audit checkpoint archive encryption key
+      EnableKeyRotation: true
+      KeyPolicy:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: EnableAccountAdministration
+            Effect: Allow
+            Principal:
+              AWS: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:root
+            Action: kms:*
+            Resource: '*'
+  AuditArchiveKeyAlias:
+    Type: AWS::KMS::Alias
+    Properties:
+      AliasName: alias/metadusk-dii-audit-archive
+      TargetKeyId: !Ref AuditArchiveKey
+
+  AuditCheckpointTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: metadusk-dii-audit-witness
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: tenantId
+          AttributeType: S
+      KeySchema:
+        - AttributeName: tenantId
+          KeyType: HASH
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+        SSEType: KMS
+        KMSMasterKeyId: !GetAtt AuditArchiveKey.Arn
+
+  AuditCheckpointArchive:
+    Type: AWS::S3::Bucket
+    Properties:
+      BucketName: !Sub metadusk-dii-audit-checkpoints-${AWS::AccountId}-${AWS::Region}
+      ObjectLockEnabled: true
+      ObjectLockConfiguration:
+        ObjectLockEnabled: Enabled
+        Rule:
+          DefaultRetention:
+            Mode: COMPLIANCE
+            Days: !Ref AuditRetentionDays
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: aws:kms
+              KMSMasterKeyID: !GetAtt AuditArchiveKey.Arn
+            BucketKeyEnabled: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+      LifecycleConfiguration:
+        Rules:
+          - Id: AbortIncompleteUploads
+            Status: Enabled
+            AbortIncompleteMultipartUpload:
+              DaysAfterInitiation: 7
+
+  AuditCheckpointArchivePolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref AuditCheckpointArchive
+      PolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: '*'
+            Action: s3:*
+            Resource:
+              - !GetAtt AuditCheckpointArchive.Arn
+              - !Sub ${AuditCheckpointArchive.Arn}/*
+            Condition:
+              Bool:
+                aws:SecureTransport: false
+
+  AuditWitnessToken:
+    Type: AWS::SecretsManager::Secret
+    Properties:
+      Name: /metadusk/dii/production/audit-witness-token
+      Description: DII-only bearer credential shared with the dedicated DII state-authority Worker.
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: token
+        PasswordLength: 64
+        ExcludePunctuation: true
+
+  AuditWitnessRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: MetaduskDIIProductionAuditWitnessRole
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: DIIAuditWitnessDataPlane
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:UpdateItem
+                  - dynamodb:DescribeTable
+                Resource: !GetAtt AuditCheckpointTable.Arn
+              - Effect: Allow
+                Action:
+                  - s3:PutObject
+                  - s3:HeadBucket
+                  - s3:GetBucketLocation
+                Resource:
+                  - !GetAtt AuditCheckpointArchive.Arn
+                  - !Sub ${AuditCheckpointArchive.Arn}/*
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref AuditWitnessToken
+              - Effect: Allow
+                Action:
+                  - kms:Encrypt
+                  - kms:GenerateDataKey
+                  - kms:DescribeKey
+                Resource: !GetAtt AuditArchiveKey.Arn
+
+  AuditWitnessFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: metadusk-dii-audit-witness
+      Runtime: nodejs24.x
+      Handler: handler.handler
+      CodeUri: .
+      Role: !GetAtt AuditWitnessRole.Arn
+      Timeout: 15
+      MemorySize: 256
+      Environment:
+        Variables:
+          DII_AUDIT_WITNESS_TABLE: !Ref AuditCheckpointTable
+          DII_AUDIT_ARCHIVE_BUCKET: !Ref AuditCheckpointArchive
+          DII_AUDIT_ARCHIVE_KMS_KEY_ARN: !GetAtt AuditArchiveKey.Arn
+          DII_AUDIT_WITNESS_TOKEN_SECRET_ARN: !Ref AuditWitnessToken
+          DII_AUDIT_PUBLIC_KEYS_JSON: !Ref AuditPublicKeysJson
+          DII_AUDIT_RETENTION_DAYS: !Ref AuditRetentionDays
+      Events:
+        WitnessApi:
+          Type: HttpApi
+          Properties:
+            Path: /v1/dii/audit-witness/{proxy+}
+            Method: POST
+
+Outputs:
+  AuditWitnessApiEndpoint:
+    Description: DII-only API Gateway endpoint for the audit checkpoint witness.
+    Value: !Sub https://${ServerlessHttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/prod
+  AuditWitnessTokenSecretArn:
+    Description: Store the generated token in the dedicated DII Worker secret binding after an approved deployment.
+    Value: !Ref AuditWitnessToken
+  AuditWitnessTableName:
+    Value: !Ref AuditCheckpointTable
+  AuditWitnessArchiveBucket:
+    Value: !Ref AuditCheckpointArchive
