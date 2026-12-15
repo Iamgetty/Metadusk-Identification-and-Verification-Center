@@ -61,7 +61,7 @@ function merkleLeaf(receiptId, sequence, eventDigest, createdAt) {
 function merkleNode(left, right) {
   return createHash('sha256').update(Buffer.from([1])).update(left).update(right).digest();
 }
-function fixture({ conditionalFailure = false, existingCheckpoint = null, additionalPublicKeys = [] } = {}) {
+function fixture({ conditionalFailure = false, existingCheckpoint = null, additionalPublicKeys = [], archivedCheckpoints = [] } = {}) {
   const calls = [];
   const archives = new Map();
   const archiveKey = checkpoint => `checkpoints/${tenantId}/${String(checkpoint.treeSize).padStart(16, '0')}-${checkpoint.rootHash}.json`;
