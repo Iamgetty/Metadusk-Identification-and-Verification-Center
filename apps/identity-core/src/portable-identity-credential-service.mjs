@@ -262,7 +262,6 @@ export function createPortableIdentityCredentialService({
     const holderJwk = publicHolderJwk(holderPublicJwk);
     const proofing = await verifyProofing({ tenantId, proofingReference });
     const credentialId = stableUuid('dii-portable-credential:' + tenantId + ':' + idempotencyKey);
-    let registeredRecord = null;
     try {
       const record = await authority.registerCredential({
         tenantId,
@@ -281,7 +280,6 @@ export function createPortableIdentityCredentialService({
         throw fail('Credential authority returned an invalid registration result.',
           'PORTABLE_CREDENTIAL_REGISTRATION_INVALID');
       }
-      registeredRecord = record;
       let credential;
       try {
         credential = await signCredential({
