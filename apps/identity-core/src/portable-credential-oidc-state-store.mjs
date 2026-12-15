@@ -81,7 +81,7 @@ export function createPortableCredentialOidcStateStore({ authority, tenantId }) 
     oauthState,
     healthCheck: async () => {
       if (typeof authority.healthCheck !== 'function') return false;
-      return authority.healthCheck({ tenantId }) === true;
+      return (await authority.healthCheck({ tenantId })) === true;
     },
     ...Object.fromEntries(Object.entries(oauthState).filter(([key]) => key !== 'contractVersion')),
     close: async () => {},
