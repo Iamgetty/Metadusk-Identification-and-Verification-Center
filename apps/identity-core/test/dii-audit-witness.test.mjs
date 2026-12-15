@@ -1,0 +1,134 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import { createWitnessHandler } from '../aws/dii-audit-witness/handler.mjs';
+
+const tenantId = 'metadusk-first-party';
+const token = 'synthetic-only-witness-token-with-sufficient-entropy-123456';
+const keyPair = generateKeyPairSync('ed25519');
+const publicJwk = keyPair.publicKey.export({ format: 'jwk' });
+const env = {
+  DII_AUDIT_WITNESS_TABLE: 'metadusk-dii-audit-witness',
+  DII_AUDIT_ARCHIVE_BUCKET: 'metadusk-dii-audit-checkpoints-test',
+  DII_AUDIT_ARCHIVE_KMS_KEY_ARN: 'arn:aws:kms:eu-north-1:000000000000:key/test',
+  DII_AUDIT_WITNESS_TOKEN_SECRET_ARN: 'arn:aws:secretsmanager:eu-north-1:000000000000:secret:test',
+  DII_AUDIT_PUBLIC_KEYS_JSON: JSON.stringify([{ keyId: 'dii-audit-test-key', publicJwk }]),
+  DII_AUDIT_RETENTION_DAYS: '365',
+};
+
+function commands() {
+  return Object.fromEntries([
+    'GetCommand','UpdateCommand','DescribeTableCommand','HeadBucketCommand',
+    'PutObjectCommand','GetSecretValueCommand',
+  ].map(name => [name, class { constructor(input) { this.name = name; this.input = input; } }]));
+}
+function event(operation, body = {}, authorization = 'Bearer ' + token) {
+  return {
+    rawPath: '/v1/dii/audit-witness/' + operation,
+    requestContext: { http: { method: 'POST' } },
+    headers: { authorization },
+    body: JSON.stringify({ tenantId, ...body }),
+    isBase64Encoded: false,
+  };
+}
+function checkpoint(overrides = {}) {
+  const value = {
+    version: 1, keyId: 'dii-audit-test-key', tenantId, treeSize: 1,
+    rootHash: 'a'.repeat(64), issuedAt: Math.floor(Date.now() / 1000),
+    ...overrides,
+  };
+  const payload = JSON.stringify([
+    value.version, value.keyId, value.tenantId, value.treeSize,
+    value.rootHash, value.issuedAt,
+  ]);
+  value.signature = sign(null, Buffer.from(payload), keyPair.privateKey).toString('base64url');
+  return value;
+}
+function fixture({ conditionalFailure = false } = {}) {
+  const calls = [];
+  const cmd = commands();
+  const docClient = { async send(command) {
+    calls.push(command);
+    if (command.name === 'GetCommand') return { Item: null };
+    if (command.name === 'DescribeTableCommand') return { Table: { TableStatus: 'ACTIVE' } };
+    if (command.name === 'UpdateCommand') {
+      if (conditionalFailure) throw Object.assign(new Error('conditional'), { name: 'ConditionalCheckFailedException' });
+      return {};
+    }
+    throw new Error('unexpected DynamoDB command ' + command.name);
+  } };
+  const s3Client = { async send(command) {
+    calls.push(command);
+    if (command.name === 'HeadBucketCommand') return { $metadata: { httpStatusCode: 200 } };
+    if (command.name === 'PutObjectCommand') return {};
+    throw new Error('unexpected S3 command ' + command.name);
+  } };
+  const secretsClient = { async send(command) {
+    calls.push(command);
+    assert.equal(command.name, 'GetSecretValueCommand');
+    return { SecretString: JSON.stringify({ token }) };
+  } };
+  return {
+    calls,
+    run: createWitnessHandler({ docClient, s3Client, secretsClient, commands: cmd, env }),
+  };
+}
+async function body(response) { return JSON.parse(response.body); }
+
+test('health reports ready only when DynamoDB and the locked archive bucket are reachable', async () => {
+  const f = fixture();
+  const response = await f.run(event('health'));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, {
+    status: 'ready', tenantId, atomicCompareAndSet: true, tenantIsolation: true, durable: true,
+  });
+});
+
+test('advances a signed bootstrap checkpoint with archive-before-CAS ordering', async () => {
+  const f = fixture();
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 0, expectedRootHash: null, checkpoint: checkpoint(),
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, {
+    advanced: true, treeSize: 1, rootHash: 'a'.repeat(64),
+  });
+  const names = f.calls.map(x => x.name);
+  assert.ok(names.indexOf('PutObjectCommand') < names.indexOf('UpdateCommand'));
+  const archive = f.calls.find(x => x.name === 'PutObjectCommand').input;
+  assert.equal(archive.ObjectLockMode, 'COMPLIANCE');
+  assert.equal(archive.ServerSideEncryption, 'aws:kms');
+});
+
+test('rejects an invalid checkpoint signature before archiving or advancing', async () => {
+  const f = fixture();
+  const bad = { ...checkpoint(), signature: 'A'.repeat(86) };
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 0, expectedRootHash: null, checkpoint: bad,
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, { advanced: false });
+  assert.equal(f.calls.some(x => x.name === 'PutObjectCommand'), false);
+  assert.equal(f.calls.some(x => x.name === 'UpdateCommand'), false);
+});
+
+test('conditional checkpoint race returns advanced false without overwriting the witness', async () => {
+  const f = fixture({ conditionalFailure: true });
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 0, expectedRootHash: null, checkpoint: checkpoint(),
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, { advanced: false });
+});
+
+test('rejects unauthorized callers and cross-tenant checkpoints', async () => {
+  const f = fixture();
+  const unauthorized = await f.run(event('read', {}, 'Bearer wrong'));
+  assert.equal(unauthorized.statusCode, 401);
+  const crossTenant = await f.run(event('advance', {
+    expectedTreeSize: 0, expectedRootHash: null,
+    checkpoint: checkpoint({ tenantId: 'another-tenant' }),
+  }));
+  assert.equal(crossTenant.statusCode, 200);
+  assert.deepEqual((await body(crossTenant)).result, { advanced: false });
+});
