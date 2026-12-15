@@ -38,6 +38,7 @@ test('production readiness remains closed until audit signing and independent wi
   assert.match(worker, /merkleConsistencyPath/);
   assert.match(worker, /merkleInclusionPath/);
   assert.match(worker, /async _verifyAuditHistory/);
+  assert.match(worker, /typeof input\.tenantId !== 'string' \|\| !TENANT\.test\(input\.tenantId\)/);
   assert.match(config, /workers_dev = false/);
   assert.doesNotMatch(worker, /status: 'ready'/);
   assert.match(worker, /AUDIT_TREE_CAPACITY_EXCEEDED/);
