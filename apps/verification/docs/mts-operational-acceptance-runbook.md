@@ -53,8 +53,8 @@ The following read-only inventory was completed after the earlier production-hos
 - The deployed Worker is shared by DII and MTS through separate backend bindings. Its script settings report top-level `observability.enabled=false`, while nested `logs.enabled=true` and `traces.enabled=true`; both nested settings report `persist=true` and head sampling rate `1`.
 - `logpush=false`; the account API returned no Workers Observability telemetry destinations and no account-level Logpush jobs.
 - The settings report `redact_query_string=false`. This is a configuration observation, not proof that sensitive query values are currently present in telemetry. Review gateway URL/query handling and confirm no identity data, provider payloads, credentials, verification handles or unnecessary personal data can enter logs/traces before accepting the logging control.
-- Cloudflare's aggregate observability usage query returned 54 events across the `metadusk-identity` service for the queried Dec 8–15 UTC window, with dataset breakdowns including `cloudflare-workers`, `otel` and `real-time-issues`. Because this Worker is shared, those aggregate counts cannot be attributed to MTS specifically.
-- The inspected settings and usage API did not establish a contractual retention duration, deletion behavior, export destination, log-reader access review or MTS-specific event isolation. Those remain unaccepted evidence items.
+- Cloudflare's aggregate observability usage query returned 54 events across the `metadusk-identity` service for the queried Dec 8–15 UTC window, with dataset breakdowns including `cloudflare-workers`, `otel` and `real-time-issues`. Because this Worker is shared, those aggregate counts cannot be attributed to MTS specifically. A fresh settings read on 2026-12-15 reconfirmed top-level `observability.enabled=false`, `logpush=false`, nested logs/traces enabled with persistence flags true, and no configured destinations/jobs. Treat the dashboard usage result as account/service-level evidence only, not as an accepted MTS monitoring feed.
+- The inspected settings and usage API did not establish a contractual retention duration, deletion behavior, export destination, log-reader access review or MTS-specific event isolation. Those remain unaccepted evidence items. Because the shared Worker serves DII as well as MTS, no Worker setting or telemetry export was changed; the zero-cost-first plan does not treat its dashboard as an MTS-specific operational log source.
 
 **Acceptance consequence**
 
@@ -72,7 +72,7 @@ A targeted source and host-side read-only inspection was completed after the Clo
 
 **Production host — read-only SSM command `d8780ae6-de00-4125-8e47-a476214df411`**
 
-- The SSM command completed successfully against the dedicated production host. No configuration was changed and no log contents or environment variables were retrieved.
+- The initial SSM inventory command completed successfully against the dedicated production host. It did not change configuration and did not retrieve log contents or environment variables. A separate owner-approved command subsequently applied the bounded journald drop-in documented below.
 - Both `mts-production-api` and `mts-production-parser` report Docker per-container log driver `none`. Thus Docker is not retaining their stdout/stderr in its container log stream, despite the Docker daemon's default driver being `local`.
 - `cloudflared-mts.service` sends standard output to systemd journal (`StandardOutput=journal`; stderr inherits). `systemd-journald` is active and reports 36.7 MB total journal usage on the host. This does not identify the journal's retention period, persistence mode, access policy or forwarding destination.
 - Both `/var/log/journal` and `/run/log/journal` exist. On 2026-12-15, a root-owned mode-0644 drop-in `/etc/systemd/journald.conf.d/60-mts-observability.conf` was installed and verified effective: `Storage=persistent`, `SystemMaxUse=50M`, `SystemKeepFree=1G`, `SystemMaxFileSize=10M`, `MaxRetentionSec=14day`. `systemd-journald` was restarted successfully; post-change journal usage was 35.6 MB. The drop-in bounds local journal size and age, but does not provide off-host durability.
@@ -135,7 +135,7 @@ The owner separately approved data-minimized operational observability, AWS Clou
 
 **Current acceptance consequence**
 
-AWS CloudTrail management-event delivery and the two 90-day object-storage destinations are provisioned. Continuous host log forwarding, AWS Config, VPC Flow Logs, Cloudflare Logpush and MTS-specific application operational events remain unaccepted. No identity evidence, provider payloads, credentials or verification handles were intentionally logged. No verification route/provider was activated, no DII runtime behavior changed, and the strict no-persistence policy remains unchanged.
+AWS CloudTrail management-event delivery and the two 90-day object-storage destinations are provisioned. Bounded local journald diagnostics are active. Continuous host log forwarding, AWS Config, VPC Flow Logs, Cloudflare Logpush and MTS-specific application operational events remain unaccepted. Cloudflare's shared Worker dashboard is not counted as accepted MTS monitoring while top-level observability remains disabled and workload attribution is unavailable. No identity evidence, provider payloads, credentials or verification handles were intentionally logged. No verification route/provider was activated, no DII runtime behavior changed, and the strict no-persistence policy remains unchanged.
 
 ## Release acceptance evidence
 
