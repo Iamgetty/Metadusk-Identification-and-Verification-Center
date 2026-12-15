@@ -590,3 +590,10 @@ The portable credential runtime factory and its durable OIDC state adapter are i
 - First full integration run #49574317563 (head 74c11d4) executed the Identity Core suite and found two concrete defects: the portable credential service referenced a missing bounded audit-receipt validator, and the two-leaf Merkle unit test omitted the expected trusted key ID.
 - Added the missing bounded receipt validator and corrected the test's trusted key binding.
 - A new full CI run was queued for head d9e4a76a0e7645c4fe98b9bc66698bccc8e3ec74. Its result is pending; the earlier run is a failure and must not be counted as passing.
+
+
+### Exact-head CI qualification — 2026-12-15
+
+- Combined integration CI run **#49575258212** completed successfully on head `c750bd056b17e981f16ee82649f5680c24aaa54d`.
+- All 12 workflow jobs passed, including Identity Core unit + PostgreSQL integration tests, service tests/typecheck, SDK builds/tests, CLI tests, container/Compose validation, MTS isolated runtime qualification, x86_64/aarch64 seccomp, secret/dependency/SBOM checks and the release-boundary gate.
+- This is a code/CI pass only. It does not qualify a real portable authority, run the six-cell matrix against six real providers, complete append-only witness qualification, approve production, or override the independent review and recovery gates.
