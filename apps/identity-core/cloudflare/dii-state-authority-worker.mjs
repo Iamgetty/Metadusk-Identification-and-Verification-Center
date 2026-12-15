@@ -36,33 +36,18 @@ export class DiiTenantState extends DurableObject {
     this.ctx = ctx;
     this.env = env;
     ctx.blockConcurrencyWhile(async () => {
-      ctx.storage.sql.exec(`
-        CREATE TABLE IF NOT EXISTS tenant_metadata (tenant_id TEXT PRIMARY KEY);
-        CREATE TABLE IF NOT EXISTS state_records (
-          kind TEXT NOT NULL,
-          record_key TEXT NOT NULL,
-          value_json TEXT NOT NULL,
-          expires_at INTEGER,
-          PRIMARY KEY (kind, record_key)
-        );
-        CREATE INDEX IF NOT EXISTS state_records_expiry
-          ON state_records (expires_at) WHERE expires_at IS NOT NULL;
-        CREATE TABLE IF NOT EXISTS audit_events (
-          sequence INTEGER PRIMARY KEY AUTOINCREMENT,
-          receipt_id TEXT NOT NULL UNIQUE,
-          event_type TEXT NOT NULL,
-          subject TEXT,
-          digest TEXT NOT NULL,
-          created_at INTEGER NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS idempotency (
-          operation TEXT NOT NULL,
-          idempotency_key TEXT NOT NULL,
-          result_json TEXT NOT NULL,
-          created_at INTEGER NOT NULL,
-          PRIMARY KEY (operation, idempotency_key)
-        );
-      `);
+      const sql = ctx.storage.sql;
+      sql.exec('CREATE TABLE IF NOT EXISTS tenant_metadata (tenant_id TEXT PRIMARY KEY)');
+      sql.exec('CREATE TABLE IF NOT EXISTS state_records (' +
+        'kind TEXT NOT NULL, record_key TEXT NOT NULL, value_json TEXT NOT NULL, expires_at INTEGER, ' +
+        'PRIMARY KEY (kind, record_key))');
+      sql.exec('CREATE INDEX IF NOT EXISTS state_records_expiry ON state_records (expires_at) WHERE expires_at IS NOT NULL');
+      sql.exec('CREATE TABLE IF NOT EXISTS audit_events (' +
+        'sequence INTEGER PRIMARY KEY AUTOINCREMENT, receipt_id TEXT NOT NULL UNIQUE, ' +
+        'event_type TEXT NOT NULL, subject TEXT, digest TEXT NOT NULL, created_at INTEGER NOT NULL)');
+      sql.exec('CREATE TABLE IF NOT EXISTS idempotency (' +
+        'operation TEXT NOT NULL, idempotency_key TEXT NOT NULL, result_json TEXT NOT NULL, ' +
+        'created_at INTEGER NOT NULL, PRIMARY KEY (operation, idempotency_key))');
     });
   }
 
