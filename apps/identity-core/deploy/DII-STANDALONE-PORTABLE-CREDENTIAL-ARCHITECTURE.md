@@ -103,3 +103,16 @@ The new DII provider contract is `portable-identity-credential-authority-contrac
 10. fresh-process restart and cross-instance portability without DII persistence.
 
 Until a real authority implements this contract and passes those tests, standalone first-party mode remains not qualified. Delegated standalone mode continues to rely on the customer's identity authority and its durable lifecycle/revocation semantics.
+
+
+## Authenticator counter and challenge atomicity
+
+The state authority's `consumeHolderChallenge` operation is responsible for enforcing authenticator credential binding and counter policy in the same durable transaction that consumes the one-time challenge.
+
+- It must bind the assertion to the registered credential ID and public key.
+- If both the previously stored and newly presented WebAuthn counters are non-zero, the new counter must be strictly greater; otherwise the assertion is rejected.
+- A zero counter indicates an authenticator that does not expose a usable counter. It is not proof of monotonicity; the authority must still enforce signature verification, challenge single-use and credential binding.
+- Counter state and challenge consumption must commit atomically. Failed comparisons must not consume the challenge or advance state.
+- Successful authority responses must explicitly attest `authenticatorCredentialBound=true`, `authenticatorCounterAccepted=true`, and `authenticatorCounterMode=monotonic|zero-counter`. DII rejects responses without those attestations.
+
+This contract is now enforced by the DII service and covered by regression tests. It does not mean a real authority has been qualified; its transaction, replay and concurrency behaviour still requires live multi-instance conformance.
