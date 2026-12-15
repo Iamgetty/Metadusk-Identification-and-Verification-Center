@@ -2,8 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { createNativeIdentityProvider } from '../src/native-identity-provider.mjs';
-import { IdentityService } from '../src/identity-service.mjs';
-import { InMemoryIdentityRepository } from '../src/identity-repository.mjs';
 import { InMemoryApplicationRegistry } from '../src/application-registry.mjs';
 import { InMemoryServiceIdentityRegistry } from '../src/service-identity-registry.mjs';
 import { Ed25519SigningKeyStore } from '../src/oauth-signing-keys.mjs';
@@ -12,12 +10,13 @@ const issuer = 'https://identity.metadusk.example';
 const redirectUri = 'https://client.example/callback';
 
 test('DII native IdP issues OIDC tokens without an external login provider', async () => {
-  const identityService = new IdentityService(new InMemoryIdentityRepository());
-  const identity = await identityService.register({
+  const identity = {
+    id: 'mdi_native_test_identity',
     email: 'native-idp@example.test',
     displayName: 'Native DII Identity',
-    password: 'correct-horse-battery-staple-42',
-  });
+    status: 'active',
+  };
+  const identityService = { getById: async id => id === identity.id ? identity : null };
   const applicationRegistry = new InMemoryApplicationRegistry();
   const serviceIdentityRegistry = new InMemoryServiceIdentityRegistry();
   const signingKeys = new Ed25519SigningKeyStore();
@@ -84,7 +83,7 @@ test('DII native IdP issues OIDC tokens without an external login provider', asy
 test('DII native IdP rejects missing native identity dependencies, not missing external IdP configuration', () => {
   assert.throws(() => createNativeIdentityProvider({
     applicationRegistry: new InMemoryApplicationRegistry(),
-    identityService: new IdentityService(new InMemoryIdentityRepository()),
+    identityService: { getById: async () => null },
     signingKeys: new Ed25519SigningKeyStore(),
     issuer,
     audiences: ['https://api.metadusk.example'],
