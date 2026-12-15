@@ -36,4 +36,4 @@ The handler exposes `createWitnessHandler` so tests can inject fake AWS clients 
 
 ## Current integration status
 
-The AWS handler, resource template and unit tests are implemented in this PR. They have not been deployed. The Cloudflare State Authority still needs to generate signed Merkle checkpoints and return valid consistency proofs before this witness can be connected. No production resources, IAM roles, secrets, API Gateway routes, buckets or tables have been created by this PR.
+The AWS handler, resource template and unit tests are implemented in this PR. The Cloudflare State Authority now has code to sign audit receipts/checkpoints through the dedicated DII signer service binding, build Merkle inclusion/consistency proofs, and call this witness API. The integration remains unconfigured and unqualified until the DII-only AWS stack is deployed, its generated token is installed as a Worker secret, the DII signer secret is provisioned to the new Worker, and the trusted public-key set is pinned. No production resources, IAM roles, secrets, API Gateway routes, buckets or tables have been created by this PR.
