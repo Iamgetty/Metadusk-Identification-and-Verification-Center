@@ -241,9 +241,9 @@ export interface PersonaWorkflowCountryApprovalConfiguration {
   countryCodeField: string;
   idClassField: string;
   supportedIdClasses: readonly string[];
-  fields: Readonly<Record<string, string>>;
+  fields: Readonly<Partial<Record<string, string>>>;
   required: readonly string[];
-  evidenceFields: Readonly<Record<string, string>>;
+  evidenceFields: Readonly<Partial<Record<string, string>>>;
   requiredEvidence: readonly string[];
   identifierType?: string;
   productIds: readonly string[];
@@ -258,7 +258,7 @@ export interface PersonaWorkflowCountryApprovalConfiguration {
 export function computePersonaWorkflowCountryApprovalConfigDigest(
   configuration: PersonaWorkflowCountryApprovalConfiguration,
 ): string {
-  const sortedRecord = (value: Readonly<Record<string, string>>) =>
+  const sortedRecord = (value: Readonly<Partial<Record<string, string>>>) =>
     Object.fromEntries(Object.entries(value).sort(([left], [right]) => left.localeCompare(right)));
   const canonical = {
     countryCode: configuration.countryCode,
