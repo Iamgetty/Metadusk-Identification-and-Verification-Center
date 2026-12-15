@@ -12,23 +12,29 @@ MTS remains a headless, stateless, no-persistence verification service. Persona 
 
 Treat these as separate evidence tracks; a green build is not proof of production readiness.
 
-- **Batch 4 — verification engine:** provider-neutral runtime, Persona API-triggered Workflow adapter, Nigeria mapping, parser isolation and regression hardening already exist. Existing deterministic parser tests and internal security checks are pre-launch evidence. The independent third-party parser/security assessment is explicitly deferred to the post-launch assurance plan below; it is not represented as completed.
-- **Batch 5 — country/product qualification:** the engineering cohort is NG, KE, ZA, GH, EG, UG, RW and SN. Cohort membership is not country approval. Persona activation requires complete, current country-specific mapping and partner-admin approval evidence, product/assurance coverage, and privacy/legal approval. Only the Nigeria field mapping is currently confirmed; never infer mappings for the other countries.
-- **Batch 6 — operations:** the production artifact pipeline, hardened image/parser artifacts and infrastructure templates exist. Production host deployment/origin verification, protected tunnel configuration, restricted operator access, logging/retention qualification, recovery/rollback exercises and independent operational acceptance remain separate gates.
+- **Batch 4 — verification engine:** provider-neutral runtime, Persona API-triggered Workflow adapter, country mappings, parser isolation and deterministic security regression coverage exist. Internal parser/security checks are pre-launch evidence. The independent third-party parser/security assessment is explicitly deferred to the post-launch assurance plan below; it is not represented as completed.
+- **Batch 5 — country/product qualification:** the engineering cohort is NG, KE, ZA, GH, EG, UG, RW and SN. The owner has confirmed that the remaining seven country mappings and partner-admin approvals are complete; together with Nigeria's existing mapping, the eight-country mapping/partner-approval work is complete. Do not reopen this as an outstanding mapping task. Keep privacy/legal/product approvals and any separate provider activation decision distinct from mapping completion.
+- **Batch 6 — operations:** the production artifact pipeline, hardened image/parser artifacts, infrastructure stack, dedicated production host, API/parser containers and MTS tunnel connector are deployed. The production API and parser are running; API health and parser readiness return HTTP 200. Remaining operational acceptance work is limited to evidence not yet signed off in the release record, such as access review, logging/retention, incident response and recovery/rollback acceptance.
 
-The Persona eight-country activation guard is proposed in PR #255. It must be reviewed and merged through normal safeguards before it can be treated as mainline enforcement. Do not bypass that process.
+The Persona eight-country activation guard is implemented in PR #255 and its exact-head CI passed. Review/merge remains subject to the repository's normal protected process; do not treat synthetic unit-test fixtures as live partner evidence.
 
-### Production verification execution boundary
+### Production verification execution boundary — intentional policy state
 
-The current production entrypoint forces `NODE_ENV=production`. In that mode, the verification request handler returns HTTP 503 with `verification_disabled_by_no_persistence_policy` before processing a verification request, even if provider/runtime configuration is present. Health and catalogue endpoints may still respond for safe staging/qualification purposes.
+The live production host was checked read-only on 2026-12-15. The API container is healthy at `172.21.0.5:8080`; `/health/live` and `/health/ready` both return HTTP 200. `/health/verification-ready` returns HTTP 503 with `runtime: disabled`, `approvedLiveRoutes: 0` and `releasePolicy: blocked_no_persistence`.
 
-This is an intentional fail-closed boundary: the current process-local rate and concurrency controls do not provide fleet-wide quotas or durable replay prevention. Do not bypass it by changing environment variables or entrypoints. Functional production verification remains blocked until an explicitly reviewed design establishes adequate cross-instance abuse/replay controls consistent with the approved no-persistence requirement, and the owner separately approves activation.
+This is the expected fail-closed state under the current strict no-persistence policy, not a production-host or API-health failure. The control is implemented and behaving as designed. Do not bypass it by changing environment variables or entrypoints. Only revisit this state if the owner separately approves a change to the verification activation policy and the required cross-instance abuse/replay controls.
 
-### Fresh infrastructure evidence limitation — 2026-12-15
+### Current production infrastructure evidence — 2026-12-15
 
-A current read-only AWS inspection attempt could not retrieve EC2, VPC, security-group, load-balancer, CloudFormation or Systems Manager inventory because the connected AWS principal is explicitly denied those read operations by an AWS Organizations service control policy. This is an access-control limitation, not evidence that the resources are absent or unchanged. Do not rely on historical AWS inventory as current production proof.
+Fresh read-only AWS inspection succeeded in account `661406600284`, region `eu-north-1`; the earlier Organizations-SCP access-denial note is stale and must not be repeated as current status.
 
-The current Cloudflare read-only Worker diagram confirms that the shared `metadusk-identity` gateway is deployed, but its MTS VPC service binding is represented only by an opaque service identifier. That diagram does not establish the AWS VPC, host, container or port behind the binding. Until authorized AWS read-only inspection and an approved Cloudflare service-target verification are available, production origin connectivity remains **UNVERIFIED** and the MTS launch remains on HOLD.
+- CloudFormation stack `metadusk-mts-production-artifacts` is `UPDATE_COMPLETE`.
+- Dedicated MTS production EC2 host `i-04fdfcc376e4303a6` is running as `t3.small` in `vpc-001e54d388e980760`, private address `10.81.14.71`, with no public IPv4. IMDSv2 is required and the SSM Agent is Online.
+- The host uses the dedicated MTS security group with no ingress rules and restricted egress for Cloudflare Tunnel, SSM interface endpoints and the S3 gateway endpoint. All four VPC endpoints inspected are `available`.
+- The host-side `cloudflared-mts.service` is active and identifies the MTS production origin as `172.21.0.5:8080`. The `mts-production-api` container is healthy at that address; `mts-production-parser` is running.
+- The deployed `metadusk-identity` Worker has its `MTS_BACKEND` VPC service binding configured. The Worker architecture inspection and host-side runtime inspection were read-only; no binding, route, secret or infrastructure change was made.
+
+This confirms the production host deployment and host-side origin/tunnel configuration. Keep operational acceptance evidence tied to the current host, image and configuration; do not substitute historical staging-host observations.
 
 ## Release acceptance evidence
 
