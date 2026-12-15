@@ -109,7 +109,7 @@ export class DiiTenantState extends DurableObject {
   _commitAudit(prepared) {
     const result = this.ctx.storage.sql.exec(
       'INSERT INTO audit_events(receipt_id,event_type,subject,digest,created_at) VALUES(?,?,?,?,?) RETURNING sequence',
-      prepared.receiptId, prepared.eventType, prepared.subject, prepared.eventDigest, prepared.createdAt,
+      prepared.receiptId, prepared.eventType, null, prepared.eventDigest, prepared.createdAt,
     ).one();
     return { receiptId: prepared.receiptId, integrityProof: 'sha256:' + prepared.eventDigest,
       createdAt: prepared.createdAt, sequence: result.sequence };
@@ -416,7 +416,7 @@ export class DiiTenantState extends DurableObject {
           receipt = this._commitAudit(preparedAudit);
           latest.status = 'deleted';
           latest.statusVersion += 1;
-          this._put('credential', input.credentialId, latest);
+          this._deleteSubjectCredentials(input.subject);
           this._revokeSubjectSessions(input.subject);
           this._deleteSubjectOidcIdentity(input.subject);
         });
@@ -474,15 +474,15 @@ export class DiiTenantState extends DurableObject {
         return { revoked: true };
 
       case 'getConsent':
-        return this._get('consent', input.identityId + ':' + input.clientId);
+        return this._get('consent', json([input.identityId, input.clientId]));
 
       case 'saveConsent':
-        this._put('consent', input.identityId + ':' + input.clientId, { identityId: input.identityId,
+        this._put('consent', json([input.identityId, input.clientId]), { identityId: input.identityId,
           clientId: input.clientId, scopes: input.scopes, updatedAt: nowSeconds() });
         return { saved: true };
 
       case 'revokeConsent':
-        this._delete('consent', input.identityId + ':' + input.clientId);
+        this._delete('consent', json([input.identityId, input.clientId]));
         return { revoked: true };
 
       case 'listConsents': {
@@ -521,19 +521,53 @@ export class DiiTenantState extends DurableObject {
   }
 
   _revokeSubjectSessions(subject) {
+    for (const kind of ['oidc-session', 'oauth-state', 'authorization-code', 'issued-token']) {
+      const rows = this.ctx.storage.sql.exec(
+        'SELECT record_key FROM state_records WHERE kind = ?', kind,
+      ).toArray();
+      for (const row of rows) {
+        const value = this._get(kind, row.record_key);
+        const identity = value?.identity;
+        const matches = value?.subject === subject || value?.identityId === subject ||
+          identity?.subject === subject || identity?.sub === subject || value?.sub === subject;
+        if (!matches) continue;
+        if (kind === 'issued-token') {
+          this._put('revoked-token', row.record_key, {
+            clientId: value.clientId ?? null,
+            tokenUse: 'all-sessions-revoked',
+            expiresAt: value.expiresAt ?? null,
+          }, value.expiresAt ?? null);
+        }
+        this._delete(kind, row.record_key);
+      }
+    }
+  }
+
+  _deleteSubjectCredentials(subject) {
     const rows = this.ctx.storage.sql.exec(
-      'SELECT record_key FROM state_records WHERE kind = ?', 'oidc-session',
+      'SELECT record_key FROM state_records WHERE kind = ?', 'credential',
     ).toArray();
     for (const row of rows) {
-      const session = this._get('oidc-session', row.record_key);
-      if (session?.identity?.subject === subject || session?.subject === subject) {
-        this._delete('oidc-session', row.record_key);
-      }
+      const credential = this._get('credential', row.record_key);
+      if (credential?.subject !== subject) continue;
+      this._put('credential', row.record_key, {
+        credentialId: credential.credentialId,
+        status: 'deleted',
+        statusVersion: (credential.statusVersion ?? 0) + 1,
+        deletedAt: nowSeconds(),
+      });
     }
   }
 
   _deleteSubjectOidcIdentity(subject) {
     this._delete('oidc-identity', subject);
+    const rows = this.ctx.storage.sql.exec(
+      'SELECT record_key, value_json FROM state_records WHERE kind = ?', 'consent',
+    ).toArray();
+    for (const row of rows) {
+      const consent = parse(row.value_json);
+      if (consent?.identityId === subject) this._delete('consent', row.record_key);
+    }
   }
 }
 
