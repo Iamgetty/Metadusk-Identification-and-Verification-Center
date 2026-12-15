@@ -15,7 +15,11 @@ const response = (statusCode, body) => ({
   body: JSON.stringify(body),
 });
 const validObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
-const b64url = value => Buffer.from(value, 'base64url');
+const b64url = value => {
+  if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value)) return null;
+  const bytes = Buffer.from(value, 'base64url');
+  return bytes.toString('base64url') === value ? bytes : null;
+};
 const now = () => new Date();
 
 function safeEqual(left, right) {
@@ -55,15 +59,21 @@ function validateCheckpoint(checkpoint, tenantId, publicKeys) {
       typeof checkpoint.keyId !== 'string' || checkpoint.keyId.length < 1 ||
       checkpoint.keyId.length > 128 || !SIGNATURE.test(checkpoint.signature ?? '')) return false;
   const jwk = publicKeys.get(checkpoint.keyId);
-  if (!jwk || jwk.kty !== 'OKP' || jwk.crv !== 'Ed25519' ||
-      typeof jwk.x !== 'string' || b64url(jwk.x).length !== 32) return false;
+  if (!jwk || typeof jwk !== 'object' || Array.isArray(jwk) ||
+      Object.keys(jwk).some(key => !['kty', 'crv', 'x', 'use', 'alg', 'kid'].includes(key)) ||
+      jwk.kty !== 'OKP' || jwk.crv !== 'Ed25519' ||
+      (jwk.use !== undefined && jwk.use !== 'sig') ||
+      (jwk.alg !== undefined && jwk.alg !== 'EdDSA') ||
+      typeof jwk.x !== 'string' || b64url(jwk.x)?.length !== 32) return false;
   const payload = JSON.stringify([
     checkpoint.version, checkpoint.keyId, checkpoint.tenantId,
     checkpoint.treeSize, checkpoint.rootHash, checkpoint.issuedAt,
   ]);
   try {
+    const signature = b64url(checkpoint.signature);
+    if (!signature || signature.length !== 64) return false;
     const key = createPublicKey({ key: jwk, format: 'jwk' });
-    return verifySignature(null, Buffer.from(payload, 'utf8'), key, b64url(checkpoint.signature));
+    return verifySignature(null, Buffer.from(payload, 'utf8'), key, signature);
   } catch { return false; }
 }
 
