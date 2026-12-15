@@ -18,7 +18,8 @@ The Lambda verifies Ed25519 signatures over the exact canonical checkpoint tuple
 - DynamoDB stores one authoritative checkpoint per tenant.
 - The witness independently verifies the new checkpoint signature and RFC 6962 consistency proof against its currently stored checkpoint before writing.
 - `UpdateItem` uses a conditional expression against the expected prior tree size and root hash. A stale writer, concurrent fork, or rollback attempt returns `advanced: false`.
-- The signed checkpoint is archived to S3 Object Lock in COMPLIANCE mode before the DynamoDB compare-and-set. A losing concurrent writer can leave an unreferenced immutable archive object; it cannot replace the authoritative DynamoDB checkpoint.
+- DynamoDB compare-and-set advances the authoritative checkpoint first; S3 Object Lock in COMPLIANCE mode archives it immediately afterward. If the archive write fails, reads remain repairable and a repeated advance writes the missing archive. The service fails closed on rollback or fork indicators.
+- The witness compares the latest padded tree-size/root in the immutable S3 object index with DynamoDB on every read. A DynamoDB rollback behind a newer immutable archive, or two roots at the same tree size, fails closed.
 - The archive stores checkpoint metadata only. It does not store credential records, identity attributes, proofing documents, holder keys or raw audit events.
 - DynamoDB point-in-time recovery and S3 versioning/Object Lock are enabled by the template.
 
