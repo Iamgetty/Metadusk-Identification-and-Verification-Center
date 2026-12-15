@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID, generateKeyPairSync } from 'node:crypto';
+import { randomUUID, generateKeyPairSync, sign } from 'node:crypto';
 import { Ed25519SigningKeyStore } from '../src/oauth-signing-keys.mjs';
 import {
   PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION,
@@ -19,7 +19,14 @@ const now = 1_800_000_000_000;
 function fixture(overrides = {}) {
   const keyPair = generateKeyPairSync('ed25519');
   const holderPublicJwk = keyPair.publicKey.export({ format: 'jwk' });
-  const signingKeyStore = new Ed25519SigningKeyStore();
+  const auditKeyPair = generateKeyPairSync('ed25519');
+  const auditPublicJwk = auditKeyPair.publicKey.export({ format: 'jwk' });
+  const makeAuditProof = ({ tenantId: proofTenantId, receiptId, digest, keyId = 'dii-audit-test-key', issuedAt = now / 1000 }) => {
+    const payload = JSON.stringify([1, keyId, proofTenantId, receiptId, digest, issuedAt]);
+    return { version: 1, keyId, tenantId: proofTenantId, receiptId, digest, issuedAt,
+      signature: sign(null, Buffer.from(payload, 'utf8'), auditKeyPair.privateKey).toString('base64url') };
+  };
+  const signingKeyStore = overrides.signingKeyStore ?? new Ed25519SigningKeyStore();
   const state = {
     status: 'active',
     statusVersion: 1,
@@ -46,6 +53,9 @@ function fixture(overrides = {}) {
     },
     async getCredentialStatus() {
       return { status: state.status, statusVersion: state.statusVersion };
+    },
+    async verifyAuditHistory({ tenantId: requestedTenant, receiptId }) {
+      return { proof: makeAuditProof({ tenantId: requestedTenant, receiptId, digest: 'a'.repeat(64) }) };
     },
     async createHolderChallenge(input) {
       const challenge = Buffer.from(randomUUID() + randomUUID()).toString('base64url');
@@ -131,7 +141,7 @@ function fixture(overrides = {}) {
       state.lastExpectedRpId = input.expectedRpId;
       assert.equal(input.requireUserVerification, true);
       assert.deepEqual(input.credentialPublicJwk, holderPublicJwk);
-      return true;
+      return { verified: true, signCount: 0, userPresent: true, userVerified: true, rpId: 'example.test' };
     },
   };
   const service = createPortableIdentityCredentialService({
@@ -139,13 +149,14 @@ function fixture(overrides = {}) {
     authority: { ...authority, ...overrides.authority },
     proofingVerifier: overrides.proofingVerifier ?? proofingVerifier,
     holderProofVerifier: overrides.holderProofVerifier ?? holderProofVerifier,
+    auditVerificationKeys: overrides.auditVerificationKeys ?? [{ keyId: 'dii-audit-test-key', publicJwk: auditPublicJwk }],
     issuer,
     audience,
     expectedOrigins: ['https://client.example.test'],
     rpId: 'example.test',
     clock: () => now,
   });
-  return { service, authority, state, holderPublicJwk, proofingVerifier, holderProofVerifier };
+  return { service, authority, state, holderPublicJwk, proofingVerifier, holderProofVerifier, makeAuditProof };
 }
 
 async function issued(fx) {
@@ -157,6 +168,98 @@ async function issued(fx) {
   });
 }
 
+test('reads bounded tenant-scoped audit history and verifies append-only integrity', async () => {
+  const digest = 'a'.repeat(64);
+  const fx = fixture({
+    authority: {
+      async readAuditHistory(input) {
+        assert.equal(input.tenantId, tenantId);
+        assert.equal(input.limit, 10);
+        return { events: [
+          { receiptId: 'receipt-1', eventType: 'credential.issued', sequence: 1, digest, createdAt: now / 1000, tenantId },
+          { receiptId: 'receipt-2', eventType: 'credential.presented', sequence: 2, digest, createdAt: now / 1000, tenantId },
+        ], nextAfterReceiptId: 'receipt-2' };
+      },
+    },
+  });
+  const page = await fx.service.readAuditHistory({ tenantId, limit: 10 });
+  assert.equal(page.events.length, 2);
+  assert.equal(page.nextAfterReceiptId, 'receipt-2');
+  assert.equal(Object.isFrozen(page.events), true);
+  const verification = await fx.service.verifyAuditHistory({ tenantId, receiptId: 'receipt-2' });
+  assert.equal(verification.verified, true);
+  assert.equal(verification.signatureVerified, true);
+  assert.equal(verification.appendOnly, false);
+  assert.equal(verification.appendOnlyVerified, false);
+  assert.equal(verification.tenantBound, true);
+});
+
+test('rejects malformed, unordered and cross-tenant audit history', async () => {
+  for (const events of [
+    [{ receiptId: 'r1', eventType: 'credential.issued', sequence: 2, digest: 'a'.repeat(64), createdAt: now },
+     { receiptId: 'r2', eventType: 'credential.issued', sequence: 1, digest: 'b'.repeat(64), createdAt: now }],
+    [{ receiptId: 'r1', eventType: 'credential.issued', sequence: 1, digest: 'a'.repeat(64), createdAt: now, tenantId: 'other-tenant' }],
+    [{ receiptId: 'r1', eventType: 'credential.issued', sequence: 1, digest: 'a'.repeat(64), createdAt: now }],
+  ]) {
+    const fx = fixture({ authority: { async readAuditHistory() { return { events }; } } });
+    await assert.rejects(() => fx.service.readAuditHistory({ tenantId }), { code: 'PORTABLE_AUDIT_HISTORY_INVALID' });
+  }
+});
+
+test('rejects unsigned audit claims, unknown keys, tampering, cross-tenant and future proofs', async () => {
+  const digest = 'b'.repeat(64);
+  const cases = [
+    () => ({ verified: true, appendOnly: true, tenantBound: true, receiptId: 'receipt-1', digest }),
+    makeProof => ({ proof: { ...makeProof({ tenantId, receiptId: 'receipt-1', digest }), keyId: 'unknown-key' } }),
+    makeProof => {
+      const proof = makeProof({ tenantId, receiptId: 'receipt-1', digest });
+      return { proof: { ...proof, digest: 'c'.repeat(64) } };
+    },
+    makeProof => ({ proof: makeProof({ tenantId: 'another-tenant', receiptId: 'receipt-1', digest }) }),
+    makeProof => ({ proof: makeProof({ tenantId, receiptId: 'receipt-1', digest, issuedAt: now / 1000 + 60 }) }),
+  ];
+  for (const makeResult of cases) {
+    let makeProof;
+    const fx = fixture({
+      authority: {
+        async verifyAuditHistory() { return makeResult(makeProof); },
+      },
+    });
+    makeProof = fx.makeAuditProof;
+    await assert.rejects(() => fx.service.verifyAuditHistory({ tenantId, receiptId: 'receipt-1' }),
+      { code: 'PORTABLE_AUDIT_VERIFICATION_FAILED' });
+  }
+});
+
+test('audit history query and verification fail closed on invalid input or unverifiable results', async () => {
+  const fx = fixture({ authority: {
+    async readAuditHistory() { return { events: [] }; },
+    async verifyAuditHistory() { return { verified: false, appendOnly: false, tenantBound: false }; },
+  } });
+  await assert.rejects(() => fx.service.readAuditHistory({ tenantId, limit: 101 }),
+    { code: 'PORTABLE_AUDIT_HISTORY_QUERY_INVALID' });
+  await assert.rejects(() => fx.service.verifyAuditHistory({ tenantId, receiptId: 'receipt-1' }),
+    { code: 'PORTABLE_AUDIT_VERIFICATION_FAILED' });
+});
+
+test('rejects future-dated identity proofing results', async () => {
+  const fx = fixture({
+    proofingVerifier: {
+      async verify({ tenantId: requestedTenant }) {
+        return {
+          verified: true,
+          subject,
+          assuranceLevel: 'IAL2',
+          verifiedAt: now + 60_000,
+          tenantId: requestedTenant,
+        };
+      },
+    },
+  });
+  await assert.rejects(() => issued(fx), { code: 'PORTABLE_PROOFING_NOT_VERIFIED' });
+  assert.equal(fx.state.registered.length, 0);
+});
+
 test('issues a signed portable holder-bound credential without storing private key material', async () => {
   const fx = fixture();
   const result = await issued(fx);
@@ -167,6 +270,52 @@ test('issues a signed portable holder-bound credential without storing private k
   assert.equal(Object.hasOwn(fx.state.registered[0].holderPublicJwk, 'd'), false);
   assert.equal(result.auditReceipt.integrityProof, 'signed-audit-receipt');
   assert.ok(fx.state.audit.includes('credential.issued'));
+});
+
+test('revokes a newly registered credential when DII signing fails', async () => {
+  const fx = fixture({
+    signingKeyStore: {
+      async signClaims() { throw new Error('signer unavailable'); },
+      verifyToken() { return null; },
+    },
+  });
+  await assert.rejects(() => issued(fx), { code: 'PORTABLE_CREDENTIAL_ISSUANCE_FAILED' });
+  assert.equal(fx.state.status, 'revoked');
+  assert.equal(fx.state.statusVersion, 2);
+  assert.ok(fx.state.audit.includes('credential.revoked'));
+});
+
+test('reports an orphaned registration if signing fails and compensation cannot revoke it', async () => {
+  const fx = fixture({
+    signingKeyStore: {
+      async signClaims() { throw new Error('signer unavailable'); },
+      verifyToken() { return null; },
+    },
+    authority: {
+      async revokeCredential() { throw new Error('authority unavailable'); },
+    },
+  });
+  await assert.rejects(() => issued(fx), { code: 'PORTABLE_CREDENTIAL_ISSUANCE_ORPHANED' });
+  assert.equal(fx.state.status, 'active');
+});
+
+test('rejects malformed holder challenge identifiers from the authority', async () => {
+  const fx = fixture({
+    authority: {
+      async createHolderChallenge() {
+        return {
+          challengeId: 'short',
+          challenge: Buffer.from(randomUUID() + randomUUID()).toString('base64url'),
+          expiresAt: now / 1000 + 60,
+        };
+      },
+    },
+  });
+  const credential = await issued(fx);
+  await assert.rejects(() => fx.service.createHolderChallenge({
+    credential: credential.credential,
+    tenantId,
+  }), { code: 'PORTABLE_CHALLENGE_INVALID' });
 });
 
 test('creates a one-time holder challenge and verifies proof of possession against current status', async () => {
@@ -195,6 +344,45 @@ test('creates a one-time holder challenge and verifies proof of possession again
     expectedOrigin: 'https://client.example.test',
     expectedRpId: 'example.test',
   }), { code: 'PORTABLE_CHALLENGE_REPLAY' });
+});
+
+test('rejects holder verifiers that return an unqualified boolean', async () => {
+  const fx = fixture({ holderProofVerifier: { async verifyAssertion() { return true; } } });
+  const issuedCredential = await issued(fx);
+  const challenge = await fx.service.createHolderChallenge({
+    credential: issuedCredential.credential,
+    tenantId,
+  });
+  await assert.rejects(() => fx.service.verifyPresentation({
+    credential: issuedCredential.credential,
+    tenantId,
+    challengeId: challenge.challengeId,
+    challenge: challenge.challenge,
+    assertion: { type: 'synthetic-webauthn-assertion' },
+  }), { code: 'PORTABLE_HOLDER_PROOF_INVALID' });
+  assert.equal(fx.state.consumed.has(challenge.challengeId), false);
+});
+
+test('rejects verified assertions without explicit user verification and RP binding', async () => {
+  for (const result of [
+    { verified: true, signCount: 1, userPresent: true, userVerified: false, rpId: 'example.test' },
+    { verified: true, signCount: 1, userPresent: true, userVerified: true, rpId: 'attacker.example' },
+  ]) {
+    const fx = fixture({ holderProofVerifier: { async verifyAssertion() { return result; } } });
+    const issuedCredential = await issued(fx);
+    const challenge = await fx.service.createHolderChallenge({
+      credential: issuedCredential.credential,
+      tenantId,
+    });
+    await assert.rejects(() => fx.service.verifyPresentation({
+      credential: issuedCredential.credential,
+      tenantId,
+      challengeId: challenge.challengeId,
+      challenge: challenge.challenge,
+      assertion: { type: 'synthetic-webauthn-assertion' },
+    }), { code: 'PORTABLE_HOLDER_PROOF_INVALID' });
+    assert.equal(fx.state.consumed.has(challenge.challengeId), false);
+  }
 });
 
 test('uses only the operator-configured WebAuthn origin and RP ID', async () => {
@@ -256,6 +444,37 @@ test('revocation invalidates credentials and all sessions and emits an audit rec
   assert.equal(result.status, 'revoked');
   assert.equal(fx.state.status, 'revoked');
   assert.ok(fx.state.audit.includes('credential.revoked'));
+});
+
+test('allows recovery signing to be retried with the same idempotency key', async () => {
+  const managedKeys = new Ed25519SigningKeyStore();
+  let failNextSignature = false;
+  const fx = fixture({
+    signingKeyStore: {
+      async signClaims(claims) {
+        if (failNextSignature) {
+          failNextSignature = false;
+          throw new Error('temporary signer outage');
+        }
+        return managedKeys.signClaims(claims);
+      },
+      verifyToken(token) { return managedKeys.verifyToken(token); },
+    },
+  });
+  const previous = await issued(fx);
+  const recoveryPair = generateKeyPairSync('ed25519');
+  const args = {
+    previousCredential: previous.credential,
+    proofingReference,
+    newHolderPublicJwk: recoveryPair.publicKey.export({ format: 'jwk' }),
+    idempotencyKey: 'case-recovery-retry',
+  };
+  failNextSignature = true;
+  await assert.rejects(() => fx.service.recoverCredential(args),
+    { code: 'PORTABLE_RECOVERY_SIGNING_FAILED_RETRYABLE' });
+  const recovered = await fx.service.recoverCredential(args);
+  assert.equal(typeof recovered.credential, 'string');
+  assert.ok(recovered.credentialId);
 });
 
 test('recovery requires fresh proofing and atomically replaces the previous holder key', async () => {
