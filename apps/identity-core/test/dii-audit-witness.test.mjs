@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { createWitnessHandler } from '../aws/dii-audit-witness/handler.mjs';
@@ -47,6 +47,13 @@ function checkpoint(overrides = {}) {
   ]);
   value.signature = sign(null, Buffer.from(payload), keyPair.privateKey).toString('base64url');
   return value;
+}
+function merkleLeaf(receiptId, sequence, eventDigest, createdAt) {
+  const canonical = JSON.stringify([1, tenantId, receiptId, sequence, eventDigest, createdAt]);
+  return createHash('sha256').update(Buffer.from([0])).update(Buffer.from(canonical)).digest();
+}
+function merkleNode(left, right) {
+  return createHash('sha256').update(Buffer.from([1])).update(left).update(right).digest();
 }
 function fixture({ conditionalFailure = false, existingCheckpoint = null } = {}) {
   const calls = [];
@@ -196,4 +203,28 @@ test('treats an already witnessed identical checkpoint as an idempotent success'
     advanced: true, treeSize: existing.treeSize, rootHash: existing.rootHash,
   });
   assert.equal(f.calls.some(x => x.name === 'PutObjectCommand'), false);
+});
+
+test('accepts a valid append-only extension from the independently witnessed root', async () => {
+  const issuedAt = Math.floor(Date.now() / 1000);
+  const firstLeaf = merkleLeaf('receipt-one', 1, '1'.repeat(64), issuedAt);
+  const secondLeaf = merkleLeaf('receipt-two', 2, '2'.repeat(64), issuedAt);
+  const old = checkpoint({ treeSize: 1, rootHash: firstLeaf.toString('hex') });
+  const next = checkpoint({
+    treeSize: 2,
+    rootHash: merkleNode(firstLeaf, secondLeaf).toString('hex'),
+  });
+  const f = fixture({ existingCheckpoint: old });
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 1,
+    expectedRootHash: old.rootHash,
+    consistencyPath: [secondLeaf.toString('hex')],
+    checkpoint: next,
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, {
+    advanced: true, treeSize: 2, rootHash: next.rootHash,
+  });
+  assert.ok(f.calls.some(x => x.name === 'PutObjectCommand'));
+  assert.ok(f.calls.some(x => x.name === 'UpdateCommand'));
 });
