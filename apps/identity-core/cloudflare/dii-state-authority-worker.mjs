@@ -342,8 +342,8 @@ export class DiiTenantState extends DurableObject {
           status: 'degraded',
           contractVersion: CONTRACT_VERSION,
           guarantees: {},
-          blockers: ['signed-audit-checkpoints-not-implemented', 'independent-audit-witness-not-connected',
-            'full-portable-authority-conformance-pending'],
+          blockers: ['signer-and-witness-runtime-not-configured-or-qualified', 'backup-and-restore-not-qualified',
+            'full-portable-authority-conformance-pending', 'independent-security-assessment-pending'],
         };
 
       case 'registerCredential': {
