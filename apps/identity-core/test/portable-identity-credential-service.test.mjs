@@ -75,7 +75,8 @@ function fixture(overrides = {}) {
           state.consumed.has(input.challengeId)) return { consumed: false };
       state.consumed.add(input.challengeId);
       state.audit.push(input.auditEvent);
-      return { consumed: true,
+      return { consumed: true, authenticatorCredentialBound: true,
+        authenticatorCounterAccepted: true, authenticatorCounterMode: 'zero-counter',
         auditReceipt: { receiptId: randomUUID(), integrityProof: 'signed-audit-receipt', createdAt: now / 1000 } };
     },
     async revokeCredential(input) {
@@ -240,6 +241,30 @@ test('audit history query and verification fail closed on invalid input or unver
     { code: 'PORTABLE_AUDIT_HISTORY_QUERY_INVALID' });
   await assert.rejects(() => fx.service.verifyAuditHistory({ tenantId, receiptId: 'receipt-1' }),
     { code: 'PORTABLE_AUDIT_VERIFICATION_FAILED' });
+});
+
+
+test('fails closed when authority does not attest atomic authenticator binding and counter enforcement', async () => {
+  const fx = fixture({
+    authority: {
+      async consumeHolderChallenge() {
+        return {
+          consumed: true,
+          auditReceipt: { receiptId: randomUUID(), integrityProof: 'signed-audit-receipt', createdAt: now / 1000 },
+        };
+      },
+    },
+  });
+  const result = await issued(fx);
+  const challenge = await fx.service.createHolderChallenge({ credential: result.credential, tenantId });
+  await assert.rejects(() => fx.service.verifyPresentation({
+    credential: result.credential,
+    tenantId,
+    challengeId: challenge.challengeId,
+    challenge: challenge.challenge,
+    assertion: { fixture: true },
+  }), { code: 'PORTABLE_AUTHENTICATOR_COUNTER_UNVERIFIED' });
+  assert.equal(fx.state.consumed.has(challenge.challengeId), false);
 });
 
 test('rejects future-dated identity proofing results', async () => {
