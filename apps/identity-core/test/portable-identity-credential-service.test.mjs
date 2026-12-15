@@ -131,7 +131,7 @@ function fixture(overrides = {}) {
       state.lastExpectedRpId = input.expectedRpId;
       assert.equal(input.requireUserVerification, true);
       assert.deepEqual(input.credentialPublicJwk, holderPublicJwk);
-      return true;
+      return { verified: true, signCount: 0, userPresent: true, userVerified: true };
     },
   };
   const service = createPortableIdentityCredentialService({
@@ -246,6 +246,23 @@ test('creates a one-time holder challenge and verifies proof of possession again
     expectedOrigin: 'https://client.example.test',
     expectedRpId: 'example.test',
   }), { code: 'PORTABLE_CHALLENGE_REPLAY' });
+});
+
+test('rejects holder verifiers that return an unqualified boolean', async () => {
+  const fx = fixture({ holderProofVerifier: { async verifyAssertion() { return true; } } });
+  const issuedCredential = await issued(fx);
+  const challenge = await fx.service.createHolderChallenge({
+    credential: issuedCredential.credential,
+    tenantId,
+  });
+  await assert.rejects(() => fx.service.verifyPresentation({
+    credential: issuedCredential.credential,
+    tenantId,
+    challengeId: challenge.challengeId,
+    challenge: challenge.challenge,
+    assertion: { type: 'synthetic-webauthn-assertion' },
+  }), { code: 'PORTABLE_HOLDER_PROOF_INVALID' });
+  assert.equal(fx.state.consumed.has(challenge.challengeId), false);
 });
 
 test('uses only the operator-configured WebAuthn origin and RP ID', async () => {
