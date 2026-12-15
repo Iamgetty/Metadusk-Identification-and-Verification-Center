@@ -171,12 +171,14 @@ async function main() {
     record('portable-audit-history-readback', historyReadbackPassed,
       'The appended tenant event is readable with receipt binding, monotonic sequence and digest.');
 
-    const verification = await authority.verifyAuditHistory({ tenantId, receiptId: audit.receiptId });
-    record('portable-audit-history-append-only-integrity',
-      verification?.verified === true && verification?.appendOnly === true &&
+    const verification = await service.verifyAuditHistory({ tenantId, receiptId: audit.receiptId });
+    record('portable-audit-history-signature-verification',
+      verification?.verified === true && verification?.signatureVerified === true &&
       verification?.tenantBound === true && verification?.receiptId === audit.receiptId &&
       verification?.digest === observed?.digest,
-      'The authority independently verifies the receipt chain, append-only property and tenant binding.');
+      'DII verifies the authority signature and tenant/receipt/digest binding.');
+    record('portable-audit-history-append-only-integrity', false,
+      'Not qualified: a signed receipt digest is not a cryptographic append-only or checkpoint-consistency proof.');
   } finally {
     await runtime.close();
   }
