@@ -36,6 +36,30 @@ Fresh read-only AWS inspection succeeded in account `661406600284`, region `eu-n
 
 This confirms the production host deployment and host-side origin/tunnel configuration. Keep operational acceptance evidence tied to the current host, image and configuration; do not substitute historical staging-host observations.
 
+### Fresh logging and audit inventory — 2026-12-15
+
+The following read-only inventory was completed after the earlier production-host qualification. These are evidence gaps and configuration observations, not authorization to enable or reconfigure telemetry.
+
+**AWS account / region: `661406600284` / `eu-north-1`**
+
+- `DescribeTrails` returned no CloudTrail trail in this region. Organization-level, multi-region and trails configured in other regions were not established by this check; do not interpret this as proof that no CloudTrail coverage exists anywhere.
+- No AWS Config recorder/status was found in this region.
+- No VPC Flow Logs were found for the MTS production VPC `vpc-001e54d388e980760`.
+- The regional `/aws/` CloudWatch log-group inventory contained no MTS-specific host/container group; the only returned group was the unrelated TradeMate RDS PostgreSQL group.
+- These control-plane results do not establish whether local journald/container logs exist on the host. Local log presence, forwarding, access controls and retention have not yet been qualified.
+
+**Cloudflare shared gateway Worker: `metadusk-identity`**
+
+- The deployed Worker is shared by DII and MTS through separate backend bindings. Its script settings report top-level `observability.enabled=false`, while nested `logs.enabled=true` and `traces.enabled=true`; both nested settings report `persist=true` and head sampling rate `1`.
+- `logpush=false`; the account API returned no Workers Observability telemetry destinations and no account-level Logpush jobs.
+- The settings report `redact_query_string=false`. This is a configuration observation, not proof that sensitive query values are currently present in telemetry. Review gateway URL/query handling and confirm no identity data, provider payloads, credentials, verification handles or unnecessary personal data can enter logs/traces before accepting the logging control.
+- Cloudflare's aggregate observability usage query returned 54 events across the `metadusk-identity` service for the queried Dec 8–15 UTC window, with dataset breakdowns including `cloudflare-workers`, `otel` and `real-time-issues`. Because this Worker is shared, those aggregate counts cannot be attributed to MTS specifically.
+- The inspected settings and usage API did not establish a contractual retention duration, deletion behavior, export destination, log-reader access review or MTS-specific event isolation. Those remain unaccepted evidence items.
+
+**Acceptance consequence**
+
+Logging/monitoring is not yet accepted. Before any telemetry change, establish the minimum necessary event schema, sensitive-field redaction, data residency/retention/deletion requirements, authorized reader roles, alert ownership and incident evidence procedure. Keep MTS verification data stateless and non-persistent; telemetry must not become a secondary store for identity evidence or provider payloads. Any AWS CloudTrail/Config/Flow Logs, CloudWatch shipping, Cloudflare Logpush/destination, retention or Worker-setting change requires separate explicit owner approval. No such change was made during this inspection.
+
 ## Release acceptance evidence
 
 Record evidence references, dates, owner and outcome for every item. Redact credentials, identity data and sensitive provider payloads.
