@@ -639,3 +639,23 @@ Do not conflate `IDENTITY_RUNTIME_PROFILE=standalone` with DII's first-party pro
 - Corrected PR #254 body to reflect the existing first-party production composition in current `main` and explicitly prevent rebuilding existing native registration/authentication/MFA/OIDC capabilities. The remaining review is scoped to the portable credential/state authority, authenticator lifecycle gaps proven by tests, live authority/witness conformance only if needed for launch, and the actually supported storage-mode matrix.
 - Current branch comparison: 149 commits ahead and 6 behind `main`; merge base `79b649376b13b87878a85dd002344115018e1ff8`. PR remains draft/unmerged and branch reconciliation has not been performed.
 - No production deployment, provider activation, database connection, merge or production image publication.
+
+
+## Batch 1–3 implementation close-out — 2026-12-15 16:10 UTC+1
+
+This entry supersedes older status statements above about the latest integration head, witness implementation and exact-head CI.
+
+- Integration branch: integration/dii-batches-1-3.
+- Exact current head: fe62c11af0b29681ca4799bd8660719afeef8602.
+- Exact-head Verification Platform CI run #49585022905 completed successfully with all 12 jobs passing: Identity Core/PostgreSQL integration, service tests/typecheck, SDK build/tests and typechecks, CLI tests, container/Compose, x86_64/aarch64 seccomp, secret/dependency/SBOM, MTS isolated runtime and the production-release gate.
+- Portable runtime now composes the HTTPS audit-witness adapter and trusted Ed25519 checkpoint verifier, requires an independently operated witness to attest durable storage, tenant isolation and atomic compare-and-set at startup and health check, and passes the verifier into the credential service. Missing or non-durable witness readiness fails closed; no process-local fallback.
+- Production native IdP composition requires durable OIDC state and token-revocation operations for both first-party and delegated production profiles.
+- The current branch contains the mainline PR #251/#252 production image security contents; Dockerfile and image publisher workflow were compared with main and are identical. Mainline account-security guarantees and explicit delegated recovery-code capability are also present.
+- The witness unit test was moved to portable-audit-checkpoint-witness-service.test.mjs because main deliberately reverted the earlier test path. CI passed after this rename.
+- PR #254 body now records the exact head, green run and remaining integration/launch boundaries.
+
+### Status distinction
+
+The DII batches 1–3 code implementation and exact-head CI are complete. This is not a production launch qualification: no portable authority provider or independently operated durable witness has been selected or live-qualified, and no authenticated external storage-mode matrix has been run. WebAuthn assertion verification and counter policy are implemented; authenticator attestation/enrollment/replacement and multi-instance counter qualification remain live integration requirements where the chosen launch profile requires them.
+
+PR #254 remains draft, open, unmerged and currently reported by GitHub as not mergeable. The branch is 161 commits ahead and 6 behind main (merge base 79b649376b13b87878a85dd002344115018e1ff8). The six-commit history reconciliation has not been performed. No rebase, force-push, merge commit, PR merge, deployment, provider activation, database connection or production image publication has occurred. Do not claim the PR is merge-ready or production-ready.
