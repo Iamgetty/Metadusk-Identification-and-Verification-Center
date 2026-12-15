@@ -607,3 +607,21 @@ The portable credential runtime factory and its durable OIDC state adapter are i
 - This is the DII-side verifier and witness orchestration only. No independent witness backend or endpoint has been selected, provisioned or qualified; no claim of production rollback resistance is made until that external witness is independently operated and passes live multi-instance conformance.
 - Exact-head CI run #49578107113 was triggered for head `ae5572ad176c5e6b7fc4e577c85c880c3702d4cf`; it was pending at the time of this documentation update. The previous consistency-verifier run #49577050850 is not a substitute for this latest witness implementation's exact-head result.
 - The integration branch remains draft PR #254 and must not be merged until the first-party runtime, authenticator lifecycle, external witness qualification and branch reconciliation are complete.
+
+
+## Repository recheck and close-out correction — 2026-12-15 16:41 UTC+1
+
+This section supersedes earlier Batch 1–3 statements above wherever they describe the latest branch head, audit implementation or CI state.
+
+- Current integration head at recheck: `b11fd8cb189c55a6c7ea949af4601fd9d1ffa3a4` on `integration/dii-batches-1-3`; PR #254 remains open, draft and unmerged.
+- Exact-head push workflow run [#49578573192](https://github.com/Iamgetty/Metadusk-Identification-and-Verification-Center/actions/runs/49578573192) completed successfully: all 12 jobs passed. This validates that commit's CI suite only; it does not establish live portable-authority, witness, six-cell or production qualification.
+- The branch comparison against current `main` reports 147 commits ahead and 6 behind, with merge base `79b649376b13b87878a85dd002344115018e1ff8`. Main currently resolves to `3a7007bfc445b16bb8ca9e08a80add0fad5fb81e`. The branch has not been reconciled with those six commits; no rebase, force-push or merge was performed.
+- The latest branch DOES contain the Merkle consistency verifier, DII checkpoint-witness orchestration and HTTPS witness adapter. Earlier text saying consistency verification is still unimplemented is stale. The DII-side algorithms and adapters are present, but the independently operated durable witness backend is still unselected and has not passed live conformance. Production rollback resistance is therefore not qualified.
+- The portable identity runtime factory still is not composed into `apps/identity-core/src/index.mjs` or the main HTTP server. The standalone production profile still has no first-party identity lifecycle adapter and deliberately sets native OAuth/OIDC issuance to unavailable. There is no complete end-to-end standalone first-party registration, authentication, session, MFA/recovery and token-issuance path.
+- WebAuthn assertion verification and counter-policy enforcement are present. Authenticator attestation/enrollment and replacement lifecycle, including real multi-instance counter concurrency against the selected authority, remain incomplete/unqualified.
+- The portable authority endpoint is an abstract external state-authority contract, not a selected provider. Its readiness response and declared guarantees are not independent evidence. No provider has been selected, provisioned or tested live.
+- The six-cell evaluator and process runners exist, but no six-cell matrix has passed against six real, supported launch cells. MIS remains optional and must not block the standalone or customer-owned launch profiles.
+
+### Batch 1–3 close-out gate
+
+Do not mark these batches complete or begin Batches 4–6 until all of the following are true: (1) finish and test the first-party standalone runtime integration without process-local identity shadow state; (2) complete WebAuthn enrollment/attestation/replacement and real counter concurrency qualification; (3) select and run live conformance against a durable portable authority and independently operated audit witness; (4) pass the required supported launch-profile/storage-mode matrix; (5) reconcile the six-commit main divergence, review the final diff, and obtain exact-head green CI after reconciliation. No merge, deployment, provider activation or production identity processing is authorized by this roadmap update.
