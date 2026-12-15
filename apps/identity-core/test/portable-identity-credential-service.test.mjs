@@ -151,6 +151,7 @@ function fixture(overrides = {}) {
     proofingVerifier: overrides.proofingVerifier ?? proofingVerifier,
     holderProofVerifier: overrides.holderProofVerifier ?? holderProofVerifier,
     auditVerificationKeys: overrides.auditVerificationKeys ?? [{ keyId: 'dii-audit-test-key', publicJwk: auditPublicJwk }],
+    auditCheckpointWitness: overrides.auditCheckpointWitness,
     issuer,
     audience,
     expectedOrigins: ['https://client.example.test'],
@@ -589,4 +590,36 @@ test('rejects private JWK material and malformed idempotency keys', async () => 
   await assert.rejects(() => fx.service.issueCredential({
     tenantId, proofingReference, holderPublicJwk: fx.holderPublicJwk, idempotencyKey: 'x',
   }), { code: 'PORTABLE_IDEMPOTENCY_KEY_INVALID' });
+});
+
+
+test('audit checkpoint witnessing fails closed when no independent witness is configured', async () => {
+  const fx = fixture();
+  await assert.rejects(
+    fx.service.verifyAndWitnessAuditCheckpoint({
+      tenantId, checkpoint: {}, consistencyPath: [],
+    }),
+    { code: 'PORTABLE_AUDIT_WITNESS_UNAVAILABLE' },
+  );
+});
+
+test('portable credential service delegates checkpoint advancement to the independent witness', async () => {
+  const observed = [];
+  const fx = fixture({
+    auditCheckpointWitness: {
+      async verifyAndAdvance(input) {
+        observed.push(input);
+        return { verified: true, appendOnlyVerified: true, rollbackResistant: true,
+          tenantId: input.tenantId, treeSize: input.checkpoint.treeSize, rootHash: input.checkpoint.rootHash };
+      },
+    },
+  });
+  const checkpoint = { version: 1, keyId: 'dii-audit-test-key', tenantId, treeSize: 1,
+    rootHash: 'a'.repeat(64), issuedAt: now / 1000, signature: 'A'.repeat(86) };
+  const result = await fx.service.verifyAndWitnessAuditCheckpoint({
+    tenantId, checkpoint, consistencyPath: [],
+  });
+  assert.equal(result.appendOnlyVerified, true);
+  assert.equal(observed.length, 1);
+  assert.equal(observed[0].checkpoint, checkpoint);
 });
