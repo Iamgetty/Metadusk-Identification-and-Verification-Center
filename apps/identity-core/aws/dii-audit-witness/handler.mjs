@@ -69,11 +69,19 @@ function validateCheckpoint(checkpoint, tenantId, publicKeys) {
     checkpoint.version, checkpoint.keyId, checkpoint.tenantId,
     checkpoint.treeSize, checkpoint.rootHash, checkpoint.issuedAt,
   ]);
+  const header = Buffer.from(JSON.stringify({
+    alg: 'EdDSA', typ: 'JWT', kid: checkpoint.keyId,
+  })).toString('base64url');
+  const claims = Buffer.from(JSON.stringify({
+    version: checkpoint.version, keyId: checkpoint.keyId, tenantId: checkpoint.tenantId,
+    treeSize: checkpoint.treeSize, rootHash: checkpoint.rootHash, issuedAt: checkpoint.issuedAt,
+  })).toString('base64url');
   try {
     const signature = b64url(checkpoint.signature);
     if (!signature || signature.length !== 64) return false;
     const key = createPublicKey({ key: jwk, format: 'jwk' });
-    return verifySignature(null, Buffer.from(payload, 'utf8'), key, signature);
+    return verifySignature(null, Buffer.from(payload, 'utf8'), key, signature) ||
+      verifySignature(null, Buffer.from(header + '.' + claims, 'utf8'), key, signature);
   } catch { return false; }
 }
 
