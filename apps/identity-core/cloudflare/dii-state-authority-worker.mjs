@@ -325,10 +325,6 @@ export class DiiTenantState extends DurableObject {
       createdAt: prepared.createdAt, sequence: result.sequence };
   }
 
-  async _audit(tenantId, eventType, subject = null) {
-    return this._commitAudit(await this._prepareAudit(tenantId, eventType, subject));
-  }
-
   async execute(operation, input) {
     if (!OPERATIONS.has(operation) || !validObject(input) ||
         typeof input.tenantId !== 'string' || !TENANT.test(input.tenantId)) {
@@ -600,16 +596,36 @@ export class DiiTenantState extends DurableObject {
         return this._verifyAuditHistory(input);
 
       case 'exportIdentity': {
-        const credential = this._get('credential', input.credentialId);
-        if (!credential || credential.subject !== input.subject) throw new Error('IDENTITY_NOT_FOUND');
         const preparedAudit = await this._prepareAudit(input.tenantId, 'identity.exported', input.subject);
-        let receipt;
-        this.ctx.storage.transactionSync(() => { receipt = this._commitAudit(preparedAudit); });
-        return { exportId: crypto.randomUUID(), package: { format: 'dii-portable-identity-v1',
-          identity: { subject: credential.subject, credentials: [{ credentialId: credential.credentialId,
-            status: credential.status, statusVersion: credential.statusVersion,
-            holderPublicJwk: credential.holderPublicJwk, assuranceLevel: credential.assuranceLevel,
-            verifiedAt: credential.verifiedAt }] } }, createdAt: nowSeconds(), auditReceipt: receipt };
+        let exported;
+        this.ctx.storage.transactionSync(() => {
+          const authorizedCredential = this._get('credential', input.credentialId);
+          if (!authorizedCredential || authorizedCredential.subject !== input.subject ||
+              !['active', 'suspended'].includes(authorizedCredential.status)) {
+            throw new Error('IDENTITY_NOT_FOUND_OR_INACTIVE');
+          }
+          const rows = this.ctx.storage.sql.exec(
+            'SELECT record_key, value_json FROM state_records WHERE kind = ?', 'credential',
+          ).toArray();
+          const credentials = rows.map(row => parse(row.value_json))
+            .filter(item => item?.subject === input.subject && ['active', 'suspended', 'revoked'].includes(item.status))
+            .map(item => ({
+              credentialId: item.credentialId,
+              status: item.status,
+              statusVersion: item.statusVersion,
+              holderPublicJwk: item.holderPublicJwk,
+              assuranceLevel: item.assuranceLevel,
+              verifiedAt: item.verifiedAt,
+            }));
+          const receipt = this._commitAudit(preparedAudit);
+          exported = {
+            exportId: crypto.randomUUID(),
+            package: { format: 'dii-portable-identity-v1', identity: { subject: input.subject, credentials } },
+            createdAt: nowSeconds(),
+            auditReceipt: receipt,
+          };
+        });
+        return exported;
       }
 
       case 'deleteIdentity': {
