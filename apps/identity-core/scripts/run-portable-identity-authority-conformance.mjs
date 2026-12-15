@@ -179,8 +179,12 @@ async function main() {
       'DII verifies the authority signature and tenant/receipt/digest binding.');
     record('portable-audit-history-merkle-inclusion', verification?.inclusionVerified === true,
       'A DII-trusted signed checkpoint and RFC 6962-style inclusion path bind the audit receipt to the checkpoint root.');
-    record('portable-audit-history-append-only-integrity', false,
-      'Not qualified: inclusion in one checkpoint does not prove consistency between checkpoints or prevent rollback; a durable witness and consistency proof are still required.');
+    record('portable-audit-history-append-only-integrity',
+      verification?.appendOnly === true && verification?.appendOnlyVerified === true &&
+      verification?.rollbackResistant === true,
+      verification?.appendOnlyVerified === true
+        ? 'The signed checkpoint was consistency-verified and accepted by the independent rollback-resistant witness.'
+        : 'Not qualified: the independent witness did not verify and durably advance the signed checkpoint.');
   } finally {
     await runtime.close();
   }

@@ -742,16 +742,40 @@ export function createPortableIdentityCredentialService({
           nowSeconds: nowSeconds(),
         })
       : Object.freeze({ verified: false, reason: 'inclusion-proof-not-provided' });
+    let witnessResult = null;
+    if (inclusionProof.verified === true && result?.checkpoint &&
+        Array.isArray(result.consistencyPath)) {
+      try {
+        witnessResult = await verifyAndWitnessAuditCheckpoint({
+          tenantId,
+          checkpoint: result.checkpoint,
+          consistencyPath: result.consistencyPath,
+        });
+      } catch {
+        // Preserve signature/inclusion observations while keeping append-only
+        // integrity false unless the independent witness confirms the advance.
+        witnessResult = null;
+      }
+    }
+    const appendOnlyVerified = witnessResult?.verified === true &&
+      witnessResult.appendOnlyVerified === true &&
+      witnessResult.rollbackResistant === true &&
+      witnessResult.tenantId === tenantId &&
+      witnessResult.treeSize === result.checkpoint?.treeSize &&
+      witnessResult.rootHash === result.checkpoint?.rootHash;
     return Object.freeze({
       verified: true,
       signatureVerified: true,
       inclusionVerified: inclusionProof.verified === true,
       inclusionProof,
       tenantBound: true,
-      // A signed receipt digest authenticates this statement, but does not
-      // independently prove append-only history or checkpoint consistency.
-      appendOnly: false,
-      appendOnlyVerified: false,
+      appendOnly: appendOnlyVerified,
+      appendOnlyVerified,
+      rollbackResistant: appendOnlyVerified,
+      witnessedCheckpoint: appendOnlyVerified ? Object.freeze({
+        treeSize: witnessResult.treeSize,
+        rootHash: witnessResult.rootHash,
+      }) : null,
       receiptId: proof.receiptId,
       digest: proof.digest,
       proof,

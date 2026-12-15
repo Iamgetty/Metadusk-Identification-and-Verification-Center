@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { randomUUID, generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, randomUUID, generateKeyPairSync, sign } from 'node:crypto';
 import { Ed25519SigningKeyStore } from '../src/oauth-signing-keys.mjs';
 import {
   PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION,
@@ -25,6 +25,30 @@ function fixture(overrides = {}) {
     const payload = JSON.stringify([1, keyId, proofTenantId, receiptId, digest, issuedAt]);
     return { version: 1, keyId, tenantId: proofTenantId, receiptId, digest, issuedAt,
       signature: sign(null, Buffer.from(payload, 'utf8'), auditKeyPair.privateKey).toString('base64url') };
+  };
+  const makeAuditInclusionProof = ({ tenantId: proofTenantId, receiptId, digest }) => {
+    const leaf = {
+      version: 1, tenantId: proofTenantId, receiptId, sequence: 1,
+      digest, createdAt: now / 1000,
+    };
+    const canonicalLeaf = JSON.stringify([
+      1, leaf.tenantId, leaf.receiptId, leaf.sequence, leaf.digest, leaf.createdAt,
+    ]);
+    const rootHash = createHash('sha256')
+      .update(Buffer.from([0]))
+      .update(Buffer.from(canonicalLeaf, 'utf8'))
+      .digest('hex');
+    const checkpoint = {
+      version: 1, keyId: 'dii-audit-test-key', tenantId: proofTenantId,
+      treeSize: 1, rootHash, issuedAt: now / 1000,
+    };
+    const checkpointPayload = JSON.stringify([
+      checkpoint.version, checkpoint.keyId, checkpoint.tenantId,
+      checkpoint.treeSize, checkpoint.rootHash, checkpoint.issuedAt,
+    ]);
+    checkpoint.signature = sign(null, Buffer.from(checkpointPayload, 'utf8'),
+      auditKeyPair.privateKey).toString('base64url');
+    return { checkpoint, leaf, leafIndex: 0, inclusionPath: [] };
   };
   const signingKeyStore = overrides.signingKeyStore ?? new Ed25519SigningKeyStore();
   const state = {
@@ -55,7 +79,16 @@ function fixture(overrides = {}) {
       return { status: state.status, statusVersion: state.statusVersion };
     },
     async verifyAuditHistory({ tenantId: requestedTenant, receiptId }) {
-      return { proof: makeAuditProof({ tenantId: requestedTenant, receiptId, digest: 'a'.repeat(64) }) };
+      const digest = 'a'.repeat(64);
+      const inclusionProof = makeAuditInclusionProof({
+        tenantId: requestedTenant, receiptId, digest,
+      });
+      return {
+        proof: makeAuditProof({ tenantId: requestedTenant, receiptId, digest }),
+        inclusionProof,
+        checkpoint: inclusionProof.checkpoint,
+        consistencyPath: [],
+      };
     },
     async createHolderChallenge(input) {
       const challenge = Buffer.from(randomUUID() + randomUUID()).toString('base64url');
@@ -194,6 +227,54 @@ test('reads bounded tenant-scoped audit history and verifies append-only integri
   assert.equal(verification.appendOnly, false);
   assert.equal(verification.appendOnlyVerified, false);
   assert.equal(verification.tenantBound, true);
+});
+
+test('reports append-only integrity only after signed checkpoint inclusion and independent witness advancement', async () => {
+  const witnessed = [];
+  const fx = fixture({
+    auditCheckpointWitness: {
+      async verifyAndAdvance(input) {
+        witnessed.push(input);
+        return {
+          verified: true,
+          appendOnlyVerified: true,
+          rollbackResistant: true,
+          tenantId: input.tenantId,
+          treeSize: input.checkpoint.treeSize,
+          rootHash: input.checkpoint.rootHash,
+        };
+      },
+    },
+  });
+  const result = await fx.service.verifyAuditHistory({ tenantId, receiptId: 'receipt-witnessed' });
+  assert.equal(result.signatureVerified, true);
+  assert.equal(result.inclusionVerified, true);
+  assert.equal(result.appendOnly, true);
+  assert.equal(result.appendOnlyVerified, true);
+  assert.equal(result.rollbackResistant, true);
+  assert.equal(result.witnessedCheckpoint.treeSize, 1);
+  assert.equal(witnessed.length, 1);
+  assert.equal(witnessed[0].tenantId, tenantId);
+  assert.equal(witnessed[0].checkpoint.tenantId, tenantId);
+});
+
+test('keeps append-only integrity false when the independent witness rejects checkpoint advancement', async () => {
+  const fx = fixture({
+    auditCheckpointWitness: {
+      async verifyAndAdvance() {
+        throw Object.assign(new Error('private witness detail'), {
+          code: 'PORTABLE_AUDIT_CONSISTENCY_FAILED',
+        });
+      },
+    },
+  });
+  const result = await fx.service.verifyAuditHistory({ tenantId, receiptId: 'receipt-unwitnessed' });
+  assert.equal(result.signatureVerified, true);
+  assert.equal(result.inclusionVerified, true);
+  assert.equal(result.appendOnly, false);
+  assert.equal(result.appendOnlyVerified, false);
+  assert.equal(result.rollbackResistant, false);
+  assert.equal(JSON.stringify(result).includes('private witness detail'), false);
 });
 
 test('rejects malformed, unordered and cross-tenant audit history', async () => {
