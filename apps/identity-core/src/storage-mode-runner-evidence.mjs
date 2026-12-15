@@ -76,6 +76,10 @@ const RUNNER_CHECKS = Object.freeze({
     'portable-credential-recovery-and-key-rotation',
     'portable-privacy-export', 'portable-privacy-deletion',
     'portable-oidc-session-expiry', 'portable-audit-receipt',
+    'portable-audit-history-readback',
+    'portable-audit-history-signature-verification',
+    'portable-audit-history-merkle-inclusion',
+    'portable-audit-history-append-only-integrity',
   ]),
   'webauthn': Object.freeze([
     'synthetic-webauthn-fixtures', 'provider-contract', 'registration-challenge-expiry',
@@ -156,6 +160,13 @@ function sharedSourcesFor(checkId, context = {}) {
       'identity.lifecycle': [['portable-identity', [
         'portable-credential-revocation-and-session-invalidation',
         'portable-credential-recovery-and-key-rotation',
+      ]]],
+      'audit.history': [['portable-identity', [
+        'portable-audit-receipt',
+        'portable-audit-history-readback',
+        'portable-audit-history-signature-verification',
+        'portable-audit-history-merkle-inclusion',
+        'portable-audit-history-append-only-integrity',
       ]]],
       'sessions.expiry': [['portable-identity', ['portable-oidc-session-expiry']]],
       'privacy.export': [['portable-identity', ['portable-privacy-export']]],

@@ -137,6 +137,36 @@ test('delegated registration maps only to the delegated provider runner; proofin
   }
 });
 
+test('maps portable audit history only when receipt, readback, signature, inclusion and append-only checks pass', () => {
+  const ids = [
+    'portable-audit-receipt',
+    'portable-audit-history-readback',
+    'portable-audit-history-signature-verification',
+    'portable-audit-history-merkle-inclusion',
+    'portable-audit-history-append-only-integrity',
+  ];
+  const passing = normalizeDiiRunnerEvidence([{
+    runnerId: 'portable-identity',
+    report: { runId: randomUUID(), passed: true, checks: ids.map(id => ({ id, passed: true })) },
+  }], { storageMode: 'standalone', identityAuthority: 'first-party' });
+  assert.equal(passing.checks.find(check => check.id === 'audit.history').status, 'observed-pass-unverified');
+  assert.equal(passing.checks.find(check => check.id === 'audit.history').passed, true);
+  assert.deepEqual(passing.errors, []);
+
+  const witnessPending = normalizeDiiRunnerEvidence([{
+    runnerId: 'portable-identity',
+    report: {
+      runId: randomUUID(),
+      passed: false,
+      checks: ids.map(id => ({ id, passed: id !== 'portable-audit-history-append-only-integrity' })),
+    },
+  }], { storageMode: 'standalone', identityAuthority: 'first-party' });
+  const audit = witnessPending.checks.find(check => check.id === 'audit.history');
+  assert.equal(audit.status, 'failed');
+  assert.equal(audit.passed, false);
+  assert.deepEqual(witnessPending.errors, []);
+});
+
 test('portable first-party evidence does not qualify customer-owned or MIS cells', () => {
   const entry = {
     runnerId: 'portable-identity',
