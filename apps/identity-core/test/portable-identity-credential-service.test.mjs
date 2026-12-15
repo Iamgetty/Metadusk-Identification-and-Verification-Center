@@ -18,7 +18,14 @@ const now = 1_800_000_000_000;
 
 function fixture(overrides = {}) {
   const keyPair = generateKeyPairSync('ed25519');
-  const holderPublicJwk = keyPair.publicKey.export({ format: 'jwk' });\n  const auditKeyPair = generateKeyPairSync('ed25519');\n  const auditPublicJwk = auditKeyPair.publicKey.export({ format: 'jwk' });\n  const makeAuditProof = ({ tenantId: proofTenantId, receiptId, digest, keyId = 'dii-audit-test-key', issuedAt = now / 1000 }) => {\n    const payload = JSON.stringify([1, keyId, proofTenantId, receiptId, digest, issuedAt]);\n    return { version: 1, keyId, tenantId: proofTenantId, receiptId, digest, issuedAt,\n      signature: sign(null, Buffer.from(payload, 'utf8'), auditKeyPair.privateKey).toString('base64url') };\n  };
+  const holderPublicJwk = keyPair.publicKey.export({ format: 'jwk' });
+  const auditKeyPair = generateKeyPairSync('ed25519');
+  const auditPublicJwk = auditKeyPair.publicKey.export({ format: 'jwk' });
+  const makeAuditProof = ({ tenantId: proofTenantId, receiptId, digest, keyId = 'dii-audit-test-key', issuedAt = now / 1000 }) => {
+    const payload = JSON.stringify([1, keyId, proofTenantId, receiptId, digest, issuedAt]);
+    return { version: 1, keyId, tenantId: proofTenantId, receiptId, digest, issuedAt,
+      signature: sign(null, Buffer.from(payload, 'utf8'), auditKeyPair.privateKey).toString('base64url') };
+  };
   const signingKeyStore = new Ed25519SigningKeyStore();
   const state = {
     status: 'active',
@@ -203,7 +210,8 @@ test('rejects unsigned audit claims, unknown keys, tampering and cross-tenant si
     { verified: true, appendOnly: true, tenantBound: true, receiptId: 'receipt-1', digest },
     { proof: { ...fixture().makeAuditProof({ tenantId, receiptId: 'receipt-1', digest }), keyId: 'unknown-key' } },
     { proof: { ...fixture().makeAuditProof({ tenantId, receiptId: 'receipt-1', digest }), digest: 'c'.repeat(64) } },
-    { proof: fixture().makeAuditProof({ tenantId: 'another-tenant', receiptId: 'receipt-1', digest }) },\n    { proof: fixture().makeAuditProof({ tenantId, receiptId: 'receipt-1', digest, issuedAt: now / 1000 + 60 }) },
+    { proof: fixture().makeAuditProof({ tenantId: 'another-tenant', receiptId: 'receipt-1', digest }) },
+    { proof: fixture().makeAuditProof({ tenantId, receiptId: 'receipt-1', digest, issuedAt: now / 1000 + 60 }) },
   ];
   for (const result of cases) {
     const fx = fixture({ authority: { async verifyAuditHistory() { return result; } } });
