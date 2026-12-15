@@ -75,6 +75,7 @@ A targeted source and host-side read-only inspection was completed after the Clo
 - The SSM command completed successfully against the dedicated production host. No configuration was changed and no log contents or environment variables were retrieved.
 - Both `mts-production-api` and `mts-production-parser` report Docker per-container log driver `none`. Thus Docker is not retaining their stdout/stderr in its container log stream, despite the Docker daemon's default driver being `local`.
 - `cloudflared-mts.service` sends standard output to systemd journal (`StandardOutput=journal`; stderr inherits). `systemd-journald` is active and reports 36.7 MB total journal usage on the host. This does not identify the journal's retention period, persistence mode, access policy or forwarding destination.
+- Both `/var/log/journal` and `/run/log/journal` exist; the default `/etc/systemd/journald.conf` contained no explicit retention/storage overrides and no `/etc/systemd/journald.conf.d` drop-ins were present. The journal index showed the current boot and one prior boot, but this short observed history is not a retention guarantee. Exact maximum age/size behavior, permissions and deletion policy remain unqualified.
 - No running Fluent Bit, Vector, Filebeat, CloudWatch Agent, OpenTelemetry Collector, Promtail or rsyslog service was returned by the targeted service inventory. This is not an exhaustive proof that no other forwarding mechanism exists.
 - The command used no CloudWatch output group and no S3 output target.
 
