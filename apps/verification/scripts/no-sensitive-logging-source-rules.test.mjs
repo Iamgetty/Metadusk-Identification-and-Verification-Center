@@ -40,3 +40,25 @@ test('parser child stdout is restricted to its one-byte result protocol', () => 
   assert.match(parserChild, /process\.stdout\.write\(valid \? '1' : '0', \(\) => process\.exit\(0\)\);/);
   assert.doesNotMatch(parserChild, /\b(?:console|logger)\s*\./);
 });
+
+const parserSupervisor = source('src/evidence-parser-supervisor.ts');
+const edgeGateway = source('../../identity-core/src/cloudflare-worker.mjs');
+const edgeSigningWorker = source('../../identity-core/src/cloudflare-signing-worker.mjs');
+
+test('isolated parser supervisor does not emit diagnostics or request material', () => {
+  assertNoApplicationLogger(parserSupervisor, 'parser supervisor');
+  assert.doesNotMatch(parserSupervisor, /\\bprocess\\s*\\.\\s*(?:stdout|stderr)\\s*\\.\\s*write\\s*\\(/);
+  assert.match(parserSupervisor, /stdio:\\s*\\['pipe',\\s*'pipe',\\s*'ignore'\\]/);
+  assert.match(parserSupervisor, /env:\\s*\\{\\s*LANG:\\s*'C',\\s*TZ:\\s*'UTC'\\s*\\}/);
+});
+
+test('shared Cloudflare gateway and signing worker contain no application logging sinks', () => {
+  assertNoApplicationLogger(edgeGateway, 'shared Cloudflare gateway');
+  assertNoApplicationLogger(edgeSigningWorker, 'Cloudflare signing worker');
+  for (const [sourceText, label] of [[edgeGateway, 'shared Cloudflare gateway'], [edgeSigningWorker, 'Cloudflare signing worker']]) {
+    assert.doesNotMatch(sourceText, /\\bprocess\\s*\\.\\s*(?:stdout|stderr)\\s*\\.\\s*write\\s*\\(/, label + ' must not write process diagnostics');
+    assert.doesNotMatch(sourceText, /\\b(?:logger|console)\\s*\\.[\\s\\S]{0,160}\\b(?:request\\.url|request\\.headers|request\\.body|authorization|signingInput|error\\.stack)\\b/, label + ' must not emit request or signing material');
+  }
+  assert.match(edgeGateway, /catch\\s*\\{\\s*return\\s+json\\(\\{error:isMts\\?\"mts_backend_unavailable\":\"dii_backend_unavailable\"/);
+  assert.doesNotMatch(edgeGateway, /catch\\s*\\([^)]*\\)\\s*\\{[^}]*error\\.(?:message|stack)/);
+});
