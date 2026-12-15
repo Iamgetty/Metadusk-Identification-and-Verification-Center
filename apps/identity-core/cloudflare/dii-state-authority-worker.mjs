@@ -37,7 +37,8 @@ export class DiiTenantState extends DurableObject {
     this.env = env;
     ctx.blockConcurrencyWhile(async () => {
       ctx.storage.sql.exec(`
-        CREATE TABLE IF NOT EXISTS tenant_metadata (tenant_id TEXT PRIMARY KEY);\n        CREATE TABLE IF NOT EXISTS state_records (
+        CREATE TABLE IF NOT EXISTS tenant_metadata (tenant_id TEXT PRIMARY KEY);
+        CREATE TABLE IF NOT EXISTS state_records (
           kind TEXT NOT NULL,
           record_key TEXT NOT NULL,
           value_json TEXT NOT NULL,
