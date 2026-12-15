@@ -2,6 +2,10 @@ import { DurableObject } from 'cloudflare:workers';
 import { toHex, merkleRoot, merkleInclusionPath, merkleConsistencyPath } from '../src/portable-audit-merkle-builder.mjs';
 
 const CONTRACT_VERSION = '1.2.0';
+const AUDITED_OPERATIONS = new Set([
+  'registerCredential', 'consumeHolderChallenge', 'revokeCredential', 'recoverCredential',
+  'rotateHolderKey', 'revokeAllSessions', 'appendAuditEvent', 'exportIdentity', 'deleteIdentity',
+]);
 const OPERATIONS = new Set([
   'healthCheck','registerCredential','getCredentialStatus','createHolderChallenge',
   'consumeHolderChallenge','revokeCredential','recoverCredential','rotateHolderKey',
@@ -281,6 +285,17 @@ export class DiiTenantState extends DurableObject {
       }
     }
     const inclusionPath = await merkleInclusionPath(leaves, index);
+    const witnessed = await this._callWitness('advance', {
+      tenantId,
+      expectedTreeSize: existing?.treeSize ?? 0,
+      expectedRootHash: existing?.rootHash ?? null,
+      checkpoint,
+      consistencyPath,
+    });
+    if (witnessed?.advanced !== true || witnessed.treeSize !== checkpoint.treeSize ||
+        witnessed.rootHash !== checkpoint.rootHash) {
+      throw new Error('AUDIT_WITNESS_ADVANCE_FAILED');
+    }
     return {
       proof: {
         version: 1, keyId: target.key_id, tenantId, receiptId: target.receipt_id,
@@ -325,7 +340,7 @@ export class DiiTenantState extends DurableObject {
       createdAt: prepared.createdAt, sequence: result.sequence };
   }
 
-  async execute(operation, input) {
+  async _executeOperation(operation, input) {
     if (!OPERATIONS.has(operation) || !validObject(input) ||
         typeof input.tenantId !== 'string' || !TENANT.test(input.tenantId)) {
       throw new Error('AUTHORITY_REQUEST_INVALID');
@@ -746,6 +761,18 @@ export class DiiTenantState extends DurableObject {
       default:
         throw new Error('AUTHORITY_OPERATION_NOT_IMPLEMENTED');
     }
+  }
+
+  async execute(operation, input) {
+    const result = await this._executeOperation(operation, input);
+    if (AUDITED_OPERATIONS.has(operation)) {
+      const latest = this.ctx.storage.sql.exec(
+        'SELECT receipt_id FROM audit_events ORDER BY sequence DESC LIMIT 1',
+      ).toArray()[0];
+      if (!latest?.receipt_id) throw new Error('AUDIT_RECEIPT_MISSING');
+      await this._verifyAuditHistory({ tenantId: input.tenantId, receiptId: latest.receipt_id });
+    }
+    return result;
   }
 
   _sequenceAfter(receiptId) {
