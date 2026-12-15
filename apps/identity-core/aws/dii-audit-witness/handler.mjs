@@ -231,14 +231,11 @@ export function createWitnessHandler({ docClient, s3Client, secretsClient, comma
 
 async function getRuntime(env) {
   if (runtime) return runtime;
-  const [ddb, s3, secrets] = await Promise.all([
+  const [ddbSdk, libSdk, s3Sdk, secretsSdk] = await Promise.all([
     import('@aws-sdk/client-dynamodb'),
     import('@aws-sdk/lib-dynamodb'),
     import('@aws-sdk/client-s3'),
     import('@aws-sdk/client-secrets-manager'),
-  ]);
-  const [ddbSdk, libSdk, s3Sdk, secretsSdk] = await Promise.all([
-    Promise.resolve(ddb), Promise.resolve(s3), Promise.resolve(secrets),
   ]);
   const region = env.AWS_REGION;
   const docClient = libSdk.DynamoDBDocumentClient.from(new ddbSdk.DynamoDBClient({ region }));
