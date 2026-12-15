@@ -59,3 +59,7 @@ e7ee59e6a34b2eefbdf2e574fe62fb594ed614e2:docs/release/FIRST-PARTY-PROVIDER-QUALI
 e7ee59e6a34b2eefbdf2e574fe62fb594ed614e2:docs/release/FIRST-PARTY-PROVIDER-QUALIFICATION-RECHECK-2026-12-14.md:generic-api-key:135
 e9e74126c9a5b328f7afbcfc38ae568a4b711899:docs/release/FIRST-PARTY-PROVIDER-QUALIFICATION-RECHECK-2026-12-14.md:generic-api-key:133
 e9e74126c9a5b328f7afbcfc38ae568a4b711899:docs/release/FIRST-PARTY-PROVIDER-QUALIFICATION-RECHECK-2026-12-14.md:generic-api-key:135
+
+# Exact reviewed fingerprints: synthetic WebAuthn/portable-credential test fixture strings, not live API credentials.
+aab795e530e2b0aedb002fd93944d94434691190:apps/identity-core/test/portable-identity-credential-service.test.mjs:generic-api-key:189
+a96ebc73fe17703cf8f3b817e9a3020df5fe306b:apps/identity-core/test/portable-identity-credential-service.test.mjs:generic-api-key:192
