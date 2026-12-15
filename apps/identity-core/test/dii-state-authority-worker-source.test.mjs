@@ -16,6 +16,8 @@ test('DII state authority uses a SQLite-backed tenant-partitioned Durable Object
   assert.match(worker, /TENANT_ISOLATION_VIOLATION/);
   assert.match(config, /new_sqlite_classes = \["DiiTenantState"\]/);
   assert.match(config, /name = "metadusk-dii-state-authority"/);
+  assert.match(config, /binding = "DII_SIGNER"/);
+  assert.match(config, /workers_dev = false/);
 });
 
 test('state authority endpoint requires bearer authentication and bounded JSON input', () => {
@@ -31,6 +33,10 @@ test('production readiness remains closed until audit signing and independent wi
   assert.match(worker, /backup-and-restore-not-qualified/);
   assert.match(worker, /DII_SIGNER_SHARED_SECRET/);
   assert.match(worker, /DII_AUDIT_WITNESS_URL/);
+  assert.match(worker, /DII_AUDIT_WITNESS_TOKEN/);
+  assert.match(worker, /proof_signature TEXT NOT NULL/);
+  assert.match(worker, /merkleConsistencyPath/);
+  assert.match(worker, /merkleInclusionPath/);
   assert.match(worker, /async _verifyAuditHistory/);
   assert.match(config, /workers_dev = false/);
   assert.doesNotMatch(worker, /status: 'ready'/);
