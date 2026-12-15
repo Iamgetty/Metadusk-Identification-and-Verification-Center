@@ -219,6 +219,10 @@ export class DiiTenantState extends DurableObject {
     return envelope.result;
   }
 
+  async verifyAuditReceipt(tenantId, receiptId) {
+    return this._verifyAuditHistory({ tenantId, receiptId });
+  }
+
   async _verifyAuditHistory({ tenantId, receiptId }) {
     if (typeof receiptId !== 'string' || receiptId.length < 1 || receiptId.length > 256) {
       throw new Error('AUDIT_RECEIPT_ID_INVALID');
@@ -923,7 +927,15 @@ export default {
     try {
       const tenantId = input.tenantId;
       const id = env.TENANT_STATE.idFromName(tenantId);
-      const result = await env.TENANT_STATE.get(id).execute(operation, input);
+      const state = env.TENANT_STATE.get(id);
+      const result = await state.execute(operation, input);
+      if (validObject(result)) {
+        const receipts = new Set(Object.entries(result)
+          .filter(([key, value]) => /Receipt$/.test(key) &&
+            validObject(value) && typeof value.receiptId === 'string')
+          .map(([, value]) => value.receiptId));
+        for (const receiptId of receipts) await state.verifyAuditReceipt(tenantId, receiptId);
+      }
       return Response.json({ ok: true, result }, { headers: { 'cache-control': 'no-store' } });
     } catch {
       return Response.json({ ok: false, error: 'AUTHORITY_UNAVAILABLE' }, { status: 503, headers: { 'cache-control': 'no-store' } });
