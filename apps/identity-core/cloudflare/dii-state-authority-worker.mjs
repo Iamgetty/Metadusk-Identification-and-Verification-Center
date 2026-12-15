@@ -864,6 +864,12 @@ export class DiiTenantState extends DurableObject {
   }
 
   async execute(operation, input) {
+    if (operation === 'verifyAuditHistory') {
+      const task = this.auditSyncPromise.catch(() => undefined)
+        .then(() => this._executeOperation(operation, input));
+      this.auditSyncPromise = task;
+      return task;
+    }
     const result = await this._executeOperation(operation, input);
     if (AUDITED_OPERATIONS.has(operation)) {
       const receiptIds = new Set();
