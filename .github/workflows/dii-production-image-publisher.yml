@@ -75,7 +75,7 @@ jobs:
           inputs.publish_approval == 'PUBLISH-DII-PRODUCTION-IMAGE' &&
           inputs.release_id != '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     environment: dii-production-release
     permissions:
       contents: read
@@ -135,25 +135,44 @@ jobs:
           echo "image_uri=$image@$digest" >> "$GITHUB_OUTPUT"
           echo "image_tag=$tag" >> "$GITHUB_OUTPUT"
 
-      - name: Wait for ECR scan and retain release evidence
+      - name: Wait for ECR scan and enforce vulnerability gate
         shell: bash
         run: |
           set -euo pipefail
+          image_id="imageTag=${{ steps.publish.outputs.image_tag }}"
           status=""
-          for _ in $(seq 1 30); do
-            status="$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="${{ steps.publish.outputs.image_tag }}" --query 'imageDetails[0].imageScanStatus.status' --output text)"
+          findings_json=""
+          # DescribeImageScanFindings is the authoritative status endpoint for
+          # Basic Scanning. Allow up to ten minutes for ECR to finish.
+          for _ in $(seq 1 60); do
+            findings_json="$(aws ecr describe-image-scan-findings --repository-name "$ECR_REPOSITORY" --image-id "$image_id" --output json 2>/dev/null || true)"
+            status="$(printf '%s' "$findings_json" | jq -r '.imageScanStatus.status // empty')"
             [[ "$status" == "FAILED" ]] && { echo "ECR image scan failed." >&2; exit 1; }
             [[ "$status" == "COMPLETE" ]] && break
             sleep 10
           done
-          [[ "$status" == "COMPLETE" ]] || { echo "ECR image scan did not complete." >&2; exit 1; }
-          aws ecr describe-image-scan-findings --repository-name "$ECR_REPOSITORY" --image-id imageTag="${{ steps.publish.outputs.image_tag }}" --query 'imageScanFindings.findingSeverityCounts' --output table
+          [[ "$status" == "COMPLETE" ]] || { echo "ECR image scan did not complete within ten minutes." >&2; exit 1; }
+
+          counts="$(printf '%s' "$findings_json" | jq -c '.imageScanFindings.findingSeverityCounts // {}')"
+          critical="$(printf '%s' "$counts" | jq -r '.CRITICAL // 0')"
+          high="$(printf '%s' "$counts" | jq -r '.HIGH // 0')"
+          printf 'ECR vulnerability counts: %s\n' "$counts"
           {
-            echo "## DII production image published"
+            echo "## DII production image scan"
             echo ""
             echo "- Image: ${{ steps.publish.outputs.image_uri }}"
             echo "- Immutable tag: ${{ steps.publish.outputs.image_tag }}"
             echo "- Source commit: $GITHUB_SHA"
             echo "- Release ID: $RELEASE_ID"
             echo "- ECR scan: COMPLETE"
+            echo "- Severity counts: $counts"
           } >> "$GITHUB_STEP_SUMMARY"
+
+          if (( critical > 0 || high > 0 )); then
+            echo "Release blocked: ECR reported $critical critical and $high high findings." >&2
+            printf '%s' "$findings_json" | jq -r '.imageScanFindings.findings[]? | select(.severity == "CRITICAL" or .severity == "HIGH") | [.severity, .name, ([.attributes[]? | select(.key == "package_name" or .key == "package_version") | .value] | join(" "))] | @tsv' >&2
+            exit 1
+          fi
+
+          echo "ECR scan passed the critical/high vulnerability gate."
+          echo "- Vulnerability gate: PASS (zero critical/high findings)" >> "$GITHUB_STEP_SUMMARY"

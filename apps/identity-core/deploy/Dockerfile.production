@@ -11,6 +11,13 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
+# Apply current Debian security updates to the pinned Node.js base before
+# installing application dependencies; the immutable base digest alone can age.
+RUN apt-get update \
+    && apt-get upgrade -y --no-install-recommends \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 
