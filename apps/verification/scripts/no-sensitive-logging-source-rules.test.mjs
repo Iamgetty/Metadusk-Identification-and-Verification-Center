@@ -24,7 +24,7 @@ test('verification HTTP server contains no application logging sink', () => {
 test('verification server stdout is limited to its fixed startup notice', () => {
   const writes = [...server.matchAll(/process\.stdout\.write\s*\(([\s\S]*?)\)/g)].map(match => match[1]);
   assert.equal(writes.length, 1, 'only the existing startup notice may write to stdout');
-  assert.match(writes[0], /^\s*`Metadusk Identity service listening on \$\{host\}:\$\{port\}\\\\n`\s*$/);
+  assert.match(writes[0], /^\s*\`Metadusk Identity service listening on \$\{host\}:\$\{port\}\\\\n\`\s*$/);
 });
 
 test('parser parent keeps stderr discarded and passes no request context in child environment', () => {
@@ -36,8 +36,7 @@ test('parser parent keeps stderr discarded and passes no request context in chil
 
 test('parser child stdout is restricted to its one-byte result protocol', () => {
   assertNoApplicationLogger(parserChild, 'parser child');
-  const writes = [...parserChild.matchAll(/process\.stdout\.write\s*\(([\s\S]*?)\)/g)].map(match => match[1]);
-  assert.equal(writes.length, 1, 'parser child may emit only one result');
-  assert.match(writes[0], /^\s*valid\s*\?\s*'1'\s*:\s*'0'\s*,\s*\(\)\s*=>\s*process\.exit\(0\)\s*$/);
+  assert.equal((parserChild.match(/process\.stdout\.write\s*\(/g) ?? []).length, 1, 'parser child may emit only one result');
+  assert.match(parserChild, /process\.stdout\.write\(valid \? '1' : '0', \(\) => process\.exit\(0\)\);/);
   assert.doesNotMatch(parserChild, /\b(?:console|logger)\s*\./);
 });
