@@ -36,6 +36,94 @@ const encodeBase64Url = value => {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 };
 
+async function hashBytes(prefix, ...parts) {
+  const size = parts.reduce((total, part) => total + part.length, 1);
+  const input = new Uint8Array(size);
+  input[0] = prefix;
+  let offset = 1;
+  for (const part of parts) { input.set(part, offset); offset += part.length; }
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', input));
+}
+const toHex = bytes => [...bytes].map(value => value.toString(16).padStart(2, '0')).join('');
+const fromHex = value => {
+  if (typeof value !== 'string' || !/^[a-f0-9]{64}$/.test(value)) throw new Error('MERKLE_HASH_INVALID');
+  return Uint8Array.from(value.match(/.{2}/g), pair => Number.parseInt(pair, 16));
+};
+async function merkleLeafHash(leaf) {
+  return hashBytes(0, new TextEncoder().encode(json([
+    1, leaf.tenantId, leaf.receiptId, leaf.sequence, leaf.digest, leaf.createdAt,
+  ])));
+}
+async function merkleNodeHash(left, right) { return hashBytes(1, left, right); }
+function largestPowerOfTwoLessThan(value) {
+  let power = 1;
+  while (power * 2 < value) power *= 2;
+  return power;
+}
+async function merkleRoot(leaves) {
+  if (!Array.isArray(leaves) || leaves.length === 0) throw new Error('MERKLE_TREE_EMPTY');
+  if (leaves.length === 1) return merkleLeafHash(leaves[0]);
+  const split = largestPowerOfTwoLessThan(leaves.length);
+  return merkleNodeHash(await merkleRoot(leaves.slice(0, split)),
+    await merkleRoot(leaves.slice(split)));
+}
+async function merkleInclusionPath(leaves, index) {
+  if (!Number.isInteger(index) || index < 0 || index >= leaves.length) throw new Error('MERKLE_INDEX_INVALID');
+  if (leaves.length === 1) return [];
+  const split = largestPowerOfTwoLessThan(leaves.length);
+  if (index < split) {
+    const path = await merkleInclusionPath(leaves.slice(0, split), index);
+    path.push(toHex(await merkleRoot(leaves.slice(split))));
+    return path;
+  }
+  const path = await merkleInclusionPath(leaves.slice(split), index - split);
+  path.push(toHex(await merkleRoot(leaves.slice(0, split))));
+  return path;
+}
+async function merkleConsistencyPath(oldSize, leaves, complete = true) {
+  const newSize = leaves.length;
+  if (!Number.isInteger(oldSize) || oldSize < 1 || oldSize > newSize) throw new Error('MERKLE_CONSISTENCY_SIZE_INVALID');
+  if (oldSize === newSize) return complete ? [] : [toHex(await merkleRoot(leaves))];
+  const split = largestPowerOfTwoLessThan(newSize);
+  if (oldSize <= split) {
+    const path = await merkleConsistencyPath(oldSize, leaves.slice(0, split), complete);
+    path.push(toHex(await merkleRoot(leaves.slice(split))));
+    return path;
+  }
+  const path = await merkleConsistencyPath(oldSize - split, leaves.slice(split), false);
+  path.push(toHex(await merkleRoot(leaves.slice(0, split))));
+  return path;
+}
+async function readBoundedJsonResponse(response, maxBytes = 65536) {
+  const declared = response.headers.get('content-length');
+  if (declared && (!/^\\d+$/.test(declared) || Number(declared) > maxBytes)) {
+    await response.body?.cancel();
+    throw new Error('REMOTE_RESPONSE_TOO_LARGE');
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('REMOTE_RESPONSE_MISSING');
+  const chunks = [];
+  let size = 0, complete = false;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) { complete = true; break; }
+      size += value.byteLength;
+      if (size > maxBytes) { value.fill(0); throw new Error('REMOTE_RESPONSE_TOO_LARGE'); }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+    finally { bytes.fill(0); }
+  } finally {
+    if (!complete) try { await reader.cancel(); } catch {}
+    for (const chunk of chunks) chunk.fill(0);
+    try { reader.releaseLock(); } catch {}
+  }
+}
+
 export class DiiTenantState extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -110,10 +198,10 @@ export class DiiTenantState extends DurableObject {
     const headers = { 'x-mdi-signer-authorization': secret };
     const healthResponse = await signer.fetch(new Request(
       'https://metadusk-dii-signer/internal/signing/v1/health',
-      { method: 'GET', headers },
+      { method: 'GET', headers, redirect: 'error' },
     ));
     if (!healthResponse.ok) throw new Error('AUDIT_SIGNER_UNAVAILABLE');
-    const health = await healthResponse.json();
+    const health = await readBoundedJsonResponse(healthResponse, 8192);
     if (health?.status !== 'ready' || typeof health.activeKid !== 'string' ||
         !/^[A-Za-z0-9._-]{1,128}$/.test(health.activeKid)) {
       throw new Error('AUDIT_SIGNER_UNAVAILABLE');
@@ -128,15 +216,132 @@ export class DiiTenantState extends DurableObject {
         method: 'POST',
         headers: { ...headers, 'content-type': 'application/json' },
         body: json({ kid: keyId, signingInput }),
+        redirect: 'error',
       },
     ));
     if (!signResponse.ok) throw new Error('AUDIT_SIGNER_UNAVAILABLE');
-    const signed = await signResponse.json();
+    const signed = await readBoundedJsonResponse(signResponse, 8192);
     if (signed?.kid !== keyId || typeof signed.signature !== 'string' ||
         !/^[A-Za-z0-9_-]{86}$/.test(signed.signature)) {
       throw new Error('AUDIT_SIGNER_RESPONSE_INVALID');
     }
     return { keyId, signature: signed.signature };
+  }
+
+  async _callWitness(operation, input) {
+    const endpointValue = this.env.DII_AUDIT_WITNESS_URL;
+    const token = this.env.DII_AUDIT_WITNESS_TOKEN;
+    if (typeof endpointValue !== 'string' || typeof token !== 'string' || token.length < 32 || token.length > 4096) {
+      throw new Error('AUDIT_WITNESS_UNAVAILABLE');
+    }
+    let endpoint;
+    try { endpoint = new URL(endpointValue); } catch { throw new Error('AUDIT_WITNESS_URL_INVALID'); }
+    if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+      throw new Error('AUDIT_WITNESS_URL_INVALID');
+    }
+    const response = await fetch(new URL('/v1/dii/audit-witness/' + operation, endpoint), {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + token,
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'cache-control': 'no-store',
+      },
+      body: json(input),
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error('AUDIT_WITNESS_UNAVAILABLE');
+    }
+    const envelope = await readBoundedJsonResponse(response);
+    if (!validObject(envelope) || envelope.ok !== true || !Object.hasOwn(envelope, 'result')) {
+      throw new Error('AUDIT_WITNESS_RESPONSE_INVALID');
+    }
+    return envelope.result;
+  }
+
+  async _verifyAuditHistory({ tenantId, receiptId }) {
+    if (typeof receiptId !== 'string' || receiptId.length < 1 || receiptId.length > 256) {
+      throw new Error('AUDIT_RECEIPT_ID_INVALID');
+    }
+    const rows = this.ctx.storage.sql.exec(
+      'SELECT sequence,receipt_id,digest,created_at,key_id,proof_signature,proof_issued_at ' +
+      'FROM audit_events ORDER BY sequence ASC',
+    ).toArray();
+    if (rows.length < 1 || rows.length > 10000) throw new Error('AUDIT_TREE_CAPACITY_EXCEEDED');
+    const index = rows.findIndex(row => row.receipt_id === receiptId);
+    if (index < 0) throw new Error('AUDIT_RECEIPT_NOT_FOUND');
+    const leaves = rows.map((row, i) => {
+      if (row.sequence !== i + 1 || !/^[a-f0-9]{64}$/.test(row.digest) ||
+          !Number.isInteger(row.created_at) || typeof row.key_id !== 'string' ||
+          !/^[A-Za-z0-9._-]{1,128}$/.test(row.key_id) ||
+          !/^[A-Za-z0-9_-]{86}$/.test(row.proof_signature) ||
+          !Number.isInteger(row.proof_issued_at)) throw new Error('AUDIT_EVENT_CORRUPT');
+      return {
+        version: 1, tenantId, receiptId: row.receipt_id, sequence: row.sequence,
+        digest: row.digest, createdAt: row.created_at,
+      };
+    });
+    const target = rows[index];
+    const rootHash = toHex(await merkleRoot(leaves));
+    const checkpointBase = {
+      version: 1, tenantId, treeSize: leaves.length, rootHash, issuedAt: nowSeconds(),
+    };
+    const signedCheckpoint = await this._signAuditPayload(checkpointBase);
+    const checkpoint = {
+      ...checkpointBase, keyId: signedCheckpoint.keyId, signature: signedCheckpoint.signature,
+    };
+    let existing = await this._callWitness('read', { tenantId });
+    if (existing === null && leaves.length > 1) {
+      const firstRootHash = toHex(await merkleRoot(leaves.slice(0, 1)));
+      const firstBase = {
+        version: 1, tenantId, treeSize: 1, rootHash: firstRootHash, issuedAt: nowSeconds(),
+      };
+      const firstSignature = await this._signAuditPayload(firstBase);
+      const firstCheckpoint = {
+        ...firstBase, keyId: firstSignature.keyId, signature: firstSignature.signature,
+      };
+      const bootstrap = await this._callWitness('advance', {
+        tenantId, expectedTreeSize: 0, expectedRootHash: null,
+        checkpoint: firstCheckpoint, consistencyPath: [],
+      });
+      existing = bootstrap?.advanced === true
+        ? firstCheckpoint
+        : await this._callWitness('read', { tenantId });
+      if (!existing || existing.treeSize !== 1 || existing.rootHash !== firstRootHash) {
+        throw new Error('AUDIT_WITNESS_BOOTSTRAP_FAILED');
+      }
+    }
+    let consistencyPath = [];
+    if (existing !== null) {
+      if (!validObject(existing) || existing.tenantId !== tenantId ||
+          existing.keyId !== checkpoint.keyId || !Number.isInteger(existing.treeSize) ||
+          existing.treeSize < 1 || existing.treeSize > leaves.length) {
+        throw new Error('AUDIT_WITNESS_STATE_INVALID');
+      }
+      if (existing.treeSize === leaves.length) {
+        if (existing.rootHash !== rootHash) throw new Error('AUDIT_WITNESS_FORK_DETECTED');
+      } else {
+        consistencyPath = await merkleConsistencyPath(existing.treeSize, leaves);
+      }
+    }
+    const inclusionPath = await merkleInclusionPath(leaves, index);
+    return {
+      proof: {
+        version: 1, keyId: target.key_id, tenantId, receiptId: target.receipt_id,
+        digest: target.digest, issuedAt: target.proof_issued_at, signature: target.proof_signature,
+      },
+      inclusionProof: {
+        checkpoint,
+        leaf: leaves[index],
+        leafIndex: index,
+        inclusionPath,
+      },
+      checkpoint,
+      consistencyPath,
+    };
   }
 
   async _prepareAudit(tenantId, eventType, subject = null) {
@@ -439,7 +644,7 @@ export class DiiTenantState extends DurableObject {
       }
 
       case 'verifyAuditHistory':
-        throw new Error('AUDIT_SIGNATURE_AND_MERKLE_PROOF_NOT_YET_QUALIFIED');
+        return this._verifyAuditHistory(input);
 
       case 'exportIdentity': {
         const credential = this._get('credential', input.credentialId);
