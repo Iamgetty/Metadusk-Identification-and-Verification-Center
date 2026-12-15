@@ -204,17 +204,26 @@ test('rejects malformed, unordered and cross-tenant audit history', async () => 
   }
 });
 
-test('rejects unsigned audit claims, unknown keys, tampering and cross-tenant signatures', async () => {
+test('rejects unsigned audit claims, unknown keys, tampering, cross-tenant and future proofs', async () => {
   const digest = 'b'.repeat(64);
   const cases = [
-    { verified: true, appendOnly: true, tenantBound: true, receiptId: 'receipt-1', digest },
-    { proof: { ...fixture().makeAuditProof({ tenantId, receiptId: 'receipt-1', digest }), keyId: 'unknown-key' } },
-    { proof: { ...fixture().makeAuditProof({ tenantId, receiptId: 'receipt-1', digest }), digest: 'c'.repeat(64) } },
-    { proof: fixture().makeAuditProof({ tenantId: 'another-tenant', receiptId: 'receipt-1', digest }) },
-    { proof: fixture().makeAuditProof({ tenantId, receiptId: 'receipt-1', digest, issuedAt: now / 1000 + 60 }) },
+    () => ({ verified: true, appendOnly: true, tenantBound: true, receiptId: 'receipt-1', digest }),
+    makeProof => ({ proof: { ...makeProof({ tenantId, receiptId: 'receipt-1', digest }), keyId: 'unknown-key' } }),
+    makeProof => {
+      const proof = makeProof({ tenantId, receiptId: 'receipt-1', digest });
+      return { proof: { ...proof, digest: 'c'.repeat(64) } };
+    },
+    makeProof => ({ proof: makeProof({ tenantId: 'another-tenant', receiptId: 'receipt-1', digest }) }),
+    makeProof => ({ proof: makeProof({ tenantId, receiptId: 'receipt-1', digest, issuedAt: now / 1000 + 60 }) }),
   ];
-  for (const result of cases) {
-    const fx = fixture({ authority: { async verifyAuditHistory() { return result; } } });
+  for (const makeResult of cases) {
+    let makeProof;
+    const fx = fixture({
+      authority: {
+        async verifyAuditHistory() { return makeResult(makeProof); },
+      },
+    });
+    makeProof = fx.makeAuditProof;
     await assert.rejects(() => fx.service.verifyAuditHistory({ tenantId, receiptId: 'receipt-1' }),
       { code: 'PORTABLE_AUDIT_VERIFICATION_FAILED' });
   }
