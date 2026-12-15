@@ -23,7 +23,7 @@ const env = {
 function commands() {
   return Object.fromEntries([
     'GetCommand','UpdateCommand','DescribeTableCommand','DescribeContinuousBackupsCommand','HeadBucketCommand',
-    'HeadObjectCommand','GetObjectLockConfigurationCommand','GetBucketVersioningCommand','GetBucketEncryptionCommand','PutObjectCommand','GetSecretValueCommand',
+    'HeadObjectCommand','ListObjectsV2Command','GetObjectLockConfigurationCommand','GetBucketVersioningCommand','GetBucketEncryptionCommand','PutObjectCommand','GetSecretValueCommand',
   ].map(name => [name, class { constructor(input) { this.name = name; this.input = input; } }]));
 }
 function event(operation, body = {}, authorization = 'Bearer ' + token, stage = undefined) {
@@ -63,6 +63,15 @@ function merkleNode(left, right) {
 }
 function fixture({ conditionalFailure = false, existingCheckpoint = null, additionalPublicKeys = [] } = {}) {
   const calls = [];
+  const archives = new Map();
+  const archiveKey = checkpoint => `checkpoints/${tenantId}/${String(checkpoint.treeSize).padStart(16, '0')}-${checkpoint.rootHash}.json`;
+  if (existingCheckpoint) archives.set(archiveKey(existingCheckpoint), {
+    ObjectLockMode: 'COMPLIANCE',
+    ObjectLockRetainUntilDate: new Date(Date.now() + 86400_000),
+    Metadata: {
+      tenant: tenantId, treesize: String(existingCheckpoint.treeSize), roothash: existingCheckpoint.rootHash,
+    },
+  });
   const cmd = commands();
   const docClient = { async send(command) {
     calls.push(command);
@@ -88,15 +97,15 @@ function fixture({ conditionalFailure = false, existingCheckpoint = null, additi
   const s3Client = { async send(command) {
     calls.push(command);
     if (command.name === 'HeadBucketCommand') return { $metadata: { httpStatusCode: 200 } };
-    if (command.name === 'HeadObjectCommand') return {
-      ObjectLockMode: 'COMPLIANCE',
-      ObjectLockRetainUntilDate: new Date(Date.now() + 86400_000),
-      Metadata: {
-        tenant: existingCheckpoint?.tenantId ?? tenantId,
-        treesize: String(existingCheckpoint?.treeSize ?? 1),
-        roothash: existingCheckpoint?.rootHash ?? 'a'.repeat(64),
-      },
+    if (command.name === 'ListObjectsV2Command') return {
+      Contents: [...archives.keys()].map(Key => ({ Key })),
+      IsTruncated: false,
     };
+    if (command.name === 'HeadObjectCommand') {
+      const archived = archives.get(command.input.Key);
+      if (!archived) throw Object.assign(new Error('not found'), { name: 'NotFound', $metadata: { httpStatusCode: 404 } });
+      return archived;
+    }
     if (command.name === 'GetObjectLockConfigurationCommand') return {
       ObjectLockConfiguration: { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE', Days: 365 } } },
     };
@@ -108,7 +117,18 @@ function fixture({ conditionalFailure = false, existingCheckpoint = null, additi
         } }],
       },
     };
-    if (command.name === 'PutObjectCommand') return {};
+    if (command.name === 'PutObjectCommand') {
+      archives.set(command.input.Key, {
+        ObjectLockMode: command.input.ObjectLockMode,
+        ObjectLockRetainUntilDate: command.input.ObjectLockRetainUntilDate,
+        Metadata: {
+          tenant: command.input.Metadata.tenant,
+          treesize: command.input.Metadata.treeSize,
+          roothash: command.input.Metadata.rootHash,
+        },
+      });
+      return {};
+    }
     throw new Error('unexpected S3 command ' + command.name);
   } };
   const secretsClient = { async send(command) {
