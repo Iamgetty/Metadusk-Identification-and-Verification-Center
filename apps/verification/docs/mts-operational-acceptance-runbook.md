@@ -60,6 +60,28 @@ The following read-only inventory was completed after the earlier production-hos
 
 Logging/monitoring is not yet accepted. Before any telemetry change, establish the minimum necessary event schema, sensitive-field redaction, data residency/retention/deletion requirements, authorized reader roles, alert ownership and incident evidence procedure. Keep MTS verification data stateless and non-persistent; telemetry must not become a secondary store for identity evidence or provider payloads. Any AWS CloudTrail/Config/Flow Logs, CloudWatch shipping, Cloudflare Logpush/destination, retention or Worker-setting change requires separate explicit owner approval. No such change was made during this inspection.
 
+### Application and host logging qualification — 2026-12-15
+
+A targeted source and host-side read-only inspection was completed after the Cloudflare settings review.
+
+**Application source review**
+
+- Reviewed `apps/verification/src/server.ts` on `main` (blob `3709d50e2918e76eb2f5493a055171b7cd0b7874`). The HTTP router parses the request URL and dispatches using `url.pathname`; the inspected server module contains no `console.*` or logger calls and does not emit raw request URLs, headers, bodies, provider exceptions or stack traces.
+- The top-level request handler deliberately returns a generic `internal_error` response with a request ID and does not log the caught exception. Provider callback failures are normalized to generic responses.
+- This is a bounded review of the verification HTTP server, not a repository-wide proof that no dependency, parser process, host agent or gateway emits sensitive telemetry. It also means application-level diagnostic evidence for MTS requests is currently limited.
+
+**Production host — read-only SSM command `d8780ae6-de00-4125-8e47-a476214df411`**
+
+- The SSM command completed successfully against the dedicated production host. No configuration was changed and no log contents or environment variables were retrieved.
+- Both `mts-production-api` and `mts-production-parser` report Docker per-container log driver `none`. Thus Docker is not retaining their stdout/stderr in its container log stream, despite the Docker daemon's default driver being `local`.
+- `cloudflared-mts.service` sends standard output to systemd journal (`StandardOutput=journal`; stderr inherits). `systemd-journald` is active and reports 36.7 MB total journal usage on the host. This does not identify the journal's retention period, persistence mode, access policy or forwarding destination.
+- No running Fluent Bit, Vector, Filebeat, CloudWatch Agent, OpenTelemetry Collector, Promtail or rsyslog service was returned by the targeted service inventory. This is not an exhaustive proof that no other forwarding mechanism exists.
+- The command used no CloudWatch output group and no S3 output target.
+
+**Acceptance consequence**
+
+The production API/parser containers currently have no Docker stdout/stderr log capture. The verification server source intentionally avoids application logging, while the shared Cloudflare gateway has its own separate observability settings. This reduces accidental application-level data capture but leaves operational diagnosis and audit evidence incomplete. Do not turn on container logging or add a host agent until an approved, data-minimized event schema, redaction policy, retention/deletion schedule, reader permissions and incident evidence process are agreed. Preserve the no-persistence boundary: do not capture request bodies, identity evidence, biometrics, provider payloads, bearer tokens, callback secrets, verification handles or raw query strings.
+
 ## Release acceptance evidence
 
 Record evidence references, dates, owner and outcome for every item. Redact credentials, identity data and sensitive provider payloads.
