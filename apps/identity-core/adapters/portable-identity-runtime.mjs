@@ -1,4 +1,7 @@
+import { createPublicKey } from 'node:crypto';
 import { createHttpPortableIdentityCredentialAuthority } from './http-portable-identity-credential-authority.mjs';
+import { createHttpPortableAuditCheckpointWitness } from './http-portable-audit-checkpoint-witness.mjs';
+import { createPortableAuditCheckpointWitness } from '../src/portable-audit-checkpoint-witness.mjs';
 import { createPortableCredentialOidcStateStore } from '../src/portable-credential-oidc-state-store.mjs';
 import { createPortableIdentityCredentialService } from '../src/portable-identity-credential-service.mjs';
 import { createOidcAuthorizationCodeProvider } from '../src/oidc-authorization-code-provider.mjs';
@@ -40,13 +43,28 @@ export async function createPortableIdentityRuntime({
   }
   let credentialService;
   let oidcStateStore;
+  let auditCheckpointWitness;
+  let auditCheckpointWitnessTransport;
   try {
+    auditCheckpointWitnessTransport = createHttpPortableAuditCheckpointWitness({ env, fetchImpl });
+    auditCheckpointWitness = createPortableAuditCheckpointWitness({
+      witness: auditCheckpointWitnessTransport,
+      trustedKeys: auditVerificationKeys.map(({ keyId, publicJwk }) => ({
+        keyId,
+        publicKey: createPublicKey({ key: publicJwk, format: 'jwk' }),
+      })),
+      ...(clock ? { clock } : {}),
+    });
+    if (await auditCheckpointWitnessTransport.healthCheck({ tenantId }) !== true) {
+      throw new Error('Independent durable audit checkpoint witness readiness check failed.');
+    }
     credentialService = createPortableIdentityCredentialService({
       signingKeyStore,
       authority,
       proofingVerifier,
       holderProofVerifier,
       auditVerificationKeys,
+      auditCheckpointWitness,
       issuer: env.IDENTITY_PORTABLE_CREDENTIAL_ISSUER,
       audience: env.IDENTITY_PORTABLE_CREDENTIAL_AUDIENCE,
       expectedOrigins: [env.IDENTITY_PORTABLE_CREDENTIAL_ORIGIN],
@@ -67,6 +85,7 @@ export async function createPortableIdentityRuntime({
     authority,
     credentialService,
     oidcStateStore,
+    auditCheckpointWitness,
     // Reuses the external authority-backed state adapter for delegated OIDC
     // authorization codes, PKCE state, encrypted sessions and revocation.
     createDelegatedOidcProvider: async () => {
@@ -81,7 +100,8 @@ export async function createPortableIdentityRuntime({
     },
     healthCheck: async () => !closed &&
       await authority.healthCheck({ tenantId }) === true &&
-      await oidcStateStore.healthCheck() === true,
+      await oidcStateStore.healthCheck() === true &&
+      await auditCheckpointWitnessTransport.healthCheck({ tenantId }) === true,
     close: async () => {
       if (closed) return;
       closed = true;
