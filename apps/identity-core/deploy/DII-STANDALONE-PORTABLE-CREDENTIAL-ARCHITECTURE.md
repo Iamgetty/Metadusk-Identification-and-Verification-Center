@@ -79,7 +79,15 @@ The authority returns a proof object containing `version`, `keyId`, `tenantId`, 
 
 The runtime requires `IDENTITY_PORTABLE_AUDIT_VERIFICATION_KEYS_JSON`, a JSON array of `{ "keyId": "...", "publicJwk": { "kty": "OKP", "crv": "Ed25519", "x": "..." } }` entries. Only public keys belong in this setting. Private signing keys must remain in the authority's protected signing environment. Key rotation must overlap old and new public keys until all receipts signed by the old key are outside the required verification-retention window. The authority is a DII state/audit service, not an external identity provider; DII owns the trust decision.
 
-## 8. Production gate
+## 8. Credential-signing failure semantics
+
+Initial issuance registers the holder-bound credential record before DII signs the portable credential. If DII signing fails after registration, the service attempts an idempotent compensating revocation using the recorded status version. If revocation is confirmed, issuance returns `PORTABLE_CREDENTIAL_ISSUANCE_FAILED`; if the authority cannot confirm revocation, issuance returns `PORTABLE_CREDENTIAL_ISSUANCE_ORPHANED`. In both cases no credential is returned to the caller.
+
+Recovery atomically revokes the previous credential and its sessions while registering the replacement before DII signs the replacement token. If signing temporarily fails, the service returns `PORTABLE_RECOVERY_SIGNING_FAILED_RETRYABLE`. The caller must retry with the same idempotency key; the authority must return the same recovery result so DII can finish signing without repeating or forking the recovery transaction.
+
+The authority must preserve idempotency results across retries and process restarts. These failure paths are covered by regression tests, but still require execution and live multi-instance conformance against the real authority.
+
+## 9. Production gate
 
 The new DII provider contract is `portable-identity-credential-authority-contract.mjs`. Its declared guarantees are assertions, not proof. Qualification must execute the real authority and prove:
 
