@@ -157,6 +157,56 @@ async function issued(fx) {
   });
 }
 
+test('reads bounded tenant-scoped audit history and verifies append-only integrity', async () => {
+  const digest = 'a'.repeat(64);
+  const fx = fixture({
+    authority: {
+      async readAuditHistory(input) {
+        assert.equal(input.tenantId, tenantId);
+        assert.equal(input.limit, 10);
+        return { events: [
+          { receiptId: 'receipt-1', eventType: 'credential.issued', sequence: 1, digest, createdAt: now / 1000, tenantId },
+          { receiptId: 'receipt-2', eventType: 'credential.presented', sequence: 2, digest, createdAt: now / 1000, tenantId },
+        ], nextAfterReceiptId: 'receipt-2' };
+      },
+      async verifyAuditHistory(input) {
+        assert.equal(input.tenantId, tenantId);
+        return { verified: true, appendOnly: true, tenantBound: true, receiptId: input.receiptId, digest };
+      },
+    },
+  });
+  const page = await fx.service.readAuditHistory({ tenantId, limit: 10 });
+  assert.equal(page.events.length, 2);
+  assert.equal(page.nextAfterReceiptId, 'receipt-2');
+  assert.equal(Object.isFrozen(page.events), true);
+  const verification = await fx.service.verifyAuditHistory({ tenantId, receiptId: 'receipt-2' });
+  assert.equal(verification.verified, true);
+  assert.equal(verification.appendOnly, true);
+  assert.equal(verification.tenantBound, true);
+});
+
+test('rejects malformed, unordered and cross-tenant audit history', async () => {
+  for (const events of [
+    [{ receiptId: 'r1', eventType: 'credential.issued', sequence: 2, digest: 'a'.repeat(64), createdAt: now },
+     { receiptId: 'r2', eventType: 'credential.issued', sequence: 1, digest: 'b'.repeat(64), createdAt: now }],
+    [{ receiptId: 'r1', eventType: 'credential.issued', sequence: 1, digest: 'a'.repeat(64), createdAt: now, tenantId: 'other-tenant' }],
+  ]) {
+    const fx = fixture({ authority: { async readAuditHistory() { return { events }; } } });
+    await assert.rejects(() => fx.service.readAuditHistory({ tenantId }), { code: 'PORTABLE_AUDIT_HISTORY_INVALID' });
+  }
+});
+
+test('audit history query and verification fail closed on invalid input or unverifiable results', async () => {
+  const fx = fixture({ authority: {
+    async readAuditHistory() { return { events: [] }; },
+    async verifyAuditHistory() { return { verified: false, appendOnly: false, tenantBound: false }; },
+  } });
+  await assert.rejects(() => fx.service.readAuditHistory({ tenantId, limit: 101 }),
+    { code: 'PORTABLE_AUDIT_HISTORY_QUERY_INVALID' });
+  await assert.rejects(() => fx.service.verifyAuditHistory({ tenantId, receiptId: 'receipt-1' }),
+    { code: 'PORTABLE_AUDIT_VERIFICATION_FAILED' });
+});
+
 test('issues a signed portable holder-bound credential without storing private key material', async () => {
   const fx = fixture();
   const result = await issued(fx);
