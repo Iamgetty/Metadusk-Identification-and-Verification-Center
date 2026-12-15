@@ -31,7 +31,9 @@
     "conformance:storage-mode-contract": "node --test test/storage-mode-conformance.test.mjs",
     "conformance:storage-mode-evidence": "node --test test/storage-mode-runner-evidence.test.mjs",
     "conformance:storage-mode-cell": "node --test test/storage-mode-cell-runner.test.mjs",
-    "conformance:storage-mode-matrix": "node scripts/run-storage-mode-conformance-matrix.mjs"
+    "conformance:storage-mode-matrix": "node scripts/run-storage-mode-conformance-matrix.mjs",
+    "conformance:portable-credential-contract": "node --test test/portable-identity-credential-authority-contract.test.mjs",
+    "conformance:portable-authority": "node scripts/run-portable-identity-authority-conformance.mjs"
   },
   "optionalDependencies": {
     "pg": "8.23.1"
