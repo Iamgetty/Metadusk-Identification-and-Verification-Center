@@ -61,3 +61,13 @@ test('publishes atomic WebAuthn credential-binding and authenticator-counter sem
   assert.ok(PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES.includes('authenticatorCounterPolicy'));
   assert.ok(PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES.includes('atomicAuthenticatorCounterUpdate'));
 });
+
+test('requires Merkle inclusion, checkpoint consistency and rollback-resistant witness guarantees', () => {
+  for (const name of [
+    'merkleAuditInclusionProofs',
+    'auditCheckpointConsistencyProofs',
+    'rollbackResistantAuditWitness',
+  ]) {
+    assert.ok(PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES.includes(name));
+  }
+});
