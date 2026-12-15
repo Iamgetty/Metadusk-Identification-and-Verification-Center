@@ -38,7 +38,7 @@ export async function runDiiStorageModeCell({
   storageMode,
   identityAuthority,
   runners,
-  requiredRunnerIds = DII_STORAGE_MODE_RUNNER_IDS,
+  requiredRunnerIds,
 }) {
   if (!DII_STORAGE_MODES.includes(storageMode) ||
       !DII_IDENTITY_AUTHORITIES.includes(identityAuthority)) {
