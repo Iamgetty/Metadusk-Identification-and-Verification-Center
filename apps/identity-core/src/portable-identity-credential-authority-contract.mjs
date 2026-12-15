@@ -4,9 +4,9 @@
  *
  * The provider is an authenticated authority/API, not a DII-owned database.
  * It owns durable status, one-time challenge consumption, recovery state,
- * revocation and audit receipts. DII owns credential signing and verification.
+ * revocation and verifiable audit history. DII owns credential signing and verification.
  */
-export const PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION = '1.0.0';
+export const PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION = '1.1.0';
 
 export const PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_OPERATIONS = Object.freeze([
   'healthCheck',
@@ -19,6 +19,8 @@ export const PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_OPERATIONS = Object.freeze([
   'rotateHolderKey',
   'revokeAllSessions',
   'appendAuditEvent',
+  'readAuditHistory',
+  'verifyAuditHistory',
   'exportIdentity',
   'deleteIdentity',
   'createOAuthState',
@@ -48,6 +50,7 @@ export const PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_GUARANTEES = Object.freeze([
   'crossInstanceConsistency',
   'recoverableHolderKeyBinding',
   'appendOnlyAuditReceipts',
+  'verifiableAuditHistory',
   'privacyExport',
   'privacyDeletion',
   'atomicOAuthSingleUse',
