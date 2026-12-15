@@ -47,18 +47,18 @@ const edgeSigningWorker = source('../../identity-core/src/cloudflare-signing-wor
 
 test('isolated parser supervisor does not emit diagnostics or request material', () => {
   assertNoApplicationLogger(parserSupervisor, 'parser supervisor');
-  assert.doesNotMatch(parserSupervisor, /\\bprocess\\s*\\.\\s*(?:stdout|stderr)\\s*\\.\\s*write\\s*\\(/);
-  assert.match(parserSupervisor, /stdio:\\s*\\['pipe',\\s*'pipe',\\s*'ignore'\\]/);
-  assert.match(parserSupervisor, /env:\\s*\\{\\s*LANG:\\s*'C',\\s*TZ:\\s*'UTC'\\s*\\}/);
+  assert.doesNotMatch(parserSupervisor, /\bprocess\s*\.\s*(?:stdout|stderr)\s*\.\s*write\s*\(/);
+  assert.match(parserSupervisor, /stdio:\s*\['pipe',\s*'pipe',\s*'ignore'\]/);
+  assert.match(parserSupervisor, /env:\s*\{\s*LANG:\s*'C',\s*TZ:\s*'UTC'\s*\}/);
 });
 
 test('shared Cloudflare gateway and signing worker contain no application logging sinks', () => {
   assertNoApplicationLogger(edgeGateway, 'shared Cloudflare gateway');
   assertNoApplicationLogger(edgeSigningWorker, 'Cloudflare signing worker');
   for (const [sourceText, label] of [[edgeGateway, 'shared Cloudflare gateway'], [edgeSigningWorker, 'Cloudflare signing worker']]) {
-    assert.doesNotMatch(sourceText, /\\bprocess\\s*\\.\\s*(?:stdout|stderr)\\s*\\.\\s*write\\s*\\(/, label + ' must not write process diagnostics');
-    assert.doesNotMatch(sourceText, /\\b(?:logger|console)\\s*\\.[\\s\\S]{0,160}\\b(?:request\\.url|request\\.headers|request\\.body|authorization|signingInput|error\\.stack)\\b/, label + ' must not emit request or signing material');
+    assert.doesNotMatch(sourceText, /\bprocess\s*\.\s*(?:stdout|stderr)\s*\.\s*write\s*\(/, label + ' must not write process diagnostics');
+    assert.doesNotMatch(sourceText, /\b(?:logger|console)\s*\.[\s\S]{0,160}\b(?:request\.url|request\.headers|request\.body|authorization|signingInput|error\.stack)\b/, label + ' must not emit request or signing material');
   }
-  assert.match(edgeGateway, /catch\\s*\\{\\s*return\\s+json\\(\\{error:isMts\\?\"mts_backend_unavailable\":\"dii_backend_unavailable\"/);
-  assert.doesNotMatch(edgeGateway, /catch\\s*\\([^)]*\\)\\s*\\{[^}]*error\\.(?:message|stack)/);
+  assert.match(edgeGateway, /catch\s*\{\s*return\s+json\(\{error:isMts\?\"mts_backend_unavailable\":\"dii_backend_unavailable\"/);
+  assert.doesNotMatch(edgeGateway, /catch\s*\([^)]*\)\s*\{[^}]*error\.(?:message|stack)/);
 });
