@@ -149,12 +149,36 @@ async function main() {
     record('portable-oidc-session-expiry', expiredSession === null,
       'Expired authority-backed OIDC sessions are rejected on read, independently of asynchronous cleanup.');
 
+    const auditEventType = 'conformance.portable-authority.' + randomUUID();
     const audit = await authority.appendAuditEvent({
-      tenantId, eventType: 'conformance.portable-authority.completed',
+      tenantId, eventType: auditEventType,
       subject: issued.subject, idempotencyKey: idempotency('audit'),
     });
     record('portable-audit-receipt', receiptValid(audit),
       'The external authority appends a verifiable receipt for the synthetic conformance event.');
+
+    const history = await authority.readAuditHistory({ tenantId, afterReceiptId: null, limit: 100 });
+    const events = Array.isArray(history?.events) ? history.events : [];
+    const observed = events.find(event => event?.receiptId === audit?.receiptId);
+    const ordered = events.every((event, index) => index === 0 ||
+      (Number.isInteger(event.sequence) && Number.isInteger(events[index - 1].sequence) &&
+        event.sequence > events[index - 1].sequence));
+    const historyReadbackPassed = Boolean(observed &&
+      observed.eventType === auditEventType && observed.subject === issued.subject &&
+      observed.receiptId === audit.receiptId && Number.isInteger(observed.sequence) &&
+      typeof observed.digest === 'string' && /^[a-f0-9]{64}$/i.test(observed.digest) &&
+      Number.isFinite(observed.createdAt) && ordered);
+    record('portable-audit-history-readback', historyReadbackPassed,
+      'The appended tenant event is readable with receipt binding, monotonic sequence and digest.');
+
+    const verification = await service.verifyAuditHistory({ tenantId, receiptId: audit.receiptId });
+    record('portable-audit-history-signature-verification',
+      verification?.verified === true && verification?.signatureVerified === true &&
+      verification?.tenantBound === true && verification?.receiptId === audit.receiptId &&
+      verification?.digest === observed?.digest,
+      'DII verifies the authority signature and tenant/receipt/digest binding.');
+    record('portable-audit-history-append-only-integrity', false,
+      'Not qualified: a signed receipt digest is not a cryptographic append-only or checkpoint-consistency proof.');
   } finally {
     await runtime.close();
   }
