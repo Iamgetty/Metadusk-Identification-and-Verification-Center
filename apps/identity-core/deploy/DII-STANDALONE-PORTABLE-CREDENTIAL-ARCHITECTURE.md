@@ -71,11 +71,11 @@ The user holds the portable credential. The customer/relying party remains respo
 
 ## 7. Cryptographic audit-history verification
 
-Audit-history verification does not trust provider-returned `verified`, `appendOnly` or `tenantBound` booleans. DII requires a detached Ed25519 signature from an explicitly configured DII trust anchor. The signed canonical payload is the UTF-8 JSON encoding of this ordered array:
+Audit-history verification does not trust provider-returned `verified`, `appendOnly` or `tenantBound` booleans. DII requires a detached Ed25519 signature from an explicitly configured DII trust anchor. This verifies the authority's signed statement about a tenant-bound receipt digest; it does **not** prove that the underlying log is append-only, complete, correctly ordered, or consistent with a previously observed checkpoint. The service therefore reports `signatureVerified: true` and `appendOnlyVerified: false`. Production qualification remains blocked until a verifiable append-only log protocol is implemented (for example, signed tree checkpoints, inclusion proofs, consistency proofs and a durable independent checkpoint/witness policy). The signed canonical payload is the UTF-8 JSON encoding of this ordered array:
 
 `[1, keyId, tenantId, receiptId, digest, issuedAt]`
 
-The authority returns a proof object containing `version`, `keyId`, `tenantId`, `receiptId`, `digest`, `issuedAt` and a base64url Ed25519 `signature`. DII verifies the signature against its configured public-key set and independently checks the tenant, receipt ID, digest format, key ID and timestamp (rejecting proofs dated more than 30 seconds in the future). Unsigned claims, unknown keys, tampering and cross-tenant proofs fail closed.
+The authority returns a proof object containing `version`, `keyId`, `tenantId`, `receiptId`, `digest`, `issuedAt` and a base64url Ed25519 `signature`. DII verifies the signature against its configured public-key set and independently checks the tenant, receipt ID, digest format, key ID and timestamp (rejecting proofs dated more than 30 seconds in the future). Unsigned claims, unknown keys, tampering and cross-tenant proofs fail closed. This signature authenticates a receipt statement only; it is not an append-only log proof.
 
 The runtime requires `IDENTITY_PORTABLE_AUDIT_VERIFICATION_KEYS_JSON`, a JSON array of `{ "keyId": "...", "publicJwk": { "kty": "OKP", "crv": "Ed25519", "x": "..." } }` entries. Only public keys belong in this setting. Private signing keys must remain in the authority's protected signing environment. Key rotation must overlap old and new public keys until all receipts signed by the old key are outside the required verification-retention window. The authority is a DII state/audit service, not an external identity provider; DII owns the trust decision.
 
@@ -98,7 +98,7 @@ The new DII provider contract is `portable-identity-credential-authority-contrac
 5. immediate revocation visibility across multiple DII instances;
 6. session revocation and status-cache freshness;
 7. OAuth/OIDC state and authorization-code single-use where enabled;
-8. append-only audit receipts, export and deletion;
+8. signed audit receipts, export and deletion;\n9. cryptographic append-only checkpoint/inclusion/consistency proofs and rollback detection;
 9. provider outage and malformed-response fail-closed behavior;
 10. fresh-process restart and cross-instance portability without DII persistence.
 
