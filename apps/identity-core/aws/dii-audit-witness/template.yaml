@@ -159,6 +159,11 @@ Resources:
                   - kms:DescribeKey
                 Resource: !GetAtt AuditArchiveKey.Arn
 
+  WitnessApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: prod
+
   AuditWitnessFunction:
     Type: AWS::Serverless::Function
     Properties:
@@ -181,13 +186,14 @@ Resources:
         WitnessApi:
           Type: HttpApi
           Properties:
+            ApiId: !Ref WitnessApi
             Path: /v1/dii/audit-witness/{proxy+}
             Method: POST
 
 Outputs:
   AuditWitnessApiEndpoint:
     Description: DII-only API Gateway endpoint for the audit checkpoint witness.
-    Value: !Sub https://${ServerlessHttpApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/prod
+    Value: !Sub https://${WitnessApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/prod
   AuditWitnessTokenSecretArn:
     Description: Store the generated token in the dedicated DII Worker secret binding after an approved deployment.
     Value: !Ref AuditWitnessToken
