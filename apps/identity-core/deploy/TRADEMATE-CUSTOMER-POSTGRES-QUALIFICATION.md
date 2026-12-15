@@ -42,3 +42,35 @@ The current TradeMate migration ledger predates checksum recording. Existing 063
 TradeMate includes `npm run test:dii-customer-rls`. It is deliberately isolated: set `DII_CUSTOMER_RLS_TEST_DATABASE_URL` to a loopback PostgreSQL database whose name includes `test`, `testing` or `ci`. The script refuses generic `DATABASE_URL`, remote hosts and production-like database names. It creates synthetic tenants and a temporary login role, verifies cross-tenant reads/writes are blocked, verifies the role cannot change its tenant mapping, and restores any prior mapping.
 
 No production migration or provider activation is authorized by this document.
+
+
+## DII adapter qualification against an isolated customer staging database
+
+The disposable TradeMate migration test is necessary but not sufficient. The next gate is a real, isolated staging endpoint administered by the customer. The DII operator must receive a dedicated, non-owner login restricted to the `trademate_identity` role, a CA certificate and the exact DNS hostname used for TLS verification. Do not use a production database URL or a database-owner credential.
+
+Run from the DII repository root after the customer has completed the migration and role mapping above. Store connection details in a protected environment file or secret manager; do not paste credentials into chat, commit them, print them or put them in command-line arguments.
+
+Required environment for the existing full metadata/OAuth-state conformance runner:
+
+- `NODE_ENV=staging`
+- `IDENTITY_ALLOW_CONFORMANCE_WRITES=true` (explicit approval for synthetic writes in the isolated staging tenant only)
+- `IDENTITY_CUSTOMER_METADATA_STORE_MODULE` set to the absolute path of `apps/identity-core/src/trademate-postgres-metadata-store.mjs`
+- `IDENTITY_CUSTOMER_TENANT_ID` set to the reserved staging tenant ID `mdi-conformance-<environment>`
+- `IDENTITY_CONFORMANCE_TEST_IDENTITY_ID` set to a tenant-bound synthetic identity of the form `mdi_ext_<base64url(tenant)>.<base64url(synthetic-subject)>`
+- `IDENTITY_CONFORMANCE_TEST_CLIENT_ID` set to a dedicated `mdi_app_conformance_<suffix>` client ID
+- `TRADEMATE_IDENTITY_DATABASE_URL` supplied from the customer secret manager
+- `TRADEMATE_IDENTITY_PGSSLROOTCERT` set to the absolute path of the customer CA certificate
+- `TRADEMATE_IDENTITY_PGSSL_SERVERNAME` set to the certificate DNS name
+- `TRADEMATE_IDENTITY_PGSSLMODE=verify-full`
+
+Then execute:
+
+```sh
+node apps/identity-core/scripts/run-customer-metadata-conformance.mjs
+```
+
+The command runs the metadata/OAuth-state store and registry suites, including consent/state/code single-use, expiry, PKCE/nonce binding, token revocation, application/service-identity registry operations, tenant isolation and cleanup. A non-zero exit is a failed qualification. Preserve the redacted JSON report and CI invocation metadata; never preserve raw credentials, tokens, connection strings or provider exception output.
+
+The DII adapter health probe must independently pass TLS verify-full, login/runtime role restrictions, tenant mapping, six-table RLS and migration/checksum checks. Do not treat a successful conformance report as proof of backup/restore, disaster recovery, production availability or independent evidence authentication.
+
+**Current status:** no customer staging endpoint or CA was supplied to this run. The qualification command is documented but has not been executed against a customer-controlled database. No database connection or migration was made by DII.
