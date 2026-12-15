@@ -537,3 +537,34 @@ The owner confirmed that DII must launch with **both** delegated identity and fi
 
 ### Safety boundary
 No PR was merged, no production image was published, no provider was activated, and no AWS, Cloudflare, tunnel, route, database or production identity configuration was changed.
+
+## Coordinated batches 1–3 implementation update — 2026-12-15
+
+**Integration branch:** `integration/dii-batches-1-3` (created from PR #242 head; not merged or release-approved).
+
+### Batch 1 — consolidation work performed
+- Ported PR #241 runtime capability discovery into the integration candidate: capability document builder, HTTP endpoint, service capability metadata, tests and architecture documentation.
+- Carried forward PR #242 native DII issuer and six-cell storage-mode process runner.
+- Ported PR #244 portable credential authority hardening: HTTPS adapter, tenant-bound OIDC state adapter, trusted audit-key verification, WebAuthn assertion verifier, portable credential lifecycle, recovery/issuance compensation and conformance runner.
+- Carried forward `main` production image security changes from PR #251 and #252: single-platform scan-compatible publishing, ECR critical/high vulnerability gate, Debian security package update and reviewed `.gitleaksignore` fingerprints. This is a content reconciliation; branch history remains two commits behind `main` and has not been rebased.
+- Existing PRs #241/#242/#244 remain open pending exact-head CI and integration review. No old PR has been merged or closed.
+
+### Batch 2 — state authority and authenticator lifecycle
+- Added portable authority contract v1.2.0 with explicit guarantees for authenticator credential binding, counter policy and atomic counter/challenge update.
+- DII now rejects successful challenge-consumption responses unless the authority attests credential binding, counter acceptance and the counter mode.
+- Added regression coverage proving missing authority counter attestations fail closed.
+- Real authority backend remains unselected/unqualified. No vendor or persistence service has been provisioned.
+
+### Batch 3 — audit and cryptographic assurance
+- Integrated DII-trusted Ed25519 audit-receipt signature verification and explicit separation of signature verification from append-only verification.
+- Integrated WebAuthn cryptographic assertion verification and documented the authority's counter and atomicity obligations.
+- Append-only history is still not qualified. A signed receipt digest is not a Merkle inclusion/consistency proof. Signed checkpoints, inclusion/consistency proofs and durable rollback-resistant witness state remain required.
+- Full authenticator registration/enrollment/replacement lifecycle and real authority multi-instance counter tests remain open.
+
+### Validation and branch state
+- Latest known main: `fb242bd06e6a7ed47ddd18bcc892db82c2a546ec`.
+- Merge base: `79b649376b13b87878a85dd002344115018e1ff8`.
+- Integration candidate includes the content changes from main's two commits (#251 and #252), but Git history still reports two commits behind. No rebase/force update was performed.
+- CI must run against the exact integration head before any test-pass claim. Earlier PR CI does not validate this combined candidate.
+- The six-cell matrix has not been run against six real provider cells; portable authority conformance has not been run against a selected real authority.
+- No production image was published, no deployment/route/tunnel/provider/database configuration was changed, and no live identity processing was enabled.
