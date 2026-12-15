@@ -50,6 +50,10 @@ function parseBody(event) {
   } catch { return null; }
 }
 
+function checkpointArchiveKey(tenantId, checkpoint) {
+  return `checkpoints/${tenantId}/${String(checkpoint.treeSize).padStart(16, '0')}-${checkpoint.rootHash}.json`;
+}
+
 function validateCheckpoint(checkpoint, tenantId, publicKeys) {
   if (!validObject(checkpoint) || checkpoint.version !== 1 ||
       checkpoint.tenantId !== tenantId || !Number.isSafeInteger(checkpoint.treeSize) ||
@@ -193,8 +197,21 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
       ConsistentRead: true,
     }));
     const checkpoint = result.Item?.checkpoint ?? null;
-    if (checkpoint !== null && !validateCheckpoint(checkpoint, tenantId, publicKeys)) {
-      throw new Error('Stored DII audit witness checkpoint is invalid.');
+    if (checkpoint !== null) {
+      if (!validateCheckpoint(checkpoint, tenantId, publicKeys)) {
+        throw new Error('Stored DII audit witness checkpoint is invalid.');
+      }
+      const archived = await s3Client.send(new commands.HeadObjectCommand({
+        Bucket: env.DII_AUDIT_ARCHIVE_BUCKET,
+        Key: checkpointArchiveKey(tenantId, checkpoint),
+      }));
+      if (archived.ObjectLockMode !== 'COMPLIANCE' ||
+          !(archived.ObjectLockRetainUntilDate instanceof Date) ||
+          archived.Metadata?.tenant !== tenantId ||
+          archived.Metadata?.treesize !== String(checkpoint.treeSize) ||
+          archived.Metadata?.roothash !== checkpoint.rootHash) {
+        throw new Error('Stored DII audit checkpoint archive is missing or not immutable.');
+      }
     }
     return checkpoint;
   }
@@ -242,7 +259,7 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
       }
     }
 
-    const archiveKey = `checkpoints/${tenantId}/${String(checkpoint.treeSize).padStart(16, '0')}-${checkpoint.rootHash}.json`;
+    const archiveKey = checkpointArchiveKey(tenantId, checkpoint);
     const archiveBody = JSON.stringify({
       version: 1,
       tenantId,
@@ -344,6 +361,7 @@ async function getRuntime(env) {
       UpdateCommand: libSdk.UpdateCommand,
       DescribeTableCommand: ddbSdk.DescribeTableCommand,
       HeadBucketCommand: s3Sdk.HeadBucketCommand,
+      HeadObjectCommand: s3Sdk.HeadObjectCommand,
       GetObjectLockConfigurationCommand: s3Sdk.GetObjectLockConfigurationCommand,
       GetBucketVersioningCommand: s3Sdk.GetBucketVersioningCommand,
       PutObjectCommand: s3Sdk.PutObjectCommand,
