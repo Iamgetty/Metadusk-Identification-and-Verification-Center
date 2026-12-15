@@ -72,6 +72,13 @@ function fixture({ conditionalFailure = false, existingCheckpoint = null, additi
       tenant: tenantId, treesize: String(existingCheckpoint.treeSize), roothash: existingCheckpoint.rootHash,
     },
   });
+  for (const checkpoint of archivedCheckpoints) archives.set(archiveKey(checkpoint), {
+    ObjectLockMode: 'COMPLIANCE',
+    ObjectLockRetainUntilDate: new Date(Date.now() + 86400_000),
+    Metadata: {
+      tenant: tenantId, treesize: String(checkpoint.treeSize), roothash: checkpoint.rootHash,
+    },
+  });
   const cmd = commands();
   const docClient = { async send(command) {
     calls.push(command);
@@ -323,4 +330,20 @@ test('accepts a checkpoint signed by the next pinned DII key during key rotation
   assert.deepEqual((await body(response)).result, {
     advanced: true, treeSize: 2, rootHash: newRoot,
   });
+});
+
+test('detects DynamoDB rollback against a newer immutable S3 checkpoint', async () => {
+  const old = checkpoint();
+  const newer = checkpoint({ treeSize: 2, rootHash: 'b'.repeat(64) });
+  const f = fixture({ existingCheckpoint: old, archivedCheckpoints: [newer] });
+  const response = await f.run(event('read'));
+  assert.equal(response.statusCode, 503);
+});
+
+test('fails closed when immutable archive contains same-size checkpoint forks', async () => {
+  const first = checkpoint();
+  const fork = checkpoint({ rootHash: 'c'.repeat(64) });
+  const f = fixture({ existingCheckpoint: first, archivedCheckpoints: [fork] });
+  const response = await f.run(event('read'));
+  assert.equal(response.statusCode, 503);
 });
