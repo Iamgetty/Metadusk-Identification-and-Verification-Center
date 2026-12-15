@@ -63,7 +63,7 @@ Loss of every authenticator and recovery method requires re-proofing through an 
 
 ## 6. Assurance and privacy
 
-The credential's assurance level is derived from the actual proofing provider and authenticator policy, not from a caller-supplied claim. DII must verify issuer, audience, tenant, time bounds, signature, holder binding, authenticator user-verification requirements and current status on every protected operation.
+The credential's assurance level is derived from the actual proofing provider and authenticator policy, not from a caller-supplied claim. DII rejects proofing results with missing/non-positive timestamps or verification timestamps more than 30 seconds in the future; maximum proofing age remains an explicit policy decision for each assurance profile. DII must verify issuer, audience, tenant, time bounds, signature, holder binding, authenticator user-verification requirements and current status on every protected operation.
 
 Audit receipts contain event type, tenant-scoped subject/credential references, policy version, timestamp, outcome and integrity proof. They must exclude raw tokens, proofing documents, passwords, MFA material and unnecessary personal data.
 
