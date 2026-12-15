@@ -142,7 +142,8 @@ Resources:
               - Effect: Allow
                 Action:
                   - s3:PutObject
-                  - s3:HeadBucket
+                  - s3:ListBucket
+                  - s3:PutObjectRetention
                   - s3:GetBucketLocation
                 Resource:
                   - !GetAtt AuditCheckpointArchive.Arn
@@ -154,6 +155,7 @@ Resources:
                 Action:
                   - kms:Encrypt
                   - kms:GenerateDataKey
+                  - kms:Decrypt
                   - kms:DescribeKey
                 Resource: !GetAtt AuditArchiveKey.Arn
 
