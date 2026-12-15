@@ -55,3 +55,56 @@ test('process-backed runners reject missing synthetic tenant and do not enable w
     await rm(cwd, { recursive: true, force: true });
   }
 });
+
+test('child runners do not inherit unrelated parent secrets and reject inherited production mode', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'dii-process-runner-'));
+  const previousNodeEnv = process.env.NODE_ENV;
+  const previousUnrelatedSecret = process.env.DII_UNRELATED_PRODUCTION_SECRET;
+  try {
+    await mkdir(join(cwd, 'scripts'));
+    const report = { runId: randomUUID(), passed: true, checks: [] };
+    await writeFile(join(cwd, 'scripts', 'run-customer-identity-provider-conformance.mjs'),
+      'process.stdout.write(JSON.stringify({ ...' + JSON.stringify(report) +
+      ', leakedSecret: process.env.DII_UNRELATED_PRODUCTION_SECRET ?? null }) + "\\n");\\n');
+    process.env.NODE_ENV = 'test';
+    process.env.DII_UNRELATED_PRODUCTION_SECRET = 'must-not-cross-process-boundary';
+    const runners = createDiiProcessBackedRunners({
+      cwd,
+      timeoutMs: 5000,
+      cellEnvironment: {
+        'standalone.first-party': {
+          NODE_ENV: 'test',
+          IDENTITY_CONFORMANCE_TENANT_ID: 'mdi-conformance-isolation',
+        },
+      },
+    });
+    const actual = await runners['identity-provider']({
+      storageMode: 'standalone',
+      identityAuthority: 'first-party',
+      cellRunId: randomUUID(),
+    });
+    assert.equal(actual.leakedSecret, null);
+
+    process.env.NODE_ENV = 'production';
+    const inheritedProduction = createDiiProcessBackedRunners({
+      cwd,
+      timeoutMs: 5000,
+      cellEnvironment: {
+        'standalone.first-party': {
+          IDENTITY_CONFORMANCE_TENANT_ID: 'mdi-conformance-production',
+        },
+      },
+    });
+    await assert.rejects(() => inheritedProduction['identity-provider']({
+      storageMode: 'standalone',
+      identityAuthority: 'first-party',
+      cellRunId: randomUUID(),
+    }), /not staging or test/);
+  } finally {
+    if (previousNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = previousNodeEnv;
+    if (previousUnrelatedSecret === undefined) delete process.env.DII_UNRELATED_PRODUCTION_SECRET;
+    else process.env.DII_UNRELATED_PRODUCTION_SECRET = previousUnrelatedSecret;
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
