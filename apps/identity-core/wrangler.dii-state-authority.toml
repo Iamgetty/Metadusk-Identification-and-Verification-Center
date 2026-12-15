@@ -1,13 +1,15 @@
 name = "metadusk-dii-state-authority"
 main = "./cloudflare/dii-state-authority-worker.mjs"
 compatibility_date = "2026-12-16"
-workers_dev = true
+workers_dev = false
 
 # Deploy only as a new DII-dedicated Worker. Do not bind to the shared
 # metadusk-identity Worker or shared tunnel. Set DII_STATE_AUTHORITY_TOKEN
 # with the Worker secret manager; never put it in vars or this file.
 # Also provision DII_SIGNER_SHARED_SECRET as a Worker secret matching the
 # dedicated metadusk-dii-signer service's existing authentication secret.
+# Set DII_AUDIT_WITNESS_URL as a non-secret variable and DII_AUDIT_WITNESS_TOKEN
+# as a Worker secret after the separately approved AWS witness deployment.
 
 [[durable_objects.bindings]]
 name = "TENANT_STATE"
