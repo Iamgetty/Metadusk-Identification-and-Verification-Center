@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url';
 
 const SCRIPT_BY_RUNNER = Object.freeze({
   'identity-provider': 'run-customer-identity-provider-conformance.mjs',
+  'portable-identity': 'run-portable-identity-authority-conformance.mjs',
   'account-security': 'run-customer-account-security-conformance.mjs',
   metadata: 'run-customer-metadata-conformance.mjs',
   'rate-limiter': 'run-account-security-rate-limiter-conformance.mjs',
@@ -38,6 +39,7 @@ const CELL_ENV_KEYS = new Set([
   'IDENTITY_PORTABLE_CREDENTIAL_ISSUER',
   'IDENTITY_PORTABLE_CREDENTIAL_AUDIENCE',
   'IDENTITY_PORTABLE_CONFORMANCE_FIXTURES_FILE',
+  'IDENTITY_PORTABLE_CONFORMANCE_FIXTURES_MODULE',
   'IDENTITY_MIS_API_URL',
   'IDENTITY_MIS_API_TOKEN',
   'IDENTITY_PORTABLE_CREDENTIAL_ORIGIN',
