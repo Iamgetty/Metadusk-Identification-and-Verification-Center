@@ -1,4 +1,5 @@
 import { randomUUID, createPublicKey, createHash, verify as verifySignature } from 'node:crypto';
+import { verifyPortableAuditMerkleInclusion } from './portable-audit-merkle-proof.mjs';
 import {
   assertPortableIdentityCredentialAuthority,
 } from './portable-identity-credential-authority-contract.mjs';
@@ -704,9 +705,21 @@ export function createPortableIdentityCredentialService({
       throw fail('The authority did not provide a valid DII-trusted signature over the tenant-bound audit digest.',
         'PORTABLE_AUDIT_VERIFICATION_FAILED');
     }
+    const inclusionProof = result?.inclusionProof
+      ? verifyPortableAuditMerkleInclusion({
+          proof: result.inclusionProof,
+          publicKey: trustedAuditVerificationKeys.get(proof.keyId),
+          tenantId,
+          receiptId,
+          digest: proof.digest,
+          nowSeconds: nowSeconds(),
+        })
+      : Object.freeze({ verified: false, reason: 'inclusion-proof-not-provided' });
     return Object.freeze({
       verified: true,
       signatureVerified: true,
+      inclusionVerified: inclusionProof.verified === true,
+      inclusionProof,
       tenantBound: true,
       // A signed receipt digest authenticates this statement, but does not
       // independently prove append-only history or checkpoint consistency.
