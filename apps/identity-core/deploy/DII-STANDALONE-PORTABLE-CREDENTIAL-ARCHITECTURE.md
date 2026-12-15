@@ -130,3 +130,18 @@ DII now has a verifier for an RFC 6962-style Merkle inclusion proof. The portabl
 A valid inclusion proof establishes that one event is included in one signed checkpoint. It does **not** establish that a later checkpoint extends an earlier checkpoint, nor prevent an authority from presenting an older valid checkpoint. DII therefore continues to report append-only verification as false.
 
 Production append-only qualification additionally requires a cryptographic consistency proof between successive tree checkpoints and a durable, independently protected witness of the highest accepted checkpoint per tenant. The witness must survive DII restarts and detect rollback/fork attempts. No process-local checkpoint cache may be treated as a production witness. The portable authority conformance gate separately requires inclusion proof and deliberately fails append-only integrity until consistency and witness qualification pass.
+
+
+## 10. Independent checkpoint witness runtime configuration
+
+The portable runtime composes the signed-checkpoint verifier with the HTTPS witness adapter; it does not treat the verifier's presence or a provider readiness declaration as proof of durability. Startup and runtime readiness require a separately operated witness endpoint whose health response attests all of: `status="ready"`, `atomicCompareAndSet=true`, `tenantIsolation=true` and `durable=true`.
+
+Configure:
+
+- `IDENTITY_PORTABLE_AUDIT_WITNESS_URL`: HTTPS base URL of the independently operated witness API. URL credentials, query strings and fragments are rejected.
+- `IDENTITY_PORTABLE_AUDIT_WITNESS_TOKEN`: bearer credential injected from a secret manager; never commit it or place it in an image.
+- `IDENTITY_PORTABLE_AUDIT_VERIFICATION_KEYS_JSON`: public Ed25519 trust anchors used to verify both signed audit receipt statements and signed Merkle checkpoints. Private keys remain outside DII runtime configuration.
+
+The witness API must implement tenant-scoped `POST /v1/dii/audit-witness/health`, `read` and `advance` operations. `advance` must implement atomic compare-and-set against the previously witnessed tree size and root hash. DII verifies checkpoint signatures, tenant binding, monotonic tree growth and Merkle consistency before requesting advancement. Missing configuration, non-durable readiness, rollback, forks, failed consistency proofs or failed compare-and-set stop verification; no process-local witness fallback is permitted.
+
+The runtime integration is covered by tests for successful signed bootstrap, missing witness configuration and non-durable/unready witness rejection. These tests establish composition and protocol behavior only; a real independently operated service must still pass live durability, isolation, concurrency and recovery qualification before production launch.
