@@ -709,6 +709,7 @@ export function createPortableIdentityCredentialService({
       ? verifyPortableAuditMerkleInclusion({
           proof: result.inclusionProof,
           publicKey: trustedAuditVerificationKeys.get(proof.keyId),
+          expectedKeyId: proof.keyId,
           tenantId,
           receiptId,
           digest: proof.digest,
