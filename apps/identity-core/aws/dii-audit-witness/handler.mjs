@@ -351,7 +351,6 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
         throw new Error('DII audit witness rollback detected.');
       }
       if (existing.treeSize !== expectedTreeSize || existing.rootHash !== expectedRootHash ||
-          existing.keyId !== checkpoint.keyId ||
           !verifyConsistency(existing, checkpoint, consistencyPath, publicKeys)) {
         return { advanced: false };
       }
