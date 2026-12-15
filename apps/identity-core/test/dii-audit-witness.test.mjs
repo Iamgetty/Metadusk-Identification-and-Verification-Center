@@ -35,7 +35,7 @@ function event(operation, body = {}, authorization = 'Bearer ' + token, stage = 
     isBase64Encoded: false,
   };
 }
-function checkpoint(overrides = {}, signatureFormat = 'raw') {
+function checkpoint(overrides = {}, signatureFormat = 'raw', signingPair = keyPair) {
   const value = {
     version: 1, keyId: 'dii-audit-test-key', tenantId, treeSize: 1,
     rootHash: 'a'.repeat(64), issuedAt: Math.floor(Date.now() / 1000),
@@ -51,7 +51,7 @@ function checkpoint(overrides = {}, signatureFormat = 'raw') {
     treeSize: value.treeSize, rootHash: value.rootHash, issuedAt: value.issuedAt,
   })).toString('base64url');
   const signingInput = signatureFormat === 'jws' ? header + '.' + claims : payload;
-  value.signature = sign(null, Buffer.from(signingInput), keyPair.privateKey).toString('base64url');
+  value.signature = sign(null, Buffer.from(signingInput), signingPair.privateKey).toString('base64url');
   return value;
 }
 function merkleLeaf(receiptId, sequence, eventDigest, createdAt) {
@@ -61,7 +61,7 @@ function merkleLeaf(receiptId, sequence, eventDigest, createdAt) {
 function merkleNode(left, right) {
   return createHash('sha256').update(Buffer.from([1])).update(left).update(right).digest();
 }
-function fixture({ conditionalFailure = false, existingCheckpoint = null } = {}) {
+function fixture({ conditionalFailure = false, existingCheckpoint = null, additionalPublicKeys = [] } = {}) {
   const calls = [];
   const cmd = commands();
   const docClient = { async send(command) {
@@ -280,4 +280,27 @@ test('dispatches correctly behind a named API Gateway stage', async () => {
   const response = await f.run(event('read', {}, 'Bearer ' + token, 'prod'));
   assert.equal(response.statusCode, 200);
   assert.deepEqual(await body(response), { ok: true, result: null });
+});
+
+test('accepts a checkpoint signed by the next pinned DII key during key rotation', async () => {
+  const nextPair = generateKeyPairSync('ed25519');
+  const oldCheckpoint = checkpoint();
+  const sibling = Buffer.from('b'.repeat(64), 'hex');
+  const oldRoot = Buffer.from(oldCheckpoint.rootHash, 'hex');
+  const newRoot = createHash('sha256').update(Buffer.from([1])).update(oldRoot).update(sibling).digest('hex');
+  const nextCheckpoint = checkpoint({
+    keyId: 'dii-audit-next-key', treeSize: 2, rootHash: newRoot,
+  }, 'raw', nextPair);
+  const f = fixture({
+    existingCheckpoint: oldCheckpoint,
+    additionalPublicKeys: [{ keyId: 'dii-audit-next-key', publicJwk: nextPair.publicKey.export({ format: 'jwk' }) }],
+  });
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 1, expectedRootHash: oldCheckpoint.rootHash,
+    checkpoint: nextCheckpoint, consistencyPath: [sibling.toString('hex')],
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, {
+    advanced: true, treeSize: 2, rootHash: newRoot,
+  });
 });
