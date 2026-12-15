@@ -39,7 +39,8 @@ test('production readiness remains closed until audit signing and independent wi
   assert.match(worker, /merkleInclusionPath/);
   assert.match(worker, /async _verifyAuditHistory/);
   assert.match(worker, /const AUDITED_OPERATIONS = new Set/);
-  assert.match(worker, /await this\._verifyAuditHistory\(\{ tenantId: input\.tenantId, receiptId: latest\.receipt_id \}\)/);
+  assert.match(worker, /for \(const receiptId of receiptIds\)/);
+  assert.match(worker, /await this\._verifyAuditHistory\(\{ tenantId: input\.tenantId, receiptId \}\)/);
   assert.match(worker, /await this\._callWitness\('advance'/);
   assert.match(worker, /typeof input\.tenantId !== 'string' \|\| !TENANT\.test\(input\.tenantId\)/);
   assert.match(config, /workers_dev = false/);
