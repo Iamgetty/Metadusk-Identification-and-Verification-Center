@@ -122,6 +122,12 @@ export class ManagedEd25519SigningKeyStore {
     return { keys: this.#records().map(({ publicJwk }) => ({ ...publicJwk })) };
   }
 
+  get capabilities() {
+    return Object.freeze({
+      keyRotation: typeof this.provider.rotate === 'function',
+    });
+  }
+
   async rotate() {
     if (typeof this.provider.rotate !== 'function') {
       throw new Error('Signing-key rotation is managed by the configured KMS/HSM provider.');
