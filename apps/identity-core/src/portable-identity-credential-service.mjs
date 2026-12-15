@@ -696,8 +696,12 @@ export function createPortableIdentityCredentialService({
     }
     return Object.freeze({
       verified: true,
-      appendOnly: true,
+      signatureVerified: true,
       tenantBound: true,
+      // A signed receipt digest authenticates this statement, but does not
+      // independently prove append-only history or checkpoint consistency.
+      appendOnly: false,
+      appendOnlyVerified: false,
       receiptId: proof.receiptId,
       digest: proof.digest,
       proof,
