@@ -1,6 +1,7 @@
 import { createHttpPortableIdentityCredentialAuthority } from './http-portable-identity-credential-authority.mjs';
 import { createPortableCredentialOidcStateStore } from '../src/portable-credential-oidc-state-store.mjs';
 import { createPortableIdentityCredentialService } from '../src/portable-identity-credential-service.mjs';
+import { createOidcAuthorizationCodeProvider } from '../src/oidc-authorization-code-provider.mjs';
 
 /**
  * Composes the database-independent DII first-party runtime from an external
@@ -51,16 +52,33 @@ export async function createPortableIdentityRuntime({
     throw error;
   }
   let closed = false;
+  const oidcProviders = new Set();
   return Object.freeze({
     authority,
     credentialService,
     oidcStateStore,
+    // Reuses the external authority-backed state adapter for delegated OIDC
+    // authorization codes, PKCE state, encrypted sessions and revocation.
+    createDelegatedOidcProvider: async () => {
+      if (closed) throw new Error('Portable identity runtime is closed.');
+      const provider = await createOidcAuthorizationCodeProvider({
+        env,
+        stateStore: oidcStateStore,
+        fetchImpl,
+      });
+      oidcProviders.add(provider);
+      return provider;
+    },
     healthCheck: async () => !closed &&
       await authority.healthCheck({ tenantId }) === true &&
       await oidcStateStore.healthCheck() === true,
     close: async () => {
       if (closed) return;
       closed = true;
+      for (const provider of oidcProviders) {
+        try { await provider.close?.(); } catch { /* continue closing other provider resources */ }
+      }
+      oidcProviders.clear();
       await authority.close?.();
     },
   });
