@@ -38,3 +38,5 @@ cd2011a1babd439f3e0b7e62f9473045a46cf4aa:packages/verification-sdk/test/client.t
 1804a7c72a0d902ee9d3816ee880a4edbb6a7492:packages/verification-sdk/test/client.test.mjs:generic-api-key:5
 aab795e530e2b0aedb002fd93944d94434691190:apps/identity-core/test/portable-identity-credential-service.test.mjs:generic-api-key:189
 a96ebc73fe17703cf8f3b817e9a3020df5fe306b:apps/identity-core/test/portable-identity-credential-service.test.mjs:generic-api-key:192
+# Synthetic high-entropy test password used only in an early test commit; the fixture was removed in c2b8bad3ee9fe2198c2f7e6f9f037dad06491189. Exact historical finding only.
+24fd2cfe29e600ed8c38ffe56842c40875b0d878:apps/identity-core/test/native-identity-provider.test.mjs:generic-api-key:19
