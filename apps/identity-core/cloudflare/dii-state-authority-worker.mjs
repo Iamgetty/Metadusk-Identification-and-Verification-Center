@@ -34,6 +34,16 @@ const randomToken = (bytes = 32) => {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 };
 const validObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+function validPublicHolderJwk(value) {
+  if (!validObject(value) ||
+      Object.keys(value).some(key => !['kty', 'crv', 'x', 'y', 'use', 'alg', 'kid'].includes(key))) return false;
+  if (value.kty === 'OKP' && value.crv === 'Ed25519' &&
+      typeof value.x === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value.x) &&
+      value.y === undefined) return true;
+  return value.kty === 'EC' && value.crv === 'P-256' &&
+    typeof value.x === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value.x) &&
+    typeof value.y === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value.y);
+}
 const encodeBase64Url = value => {
   const bytes = new TextEncoder().encode(value);
   let binary = '';
@@ -368,7 +378,7 @@ export class DiiTenantState extends DurableObject {
         const cached = this._idempotent(operation, input.idempotencyKey);
         if (cached) return cached;
         if (typeof input.credentialId !== 'string' || typeof input.subject !== 'string' ||
-            !validObject(input.holderPublicJwk) || Object.hasOwn(input.holderPublicJwk, 'd')) {
+            !validPublicHolderJwk(input.holderPublicJwk)) {
           throw new Error('CREDENTIAL_REGISTRATION_INVALID');
         }
         const existing = this._get('credential', input.credentialId);
@@ -520,6 +530,10 @@ export class DiiTenantState extends DurableObject {
             previous.subject !== input.subject || previous.status === 'deleted') {
           throw new Error('RECOVERY_PRECONDITION_FAILED');
         }
+        if (!validPublicHolderJwk(input.newHolderPublicJwk) ||
+            json(input.newHolderPublicJwk) === json(previous.holderPublicJwk)) {
+          throw new Error('RECOVERY_HOLDER_KEY_INVALID');
+        }
         if (this._get('credential', input.newCredentialId)) throw new Error('RECOVERY_CREDENTIAL_CONFLICT');
         const previousStatusVersion = previous.statusVersion;
         previous.status = 'revoked';
@@ -562,8 +576,8 @@ export class DiiTenantState extends DurableObject {
         if (cached) return cached;
         const credential = this._get('credential', input.credentialId);
         if (!credential || credential.statusVersion !== input.expectedStatusVersion ||
-            credential.status !== 'active' || !validObject(input.newHolderPublicJwk) ||
-            Object.hasOwn(input.newHolderPublicJwk, 'd')) throw new Error('HOLDER_KEY_ROTATION_INVALID');
+            credential.status !== 'active' || !validPublicHolderJwk(input.newHolderPublicJwk) ||
+            json(input.newHolderPublicJwk) === json(credential.holderPublicJwk)) throw new Error('HOLDER_KEY_ROTATION_INVALID');
         const preparedAudit = await this._prepareAudit(input.tenantId, 'credential.holder-key-rotated', credential.subject);
         let result;
         this.ctx.storage.transactionSync(() => {
