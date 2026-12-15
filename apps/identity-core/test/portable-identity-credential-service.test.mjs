@@ -242,6 +242,24 @@ test('audit history query and verification fail closed on invalid input or unver
     { code: 'PORTABLE_AUDIT_VERIFICATION_FAILED' });
 });
 
+test('rejects future-dated identity proofing results', async () => {
+  const fx = fixture({
+    proofingVerifier: {
+      async verify({ tenantId: requestedTenant }) {
+        return {
+          verified: true,
+          subject,
+          assuranceLevel: 'IAL2',
+          verifiedAt: now + 60_000,
+          tenantId: requestedTenant,
+        };
+      },
+    },
+  });
+  await assert.rejects(() => issued(fx), { code: 'PORTABLE_PROOFING_NOT_VERIFIED' });
+  assert.equal(fx.state.registered.length, 0);
+});
+
 test('issues a signed portable holder-bound credential without storing private key material', async () => {
   const fx = fixture();
   const result = await issued(fx);
