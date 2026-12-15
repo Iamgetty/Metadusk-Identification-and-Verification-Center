@@ -150,7 +150,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 function sharedSourcesFor(checkId, context = {}) {
   const { storageMode, identityAuthority } = context;
   if (storageMode === 'standalone' && identityAuthority === 'first-party') {
-    const portable = ['portable-identity'];
     const firstPartySources = {
       'identity.registration': [['portable-identity', ['portable-credential-issued']]],
       'identity.proofing': [['portable-identity', ['portable-proofing-result-bound']]],
