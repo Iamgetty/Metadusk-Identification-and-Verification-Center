@@ -625,6 +625,8 @@ export function createPortableIdentityCredentialService({
     revokeCredential,
     recoverCredential,
     exportIdentity,
-    deleteIdentity,\n    readAuditHistory,\n    verifyAuditHistory,
+    deleteIdentity,
+    readAuditHistory,
+    verifyAuditHistory,
   });
 }
