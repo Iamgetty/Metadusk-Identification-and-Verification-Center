@@ -27,10 +27,14 @@ test('state authority endpoint requires bearer authentication and bounded JSON i
 
 test('production readiness remains closed until audit signing and independent witness qualify', () => {
   assert.match(worker, /status: 'degraded'/);
-  assert.match(worker, /signed-audit-checkpoints-not-implemented/);
-  assert.match(worker, /independent-audit-witness-not-connected/);
+  assert.match(worker, /signer-and-witness-runtime-not-configured-or-qualified/);
+  assert.match(worker, /backup-and-restore-not-qualified/);
+  assert.match(worker, /DII_SIGNER_SHARED_SECRET/);
+  assert.match(worker, /DII_AUDIT_WITNESS_URL/);
+  assert.match(worker, /async _verifyAuditHistory/);
+  assert.match(config, /workers_dev = false/);
   assert.doesNotMatch(worker, /status: 'ready'/);
-  assert.match(worker, /AUDIT_SIGNATURE_AND_MERKLE_PROOF_NOT_YET_QUALIFIED/);
+  assert.match(worker, /AUDIT_TREE_CAPACITY_EXCEEDED/);
 });
 
 test('credential challenge and lifecycle paths use durable SQLite state', () => {
