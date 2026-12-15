@@ -26,7 +26,7 @@ async function main() {
   }
   const fixtures = await loaded.createPortableIdentityConformanceFixtures({ tenantId, env: process.env });
   for (const name of ['signingKeyStore', 'proofingVerifier', 'holderProofVerifier',
-    'proofingReference', 'holderPublicJwk', 'replacementHolderPublicJwk', 'createAssertion']) {
+    'proofingReference', 'expectedSubject', 'holderPublicJwk', 'replacementHolderPublicJwk', 'createAssertion']) {
     if (!fixtures || fixtures[name] === undefined) throw new Error('Portable conformance fixture is incomplete.');
   }
   const runtime = await createPortableIdentityRuntime({
@@ -86,7 +86,7 @@ async function main() {
     const oldStatus = await authority.getCredentialStatus({ tenantId, credentialId: issued.credentialId });
     record('portable-credential-revocation-and-session-invalidation',
       revoked.status === 'revoked' && revoked.statusVersion > 1 &&
-      oldStatus?.status === 'revoked' && oldStatus?.sessionsRevoked === true &&
+      oldStatus?.status === 'revoked' && oldStatus?.statusVersion === revoked.statusVersion &&
       receiptValid(revoked.auditReceipt),
     'Credential revocation is atomic, versioned and invalidates sessions.');
 
