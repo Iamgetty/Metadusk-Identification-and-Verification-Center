@@ -69,7 +69,7 @@ test('verifies an inclusion path for a two-leaf checkpoint', () => {
   const events = [leaf(1, 'receipt-one'), leaf(2, 'receipt-two')];
   const fx = signedProof({ leaves: events, leafIndex: 0, path: [hashLeaf(events[1]).toString('hex')] });
   const result = verifyPortableAuditMerkleInclusion({
-    proof: fx.proof, publicKey: fx.publicKey, tenantId,
+    proof: fx.proof, publicKey: fx.publicKey, expectedKeyId: keyId, tenantId,
     receiptId: fx.receiptId, digest: fx.digest, nowSeconds,
   });
   assert.equal(result.verified, true);
