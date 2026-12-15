@@ -1,0 +1,85 @@
+import { createHttpPortableIdentityCredentialAuthority } from './http-portable-identity-credential-authority.mjs';
+import { createPortableCredentialOidcStateStore } from '../src/portable-credential-oidc-state-store.mjs';
+import { createPortableIdentityCredentialService } from '../src/portable-identity-credential-service.mjs';
+import { createOidcAuthorizationCodeProvider } from '../src/oidc-authorization-code-provider.mjs';
+
+/**
+ * Composes the database-independent DII first-party runtime from an external
+ * durable authority. Startup fails closed until the remote tenant readiness
+ * probe confirms the versioned authority contract and its declared guarantees.
+ */
+export async function createPortableIdentityRuntime({
+  env = process.env,
+  tenantId,
+  signingKeyStore,
+  proofingVerifier,
+  holderProofVerifier,
+  fetchImpl = globalThis.fetch,
+  clock,
+} = {}) {
+  if (typeof tenantId !== 'string' ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(tenantId)) {
+    throw new TypeError('A valid DII tenant identifier is required.');
+  }
+  const authority = createHttpPortableIdentityCredentialAuthority({ env, fetchImpl });
+  const ready = await authority.healthCheck({ tenantId });
+  if (ready !== true) {
+    await authority.close?.();
+    throw Object.assign(new Error('External portable identity authority is not ready or has not proven its required contract profile.'), {
+      code: 'PORTABLE_AUTHORITY_NOT_READY',
+    });
+  }
+  let credentialService;
+  let oidcStateStore;
+  try {
+    credentialService = createPortableIdentityCredentialService({
+      signingKeyStore,
+      authority,
+      proofingVerifier,
+      holderProofVerifier,
+      issuer: env.IDENTITY_PORTABLE_CREDENTIAL_ISSUER,
+      audience: env.IDENTITY_PORTABLE_CREDENTIAL_AUDIENCE,
+      expectedOrigins: [env.IDENTITY_PORTABLE_CREDENTIAL_ORIGIN],
+      rpId: env.IDENTITY_PORTABLE_CREDENTIAL_RP_ID,
+      ...(clock ? { clock } : {}),
+    });
+    oidcStateStore = createPortableCredentialOidcStateStore({ authority, tenantId });
+    if (await oidcStateStore.healthCheck() !== true) {
+      throw new Error('External authority OIDC state readiness check failed.');
+    }
+  } catch (error) {
+    await authority.close?.();
+    throw error;
+  }
+  let closed = false;
+  const oidcProviders = new Set();
+  return Object.freeze({
+    authority,
+    credentialService,
+    oidcStateStore,
+    // Reuses the external authority-backed state adapter for delegated OIDC
+    // authorization codes, PKCE state, encrypted sessions and revocation.
+    createDelegatedOidcProvider: async () => {
+      if (closed) throw new Error('Portable identity runtime is closed.');
+      const provider = await createOidcAuthorizationCodeProvider({
+        env,
+        stateStore: oidcStateStore,
+        fetchImpl,
+      });
+      oidcProviders.add(provider);
+      return provider;
+    },
+    healthCheck: async () => !closed &&
+      await authority.healthCheck({ tenantId }) === true &&
+      await oidcStateStore.healthCheck() === true,
+    close: async () => {
+      if (closed) return;
+      closed = true;
+      for (const provider of oidcProviders) {
+        try { await provider.close?.(); } catch { /* continue closing other provider resources */ }
+      }
+      oidcProviders.clear();
+      await authority.close?.();
+    },
+  });
+}
