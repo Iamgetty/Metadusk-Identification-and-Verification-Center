@@ -668,4 +668,21 @@ PR #254 was merged into `main` on 2026-12-15 as squash commit `0540fc1d7d8240f56
 - Read-only production inspection found the dedicated DII EC2 host running and online in SSM. The immutable image digest `sha256:f3ef67ec3ae2fde046b74b14854a77f1d52abade3fe534354178daa5af1792c3` is present locally and in ECR; its ECR scan completed with no findings reported.
 - The DII runtime is not deployed: no DII containers are present, the DII service is inactive, and `/etc/metadusk-dii/identity.env` is absent. The DII tunnel connector service is inactive and Cloudflare reports `metadusk-dii-production-vpc` as inactive with no connections. The delegated-production provider-config secret expected by `apps/identity-core/deploy/DII-PRODUCTION.md` is absent.
 - Therefore DII is not yet live. Do not treat a green build, a scanned image or a running EC2 host as a production launch. The remaining work is the selected launch profile's real provider/storage configuration and qualification, immutable production image publication, DII runtime activation, dedicated tunnel health, DII-only route cutover and end-to-end synthetic acceptance. Keep every production step behind its documented release gate.
-- No production image was published, no container or tunnel was started, no provider/customer database was activated, no Cloudflare route was changed, and no live identity was processed during this recheck.
+- No container or tunnel was started, no provider/customer database was activated, no Cloudflare route was changed, and no live identity was processed during this recheck. **Correction:** production image publication had already completed earlier on 2026-12-15; see the authoritative release record immediately below.
+
+
+## 2026-12-15 — correction: production image publication already completed
+
+This entry supersedes any earlier roadmap statement that DII production image publication, release ID entry or `PUBLISH-DII-PRODUCTION-IMAGE` approval is still outstanding.
+
+- Owner authorization was already supplied for the explicit workflow approval value `PUBLISH-DII-PRODUCTION-IMAGE`.
+- Production release ID: `dii-ga-2026-12-15-03`.
+- Immutable ECR tag: `release-dii-ga-2026-12-15-03`.
+- Source commit: `fb242bd06e6a7ed47ddd18bcc892db82c2a546ec` (PR #252, “Harden DII production image security and ECR scan gate”).
+- Production publisher workflow [run #49541385112](https://github.com/Iamgetty/Metadusk-Identification-and-Verification-Center/actions/runs/49541385112) was manually dispatched on `main` and completed successfully. Both `qualify` and `publish` jobs passed. The publish job validated the release ID, assumed the dedicated DII artifact-publisher role through OIDC, published the immutable image to the dedicated ECR repository and enforced the ECR vulnerability scan gate.
+- Published image digest: `sha256:f3ef67ec3ae2fde046b74b14854a77f1d52abade3fe534354178daa5af1792c3`.
+- Live ECR verification confirms the immutable tag exists in `metadusk/dii-production` in `eu-north-1`, with the exact digest above. ECR scan status is `COMPLETE`, with zero reported findings.
+- This was completed work. Do not ask the owner to repeat the release-ID entry or publish approval, and do not list image publication itself as an outstanding gate.
+- **Artifact provenance distinction:** the already-published image was built from `fb242bd`. The later DII batches 1–3 integration was merged into `main` as `0540fc1d7d8240f56b1b37e7dcfa65874a1665f5`. Before activating the runtime, verify whether the selected launch candidate must include that later merged code. If so, treat it as a new artifact-provenance decision, not as evidence that the original release approval/publication never happened. Do not republish or deploy without the appropriate release/change authorization.
+- The image publication and scan do not mean the DII runtime, dedicated tunnel or production identity authority is active. Those are separate deployment and live-qualification states. No MTS resource was changed.
+
