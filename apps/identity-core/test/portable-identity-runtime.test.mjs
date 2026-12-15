@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { createPortableIdentityRuntime } from '../adapters/portable-identity-runtime.mjs';
 import {
   PORTABLE_IDENTITY_CREDENTIAL_AUTHORITY_CONTRACT_VERSION,
@@ -42,11 +42,34 @@ test('portable runtime composes credentials and OIDC state only after external a
     proofingVerifier: { verify: async () => ({ verified: true }) },
     holderProofVerifier: { verifyAssertion: async () => true },
     fetchImpl: async (url, options) => {
-      requests.push({ url: String(url), options });
+      const urlText = String(url);
+      requests.push({ url: urlText, options });
+      if (urlText.endsWith('/verifyAuditHistory')) {
+        const digest = 'a'.repeat(64);
+        const issuedAt = Math.floor(Date.now() / 1000);
+        const payload = JSON.stringify([1, 'dii-runtime-audit-key', tenantId, 'runtime-receipt-1', digest, issuedAt]);
+        const proof = {
+          version: 1,
+          keyId: 'dii-runtime-audit-key',
+          tenantId,
+          receiptId: 'runtime-receipt-1',
+          digest,
+          issuedAt,
+          signature: sign(null, Buffer.from(payload, 'utf8'), auditKeyPair.privateKey).toString('base64url'),
+        };
+        return new Response(JSON.stringify({ ok: true, result: { proof } }), {
+          status: 200, headers: { 'content-type': 'application/json' },
+        });
+      }
       return readyResponse();
     },
   });
   assert.equal(typeof runtime.credentialService.issueCredential, 'function');
+  const audit = await runtime.credentialService.verifyAuditHistory({
+    tenantId, receiptId: 'runtime-receipt-1',
+  });
+  assert.equal(audit.verified, true);
+  assert.equal(audit.proof.keyId, 'dii-runtime-audit-key');
   assert.equal(typeof runtime.oidcStateStore.saveOidcLoginState, 'function');
   assert.equal(await runtime.healthCheck(), true);
   assert.ok(requests.length >= 2);
