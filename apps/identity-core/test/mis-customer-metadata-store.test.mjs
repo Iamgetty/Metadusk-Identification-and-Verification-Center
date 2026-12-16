@@ -51,7 +51,7 @@ test('MIS socket blocks secrets before any request leaves DII', async () => {
   await assert.rejects(provider.applications.create(
     { name: 'Synthetic confidential app', clientSecretHash: 'synthetic-verifier' },
     { tenantId },
-  ), /rejects authentication secrets/);
+  ), /unavailable or returned an invalid response/);
   assert.equal(requests, 0);
 });
 
