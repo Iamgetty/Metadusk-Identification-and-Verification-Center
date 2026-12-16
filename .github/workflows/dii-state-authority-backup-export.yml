@@ -101,8 +101,11 @@ jobs:
               bookmark="$(unzip -p "$archive" BOOKMARK.txt | tr -d '\r\n')"
               [[ "$bookmark" =~ ^[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{32}$ ]] || { echo "::error::Invalid recovery bookmark"; exit 1; }
               digest="$(sha256sum "$archive" | awk '{print $1}')"
-              aws s3 cp "$archive" "s3://$DII_BACKUP_BUCKET/$destination/objects/$object_id.zip" \
+              object_key="$destination/objects/$object_id.zip"
+              aws s3 cp "$archive" "s3://$DII_BACKUP_BUCKET/$object_key" \
                 --sse aws:kms --sse-kms-key-id "$DII_BACKUP_KMS_KEY_ARN" --only-show-errors
+              object_kms="$(aws s3api head-object --bucket "$DII_BACKUP_BUCKET" --key "$object_key" --query 'SSEKMSKeyId' --output text)"
+              [[ "$object_kms" == "$DII_BACKUP_KMS_KEY_ARN" ]] || { echo "::error::Object archive encryption verification failed"; exit 1; }
               printf '{"objectId":"%s","sha256":"%s","bookmark":"%s","key":"%s/objects/%s.zip"}\n' \
                 "$object_id" "$digest" "$bookmark" "$destination" "$object_id" >> "$manifest"
               count=$((count + 1))
@@ -119,15 +122,10 @@ jobs:
             "$manifest" > "$work/manifest.json"
           aws s3 cp "$work/manifest.json" "s3://$DII_BACKUP_BUCKET/$destination/manifest.json" \
             --sse aws:kms --sse-kms-key-id "$DII_BACKUP_KMS_KEY_ARN" --only-show-errors
+          manifest_kms="$(aws s3api head-object --bucket "$DII_BACKUP_BUCKET" --key "$destination/manifest.json" --query 'SSEKMSKeyId' --output text)"
+          [[ "$manifest_kms" == "$DII_BACKUP_KMS_KEY_ARN" ]] || { echo "::error::Manifest encryption verification failed"; exit 1; }
           echo "Verified and archived $count stored DII Durable Object databases."
           echo "Backup location: s3://$DII_BACKUP_BUCKET/$destination/"
-
-      - name: Verify archived manifest encryption metadata
-        shell: bash
-        run: |
-          set -euo pipefail
-          key="$(aws s3api head-object --bucket "$DII_BACKUP_BUCKET" --key "$DII_BACKUP_PREFIX/$(date -u +%Y%m%dT%H%M%SZ)/run-${GITHUB_RUN_ID}/manifest.json" --query 'SSEKMSKeyId' --output text)"
-          [[ "$key" == "$DII_BACKUP_KMS_KEY_ARN" ]] || { echo "::error::Manifest is not encrypted with the configured DII KMS key"; exit 1; }
 
   approval-not-supplied:
     if: ${{ inputs.approval != 'RUN-DII-BACKUP-EXPORT' }}
