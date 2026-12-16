@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, verify } from 'node:crypto';
+import { generateKeyPairSync, sign, verify } from 'node:crypto';
 import { handleSigningRequest, keyConfiguration } from '../src/cloudflare-signing-worker.mjs';
 import worker from '../src/cloudflare-worker.mjs';
 
