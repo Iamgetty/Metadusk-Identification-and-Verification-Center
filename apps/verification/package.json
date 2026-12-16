@@ -14,7 +14,7 @@
     "start:staging": "node dist/staging-server.js"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "typescript": "^7.0.2",
     "@tesseract.js-data/eng": "1.0.0"
   },
