@@ -16,3 +16,6 @@ Set `ActiveKeyId` to the pre-provisioned DII active key and `NextKeyId` to the p
 ## API
 
 Authenticated GET `/internal/signing/v1/health`, GET `/internal/signing/v1/keys`, and POST `/internal/signing/v1/sign`. The API has no database, no shared proxy, no MTS routes, and no key-generation or rotation operations.
+
+
+The repository deployment workflow runs this stack from `main` when this signer directory changes, using the dedicated `dii-production-release` environment and DII-only AWS OIDC role.
