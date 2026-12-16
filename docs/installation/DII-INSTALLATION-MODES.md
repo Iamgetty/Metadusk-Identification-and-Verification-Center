@@ -12,16 +12,17 @@ In delegated mode, the customer's existing identity authority remains authoritat
 
 The current standalone runtime's disabled OAuth/OIDC issuance and JWKS are implementation gaps, not intended product limitations. They must be resolved and tested before standalone is called launch-ready or production-qualified.
 
-## 1. Standalone DII — no database
+## 1. Standalone DII — no customer database and no MIS
 
-**Implementation status:** an explicit `standalone` production profile has a release-gated startup preflight, bounded built-in process-local rate limiter, single-instance acknowledgement and non-durability acknowledgement. Its environment template and installation guide are in `apps/identity-core/deploy/`. The full Identity Core tests and required CI checks passed at code commit `20cc9a5c953f94e74529ab022aaa9a72a78556d9`; release approval and security review remain separate.
+**Product contract:** standalone is a first-class, full-capability DII deployment choice. It requires neither a customer-owned database nor MIS. It is not a reduced-capability, trial, volatile-only or single-instance product tier. The customer selects this mode instead of the other two storage modes.
 
-- No customer database connection is configured.
-- DII uses its built-in in-memory identity/session and registry implementations.
-- This is a single-instance, non-durable mode: process restart or replacement loses local identities, sessions, OAuth state, application registrations and other in-memory records.
-- Do not use this mode where durable account lifecycle, cross-instance sessions, revocation guarantees, recovery or audit retention are required.
-- The runtime must never represent this process-local state as durable. Features that require configured external delivery or durable authority must remain unavailable; the built-in local repositories are explicitly volatile.
-- OAuth/OIDC token issuance, JWKS publication and federation are disabled because protocol state and revocation cannot be made durable without a selected persistence provider. No signing service is required in this mode. Edge protections must be configured at the deployment boundary.
+**Implementation status:** not yet production-qualified. The existing in-memory runtime is a development/preview implementation only. Its process-local identities, sessions, registries and protocol state are volatile; OAuth/OIDC issuance and JWKS are currently disabled in that runtime. Those are implementation gaps, not approved standalone product limitations. The production startup guard must remain fail-closed until the standalone implementation passes the same core capability and security conformance requirements as the other storage modes.
+
+Standalone must not acquire a hidden or implicit dependency on a DII-operated database, Durable Object/SQLite, KV, object storage, cache, signer-side registry, customer database, MIS, or a fourth mandatory external state-authority service. The portable-credential/external-state-authority proposal is historical and is not an approved standalone architecture. Do not wire it into standalone or represent its provider contract as satisfying the no-DII-storage requirement.
+
+The standalone implementation must demonstrate safe semantics for identity lifecycle, holder/authenticator binding, MFA and recovery, replay prevention, sessions and revocation, OAuth/OIDC state and token lifecycle, privacy export/deletion, audit/history, tenant isolation and abuse controls while respecting this storage boundary. Any capability that is not genuinely implemented and qualified must remain unavailable in the runtime capability document; no volatile substitute may be described as durable or globally consistent.
+
+A customer selecting standalone must not be asked to configure a customer database or MIS. The standalone installation package must provide all required DII components, preflight checks, capability reporting, upgrade/backup/recovery guidance applicable to this mode, and conformance tests. The exact standalone state and protocol design remains an open engineering gate; do not enable production selection until that design is implemented and independently qualified.
 
 ## 2. DII with a customer-owned PostgreSQL database
 
@@ -73,7 +74,7 @@ npm run configure:plan -- --plan dii_standalone --issuer https://identity.exampl
 
 The generator creates the file with owner-only permissions, refuses to overwrite an existing file, and keeps `IDENTITY_PRODUCTION_RELEASE_APPROVED=false`. It does not accept or store credentials, authorize production, or enable billing. Customer Database and MIS configuration generation remains blocked until their respective release gates are approved. Their qualification is part of launch readiness, not deferred post-launch scope.
 
-- **DII Standalone:** entry plan; volatile state and disabled protocol capabilities must be disclosed.
+- **DII Standalone:** full-capability, no-customer-database/no-MIS plan; production selection remains blocked until standalone parity is implemented and qualified.
 - **DII Customer Database:** professional plan; customer pays for DII licensing and approved usage, not database infrastructure they operate.
 - **DII with Metadusk MIS:** optional premium plan and required launch option; it is currently unavailable for production selection until MIS and its DII adapter are released and qualified. Do not label it post-launch.
 
