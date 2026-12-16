@@ -11,7 +11,7 @@ Parameters:
     Default: metadusk-first-party
   KeyNamespace:
     Type: String
-    Default: metadusk-dii-first-party
+    Default: dii-production
 Resources:
   SignerToken:
     Type: AWS::SecretsManager::Secret
