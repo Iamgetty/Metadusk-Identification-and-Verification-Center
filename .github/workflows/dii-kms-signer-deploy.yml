@@ -1,15 +1,12 @@
 name: DII KMS signer API deployment
 
 on:
-  workflow_dispatch:
-    inputs:
-      deploy_approval:
-        description: "Explicitly authorize deployment of the DII KMS signer API"
-        required: true
-        type: choice
-        options:
-          - NO
-          - DEPLOY-DII-KMS-SIGNER
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/identity-core/aws/dii-kms-signer/**"
+      - ".github/workflows/dii-kms-signer-deploy.yml"
 
 permissions:
   contents: read
@@ -20,7 +17,6 @@ concurrency:
 
 jobs:
   deploy:
-    if: ${{ github.ref == 'refs/heads/main' && inputs.deploy_approval == 'DEPLOY-DII-KMS-SIGNER' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: dii-production-release
