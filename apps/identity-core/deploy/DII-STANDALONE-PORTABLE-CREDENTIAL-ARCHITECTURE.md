@@ -1,4 +1,9 @@
-# DII standalone portable identity and state-authority model
+# DII standalone identity architecture — design status
+
+> **Architecture status correction — 2026-12-16 (authoritative).** This file's earlier design requiring an external state-authority API as a prerequisite for standalone is superseded and is not an approved product architecture. DII has exactly three mutually exclusive customer-selected storage modes: (1) standalone with no customer database and no MIS, (2) customer-owned database, or (3) MIS. There is no fourth mandatory storage/service option. Standalone must not silently depend on a DII-operated database, Durable Object/SQLite, KV, cache, signer-side registry, customer database, MIS, or an unapproved external state authority. The three modes must deliver the same agreed core identity capabilities, with storage ownership and operational responsibility differing by mode. The existing portable-credential/external-authority material below is retained as a historical technical proposal only; it must not be wired into standalone or used to claim parity. The standalone implementation remains unqualified until a replacement design demonstrates the required lifecycle, replay prevention, recovery, OAuth/OIDC, revocation, privacy and audit semantics without violating the standalone boundary.
+
+## Historical proposal — not approved for standalone implementation
+
 
 **Status:** architecture/contract implementation started; not production-qualified.
 
