@@ -46,7 +46,7 @@ async function main(argv) {
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main(process.argv.slice(2)).catch(error => {
-    process.stderr.write('DII configuration generation failed: ' + error.message + '\\n');
+    process.stderr.write('DII configuration generation failed: ' + error.message + '\n');
     process.exitCode = 1;
   });
 }
