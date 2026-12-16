@@ -25,3 +25,5 @@ Deployment note: the dedicated stack is recreated cleanly after a failed initial
 The DII deployment role also grants GetRolePolicy only on the dedicated signer execution role so CloudFormation can resolve its role ARN.
 
 The dedicated deployment role now permits API Gateway tagging operations only under the regional API Gateway /tags resource path.
+
+The DII deployment role grants API Gateway stage tagging only for APIs under this dedicated regional signer stack.
