@@ -31,6 +31,20 @@ The SAM template deliberately has no default for:
 
 The template creates a random bearer token in Secrets Manager. After a separately approved deployment, that token must be installed as a secret on the dedicated DII State Authority Worker. Do not put it in source, TOML, a plain-text variable, or a shared Worker.
 
+## Durable Object backup and recovery
+
+The primary DII state store is a SQLite-backed Cloudflare Durable Object, not a customer database. Cloudflare provides:
+- Native point-in-time recovery for SQLite-backed Durable Objects for up to 30 days, using storage bookmarks and `onNextSessionRestoreBookmark()`.
+- A namespace objects API to enumerate stored Durable Object instances.
+- An export API that downloads an individual object's SQLite database and WAL as a ZIP; incomplete exports include an `INCOMPLETE.txt` marker.
+
+References:
+- [SQLite-backed Durable Object Storage and PITR](https://developers.cloudflare.com/durable-objects/api/sqlite-storage-api/)
+- [List objects in a Durable Object namespace](https://developers.cloudflare.com/api/durable-objects/namespaces/objects/methods/list/)
+- [Export a Durable Object SQLite database](https://developers.cloudflare.com/api/durable-objects/namespaces/methods/export/)
+
+The 30-day PITR facility is not a substitute for independent long-term backups. A DII-only scheduled export process must enumerate all stored objects, export each database, reject incomplete archives, and store verified encrypted exports in a separate immutable backup bucket. A controlled restore drill must prove that a tenant can be restored without affecting another tenant. This backup pipeline and restore drill are not yet deployed or qualified.
+
 ## Local checks
 
 The handler exposes `createWitnessHandler` so tests can inject fake AWS clients without connecting to AWS. The tests live in `apps/identity-core/test/dii-audit-witness.test.mjs` and are included in the Identity Core Node test glob.
