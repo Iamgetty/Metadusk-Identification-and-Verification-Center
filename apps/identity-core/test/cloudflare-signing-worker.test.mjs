@@ -131,18 +131,40 @@ test('Cloudflare signer rejects non-canonical Ed25519 JWK coordinates before use
   assert.equal(keyConfiguration(invalidPrivate), null);
 });
 
-test('dedicated DII signer Worker exposes only signer endpoints and needs no shared MTS binding', async () => {
-  const { env, kid } = fixture();
+test('dedicated DII signer Worker delegates health and signing to the AWS KMS API', async () => {
+  const { pair, kid } = fixture();
   const dedicated = (await import('../cloudflare/dii-signing-worker.mjs')).default;
-  const health = await dedicated.fetch(
-    request('/internal/signing/v1/health', { secret: env.MDI_SIGNER_SHARED_SECRET }),
-    env,
-  );
-  assert.equal(health.status, 200);
-  assert.equal((await health.json()).activeKid, kid);
-
-  const otherPath = await dedicated.fetch(new Request('https://dii-signer.example/mts/health/ready'), env);
-  assert.equal(otherPath.status, 404);
+  const env = {
+    DII_STATE_AUTHORITY_SHARED_SECRET: 'dii-only-shared-secret-with-sufficient-entropy-123456',
+    DII_KMS_SIGNER_AUTHORIZATION: 'kms-api-token-with-sufficient-entropy-12345678901234567890',
+    DII_KMS_SIGNER_URL: 'https://abc123.execute-api.eu-north-1.amazonaws.com/prod',
+  };
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    assert.match(String(url), /execute-api\\.eu-north-1\\.amazonaws\\.com\\/prod\\/internal\\/signing\\/v1\\//);
+    assert.equal(init.headers['x-dii-kms-signer-authorization'], env.DII_KMS_SIGNER_AUTHORIZATION);
+    if (String(url).endsWith('/health')) return Response.json({ status: 'ready', activeKid: kid, keyIds: [kid], provider: 'aws-kms' });
+    if (String(url).endsWith('/keys')) return Response.json({ keys: [{ kid, publicJwk: { ...pair.publicKey.export({ format: 'jwk' }), kid } }] });
+    const body = JSON.parse(init.body);
+    const signature = sign(null, Buffer.from(body.signingInput), pair.privateKey).toString('base64url');
+    return Response.json({ kid, signature });
+  };
+  try {
+    const auth = env.DII_STATE_AUTHORITY_SHARED_SECRET;
+    const health = await dedicated.fetch(request('/internal/signing/v1/health', { secret: auth }), env);
+    assert.equal(health.status, 200);
+    assert.equal((await health.json()).provider, 'aws-kms');
+    const signingInput = Buffer.from(JSON.stringify({ alg: 'EdDSA', typ: 'JWT', kid })).toString('base64url') + '.' +
+      Buffer.from(JSON.stringify({ sub: 'synthetic-dii-test' })).toString('base64url');
+    const signed = await dedicated.fetch(request('/internal/signing/v1/sign', {
+      method: 'POST', secret: auth, body: { kid, signingInput },
+    }), env);
+    assert.equal(signed.status, 200);
+    const result = await signed.json();
+    assert.equal(verify(null, Buffer.from(signingInput), pair.publicKey, Buffer.from(result.signature, 'base64url')), true);
+    const otherPath = await dedicated.fetch(new Request('https://dii-signer.example/mts/health/ready'), env);
+    assert.equal(otherPath.status, 404);
+  } finally { globalThis.fetch = originalFetch; }
 });
 
 test('Cloudflare signer rejects private keys for inactive rotation keys', () => {
