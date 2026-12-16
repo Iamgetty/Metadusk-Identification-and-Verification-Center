@@ -12,19 +12,10 @@ Parameters:
   KeyNamespace:
     Type: String
     Default: dii-production
+  SignerTokenSecretArn:
+    Type: String
+    Description: ARN of the pre-provisioned DII-only signer bearer secret.
 Resources:
-  SignerToken:
-    Type: AWS::SecretsManager::Secret
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-    Properties:
-      Name: /metadusk/dii/production/kms-signer-token
-      Description: Dedicated bearer credential for the DII Cloudflare signer Worker.
-      GenerateSecretString:
-        SecretStringTemplate: '{}'
-        GenerateStringKey: token
-        PasswordLength: 64
-        ExcludePunctuation: true
   SignerRole:
     Type: AWS::IAM::Role
     Properties:
@@ -60,7 +51,7 @@ Resources:
                     kms:SigningAlgorithm: ED25519_SHA_512
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
-                Resource: !Ref SignerToken
+                Resource: !Ref SignerTokenSecretArn
   SignerApi:
     Type: AWS::Serverless::HttpApi
     Properties:
@@ -81,7 +72,7 @@ Resources:
           DII_KMS_VERIFY_KEY_IDS: !Join [',', [!Ref ActiveKeyId, !Ref NextKeyId]]
           DII_KMS_TENANT_ID: !Ref TenantId
           DII_KMS_KEY_NAMESPACE: !Ref KeyNamespace
-          DII_KMS_SIGNER_TOKEN_SECRET_ARN: !Ref SignerToken
+          DII_KMS_SIGNER_TOKEN_SECRET_ARN: !Ref SignerTokenSecretArn
       Events:
         Health:
           Type: HttpApi
@@ -105,4 +96,4 @@ Outputs:
   SignerApiEndpoint:
     Value: !Sub https://${SignerApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/prod
   SignerTokenSecretArn:
-    Value: !Ref SignerToken
+    Value: !Ref SignerTokenSecretArn
