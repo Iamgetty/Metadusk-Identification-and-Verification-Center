@@ -41,13 +41,7 @@ function readOption(argv, name) {
 
 async function main(argv) {
   const planId = readOption(argv, '--plan');
-  const issuer = readOption(argv, '--issuer');
-  const audiences = readOption(argv, '--audiences');
-  const output = readOption(argv, '--output');
-  const configuration = buildInstallationConfiguration(planId, { issuer, audiences });
-  const destination = await writeInstallationConfiguration(output, configuration.content);
-  process.stdout.write('Generated non-secret ' + configuration.installationMode +
-    ' configuration draft at ' + destination + '. Release approval remains disabled.\\n');
+  buildInstallationConfiguration(planId);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
