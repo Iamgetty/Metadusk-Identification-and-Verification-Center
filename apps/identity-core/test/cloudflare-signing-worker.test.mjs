@@ -141,7 +141,7 @@ test('dedicated DII signer Worker delegates health and signing to the AWS KMS AP
   };
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async (url, init) => {
-    assert.match(String(url), /execute-api\\.eu-north-1\\.amazonaws\\.com\\/prod\\/internal\\/signing\\/v1\\//);
+    assert.ok(String(url).includes('.execute-api.eu-north-1.amazonaws.com/prod/internal/signing/v1/'));
     assert.equal(init.headers['x-dii-kms-signer-authorization'], env.DII_KMS_SIGNER_AUTHORIZATION);
     if (String(url).endsWith('/health')) return Response.json({ status: 'ready', activeKid: kid, keyIds: [kid], provider: 'aws-kms' });
     if (String(url).endsWith('/keys')) return Response.json({ keys: [{ kid, publicJwk: { ...pair.publicKey.export({ format: 'jwk' }), kid } }] });
