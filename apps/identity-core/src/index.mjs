@@ -29,6 +29,7 @@ import { createRuntimeReadinessCheck } from './runtime-readiness.mjs';
 import { createGracefulShutdown, safeStartupErrorCode } from './runtime-lifecycle.mjs';
 import { configureHttpServerPolicy } from './http-runtime-policy.mjs';
 import { validateSelfHostedEnvironment } from '../scripts/self-hosted-preflight.mjs';
+import { assertProductionStorageBoundary } from './production-storage-boundary.mjs';
 import { createEphemeralAccountSecurityRateLimiter } from './ephemeral-account-security-rate-limiter.mjs';
 import { createRuntimeCapabilityDocument } from './runtime-capabilities.mjs';
 
@@ -195,6 +196,18 @@ async function main() {
   const mode = process.env.IDENTITY_PERSISTENCE ?? 'memory';
   if (!['memory', 'postgres'].includes(mode)) throw new Error('IDENTITY_PERSISTENCE must be memory or postgres.');
   const ephemeralPreview = process.env.IDENTITY_STAGING_EPHEMERAL_PREVIEW === 'true';
+  if (process.env.NODE_ENV === 'production') {
+    const profile = delegatedProduction ? 'delegated-production'
+      : firstPartyProduction ? 'first-party-production'
+        : standaloneProduction ? 'standalone' : null;
+    assertProductionStorageBoundary({
+      profile,
+      authority,
+      persistenceMode: mode,
+      databaseOwner: process.env.IDENTITY_DATABASE_OWNER ??
+        (authority === 'metadusk' ? 'metadusk' : undefined),
+    });
+  }
   const durableStaging = process.env.IDENTITY_STAGING_DURABLE === 'true';
   if (ephemeralPreview && durableStaging) {
     throw new Error('Choose exactly one DII staging profile: ephemeral preview or durable staging.');
