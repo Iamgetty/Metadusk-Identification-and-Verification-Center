@@ -108,3 +108,17 @@ test('child runners do not inherit unrelated parent secrets and reject inherited
     await rm(cwd, { recursive: true, force: true });
   }
 });
+
+test('process-backed launch runners exclude the superseded external state-authority runner', () => {
+  const runners = createDiiProcessBackedRunners({ cellEnvironment: {} });
+  assert.equal(runners['portable-identity'], undefined);
+  assert.deepEqual(Object.keys(runners).sort(), [
+    'account-security',
+    'identity-provider',
+    'metadata',
+    'oidc-provider',
+    'rate-limiter',
+    'signing',
+    'webauthn',
+  ]);
+});
