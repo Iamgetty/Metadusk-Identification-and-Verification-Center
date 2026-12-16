@@ -56,17 +56,20 @@ function keyConfiguration(env) {
 }
 
 async function authorized(request, env) {
-  const expected = env?.MDI_SIGNER_SHARED_SECRET;
+  const expectedSecrets = [
+    env?.MDI_SIGNER_SHARED_SECRET,
+    env?.DII_STATE_AUTHORITY_SHARED_SECRET,
+  ].filter(value => typeof value === 'string' && value.length >= 32);
   const supplied = request.headers.get('x-mdi-signer-authorization') ?? '';
-  if (typeof expected !== 'string' || expected.length < 32 || supplied.length < 32 || supplied.length > 512) return false;
-  const [a, b] = await Promise.all([
-    crypto.subtle.digest('SHA-256', encoder.encode(expected)),
-    crypto.subtle.digest('SHA-256', encoder.encode(supplied)),
-  ]);
-  const left = new Uint8Array(a), right = new Uint8Array(b);
-  let difference = 0;
-  for (let i = 0; i < left.length; i++) difference |= left[i] ^ right[i];
-  return difference === 0;
+  if (expectedSecrets.length === 0 || supplied.length < 32 || supplied.length > 512) return false;
+  const suppliedDigest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(supplied)));
+  for (const expected of expectedSecrets) {
+    const expectedDigest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(expected)));
+    let difference = 0;
+    for (let i = 0; i < expectedDigest.length; i++) difference |= expectedDigest[i] ^ suppliedDigest[i];
+    if (difference === 0) return true;
+  }
+  return false;
 }
 
 async function importActivePrivateKey(config) {
