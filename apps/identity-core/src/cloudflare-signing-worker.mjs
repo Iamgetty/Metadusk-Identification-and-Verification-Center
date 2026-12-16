@@ -56,17 +56,20 @@ function keyConfiguration(env) {
 }
 
 async function authorized(request, env) {
-  const expected = env?.MDI_SIGNER_SHARED_SECRET;
+  const expectedSecrets = [
+    env?.MDI_SIGNER_SHARED_SECRET,
+    env?.DII_STATE_AUTHORITY_SHARED_SECRET,
+  ].filter(value => typeof value === 'string' && value.length >= 32);
   const supplied = request.headers.get('x-mdi-signer-authorization') ?? '';
-  if (typeof expected !== 'string' || expected.length < 32 || supplied.length < 32 || supplied.length > 512) return false;
-  const [a, b] = await Promise.all([
-    crypto.subtle.digest('SHA-256', encoder.encode(expected)),
-    crypto.subtle.digest('SHA-256', encoder.encode(supplied)),
-  ]);
-  const left = new Uint8Array(a), right = new Uint8Array(b);
-  let difference = 0;
-  for (let i = 0; i < left.length; i++) difference |= left[i] ^ right[i];
-  return difference === 0;
+  if (expectedSecrets.length === 0 || supplied.length < 32 || supplied.length > 512) return false;
+  const suppliedDigest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(supplied)));
+  for (const expected of expectedSecrets) {
+    const expectedDigest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(expected)));
+    let difference = 0;
+    for (let i = 0; i < expectedDigest.length; i++) difference |= expectedDigest[i] ^ suppliedDigest[i];
+    if (difference === 0) return true;
+  }
+  return false;
 }
 
 async function importActivePrivateKey(config) {
@@ -118,10 +121,17 @@ function validSigningInput(value, kid) {
 }
 
 async function handleSigningRequest(request, env, pathname) {
-  if (!['/internal/signing/v1/health', '/internal/signing/v1/sign'].includes(pathname)) return null;
+  if (!['/internal/signing/v1/health', '/internal/signing/v1/keys', '/internal/signing/v1/sign'].includes(pathname)) return null;
   if (!await authorized(request, env)) return json({ error: 'unauthorized' }, 401);
   const config = keyConfiguration(env);
   if (!config) return json({ error: 'signer_not_configured' }, 503);
+
+  if (pathname === '/internal/signing/v1/keys') {
+    if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+    return json({
+      keys: config.keys.map(item => ({ kid: item.kid, publicJwk: item.publicJwk })),
+    });
+  }
 
   if (pathname === '/internal/signing/v1/health') {
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
