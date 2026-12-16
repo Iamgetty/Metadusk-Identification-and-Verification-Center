@@ -4,13 +4,18 @@ import {
   runDiiStorageModeCell,
   evaluateDiiInitialLaunchProfileRuns,
 } from '../src/storage-mode-cell-runner.mjs';
+import {
+  DII_IDENTITY_AUTHORITIES,
+  DII_STORAGE_MODES,
+} from '../src/storage-mode-conformance.mjs';
 
-test('initial launch gate evaluates the two approved profiles without requiring MIS', async () => {
+const allProfiles = DII_STORAGE_MODES.flatMap(storageMode =>
+  DII_IDENTITY_AUTHORITIES.map(identityAuthority => ({ storageMode, identityAuthority })),
+);
+
+test('initial launch gate evaluates all six storage and identity-authority combinations', async () => {
   const runs = [];
-  for (const profile of [
-    { storageMode: 'standalone', identityAuthority: 'first-party' },
-    { storageMode: 'customer-owned', identityAuthority: 'delegated' },
-  ]) {
+  for (const profile of allProfiles) {
     runs.push(await runDiiStorageModeCell({
       ...profile,
       runners: {},
@@ -23,60 +28,58 @@ test('initial launch gate evaluates the two approved profiles without requiring 
   assert.equal(result.evidenceAuthenticated, false);
   assert.equal(result.productionQualified, false);
   assert.equal(result.allModesParityQualified, false);
-  assert.equal(result.profiles.length, 2);
+  assert.equal(result.profiles.length, 6);
+  assert.equal(result.requiredProfiles.length, 6);
   assert.ok(result.errors.some(error => error.startsWith('launch-profile-coverage-incomplete:')));
-  assert.equal(result.errors.some(error => error.includes('metadusk-mis')), false);
   assert.equal(result.errors.some(error => error.startsWith('missing-launch-profile:')), false);
+  assert.equal(result.errors.includes('exactly-six-initial-launch-profiles-required'), false);
 });
 
-test('initial launch gate requires both exact authority/storage profiles', () => {
+test('initial launch gate requires every exact authority/storage combination', () => {
   const result = evaluateDiiInitialLaunchProfileRuns([]);
   assert.equal(result.initialLaunchProfilesPassed, false);
-  assert.ok(result.errors.includes('missing-launch-profile:standalone:first-party'));
-  assert.ok(result.errors.includes('missing-launch-profile:customer-owned:delegated'));
-  assert.equal(result.errors.some(error => error.includes('metadusk-mis')), false);
+  assert.equal(result.profiles.length, 6);
+  for (const profile of allProfiles) {
+    assert.ok(result.errors.includes(
+      'missing-launch-profile:' + profile.storageMode + ':' + profile.identityAuthority,
+    ));
+  }
+  assert.ok(result.errors.includes('exactly-six-initial-launch-profiles-required'));
 });
 
 test('initial launch gate rejects hand-authored or serialized cell reports', () => {
-  const result = evaluateDiiInitialLaunchProfileRuns([
-    {
-      storageMode: 'standalone',
-      identityAuthority: 'first-party',
-      runnerContractVersion: '1.0.0',
-      status: 'coverage-complete-unverified',
-      checks: Array.from({ length: 18 }, (_, index) => ({ id: 'check-' + index, passed: true })),
-      evidenceAuthenticated: false,
-      productionQualified: false,
-    },
-    {
-      storageMode: 'customer-owned',
-      identityAuthority: 'delegated',
-      runnerContractVersion: '1.0.0',
-      status: 'coverage-complete-unverified',
-      checks: Array.from({ length: 18 }, (_, index) => ({ id: 'check-' + index, passed: true })),
-      evidenceAuthenticated: false,
-      productionQualified: false,
-    },
-  ]);
+  const reports = allProfiles.map(profile => ({
+    ...profile,
+    runnerContractVersion: '1.0.0',
+    status: 'coverage-complete-unverified',
+    checks: Array.from({ length: 18 }, (_, index) => ({ id: 'check-' + index, passed: true })),
+    evidenceAuthenticated: false,
+    productionQualified: false,
+  }));
+  const result = evaluateDiiInitialLaunchProfileRuns(reports);
   assert.equal(result.initialLaunchProfilesPassed, false);
   assert.ok(result.errors.includes('authentic-in-process-launch-profile-execution-required'));
+  assert.ok(result.errors.some(error => error.startsWith('missing-launch-profile:')));
 });
 
-test('initial launch gate rejects extra profiles instead of silently broadening scope', async () => {
-  const profiles = [
-    { storageMode: 'standalone', identityAuthority: 'first-party' },
-    { storageMode: 'customer-owned', identityAuthority: 'delegated' },
-    { storageMode: 'metadusk-mis', identityAuthority: 'first-party' },
-  ];
+test('initial launch gate rejects duplicate or extra profiles instead of silently broadening scope', async () => {
   const runs = [];
-  for (const profile of profiles) {
+  for (const profile of allProfiles) {
     runs.push(await runDiiStorageModeCell({
       ...profile,
       runners: {},
       requiredRunnerIds: ['identity-provider'],
     }));
   }
+  runs.push(await runDiiStorageModeCell({
+    storageMode: 'standalone',
+    identityAuthority: 'first-party',
+    runners: {},
+    requiredRunnerIds: ['identity-provider'],
+  }));
+
   const result = evaluateDiiInitialLaunchProfileRuns(runs);
   assert.equal(result.initialLaunchProfilesPassed, false);
-  assert.ok(result.errors.includes('exactly-two-initial-launch-profiles-required'));
+  assert.ok(result.errors.includes('duplicate-launch-profile:standalone:first-party'));
+  assert.ok(result.errors.includes('exactly-six-initial-launch-profiles-required'));
 });
