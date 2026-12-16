@@ -1,0 +1,18 @@
+# DII production KMS signer API
+
+Dedicated API Gateway + Lambda bridge for the DII Cloudflare signer. The Lambda reads only the DII KMS keys supplied at deployment, validates Ed25519 key type, enabled state, and DII tenant/namespace/purpose tags, and signs compact EdDSA JWT inputs with AWS KMS. Every produced signature is independently verified in-process against the KMS public key before it is returned.
+
+## Deploy
+
+Build with AWS SAM from this directory so the pinned AWS SDK v3 dependencies are bundled:
+
+```sh
+sam build --template-file template.yaml
+sam deploy --guided --template-file .aws-sam/build/template.yaml
+```
+
+Set `ActiveKeyId` to the pre-provisioned DII active key and `NextKeyId` to the pre-provisioned DII next key. The template creates a dedicated 64-character bearer token in Secrets Manager. Copy that token into the dedicated `metadusk-dii-signer` Worker secret binding `DII_KMS_SIGNER_AUTHORIZATION`; set `DII_KMS_SIGNER_URL` to the output endpoint. Never bind either value to an MTS Worker.
+
+## API
+
+Authenticated GET `/internal/signing/v1/health`, GET `/internal/signing/v1/keys`, and POST `/internal/signing/v1/sign`. The API has no database, no shared proxy, no MTS routes, and no key-generation or rotation operations.
