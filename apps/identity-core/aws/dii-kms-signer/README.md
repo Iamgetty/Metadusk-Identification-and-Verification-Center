@@ -23,3 +23,5 @@ The repository deployment workflow runs this stack from `main` when this signer 
 Deployment note: the dedicated stack is recreated cleanly after a failed initial CloudFormation create; the deployment role includes the Secrets Manager password-generation permission required by the template.
 
 The DII deployment role also grants GetRolePolicy only on the dedicated signer execution role so CloudFormation can resolve its role ARN.
+
+The dedicated deployment role now permits API Gateway tagging operations only under the regional API Gateway /tags resource path.
