@@ -543,6 +543,6 @@ test('standalone production fails closed until full no-database capability parit
   child.stderr.on('data', chunk => { stderr += chunk; });
   const [code] = await once(child, 'exit');
   assert.notEqual(code, 0, 'unqualified standalone production must not start');
-  assert.match(stderr, /Metadusk Identity startup failed \\(STARTUP_FAILED\\)/);
+  assert.match(stderr, /Metadusk Identity startup failed \(STARTUP_FAILED\)/);
   assert.match(stderr, /STANDALONE_PARITY_NOT_QUALIFIED/);
 });
