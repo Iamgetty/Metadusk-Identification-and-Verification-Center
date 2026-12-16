@@ -30,3 +30,9 @@ MIS stores the metadata and protocol state assigned to its persistence contract.
 The adapter is deliberately not auto-selected. MIS remains unavailable for production selection until its API version and schema are published, the service identity and tenant authorization model are implemented, and live conformance passes tenant isolation, atomic one-time operations, revocation consistency, expiry, idempotency, outage/fail-closed, backup/restore, deletion, audit and load tests. DII must never silently fall back to memory or another database when MIS is selected.
 
 The tests in `test/mis-customer-metadata-store.test.mjs` use synthetic responses only. They prove the DII-side socket contract and safety checks, not that a live MIS service exists or conforms.
+
+## Scope of this socket
+
+This implementation plugs the MIS metadata and OAuth/OIDC protocol-state provider boundary only. It does not claim that MIS already implements DII identity-account storage, authentication, session management, credential-secret storage, account-security/rate-limiting or signing-key services. Those are distinct DII provider contracts and must be connected only if the approved MIS ownership model assigns them to MIS. In particular, signing private keys and password/client/service credential verifiers remain outside the metadata API.
+
+Therefore this PR prepares the metadata socket and prevents an unqualified full `IDENTITY_PERSISTENCE_PROVIDER=metadusk-mis` selection from starting. It is not permission to label the complete MIS storage mode production-ready. When MIS is launched, its published API must be mapped to this socket and any additional provider contracts it is responsible for, then qualified as one complete storage mode.
