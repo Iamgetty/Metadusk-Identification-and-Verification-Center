@@ -29,13 +29,12 @@ The machine-readable plan catalogue is `apps/identity-core/config/commercial-pla
 - Customer is responsible for database hosting, credentials, schema application, backups, retention, access policy, availability and recovery.
 - Price DII licensing and defined DII usage. Do not bundle or charge for database hosting that Metadusk does not provide.
 
-### DII with Metadusk MIS — premium, future
+### DII with Metadusk MIS — premium, optional customer mode
 
-- MIS is the future managed persistence/data-management option.
-- MIS is under development and is not available for sale or production selection.
-- The installer may show this option as **Coming soon**, with no activation, endpoint configuration or checkout.
-- Before pricing or launch, qualify the DII adapter and define storage, operation, availability, recovery, retention, support and service-level costs.
-- MIS is not a DII launch dependency.
+- MIS is an optional managed persistence/data-management choice and must be included as a supported, production-qualified option in the DII launch release.
+- It is not a mandatory dependency for standalone DII or customer-owned storage.
+- **Current status:** MIS and its DII adapter are not yet production-qualified; keep selection and checkout disabled until implementation, conformance, security, recovery, operational and commercial approvals pass. This is a launch gate, not a post-launch feature.
+- Before enabling the plan, qualify the DII adapter and define storage, operation, availability, recovery, retention, support and service-level costs.
 
 ## 3. Pricing dimensions
 
@@ -64,7 +63,7 @@ The installer must present the three technical modes and their commercial plans 
 |---|---|---|
 | Standalone | DII Standalone | Selectable subject to release approval; disclose non-durability and disabled protocol features. |
 | Customer-owned PostgreSQL | DII Customer Database | Selectable only after the database adapter and required features are qualified. |
-| Metadusk MIS | DII with Metadusk MIS | Coming soon; disabled until MIS and the DII adapter are released and qualified. |
+| Metadusk MIS | DII with Metadusk MIS | Required launch option; currently disabled until MIS and the DII adapter are released and qualified. |
 
 The installer must not collect payment credentials or create a subscription. Checkout and subscription management belong to a separate billing boundary.
 
@@ -86,7 +85,7 @@ Do not enable checkout or represent prices as approved until Metadusk has approv
 - Enterprise pricing and support/SLA commitments.
 - Privacy, retention and metering data minimization.
 
-MIS additionally requires a released and qualified MIS service and adapter before it can be sold.
+MIS additionally requires a released and qualified MIS service and adapter before it can be selected for production or sold; this qualification is part of launch readiness.
 
 ## 7. Non-goals
 
@@ -109,7 +108,7 @@ npm run plans -- --select dii_standalone --json
 
 The selector reads the versioned commercial catalogue and returns a machine-readable handoff containing the selected plan, installation mode, supported capabilities, exclusions and release-approval requirement. It deliberately does not generate runtime configuration, collect payment details, create subscriptions or enable checkout.
 
-Only plans whose catalogue availability is explicitly approved for selection can be selected. Customer Database and MIS remain visible in the catalogue but fail closed until their commercial release status is approved. MIS remains unavailable while its implementation and adapter qualification are incomplete.
+Only plans whose catalogue availability is explicitly approved for selection can be selected. Customer Database and MIS remain visible in the catalogue but fail closed until their commercial release status is approved. MIS remains unavailable while its implementation and adapter qualification are incomplete. Its production qualification is a launch requirement.
 
 The selector's output is not a billing entitlement or proof of a paid subscription. A future installer must verify a server-issued entitlement separately before provisioning a commercial deployment.
 
