@@ -1,0 +1,79 @@
+name: DII KMS signer API deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_approval:
+        description: "Explicitly authorize deployment of the DII KMS signer API"
+        required: true
+        type: choice
+        options:
+          - NO
+          - DEPLOY-DII-KMS-SIGNER
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dii-kms-signer-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: ${{ github.ref == 'refs/heads/main' && inputs.deploy_approval == 'DEPLOY-DII-KMS-SIGNER' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: dii-production-release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: eu-north-1
+      SAM_ARTIFACT_BUCKET: metadusk-dii-kms-signer-artifacts-661406600284-eu-north-1
+      ACTIVE_KEY_ID: "970d63ca-900f-444e-a32e-054533811195"
+      NEXT_KEY_ID: "5cda247f-a56c-40e4-bcdf-e071b0742d45"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Configure AWS credentials using DII-only deployment role
+        uses: aws-actions/configure-aws-credentials@b47578312673ae6fa5b5096b330d9fbac3d116df # v4.2.1
+        with:
+          role-to-assume: arn:aws:iam::661406600284:role/MetaduskDIIKmsSignerDeploymentRole
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: dii-kms-signer-${{ github.run_id }}
+      - name: Install AWS SAM CLI
+        run: |
+          python3 -m pip install --user --disable-pip-version-check aws-sam-cli
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/sam" --version
+      - name: Install signer API dependencies
+        working-directory: apps/identity-core/aws/dii-kms-signer
+        run: npm install --omit=dev --no-audit --no-fund
+      - name: Build signer API
+        working-directory: apps/identity-core/aws/dii-kms-signer
+        run: sam build --template-file template.yaml
+      - name: Deploy dedicated DII KMS signer API
+        working-directory: apps/identity-core/aws/dii-kms-signer
+        run: |
+          sam deploy \
+            --template-file .aws-sam/build/template.yaml \
+            --stack-name metadusk-dii-kms-signer \
+            --s3-bucket "$SAM_ARTIFACT_BUCKET" \
+            --region "$AWS_REGION" \
+            --capabilities CAPABILITY_NAMED_IAM \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides \
+              ActiveKeyId="$ACTIVE_KEY_ID" \
+              NextKeyId="$NEXT_KEY_ID" \
+              TenantId=metadusk-first-party \
+              KeyNamespace=dii-production \
+            --tags Project=MetaduskIdentity Workload=DII-KMS-Signer Environment=production ManagedBy=SAM
+      - name: Verify deployed signer API endpoint exists
+        working-directory: apps/identity-core/aws/dii-kms-signer
+        run: |
+          endpoint="$(aws cloudformation describe-stacks --stack-name metadusk-dii-kms-signer --query "Stacks[0].Outputs[?OutputKey=='SignerApiEndpoint'].OutputValue" --output text)"
+          test -n "$endpoint"
+          echo "Dedicated DII signer endpoint provisioned."
