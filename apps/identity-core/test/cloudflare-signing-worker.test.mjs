@@ -191,7 +191,7 @@ test('Cloudflare signer rejects unknown configuration and JWK metadata fields', 
 });
 
 test('dedicated DII signer rejects encoded path separators and unsupported methods', async () => {
-  const { env } = fixture();
+  const env = { DII_STATE_AUTHORITY_SHARED_SECRET: 'dii-only-shared-secret-with-sufficient-entropy-123456' };
   const dedicated = (await import('../cloudflare/dii-signing-worker.mjs')).default;
   const encodedPath = await dedicated.fetch(
     new Request('https://dii-signer.example/internal%2fsigning/v1/health'),
@@ -200,7 +200,7 @@ test('dedicated DII signer rejects encoded path separators and unsupported metho
   assert.equal(encodedPath.status, 400);
 
   const wrongMethod = await dedicated.fetch(
-    request('/internal/signing/v1/health', { method: 'POST', secret: env.MDI_SIGNER_SHARED_SECRET }),
+    request('/internal/signing/v1/health', { method: 'POST', secret: env.DII_STATE_AUTHORITY_SHARED_SECRET }),
     env,
   );
   assert.equal(wrongMethod.status, 405);
