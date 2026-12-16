@@ -34,7 +34,7 @@ export function createCustomerMetadataStore({ tenantId, env = process.env, fetch
   if (typeof endpoint !== 'string' || !endpoint.trim()) {
     throw new TypeError('IDENTITY_MIS_API_URL is required for the MIS metadata socket.');
   }
-  if (typeof token !== 'string' || token.length < 32 || token.length > 4096 || /[\\r\\n]/.test(token)) {
+  if (typeof token !== 'string' || token.length < 32 || token.length > 4096 || /[\r\n]/.test(token)) {
     throw new TypeError('IDENTITY_MIS_API_TOKEN must be injected by the deployment secret manager.');
   }
   const guardedFetch = async (url, options = {}) => {
