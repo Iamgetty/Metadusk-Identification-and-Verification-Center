@@ -31,8 +31,10 @@ jobs:
           import { createPublicKey, verify } from 'node:crypto';
 
           let stage = 'configuration';
+          let safeDetail = '';
           const fail = () => {
-            process.stderr.write('FAIL: dedicated DII Worker qualification failed at stage: ' + stage + '. No secrets, tokens, or signature material were printed.\\n');
+            process.stderr.write('FAIL: dedicated DII Worker qualification failed at stage: ' + stage +
+              (safeDetail ? ' (' + safeDetail + ')' : '') + '. No secrets, tokens, or signature material were printed.\\n');
             process.exit(1);
           };
 
@@ -50,7 +52,15 @@ jobs:
                 redirect: 'error',
                 signal: AbortSignal.timeout(10000),
               });
-              if (!response.ok) throw new Error('unexpected HTTP status');
+              if (!response.ok) {
+                let code = 'unclassified';
+                try {
+                  const payload = await response.clone().json();
+                  if (typeof payload?.error === 'string' && /^[a-z0-9_-]{1,64}$/.test(payload.error)) code = payload.error;
+                } catch {}
+                safeDetail = 'HTTP ' + response.status + ', code=' + code;
+                throw new Error('Worker request rejected');
+              }
               return response.json();
             };
 
@@ -106,7 +116,10 @@ jobs:
                 !verify(null, Buffer.from(signingInput), publicKey, signature)) fail();
 
             process.stdout.write('PASS: authenticated Worker health; public key discovery; unauthenticated access rejected; synthetic AWS KMS signing; independent Ed25519 verification.\\n');
-          } catch {
+          } catch (error) {
+            if (!safeDetail && error?.name === 'TimeoutError') safeDetail = 'request timeout';
+            else if (!safeDetail && error?.name === 'TypeError') safeDetail = 'network or TLS failure';
+            else if (!safeDetail) safeDetail = 'unexpected response or parsing failure';
             fail();
           }
           NODE
