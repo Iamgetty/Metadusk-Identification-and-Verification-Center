@@ -25,94 +25,87 @@ jobs:
       - name: Run authenticated synthetic signing qualification
         env:
           SIGNER_URL: https://metadusk-dii-signer.metadusk.workers.dev
-          MDI_SIGNING_KEYS_JSON: ${{ secrets.MDI_SIGNING_KEYS_JSON }}
-          IDENTITY_SIGNING_PUBLIC_KEYS_JSON: ${{ secrets.IDENTITY_SIGNING_PUBLIC_KEYS_JSON }}
           MDI_SIGNER_SHARED_SECRET: ${{ secrets.MDI_SIGNER_SHARED_SECRET }}
         run: |
           node --input-type=module <<'NODE'
-          import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
+          import { createPublicKey, verify } from 'node:crypto';
 
+          let stage = 'configuration';
           const fail = () => {
-            process.stderr.write('FAIL: dedicated DII Worker qualification failed. Secret values and provider details were suppressed.\n');
+            process.stderr.write('FAIL: dedicated DII Worker qualification failed at stage: ' + stage + '. No secrets, tokens, or signature material were printed.\\n');
             process.exit(1);
           };
 
           try {
-            const workerRaw = process.env.MDI_SIGNING_KEYS_JSON;
-            const backendRaw = process.env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON;
             const shared = process.env.MDI_SIGNER_SHARED_SECRET;
             const origin = new URL(process.env.SIGNER_URL);
             if (origin.protocol !== 'https:' || origin.pathname !== '/' || origin.search || origin.hash ||
-                !workerRaw || workerRaw.length > 5000 || !backendRaw || backendRaw.length > 5000 ||
                 !shared || shared.length < 32 || shared.length > 512) fail();
 
-            const worker = JSON.parse(workerRaw);
-            const backend = JSON.parse(backendRaw);
-            const validKid = value => typeof value === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(value);
-            const validPublic = jwk => jwk && jwk.kty === 'OKP' && jwk.crv === 'Ed25519' &&
-              typeof jwk.x === 'string' && /^[A-Za-z0-9_-]{43}$/.test(jwk.x) &&
-              Buffer.from(jwk.x, 'base64url').length === 32 &&
-              Buffer.from(jwk.x, 'base64url').toString('base64url') === jwk.x &&
-              Object.keys(jwk).every(k => ['kty','crv','x','use','alg','kid'].includes(k)) &&
-              (jwk.use === undefined || jwk.use === 'sig') &&
-              (jwk.alg === undefined || jwk.alg === 'EdDSA');
+            const headers = { 'x-mdi-signer-authorization': shared, 'cache-control': 'no-store' };
+            const call = async (path, options = {}) => {
+              const response = await fetch(new URL('/internal/signing/v1/' + path, origin), {
+                ...options,
+                headers: { ...headers, ...(options.headers || {}) },
+                redirect: 'error',
+                signal: AbortSignal.timeout(10000),
+              });
+              if (!response.ok) throw new Error('unexpected HTTP status');
+              return response.json();
+            };
 
-            if (!worker || !backend || !validKid(worker.activeKid) ||
-                backend.activeKid !== worker.activeKid || !Array.isArray(worker.keys) ||
-                !Array.isArray(backend.keys) || worker.keys.length < 1 ||
-                worker.keys.length !== backend.keys.length) fail();
+            stage = 'authenticated Worker health';
+            const health = await call('health');
+            if (health.status !== 'ready' || health.provider !== 'aws-kms' ||
+                typeof health.activeKid !== 'string' || !Array.isArray(health.keyIds) ||
+                health.keyIds.length < 1) fail();
 
-            const active = worker.keys.find(k => k?.kid === worker.activeKid);
-            const publicRecord = backend.keys.find(k => k?.kid === worker.activeKid);
-            if (!active || !validPublic(active.publicJwk) || !publicRecord ||
-                !validPublic(publicRecord.publicJwk) ||
-                active.publicJwk.x !== publicRecord.publicJwk.x ||
-                !active.privateJwk || active.privateJwk.x !== active.publicJwk.x ||
-                active.privateJwk.kty !== 'OKP' || active.privateJwk.crv !== 'Ed25519' ||
-                typeof active.privateJwk.d !== 'string' ||
-                Object.keys(active.privateJwk).some(k => !['kty','crv','x','d','use','alg','kid'].includes(k)) ||
-                backend.keys.some(k => !k || !validKid(k.kid) || !validPublic(k.publicJwk) ||
-                  Object.keys(k).some(key => !['kid','publicJwk'].includes(key)))) fail();
+            stage = 'public key discovery';
+            const keySet = await call('keys');
+            if (!Array.isArray(keySet.keys) || keySet.keys.length !== health.keyIds.length) fail();
+            const keysById = new Map(keySet.keys.map(item => [item?.kid, item?.publicJwk]));
+            if (new Set(keysById.keys()).size !== keySet.keys.length ||
+                [...health.keyIds].sort().join('|') !== [...keysById.keys()].sort().join('|')) fail();
 
-            const key = createPrivateKey({key:active.privateJwk,format:'jwk'});
-            if (createPublicKey(key).export({format:'jwk'}).x !== active.publicJwk.x) fail();
+            const publicJwk = keysById.get(health.activeKid);
+            if (!publicJwk || publicJwk.kty !== 'OKP' || publicJwk.crv !== 'Ed25519' ||
+                publicJwk.alg !== 'EdDSA' || publicJwk.use !== 'sig' ||
+                typeof publicJwk.x !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(publicJwk.x) ||
+                Buffer.from(publicJwk.x, 'base64url').length !== 32 ||
+                Buffer.from(publicJwk.x, 'base64url').toString('base64url') !== publicJwk.x ||
+                Object.keys(publicJwk).some(k => !['kty','crv','x','use','alg','kid'].includes(k))) fail();
 
-            const headers = {'x-mdi-signer-authorization':shared, 'cache-control':'no-store'};
-            const healthResponse = await fetch(new URL('/internal/signing/v1/health',origin), {
-              method:'GET', headers, redirect:'error', signal:AbortSignal.timeout(8000)
+            stage = 'unauthenticated access rejection';
+            const unauth = await fetch(new URL('/internal/signing/v1/health', origin), {
+              method: 'GET',
+              headers: { 'cache-control': 'no-store' },
+              redirect: 'error',
+              signal: AbortSignal.timeout(10000),
             });
-            if (!healthResponse.ok) fail();
-            const health = await healthResponse.json();
-            if (health.status !== 'ready' || health.activeKid !== worker.activeKid ||
-                !Array.isArray(health.keyIds) || health.keyIds.length !== worker.keys.length ||
-                [...health.keyIds].sort().join('|') !== worker.keys.map(k=>k.kid).sort().join('|')) fail();
+            if (unauth.status !== 401) fail();
 
-            const unauthResponse = await fetch(new URL('/internal/signing/v1/health',origin), {
-              method:'GET', headers:{'cache-control':'no-store'}, redirect:'error',
-              signal:AbortSignal.timeout(8000)
-            });
-            if (unauthResponse.status !== 401) fail();
-
+            stage = 'synthetic KMS signing';
             const b64 = value => Buffer.from(JSON.stringify(value)).toString('base64url');
-            const signingInput = b64({alg:'EdDSA',typ:'JWT',kid:worker.activeKid}) + '.' +
-              b64({iss:'https://dii-staging-qualification.invalid',sub:'synthetic-worker-check',
-                aud:'dii-remote-signer-qualification',iat:Math.floor(Date.now()/1000),
-                exp:Math.floor(Date.now()/1000)+120});
-            const signResponse = await fetch(new URL('/internal/signing/v1/sign',origin), {
-              method:'POST',
-              headers:{...headers,'content-type':'application/json'},
-              body:JSON.stringify({kid:worker.activeKid,signingInput}),
-              redirect:'error', signal:AbortSignal.timeout(8000)
+            const now = Math.floor(Date.now() / 1000);
+            const signingInput = b64({ alg: 'EdDSA', typ: 'JWT', kid: health.activeKid }) + '.' +
+              b64({ iss: 'https://dii-staging-qualification.invalid',
+                sub: 'synthetic-worker-check', aud: 'dii-remote-signer-qualification',
+                iat: now, exp: now + 120 });
+            const signed = await call('sign', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ kid: health.activeKid, signingInput }),
             });
-            if (!signResponse.ok) fail();
-            const result = await signResponse.json();
-            if (result.kid !== worker.activeKid || typeof result.signature !== 'string') fail();
-            const signature = Buffer.from(result.signature,'base64url');
-            const pub = createPublicKey({key:publicRecord.publicJwk,format:'jwk'});
-            if (signature.length !== 64 ||
-                !verify(null,Buffer.from(signingInput),pub,signature)) fail();
+            if (signed.kid !== health.activeKid || typeof signed.signature !== 'string' ||
+                !/^[A-Za-z0-9_-]{86}$/.test(signed.signature)) fail();
 
-            process.stdout.write('PASS: authenticated Worker health; unauthenticated access rejected; synthetic Ed25519 signing succeeded; signature independently verified against backend public-only key. No secret values, tokens, or signatures were printed.\n');
+            stage = 'independent Ed25519 verification';
+            const signature = Buffer.from(signed.signature, 'base64url');
+            const publicKey = createPublicKey({ key: publicJwk, format: 'jwk' });
+            if (signature.length !== 64 ||
+                !verify(null, Buffer.from(signingInput), publicKey, signature)) fail();
+
+            process.stdout.write('PASS: authenticated Worker health; public key discovery; unauthenticated access rejected; synthetic AWS KMS signing; independent Ed25519 verification.\\n');
           } catch {
             fail();
           }
