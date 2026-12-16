@@ -59,6 +59,18 @@ jobs:
           aws-region: eu-north-1
           role-session-name: dii-state-backup-${{ github.run_id }}
 
+      - name: Verify immutable DII backup bucket controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws s3api get-bucket-versioning --bucket "$DII_BACKUP_BUCKET" > /tmp/dii-bucket-versioning.json
+          jq -e '.Status == "Enabled"' /tmp/dii-bucket-versioning.json >/dev/null
+          aws s3api get-object-lock-configuration --bucket "$DII_BACKUP_BUCKET" > /tmp/dii-object-lock.json
+          jq -e '.ObjectLockConfiguration.ObjectLockEnabled == "Enabled" and
+            .ObjectLockConfiguration.Rule.DefaultRetention.Mode == "COMPLIANCE" and
+            (.ObjectLockConfiguration.Rule.DefaultRetention.Days // 0) > 0' \
+            /tmp/dii-object-lock.json >/dev/null
+
       - name: Enumerate, export, verify and archive every stored Durable Object
         shell: bash
         run: |
@@ -106,6 +118,8 @@ jobs:
                 --sse aws:kms --sse-kms-key-id "$DII_BACKUP_KMS_KEY_ARN" --only-show-errors
               object_kms="$(aws s3api head-object --bucket "$DII_BACKUP_BUCKET" --key "$object_key" --query 'SSEKMSKeyId' --output text)"
               [[ "$object_kms" == "$DII_BACKUP_KMS_KEY_ARN" ]] || { echo "::error::Object archive encryption verification failed"; exit 1; }
+              object_lock="$(aws s3api head-object --bucket "$DII_BACKUP_BUCKET" --key "$object_key")"
+              jq -e '.ObjectLockMode == "COMPLIANCE" and (.ObjectLockRetainUntilDate | type == "string")' <<<"$object_lock" >/dev/null
               printf '{"objectId":"%s","sha256":"%s","bookmark":"%s","key":"%s/objects/%s.zip"}\n' \
                 "$object_id" "$digest" "$bookmark" "$destination" "$object_id" >> "$manifest"
               count=$((count + 1))
@@ -124,6 +138,8 @@ jobs:
             --sse aws:kms --sse-kms-key-id "$DII_BACKUP_KMS_KEY_ARN" --only-show-errors
           manifest_kms="$(aws s3api head-object --bucket "$DII_BACKUP_BUCKET" --key "$destination/manifest.json" --query 'SSEKMSKeyId' --output text)"
           [[ "$manifest_kms" == "$DII_BACKUP_KMS_KEY_ARN" ]] || { echo "::error::Manifest encryption verification failed"; exit 1; }
+          manifest_lock="$(aws s3api head-object --bucket "$DII_BACKUP_BUCKET" --key "$destination/manifest.json")"
+          jq -e '.ObjectLockMode == "COMPLIANCE" and (.ObjectLockRetainUntilDate | type == "string")' <<<"$manifest_lock" >/dev/null
           echo "Verified and archived $count stored DII Durable Object databases."
           echo "Backup location: s3://$DII_BACKUP_BUCKET/$destination/"
 
