@@ -17,9 +17,9 @@ The adapter reuses DII's versioned remote metadata transport but translates its 
 - `IDENTITY_CUSTOMER_METADATA_STORE_MODULE`: absolute path to the packaged MIS adapter.
 - `IDENTITY_CUSTOMER_TENANT_ID`: tenant assigned by the authenticated MIS onboarding/control plane.
 - `IDENTITY_MIS_API_URL`: HTTPS origin for the MIS API.
-- `IDENTITY_MIS_API_TOKEN`: short-lived, tenant-bound service token injected by the approved runtime secret manager; never exported or committed.
+- `IDENTITY_MIS_API_TOKEN`: short-lived, tenant-bound MAS-issued service token injected by the approved runtime secret manager; never exported or committed. This environment-variable form is a qualification/test bootstrap only. Production requires a MAS token-provider integration that refreshes and rotates tokens without a long-lived static bearer value.
 
-The MIS provider verifies the service token using its separately configured DII service issuer/JWKS/audience contract. The issuer, audience, subject-to-tenant binding, scopes and token lifecycle must be approved and qualified before activation. Do not substitute a static shared secret or invent an issuer URL.
+MAS owns authentication mechanisms, authenticators, authentication sessions and token services. DII owns identity authority, identity records/lifecycle, proofing and authorization, and supplies the approved application-to-tenant/scope binding to MAS through a versioned hand-off. The MIS provider verifies the MAS-issued service token using its separately configured issuer/JWKS/audience contract. The issuer, audience, subject-to-tenant binding, scopes, refresh, revocation and token lifecycle must be approved and qualified before activation. Do not substitute a static shared secret or invent an issuer URL.
 
 The adapter uses metadata contract `1.1.0` and OAuth/OIDC state contract `1.2.0`, including tenant context on every operation, authenticated HTTPS, redirect rejection, bounded timeouts/responses and tenant-bound readiness.
 
