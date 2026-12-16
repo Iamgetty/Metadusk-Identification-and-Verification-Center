@@ -66,6 +66,7 @@ jobs:
               NextKeyId="$NEXT_KEY_ID" \
               TenantId=metadusk-first-party \
               KeyNamespace=dii-production \
+              SignerTokenSecretArn=arn:aws:secretsmanager:eu-north-1:661406600284:secret:/metadusk/dii/production/kms-signer-token-NI5Lu \
             --tags Project=MetaduskIdentity Workload=DII-KMS-Signer Environment=production ManagedBy=SAM
       - name: Verify deployed signer API endpoint exists
         working-directory: apps/identity-core/aws/dii-kms-signer
