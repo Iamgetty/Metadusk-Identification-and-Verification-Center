@@ -121,10 +121,17 @@ function validSigningInput(value, kid) {
 }
 
 async function handleSigningRequest(request, env, pathname) {
-  if (!['/internal/signing/v1/health', '/internal/signing/v1/sign'].includes(pathname)) return null;
+  if (!['/internal/signing/v1/health', '/internal/signing/v1/keys', '/internal/signing/v1/sign'].includes(pathname)) return null;
   if (!await authorized(request, env)) return json({ error: 'unauthorized' }, 401);
   const config = keyConfiguration(env);
   if (!config) return json({ error: 'signer_not_configured' }, 503);
+
+  if (pathname === '/internal/signing/v1/keys') {
+    if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
+    return json({
+      keys: config.keys.map(item => ({ kid: item.kid, publicJwk: item.publicJwk })),
+    });
+  }
 
   if (pathname === '/internal/signing/v1/health') {
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
