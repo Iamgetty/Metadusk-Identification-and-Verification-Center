@@ -98,6 +98,7 @@
       "id": "dii_metadusk_mis",
       "name": "DII with Metadusk MIS",
       "installationMode": "metadusk_mis",
+      "launchRequirement": "required_optional_customer_mode",
       "availability": "unavailable_mis_under_development",
       "position": "premium",
       "subscription": {
