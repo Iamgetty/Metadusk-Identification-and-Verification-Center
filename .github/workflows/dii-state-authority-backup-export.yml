@@ -53,7 +53,7 @@ jobs:
           [[ "$DII_BACKUP_PREFIX" != /* && "$DII_BACKUP_PREFIX" != *..* ]] || { echo "::error::Invalid backup prefix"; exit 1; }
 
       - name: Configure AWS credentials through GitHub OIDC
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
         with:
           role-to-assume: ${{ env.DII_BACKUP_ROLE_ARN }}
           aws-region: eu-north-1
