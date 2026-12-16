@@ -1,38 +1,40 @@
 # DII ↔ MIS plug-in socket
 
-**Status:** implemented integration boundary; MIS service integration and production qualification remain pending. This socket does not enable MIS mode or create a dependency for standalone or customer-owned-database deployments.
+**Status:** DII-side metadata adapter implemented against the current MIS provider route; concrete MIS operation handlers, issuer wiring and live conformance remain pending. This socket does not make MIS a dependency for standalone or customer-owned-database deployments.
 
 ## Plug-in point
 
-DII already loads trusted customer metadata providers through `IDENTITY_CUSTOMER_METADATA_STORE_MODULE`. The MIS adapter implements that exact factory contract:
+DII loads trusted customer metadata providers through `IDENTITY_CUSTOMER_METADATA_STORE_MODULE`. The MIS adapter implements that factory contract:
 
 ```js
-export async function createCustomerMetadataStore({ tenantId, env, fetchImpl })
+export function createCustomerMetadataStore({ tenantId, env, fetchImpl })
 ```
 
-When MIS is released, the DII installation can point that existing setting at the installed adapter file (an absolute, root/runtime-owned path). No DII API routes or identity business logic need to change.
+The adapter reuses DII's versioned remote metadata transport but translates its generic `/v1/metadata/{group}/{method}` requests to the MIS contract's `/v1/dii/metadata/{group}/{method}` route. The existing customer-provider transport is not changed. The transport's `maintenance.cleanupExpired` operation is mapped to MIS `system.cleanupExpired`. Readiness remains `GET /health/ready`.
 
 ## Configuration supplied at activation
 
 - `IDENTITY_CUSTOMER_METADATA_STORE_MODULE`: absolute path to the packaged MIS adapter.
 - `IDENTITY_CUSTOMER_TENANT_ID`: tenant assigned by the authenticated MIS onboarding/control plane.
 - `IDENTITY_MIS_API_URL`: HTTPS origin for the MIS API.
-- `IDENTITY_MIS_API_TOKEN`: short-lived/scoped service credential injected by the deployment secret manager; never exported or committed.
+- `IDENTITY_MIS_API_TOKEN`: short-lived, tenant-bound service token injected by the approved runtime secret manager; never exported or committed.
 
-The adapter maps MIS endpoint/token into DII's existing remote metadata transport. It uses the current metadata contract `1.1.0` and OAuth/OIDC state contract `1.2.0`, including tenant context on every operation, authenticated HTTPS, redirect rejection, bounded timeouts/responses, and tenant-bound readiness.
+The MIS provider verifies the service token using its separately configured DII service issuer/JWKS/audience contract. The issuer, audience, subject-to-tenant binding, scopes and token lifecycle must be approved and qualified before activation. Do not substitute a static shared secret or invent an issuer URL.
+
+The adapter uses metadata contract `1.1.0` and OAuth/OIDC state contract `1.2.0`, including tenant context on every operation, authenticated HTTPS, redirect rejection, bounded timeouts/responses and tenant-bound readiness.
 
 ## Ownership boundary
 
-MIS stores the metadata and protocol state assigned to its persistence contract. DII retains identity policy and authentication authority unless a separate, explicitly qualified identity-provider integration is selected. The metadata socket rejects password hashes, client/service secret verifiers, MFA/recovery secrets, private keys and raw access/refresh tokens before transmission. A future secret-verifier provider is a separate contract; it must not be smuggled into MIS metadata.
+MIS stores only approved tenant-scoped non-secret metadata and protocol state. It rejects password hashes, client/service credential verifiers, MFA/recovery secrets, private keys and raw access/refresh tokens before transmission. The four application/service-identity verifier operations (`applications.authenticate`, `applications.rotate`, `serviceIdentities.authenticate`, `serviceIdentities.rotate`) fail closed in this adapter with `MIS_SECRET_PROVIDER_REQUIRED`; they are not sent to MIS. They require a separately approved credential-secret provider and must not be silently redirected to memory or another database.
 
 ## Activation gate
 
-The adapter is deliberately not auto-selected. MIS remains unavailable for production selection until its API version and schema are published, the service identity and tenant authorization model are implemented, and live conformance passes tenant isolation, atomic one-time operations, revocation consistency, expiry, idempotency, outage/fail-closed, backup/restore, deletion, audit and load tests. DII must never silently fall back to memory or another database when MIS is selected.
+The adapter is not auto-selected. MIS remains unavailable for production selection until its operation handlers and schemas are implemented, the service-principal issuer and tenant authorization model are approved, and live conformance passes tenant isolation, atomic one-time operations, revocation consistency, expiry, idempotency, outage/fail-closed, backup/restore, deletion, audit and load tests. DII must never silently fall back to memory or another database when MIS is selected.
 
-The tests in `test/mis-customer-metadata-store.test.mjs` use synthetic responses only. They prove the DII-side socket contract and safety checks, not that a live MIS service exists or conforms.
+The tests in `test/mis-customer-metadata-store.test.mjs` use synthetic responses only. They prove the DII-side route mapping, secret boundary and failure behavior, not that a live MIS service exists or conforms.
 
 ## Scope of this socket
 
-This implementation plugs the MIS metadata and OAuth/OIDC protocol-state provider boundary only. It does not claim that MIS already implements DII identity-account storage, authentication, session management, credential-secret storage, account-security/rate-limiting or signing-key services. Those are distinct DII provider contracts and must be connected only if the approved MIS ownership model assigns them to MIS. In particular, signing private keys and password/client/service credential verifiers remain outside the metadata API.
+This implementation connects the MIS metadata and OAuth/OIDC protocol-state provider boundary only. It does not claim that MIS already implements DII identity-account storage, credential-secret storage, account-security/rate-limiting, verification evidence, lifecycle/audit APIs or signing-key services. Those require explicit versioned contracts and concrete provider implementations. Signing private keys and password/client/service credential verifiers remain outside the MIS metadata API.
 
-Therefore this PR prepares the metadata socket and prevents an unqualified full `IDENTITY_PERSISTENCE_PROVIDER=metadusk-mis` selection from starting. It is not permission to label the complete MIS storage mode production-ready. When MIS is launched, its published API must be mapped to this socket and any additional provider contracts it is responsible for, then qualified as one complete storage mode.
+Therefore this PR prepares the DII-side metadata socket and blocks unqualified full `IDENTITY_PERSISTENCE_PROVIDER=metadusk-mis` selection. It is not permission to label the complete MIS storage mode production-ready. The complete DII storage adapter must be qualified as one full storage mode before MIS can be offered for production selection.
