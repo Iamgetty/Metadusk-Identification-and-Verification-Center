@@ -21,3 +21,5 @@ Authenticated GET `/internal/signing/v1/health`, GET `/internal/signing/v1/keys`
 The repository deployment workflow runs this stack from `main` when this signer directory changes, using the dedicated `dii-production-release` environment and DII-only AWS OIDC role.
 
 Deployment note: the dedicated stack is recreated cleanly after a failed initial CloudFormation create; the deployment role includes the Secrets Manager password-generation permission required by the template.
+
+The DII deployment role also grants GetRolePolicy only on the dedicated signer execution role so CloudFormation can resolve its role ARN.
