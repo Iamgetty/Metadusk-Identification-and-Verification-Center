@@ -511,8 +511,7 @@ export async function createCustomerDatabaseAuthenticationProvider() {
   assert.equal(ready, true, 'generic customer database authentication runtime failed: ' + stderr);
 });
 
-test('standalone production starts without database or customer services and disables token issuance', async t => {
-  const port = await unusedPort();
+test('standalone production fails closed until full no-database capability parity is qualified', async () => {
   const child = spawn(process.execPath, ['src/index.mjs'], {
     cwd: new URL('..', import.meta.url),
     env: {
@@ -528,8 +527,6 @@ test('standalone production starts without database or customer services and dis
       IDENTITY_STANDALONE_SINGLE_INSTANCE: 'true',
       IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: 'true',
       IDENTITY_SELF_HOSTED_NETWORK_MODE: 'systemd',
-      HOST: '127.0.0.1',
-      PORT: String(port),
       IDENTITY_ISSUER: 'https://identity.customer.example',
       IDENTITY_TOKEN_AUDIENCES: 'customer-api',
       IDENTITY_CUSTOMER_PROVIDER_MODULE: '',
@@ -546,34 +543,7 @@ test('standalone production starts without database or customer services and dis
   let stderr = '';
   child.stderr.setEncoding('utf8');
   child.stderr.on('data', chunk => { stderr += chunk; });
-  t.after(async () => {
-    if (child.exitCode === null && child.signalCode === null) child.kill('SIGTERM');
-    if (child.exitCode === null && child.signalCode === null) {
-      await Promise.race([once(child, 'exit'), new Promise(resolve => setTimeout(resolve, 3000))]);
-    }
-  });
-
-  const base = 'http://127.0.0.1:' + port;
-  let ready = false;
-  for (let attempt = 0; attempt < 80; attempt += 1) {
-    if (child.exitCode !== null) break;
-    try {
-      const response = await fetch(base + '/health/ready');
-      if (response.status === 200) { ready = true; break; }
-    } catch {}
-    await new Promise(resolve => setTimeout(resolve, 50));
-  }
-  assert.equal(ready, true, 'standalone DII failed readiness: ' + stderr);
-
-  const discovery = await fetch(base + '/.well-known/openid-configuration');
-  assert.equal(discovery.status, 404, 'standalone mode must not advertise OIDC without durable protocol state');
-  const jwks = await fetch(base + '/oauth2/jwks');
-  assert.equal(jwks.status, 404, 'standalone mode must not expose process-local signing keys');
-  const token = await fetch(base + '/oauth2/token', {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: 'grant_type=client_credentials',
-  });
-  assert.equal(token.status, 400, 'standalone mode must disable OAuth token issuance');
+  const [code] = await once(child, 'exit');
+  assert.notEqual(code, 0, 'unqualified standalone production must not start');
+  assert.match(stderr, /Metadusk Identity startup failed \(STANDALONE_PARITY_NOT_QUALIFIED\)/);
 });
-
