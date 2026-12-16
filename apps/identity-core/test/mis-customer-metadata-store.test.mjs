@@ -36,7 +36,7 @@ test('MIS socket exposes the existing DII metadata contract and verifies tenant-
     { name: 'Synthetic app', type: 'public' }, { tenantId },
   );
   assert.equal(result.id, 'mdi_app_synthetic_01');
-  assert.match(calls[1].url, /\\/v1\\/metadata\\/applications\\/create$/);
+  assert.ok(calls[1].url.endsWith('/v1/metadata/applications/create'));
   assert.equal(calls[1].options.redirect, 'error');
   assert.equal(calls[1].options.headers.authorization, 'Bearer ' + token);
   assert.equal(calls[1].options.headers['cache-control'], 'no-store');
