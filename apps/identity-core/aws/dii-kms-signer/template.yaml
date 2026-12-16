@@ -1,0 +1,108 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Dedicated DII AWS KMS Ed25519 signing API. No MTS or shared infrastructure.
+Parameters:
+  ActiveKeyId:
+    Type: String
+  NextKeyId:
+    Type: String
+  TenantId:
+    Type: String
+    Default: metadusk-first-party
+  KeyNamespace:
+    Type: String
+    Default: metadusk-dii-first-party
+Resources:
+  SignerToken:
+    Type: AWS::SecretsManager::Secret
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      Name: /metadusk/dii/production/kms-signer-token
+      Description: Dedicated bearer credential for the DII Cloudflare signer Worker.
+      GenerateSecretString:
+        SecretStringTemplate: '{}'
+        GenerateStringKey: token
+        PasswordLength: 64
+        ExcludePunctuation: true
+  SignerRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: MetaduskDIIProductionKmsSignerApiRole
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: DIIKmsSigningOnly
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action:
+                  - kms:DescribeKey
+                  - kms:GetPublicKey
+                  - kms:ListResourceTags
+                Resource:
+                  - !Sub arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/${ActiveKeyId}
+                  - !Sub arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/${NextKeyId}
+              - Effect: Allow
+                Action: kms:Sign
+                Resource: !Sub arn:${AWS::Partition}:kms:${AWS::Region}:${AWS::AccountId}:key/${ActiveKeyId}
+                Condition:
+                  StringEquals:
+                    kms:MessageType: RAW
+                    kms:SigningAlgorithm: ED25519_SHA_512
+              - Effect: Allow
+                Action: secretsmanager:GetSecretValue
+                Resource: !Ref SignerToken
+  SignerApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: prod
+  SignerFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: metadusk-dii-kms-signer
+      Runtime: nodejs24.x
+      Handler: handler.handler
+      CodeUri: .
+      Role: !GetAtt SignerRole.Arn
+      Timeout: 10
+      MemorySize: 256
+      Environment:
+        Variables:
+          DII_KMS_ACTIVE_KEY_ID: !Ref ActiveKeyId
+          DII_KMS_VERIFY_KEY_IDS: !Join [',', [!Ref ActiveKeyId, !Ref NextKeyId]]
+          DII_KMS_TENANT_ID: !Ref TenantId
+          DII_KMS_KEY_NAMESPACE: !Ref KeyNamespace
+          DII_KMS_SIGNER_TOKEN_SECRET_ARN: !Ref SignerToken
+      Events:
+        Health:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SignerApi
+            Path: /internal/signing/v1/health
+            Method: GET
+        Keys:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SignerApi
+            Path: /internal/signing/v1/keys
+            Method: GET
+        Sign:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref SignerApi
+            Path: /internal/signing/v1/sign
+            Method: POST
+Outputs:
+  SignerApiEndpoint:
+    Value: !Sub https://${SignerApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/prod
+  SignerTokenSecretArn:
+    Value: !Ref SignerToken
