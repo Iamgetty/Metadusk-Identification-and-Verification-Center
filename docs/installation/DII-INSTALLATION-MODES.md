@@ -44,7 +44,9 @@ The customer may choose the same PostgreSQL cluster for metadata and rate-limit 
 
 See [DII ↔ MIS persistence integration contract](../integration/DII-MIS-PERSISTENCE-INTEGRATION-CONTRACT.md) for the target provider semantics and qualification gates.
 
-MIS is under development. This mode is planned, not available for production installation.
+**Launch requirement:** MIS is an optional customer choice but must be implemented, supported and qualified as a selectable mode in the DII launch release. It is not a mandatory dependency for standalone DII or customer-owned storage.
+
+**Current status:** MIS is not yet available for production installation. The current adapter/provider work remains incomplete; keep this option visible as an unavailable launch-in-progress mode until all qualification gates below pass. Do not describe it as a post-launch feature or imply it is already production-ready.
 
 Before enabling it, Metadusk must publish and qualify a versioned DII-to-MIS persistence contract covering tenant isolation, atomic single-use operations, session and token revocation, concurrency, expiry, deletion, backup/restore and failure semantics. MIS must pass the same adapter conformance suites as the customer database implementation. No MIS runtime dependency, secret, endpoint or deployment resource is required by DII today.
 
@@ -52,7 +54,8 @@ Before enabling it, Metadusk must publish and qualify a versioned DII-to-MIS per
 
 - The three modes are mutually exclusive per DII deployment.
 - A customer may change modes only through a reviewed migration/cutover plan; do not switch persistence providers by changing one environment variable against live data.
-- The standalone mode is intentionally non-durable. A customer needing durable state should choose its own database or wait for MIS.
+- Standalone is intended to be a full-capability, zero-DII-storage mode; the current memory-backed implementation is not launch-qualified. Do not market its present preview limitations as the product contract.
+- Customer-owned storage and MIS are optional alternatives, and both must be supported and qualified in the launch release. A customer may choose standalone without either one.
 - DII-bundled database adapters are optional. No database is provisioned or owned by Metadusk on behalf of a customer.
 - External OIDC, metadata HTTP and distributed rate-limiter integrations remain optional adapter choices; they are not prerequisites when the customer selects the bundled PostgreSQL adapters.
 
@@ -68,10 +71,10 @@ For a released standalone selection, generate a non-secret, release-gated enviro
 npm run configure:plan -- --plan dii_standalone --issuer https://identity.example.com --audiences https://api.example.com --output /absolute/path/identity.env
 ```
 
-The generator creates the file with owner-only permissions, refuses to overwrite an existing file, and keeps `IDENTITY_PRODUCTION_RELEASE_APPROVED=false`. It does not accept or store credentials, authorize production, or enable billing. Customer Database and MIS configuration generation remains blocked until their respective release gates are approved.
+The generator creates the file with owner-only permissions, refuses to overwrite an existing file, and keeps `IDENTITY_PRODUCTION_RELEASE_APPROVED=false`. It does not accept or store credentials, authorize production, or enable billing. Customer Database and MIS configuration generation remains blocked until their respective release gates are approved. Their qualification is part of launch readiness, not deferred post-launch scope.
 
 - **DII Standalone:** entry plan; volatile state and disabled protocol capabilities must be disclosed.
 - **DII Customer Database:** professional plan; customer pays for DII licensing and approved usage, not database infrastructure they operate.
-- **DII with Metadusk MIS:** future premium plan; display as coming soon and do not sell or activate until MIS and its DII adapter are released and qualified.
+- **DII with Metadusk MIS:** optional premium plan and required launch option; it is currently unavailable for production selection until MIS and its DII adapter are released and qualified. Do not label it post-launch.
 
 The installation mode and commercial entitlement are separate checks. A subscription must never enable unsupported runtime features, and a runtime configuration must never silently upgrade a customer's plan. Mode changes require explicit consent and a reviewed data cutover.

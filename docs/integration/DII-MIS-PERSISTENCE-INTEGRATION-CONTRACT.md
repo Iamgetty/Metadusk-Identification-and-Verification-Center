@@ -1,6 +1,6 @@
 # DII ↔ Metadusk MIS persistence integration contract
 
-**Status:** target contract for future implementation. MIS is under development. This document does not enable MIS in DII, create an MIS runtime dependency, or authorize a production connection.
+**Status:** required launch integration contract; implementation and qualification are incomplete. MIS is optional to each DII customer but must be available as a supported, production-qualified storage choice in the DII launch release. This document does not enable MIS in DII, create an MIS runtime dependency for other modes, or authorize a production connection.
 
 ## 1. Integration boundary
 
@@ -81,10 +81,10 @@ Qualification results must record the exact MIS API version, DII adapter commit,
 
 ## 7. DII installation behavior
 
-When MIS mode is eventually released, the installer will show three customer choices:
+At DII launch, the installer must show all three customer choices, with MIS enabled for production selection only after its qualification gates pass:
 
-1. Standalone DII — no database; explicitly non-durable and single-instance.
-2. DII + customer-owned database — DII-bundled drivers/adapters and schema/conformance tooling; customer owns the database and migrations.
+1. Standalone DII — zero DII-managed persistence, with full product capability and explicitly documented custody/consistency semantics.
+2. DII + customer-owned database — DII-bundled drivers/adapters and schema/conformance tooling; customer owns the database and applies migrations.
 3. DII + Metadusk MIS — managed persistence through the qualified DII-to-MIS adapter.
 
-Until qualification is complete, option 3 must be marked unavailable/in development, not selectable for production. DII's current CI, image, staging and production deployment must not require MIS. A customer that does not select MIS must not be forced to create an MIS account, secret or endpoint.
+Until MIS qualification is complete, option 3 must remain visible but unavailable for production selection; this is a launch blocker, not a post-launch roadmap item. DII's standalone and customer-owned deployments must not require MIS. A customer that does not select MIS must not be forced to create an MIS account, secret or endpoint.
