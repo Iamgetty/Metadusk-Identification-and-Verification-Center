@@ -527,6 +527,8 @@ test('standalone production fails closed until full no-database capability parit
       IDENTITY_STANDALONE_SINGLE_INSTANCE: 'true',
       IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: 'true',
       IDENTITY_SELF_HOSTED_NETWORK_MODE: 'systemd',
+      IDENTITY_ISSUER: 'https://identity.customer.example',
+      IDENTITY_TOKEN_AUDIENCES: 'customer-api',
       IDENTITY_CUSTOMER_PROVIDER_MODULE: '',
       IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE: '',
       IDENTITY_CUSTOMER_METADATA_STORE_MODULE: '',
