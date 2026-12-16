@@ -25,7 +25,7 @@ jobs:
       - name: Run authenticated synthetic signing qualification
         env:
           SIGNER_URL: https://metadusk-dii-signer.metadusk.workers.dev
-          MDI_SIGNER_SHARED_SECRET: ${{ secrets.MDI_SIGNER_SHARED_SECRET }}
+          DII_SIGNER_SHARED_SECRET: ${{ secrets.DII_SIGNER_SHARED_SECRET }}
         run: |
           node --input-type=module <<'NODE'
           import { createPublicKey, verify } from 'node:crypto';
@@ -39,7 +39,7 @@ jobs:
           };
 
           try {
-            const shared = process.env.MDI_SIGNER_SHARED_SECRET;
+            const shared = process.env.DII_SIGNER_SHARED_SECRET;
             const origin = new URL(process.env.SIGNER_URL);
             if (origin.protocol !== 'https:' || origin.pathname !== '/' || origin.search || origin.hash ||
                 !shared || shared.length < 32 || shared.length > 512) fail();
