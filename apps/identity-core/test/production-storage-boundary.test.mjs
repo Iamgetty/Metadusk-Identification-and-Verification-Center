@@ -1,0 +1,74 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { assertProductionStorageBoundary } from '../src/production-storage-boundary.mjs';
+
+test('first-party production permits only an explicitly customer-owned database', () => {
+  assert.deepEqual(assertProductionStorageBoundary({
+    profile: 'first-party-production',
+    authority: 'metadusk',
+    persistenceMode: 'postgres',
+    databaseOwner: 'customer',
+  }), {
+    profile: 'first-party-production',
+    authority: 'metadusk',
+    databaseOwner: 'customer',
+    diiOwnsDatabase: false,
+  });
+});
+
+test('first-party production rejects DII-owned or implicit database ownership', () => {
+  for (const databaseOwner of ['metadusk', undefined]) {
+    assert.throws(() => assertProductionStorageBoundary({
+      profile: 'first-party-production',
+      authority: 'metadusk',
+      persistenceMode: 'postgres',
+      databaseOwner,
+    }), error => error.code === 'DII_DATABASE_OWNERSHIP_FORBIDDEN');
+  }
+});
+
+test('first-party production rejects memory persistence', () => {
+  assert.throws(() => assertProductionStorageBoundary({
+    profile: 'first-party-production',
+    authority: 'metadusk',
+    persistenceMode: 'memory',
+  }), error => error.code === 'DII_DATABASE_OWNERSHIP_FORBIDDEN');
+});
+
+test('standalone production fails closed until full no-database parity is qualified', () => {
+  assert.throws(() => assertProductionStorageBoundary({
+    profile: 'standalone',
+    authority: 'metadusk',
+    persistenceMode: 'memory',
+  }), error => error.code === 'STANDALONE_PARITY_NOT_QUALIFIED');
+});
+
+test('delegated production permits customer authority without DII-owned persistence', () => {
+  assert.deepEqual(assertProductionStorageBoundary({
+    profile: 'delegated-production',
+    authority: 'customer',
+    persistenceMode: 'memory',
+  }), {
+    profile: 'delegated-production',
+    authority: 'customer',
+    databaseOwner: null,
+    diiOwnsDatabase: false,
+  });
+});
+
+test('delegated production rejects Metadusk authority', () => {
+  assert.throws(() => assertProductionStorageBoundary({
+    profile: 'delegated-production',
+    authority: 'metadusk',
+    persistenceMode: 'memory',
+  }), /customer identity authority/);
+});
+
+test('delegated PostgreSQL must be explicitly customer-owned', () => {
+  assert.throws(() => assertProductionStorageBoundary({
+    profile: 'delegated-production',
+    authority: 'customer',
+    persistenceMode: 'postgres',
+    databaseOwner: 'metadusk',
+  }), error => error.code === 'DII_DATABASE_OWNERSHIP_FORBIDDEN');
+});
