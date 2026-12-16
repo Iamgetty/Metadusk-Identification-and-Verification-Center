@@ -1,0 +1,1050 @@
+import { DurableObject } from 'cloudflare:workers';
+import { createPortableAuditMerkleIndex } from '../src/portable-audit-merkle-index.mjs';
+
+const CONTRACT_VERSION = '1.2.0';
+const AUDITED_OPERATIONS = new Set([
+  'registerCredential', 'consumeHolderChallenge', 'revokeCredential', 'recoverCredential',
+  'rotateHolderKey', 'revokeAllSessions', 'appendAuditEvent', 'exportIdentity', 'deleteIdentity',
+]);
+const OPERATIONS = new Set([
+  'healthCheck','registerCredential','getCredentialStatus','createHolderChallenge',
+  'consumeHolderChallenge','revokeCredential','recoverCredential','rotateHolderKey',
+  'revokeAllSessions','appendAuditEvent','readAuditHistory','verifyAuditHistory',
+  'exportIdentity','deleteIdentity','createOAuthState','consumeOAuthState',
+  'createAuthorizationCode','redeemAuthorizationCode','recordIssuedToken',
+  'isTokenRevoked','revokeToken','getConsent','saveConsent','revokeConsent',
+  'listConsents','createOidcSession','getOidcSession','deleteOidcSession',
+  'saveOidcIdentity','getOidcIdentity',
+]);
+const TENANT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const ID = /^[A-Za-z0-9_-]{16,128}$/;
+const nowSeconds = () => Math.floor(Date.now() / 1000);
+const json = value => JSON.stringify(value);
+const parse = value => {
+  try { return JSON.parse(value); } catch { return null; }
+};
+const digest = async value => {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
+  return [...new Uint8Array(bytes)].map(v => v.toString(16).padStart(2, '0')).join('');
+};
+const randomToken = (bytes = 32) => {
+  const data = crypto.getRandomValues(new Uint8Array(bytes));
+  let binary = '';
+  for (const byte of data) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+};
+const validObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+function validPublicHolderJwk(value) {
+  if (!validObject(value) ||
+      Object.keys(value).some(key => !['kty', 'crv', 'x', 'y', 'use', 'alg', 'kid'].includes(key))) return false;
+  if (value.kty === 'OKP' && value.crv === 'Ed25519' &&
+      typeof value.x === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value.x) &&
+      value.y === undefined) return true;
+  return value.kty === 'EC' && value.crv === 'P-256' &&
+    typeof value.x === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value.x) &&
+    typeof value.y === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value.y);
+}
+const encodeBase64Url = value => {
+  const bytes = new TextEncoder().encode(value);
+  let binary = '';
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+};
+
+async function readBoundedJsonResponse(response, maxBytes = 65536) {
+  const declared = response.headers.get('content-length');
+  if (declared && (!/^\d+$/.test(declared) || Number(declared) > maxBytes)) {
+    await response.body?.cancel();
+    throw new Error('REMOTE_RESPONSE_TOO_LARGE');
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('REMOTE_RESPONSE_MISSING');
+  const chunks = [];
+  let size = 0, complete = false;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) { complete = true; break; }
+      size += value.byteLength;
+      if (size > maxBytes) { value.fill(0); throw new Error('REMOTE_RESPONSE_TOO_LARGE'); }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+    finally { bytes.fill(0); }
+  } finally {
+    if (!complete) try { await reader.cancel(); } catch {}
+    for (const chunk of chunks) chunk.fill(0);
+    try { reader.releaseLock(); } catch {}
+  }
+}
+
+export class DiiTenantState extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.ctx = ctx;
+    this.env = env;
+    this.auditSyncPromise = Promise.resolve();
+    ctx.blockConcurrencyWhile(async () => {
+      const sql = ctx.storage.sql;
+      sql.exec('CREATE TABLE IF NOT EXISTS tenant_metadata (tenant_id TEXT PRIMARY KEY)');
+      sql.exec('CREATE TABLE IF NOT EXISTS state_records (' +
+        'kind TEXT NOT NULL, record_key TEXT NOT NULL, value_json TEXT NOT NULL, expires_at INTEGER, ' +
+        'PRIMARY KEY (kind, record_key))');
+      sql.exec('CREATE INDEX IF NOT EXISTS state_records_expiry ON state_records (expires_at) WHERE expires_at IS NOT NULL');
+      sql.exec('CREATE TABLE IF NOT EXISTS audit_events (' +
+        'sequence INTEGER PRIMARY KEY AUTOINCREMENT, receipt_id TEXT NOT NULL UNIQUE, ' +
+        'event_type TEXT NOT NULL, subject TEXT, digest TEXT NOT NULL, created_at INTEGER NOT NULL, ' +
+        'key_id TEXT NOT NULL, proof_signature TEXT NOT NULL, proof_issued_at INTEGER NOT NULL)');
+      sql.exec('CREATE TABLE IF NOT EXISTS audit_merkle_nodes (' +
+        'level INTEGER NOT NULL, node_index INTEGER NOT NULL, hash TEXT NOT NULL, ' +
+        'PRIMARY KEY (level, node_index))');
+      sql.exec('CREATE TABLE IF NOT EXISTS audit_merkle_state (' +
+        'id INTEGER PRIMARY KEY CHECK (id = 1), tree_size INTEGER NOT NULL)');
+      sql.exec('INSERT OR IGNORE INTO audit_merkle_state (id, tree_size) VALUES (1, 0)');
+      sql.exec('CREATE TABLE IF NOT EXISTS idempotency (' +
+        'operation TEXT NOT NULL, idempotency_key TEXT NOT NULL, result_json TEXT NOT NULL, ' +
+        'created_at INTEGER NOT NULL, PRIMARY KEY (operation, idempotency_key))');
+    });
+  }
+
+  _get(kind, key) {
+    const row = this.ctx.storage.sql.exec(
+      'SELECT value_json, expires_at FROM state_records WHERE kind = ? AND record_key = ?',
+      kind, key,
+    ).toArray()[0];
+    if (!row) return null;
+    if (row.expires_at !== null && row.expires_at <= nowSeconds()) {
+      this.ctx.storage.sql.exec('DELETE FROM state_records WHERE kind = ? AND record_key = ?', kind, key);
+      return null;
+    }
+    return parse(row.value_json);
+  }
+
+  _put(kind, key, value, expiresAt = null) {
+    this.ctx.storage.sql.exec(
+      'INSERT INTO state_records(kind, record_key, value_json, expires_at) VALUES(?,?,?,?) ' +
+      'ON CONFLICT(kind, record_key) DO UPDATE SET value_json=excluded.value_json, expires_at=excluded.expires_at',
+      kind, key, json(value), expiresAt,
+    );
+  }
+
+  _delete(kind, key) {
+    this.ctx.storage.sql.exec('DELETE FROM state_records WHERE kind = ? AND record_key = ?', kind, key);
+  }
+
+  _idempotent(operation, key) {
+    if (typeof key !== 'string' || key.length < 8 || key.length > 256) return null;
+    const row = this.ctx.storage.sql.exec(
+      'SELECT result_json FROM idempotency WHERE operation = ? AND idempotency_key = ?',
+      operation, key,
+    ).toArray()[0];
+    return row ? parse(row.result_json) : null;
+  }
+
+  _remember(operation, key, result) {
+    if (typeof key === 'string' && key.length >= 8 && key.length <= 256) {
+      this.ctx.storage.sql.exec(
+        'INSERT INTO idempotency(operation,idempotency_key,result_json,created_at) VALUES(?,?,?,?)',
+        operation, key, json(result), nowSeconds(),
+      );
+    }
+  }
+
+  async _signAuditPayload(payload) {
+    const secret = this.env.DII_SIGNER_SHARED_SECRET;
+    const signer = this.env.DII_SIGNER;
+    if (!signer || typeof secret !== 'string' || secret.length < 32 || secret.length > 512) {
+      throw new Error('AUDIT_SIGNER_UNAVAILABLE');
+    }
+    const headers = { 'x-mdi-signer-authorization': secret };
+    const healthResponse = await signer.fetch(new Request(
+      'https://metadusk-dii-signer/internal/signing/v1/health',
+      { method: 'GET', headers, redirect: 'error' },
+    ));
+    if (!healthResponse.ok) throw new Error('AUDIT_SIGNER_UNAVAILABLE');
+    const health = await readBoundedJsonResponse(healthResponse, 8192);
+    if (health?.status !== 'ready' || typeof health.activeKid !== 'string' ||
+        !/^[A-Za-z0-9._-]{1,128}$/.test(health.activeKid)) {
+      throw new Error('AUDIT_SIGNER_UNAVAILABLE');
+    }
+    const keyId = health.activeKid;
+    const header = encodeBase64Url(json({ alg: 'EdDSA', typ: 'JWT', kid: keyId }));
+    const claimsValue = Object.hasOwn(payload, 'receiptId')
+      ? {
+          version: payload.version, keyId, tenantId: payload.tenantId,
+          receiptId: payload.receiptId, digest: payload.digest, issuedAt: payload.issuedAt,
+        }
+      : {
+          version: payload.version, keyId, tenantId: payload.tenantId,
+          treeSize: payload.treeSize, rootHash: payload.rootHash, issuedAt: payload.issuedAt,
+        };
+    const claims = encodeBase64Url(json(claimsValue));
+    const signingInput = header + '.' + claims;
+    const signResponse = await signer.fetch(new Request(
+      'https://metadusk-dii-signer/internal/signing/v1/sign',
+      {
+        method: 'POST',
+        headers: { ...headers, 'content-type': 'application/json' },
+        body: json({ kid: keyId, signingInput }),
+        redirect: 'error',
+      },
+    ));
+    if (!signResponse.ok) throw new Error('AUDIT_SIGNER_UNAVAILABLE');
+    const signed = await readBoundedJsonResponse(signResponse, 8192);
+    if (signed?.kid !== keyId || typeof signed.signature !== 'string' ||
+        !/^[A-Za-z0-9_-]{86}$/.test(signed.signature)) {
+      throw new Error('AUDIT_SIGNER_RESPONSE_INVALID');
+    }
+    return { keyId, signature: signed.signature };
+  }
+
+  async _callWitness(operation, input) {
+    const endpointValue = this.env.DII_AUDIT_WITNESS_URL;
+    const token = this.env.DII_AUDIT_WITNESS_TOKEN;
+    if (typeof endpointValue !== 'string' || typeof token !== 'string' || token.length < 32 || token.length > 4096) {
+      throw new Error('AUDIT_WITNESS_UNAVAILABLE');
+    }
+    let endpoint;
+    try { endpoint = new URL(endpointValue); } catch { throw new Error('AUDIT_WITNESS_URL_INVALID'); }
+    if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
+      throw new Error('AUDIT_WITNESS_URL_INVALID');
+    }
+    const endpointBase = endpoint.toString().replace(/\/+$/g, '') + '/';
+    const response = await fetch(new URL('v1/dii/audit-witness/' + operation, endpointBase), {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + token,
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'cache-control': 'no-store',
+      },
+      body: json(input),
+      redirect: 'error',
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error('AUDIT_WITNESS_UNAVAILABLE');
+    }
+    const envelope = await readBoundedJsonResponse(response);
+    if (!validObject(envelope) || envelope.ok !== true || !Object.hasOwn(envelope, 'result')) {
+      throw new Error('AUDIT_WITNESS_RESPONSE_INVALID');
+    }
+    return envelope.result;
+  }
+
+  async verifyAuditReceipt(tenantId, receiptId) {
+    return this._verifyAuditHistory({ tenantId, receiptId });
+  }
+
+  _merkleIndex() {
+    const sql = this.ctx.storage.sql;
+    return createPortableAuditMerkleIndex({
+      readNode: async (level, nodeIndex) => {
+        const row = sql.exec(
+          'SELECT hash FROM audit_merkle_nodes WHERE level = ? AND node_index = ?',
+          level, nodeIndex,
+        ).toArray()[0];
+        return row?.hash ?? null;
+      },
+      writeNodes: async (nodes, treeSize) => {
+        this.ctx.storage.transactionSync(() => {
+          for (const node of nodes) {
+            sql.exec(
+              'INSERT INTO audit_merkle_nodes (level, node_index, hash) VALUES (?, ?, ?)',
+              node.level, node.index, node.hash,
+            );
+          }
+          sql.exec('UPDATE audit_merkle_state SET tree_size = ? WHERE id = 1', treeSize);
+        });
+      },
+      readSize: async () => {
+        const row = sql.exec('SELECT tree_size FROM audit_merkle_state WHERE id = 1').toArray()[0];
+        return row?.tree_size ?? 0;
+      },
+    });
+  }
+
+  async _syncAuditMerkle(tenantId) {
+    const index = this._merkleIndex();
+    const sql = this.ctx.storage.sql;
+    while (true) {
+      const size = await index.size();
+      const rows = sql.exec(
+        'SELECT sequence,receipt_id,digest,created_at FROM audit_events ' +
+        'WHERE sequence > ? ORDER BY sequence ASC LIMIT 100',
+        size,
+      ).toArray();
+      if (rows.length === 0) break;
+      for (const row of rows) {
+        if (row.sequence !== (await index.size()) + 1 ||
+            typeof row.receipt_id !== 'string' || !/^[a-f0-9]{64}$/.test(row.digest) ||
+            !Number.isSafeInteger(row.created_at) || row.created_at < 1) {
+          throw new Error('AUDIT_EVENT_CORRUPT');
+        }
+        await index.append({
+          tenantId, receiptId: row.receipt_id, sequence: row.sequence,
+          digest: row.digest, createdAt: row.created_at,
+        });
+      }
+    }
+    return index;
+  }
+
+  async _verifyAuditHistory({ tenantId, receiptId }) {
+    if (typeof receiptId !== 'string' || receiptId.length < 1 || receiptId.length > 256) {
+      throw new Error('AUDIT_RECEIPT_ID_INVALID');
+    }
+    const index = await this._syncAuditMerkle(tenantId);
+    const target = this.ctx.storage.sql.exec(
+      'SELECT sequence,receipt_id,digest,created_at,key_id,proof_signature,proof_issued_at ' +
+      'FROM audit_events WHERE receipt_id = ?',
+      receiptId,
+    ).toArray()[0];
+    if (!target) throw new Error('AUDIT_RECEIPT_NOT_FOUND');
+    if (!Number.isSafeInteger(target.sequence) || target.sequence < 1 ||
+        !/^[a-f0-9]{64}$/.test(target.digest) ||
+        !Number.isSafeInteger(target.created_at) || target.created_at < 1 ||
+        typeof target.key_id !== 'string' || !/^[A-Za-z0-9._-]{1,128}$/.test(target.key_id) ||
+        !/^[A-Za-z0-9_-]{86}$/.test(target.proof_signature) ||
+        !Number.isSafeInteger(target.proof_issued_at)) {
+      throw new Error('AUDIT_EVENT_CORRUPT');
+    }
+    const treeSize = await index.size();
+    if (treeSize < 1 || target.sequence > treeSize) throw new Error('AUDIT_MERKLE_STATE_INVALID');
+    const rootHash = await index.root(treeSize);
+    const checkpointBase = {
+      version: 1, tenantId, treeSize, rootHash, issuedAt: nowSeconds(),
+    };
+    const signedCheckpoint = await this._signAuditPayload(checkpointBase);
+    const checkpoint = {
+      ...checkpointBase, keyId: signedCheckpoint.keyId, signature: signedCheckpoint.signature,
+    };
+    let existing = await this._callWitness('read', { tenantId });
+    if (existing === null && treeSize > 1) {
+      const firstRootHash = await index.root(1);
+      const firstBase = {
+        version: 1, tenantId, treeSize: 1, rootHash: firstRootHash, issuedAt: nowSeconds(),
+      };
+      const firstSignature = await this._signAuditPayload(firstBase);
+      const firstCheckpoint = {
+        ...firstBase, keyId: firstSignature.keyId, signature: firstSignature.signature,
+      };
+      const bootstrap = await this._callWitness('advance', {
+        tenantId, expectedTreeSize: 0, expectedRootHash: null,
+        checkpoint: firstCheckpoint, consistencyPath: [],
+      });
+      existing = bootstrap?.advanced === true
+        ? firstCheckpoint
+        : await this._callWitness('read', { tenantId });
+      if (!validObject(existing) || existing.tenantId !== tenantId ||
+          !Number.isSafeInteger(existing.treeSize) || existing.treeSize < 1 ||
+          existing.treeSize > treeSize ||
+          existing.rootHash !== await index.root(existing.treeSize)) {
+        throw new Error('AUDIT_WITNESS_BOOTSTRAP_FAILED');
+      }
+    }
+    let consistencyPath = [];
+    if (existing !== null) {
+      if (!validObject(existing) || existing.tenantId !== tenantId ||
+          !Number.isSafeInteger(existing.treeSize) || existing.treeSize < 1 ||
+          existing.treeSize > treeSize) {
+        throw new Error('AUDIT_WITNESS_STATE_INVALID');
+      }
+      if (existing.treeSize === treeSize) {
+        if (existing.rootHash !== rootHash) throw new Error('AUDIT_WITNESS_FORK_DETECTED');
+      } else {
+        consistencyPath = await index.consistencyPath(existing.treeSize, treeSize);
+      }
+    }
+    const inclusionPath = await index.inclusionPath(treeSize, target.sequence - 1);
+    const witnessed = await this._callWitness('advance', {
+      tenantId,
+      expectedTreeSize: existing?.treeSize ?? 0,
+      expectedRootHash: existing?.rootHash ?? null,
+      checkpoint,
+      consistencyPath,
+    });
+    if (witnessed?.advanced !== true || witnessed.treeSize !== checkpoint.treeSize ||
+        witnessed.rootHash !== checkpoint.rootHash) {
+      throw new Error('AUDIT_WITNESS_ADVANCE_FAILED');
+    }
+    return {
+      proof: {
+        version: 1, keyId: target.key_id, tenantId, receiptId: target.receipt_id,
+        digest: target.digest, issuedAt: target.proof_issued_at, signature: target.proof_signature,
+      },
+      inclusionProof: {
+        checkpoint,
+        leaf: {
+          version: 1, tenantId, receiptId: target.receipt_id, sequence: target.sequence,
+          digest: target.digest, createdAt: target.created_at,
+        },
+        leafIndex: target.sequence - 1,
+        inclusionPath,
+      },
+      checkpoint,
+      consistencyPath,
+    };
+  }
+
+  async _prepareAudit(tenantId, eventType, subject = null) {
+    if (typeof tenantId !== 'string' || !TENANT.test(tenantId) ||
+        typeof eventType !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(eventType)) {
+      throw new Error('AUDIT_EVENT_INVALID');
+    }
+    const receiptId = crypto.randomUUID();
+    const createdAt = nowSeconds();
+    const canonical = json([1, tenantId, receiptId, eventType, subject, createdAt]);
+    const eventDigest = await digest(canonical);
+    const signed = await this._signAuditPayload({
+      version: 1, tenantId, receiptId, digest: eventDigest, issuedAt: createdAt,
+    });
+    return {
+      receiptId, eventType, subjectHash: typeof subject === 'string' ? await digest(subject) : null,
+      eventDigest, createdAt,
+      keyId: signed.keyId, proofSignature: signed.signature, proofIssuedAt: createdAt,
+    };
+  }
+
+  _commitAudit(prepared) {
+    const result = this.ctx.storage.sql.exec(
+      'INSERT INTO audit_events(receipt_id,event_type,subject,digest,created_at,key_id,proof_signature,proof_issued_at) VALUES(?,?,?,?,?,?,?,?) RETURNING sequence',
+      prepared.receiptId, prepared.eventType, prepared.subjectHash, prepared.eventDigest, prepared.createdAt,
+      prepared.keyId, prepared.proofSignature, prepared.proofIssuedAt,
+    ).one();
+    return { receiptId: prepared.receiptId, integrityProof: prepared.proofSignature,
+      createdAt: prepared.createdAt, sequence: result.sequence };
+  }
+
+  async _executeOperation(operation, input) {
+    if (!OPERATIONS.has(operation) || !validObject(input) ||
+        typeof input.tenantId !== 'string' || !TENANT.test(input.tenantId)) {
+      throw new Error('AUTHORITY_REQUEST_INVALID');
+    }
+    const bound = this.ctx.storage.sql.exec('SELECT tenant_id FROM tenant_metadata LIMIT 1').toArray()[0];
+    if (bound && bound.tenant_id !== input.tenantId) throw new Error('TENANT_ISOLATION_VIOLATION');
+    if (!bound) this.ctx.storage.sql.exec('INSERT INTO tenant_metadata(tenant_id) VALUES(?)', input.tenantId);
+    switch (operation) {
+      case 'healthCheck':
+        return {
+          status: 'degraded',
+          contractVersion: CONTRACT_VERSION,
+          guarantees: {},
+          blockers: ['signer-and-witness-runtime-not-configured-or-qualified', 'backup-and-restore-not-qualified',
+            'full-portable-authority-conformance-pending', 'independent-security-assessment-pending'],
+        };
+
+      case 'registerCredential': {
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) return cached;
+        if (typeof input.credentialId !== 'string' || typeof input.subject !== 'string' ||
+            !validPublicHolderJwk(input.holderPublicJwk)) {
+          throw new Error('CREDENTIAL_REGISTRATION_INVALID');
+        }
+        const existing = this._get('credential', input.credentialId);
+        if (existing) {
+          if (existing.subject !== input.subject || json(existing.holderPublicJwk) !== json(input.holderPublicJwk)) {
+            throw new Error('CREDENTIAL_ID_CONFLICT');
+          }
+          return { credentialId: existing.credentialId, subject: existing.subject,
+            status: existing.status, statusVersion: existing.statusVersion, auditReceipt: existing.auditReceipt };
+        }
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'credential.issued', input.subject);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { result = retry; return; }
+          const latest = this._get('credential', input.credentialId);
+          if (latest) {
+            if (latest.subject !== input.subject || json(latest.holderPublicJwk) !== json(input.holderPublicJwk)) {
+              throw new Error('CREDENTIAL_ID_CONFLICT');
+            }
+            result = { credentialId: latest.credentialId, subject: latest.subject,
+              status: latest.status, statusVersion: latest.statusVersion, auditReceipt: latest.auditReceipt };
+            return;
+          }
+          const receipt = this._commitAudit(preparedAudit);
+          const credential = { credentialId: input.credentialId, subject: input.subject,
+            holderPublicJwk: input.holderPublicJwk, proofingReference: input.proofingReference,
+            assuranceLevel: input.assuranceLevel, verifiedAt: input.verifiedAt,
+            status: 'active', statusVersion: 1, authenticatorSignCount: 0,
+            auditReceipt: receipt, createdAt: nowSeconds() };
+          result = { credentialId: credential.credentialId, subject: credential.subject,
+            status: 'active', statusVersion: 1, auditReceipt: receipt };
+          this._put('credential', input.credentialId, credential);
+          this._remember(operation, input.idempotencyKey, result);
+        });
+        return result;
+      }
+
+      case 'getCredentialStatus': {
+        const credential = this._get('credential', input.credentialId);
+        if (!credential) return { status: 'not-found', statusVersion: 0 };
+        return { status: credential.status, statusVersion: credential.statusVersion };
+      }
+
+      case 'createHolderChallenge': {
+        const credential = this._get('credential', input.credentialId);
+        if (!credential || credential.statusVersion !== input.expectedStatusVersion ||
+            !Array.isArray(input.allowedStatuses) || !input.allowedStatuses.includes(credential.status)) {
+          throw new Error('CREDENTIAL_STATUS_CHANGED');
+        }
+        const challengeId = crypto.randomUUID();
+        const challenge = randomToken(32);
+        const expiresAt = Math.min(nowSeconds() + 180, nowSeconds() + 300);
+        this._put('challenge', challengeId, {
+          challengeHash: await digest(challenge), credentialId: input.credentialId,
+          expectedStatusVersion: input.expectedStatusVersion, allowedStatuses: input.allowedStatuses,
+          allowedOrigins: input.allowedOrigins, rpId: input.rpId, purpose: input.purpose,
+          expiresAt, consumed: false,
+        }, expiresAt);
+        return { challengeId, challenge, expiresAt };
+      }
+
+      case 'consumeHolderChallenge': {
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) return cached;
+        const challenge = this._get('challenge', input.challengeId);
+        const credential = this._get('credential', input.credentialId);
+        const challengeHash = await digest(input.challenge ?? '');
+        if (!challenge || !credential || challenge.consumed ||
+            challenge.credentialId !== input.credentialId ||
+            challenge.challengeHash !== challengeHash ||
+            challenge.expectedStatusVersion !== input.expectedStatusVersion ||
+            credential.statusVersion !== input.expectedStatusVersion ||
+            !challenge.allowedStatuses.includes(credential.status) ||
+            !Array.isArray(input.allowedOrigins) ||
+            !input.allowedOrigins.every(origin => challenge.allowedOrigins.includes(origin)) ||
+            input.rpId !== challenge.rpId ||
+            !Number.isInteger(input.authenticatorSignCount) || input.authenticatorSignCount < 0) {
+          return { consumed: false };
+        }
+        const previous = credential.authenticatorSignCount ?? 0;
+        const presented = input.authenticatorSignCount;
+        if (previous > 0 && presented > 0 && presented <= previous) return { consumed: false };
+        const counterMode = presented === 0 ? 'zero-counter' : 'monotonic';
+        const preparedAudit = await this._prepareAudit(input.tenantId,
+          input.auditEvent ?? 'credential.presented', credential.subject);
+        let result = { consumed: false };
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { result = retry; return; }
+          const latestChallenge = this._get('challenge', input.challengeId);
+          const latestCredential = this._get('credential', input.credentialId);
+          if (!latestChallenge || !latestCredential || latestChallenge.consumed ||
+              latestChallenge.credentialId !== input.credentialId ||
+              latestChallenge.challengeHash !== challengeHash ||
+              latestChallenge.expectedStatusVersion !== input.expectedStatusVersion ||
+              latestCredential.statusVersion !== input.expectedStatusVersion ||
+              !latestChallenge.allowedStatuses.includes(latestCredential.status) ||
+              ((latestCredential.authenticatorSignCount ?? 0) > 0 && presented > 0 &&
+                presented <= latestCredential.authenticatorSignCount)) return;
+          const receipt = this._commitAudit(preparedAudit);
+          latestChallenge.consumed = true;
+          latestCredential.authenticatorSignCount = presented;
+          this._put('challenge', input.challengeId, latestChallenge, latestChallenge.expiresAt);
+          this._put('credential', input.credentialId, latestCredential);
+          result = { consumed: true, authenticatorCredentialBound: true,
+            authenticatorCounterAccepted: true, authenticatorCounterMode: counterMode, auditReceipt: receipt };
+          this._remember(operation, input.idempotencyKey, result);
+        });
+        return result;
+      }
+
+      case 'revokeCredential': {
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) return cached;
+        const credential = this._get('credential', input.credentialId);
+        if (!credential || credential.statusVersion !== input.expectedStatusVersion ||
+            !['active', 'suspended'].includes(credential.status)) throw new Error('CREDENTIAL_STATUS_CHANGED');
+        const previousStatusVersion = credential.statusVersion;
+        credential.status = 'revoked';
+        credential.statusVersion += 1;
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'credential.revoked', credential.subject);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { result = retry; return; }
+          const latest = this._get('credential', input.credentialId);
+          if (!latest || latest.statusVersion !== input.expectedStatusVersion ||
+              !['active', 'suspended'].includes(latest.status)) throw new Error('CREDENTIAL_STATUS_CHANGED');
+          const prior = latest.statusVersion;
+          latest.status = 'revoked';
+          latest.statusVersion += 1;
+          const receipt = this._commitAudit(preparedAudit);
+          this._put('credential', input.credentialId, latest);
+          this._revokeSubjectSessions(latest.subject);
+          result = { status: 'revoked', previousStatusVersion: prior,
+            statusVersion: latest.statusVersion, sessionsRevoked: true, auditReceipt: receipt };
+          this._remember(operation, input.idempotencyKey, result);
+        });
+        return result;
+      }
+
+      case 'recoverCredential': {
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) return cached;
+        const previous = this._get('credential', input.previousCredentialId);
+        if (!previous || previous.statusVersion !== input.expectedPreviousStatusVersion ||
+            !['active', 'suspended', 'revoked'].includes(previous.status) ||
+            previous.subject !== input.subject || previous.status === 'deleted') {
+          throw new Error('RECOVERY_PRECONDITION_FAILED');
+        }
+        if (!validPublicHolderJwk(input.newHolderPublicJwk) ||
+            json(input.newHolderPublicJwk) === json(previous.holderPublicJwk)) {
+          throw new Error('RECOVERY_HOLDER_KEY_INVALID');
+        }
+        if (this._get('credential', input.newCredentialId)) throw new Error('RECOVERY_CREDENTIAL_CONFLICT');
+        const previousStatusVersion = previous.statusVersion;
+        previous.status = 'revoked';
+        previous.statusVersion += 1;
+        const replacement = { credentialId: input.newCredentialId, subject: input.subject,
+          holderPublicJwk: input.newHolderPublicJwk, proofingReference: input.proofingReference,
+          assuranceLevel: input.assuranceLevel, verifiedAt: input.verifiedAt,
+          status: 'active', statusVersion: 1, authenticatorSignCount: 0, createdAt: nowSeconds() };
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'credential.recovered', input.subject);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { result = retry; return; }
+          const latestPrevious = this._get('credential', input.previousCredentialId);
+          if (!latestPrevious || latestPrevious.statusVersion !== input.expectedPreviousStatusVersion ||
+              latestPrevious.subject !== input.subject || latestPrevious.status === 'deleted' ||
+              this._get('credential', input.newCredentialId)) throw new Error('RECOVERY_PRECONDITION_FAILED');
+          const prior = latestPrevious.statusVersion;
+          latestPrevious.status = 'revoked';
+          latestPrevious.statusVersion += 1;
+          const receipt = this._commitAudit(preparedAudit);
+          replacement.auditReceipt = receipt;
+          this._put('credential', input.previousCredentialId, latestPrevious);
+          this._put('credential', input.newCredentialId, replacement);
+          this._revokeSubjectSessions(input.subject);
+          result = { credentialId: replacement.credentialId, subject: replacement.subject,
+            status: 'active', statusVersion: 1, previousCredentialStatus: 'revoked',
+            previousStatusVersion: prior, previousSessionsRevoked: true, auditReceipt: receipt };
+          this._remember(operation, input.idempotencyKey, result);
+        });
+        return result;
+      }
+
+      case 'rotateHolderKey': {
+        const idempotencyKey = typeof input.idempotencyKey === 'string' &&
+          input.idempotencyKey.length >= 8 && input.idempotencyKey.length <= 256
+          ? input.idempotencyKey
+          : await digest(json([input.tenantId, input.credentialId, input.expectedStatusVersion, input.newHolderPublicJwk]));
+        const cached = this._idempotent(operation, idempotencyKey);
+        if (cached) return cached;
+        const credential = this._get('credential', input.credentialId);
+        if (!credential || credential.statusVersion !== input.expectedStatusVersion ||
+            credential.status !== 'active' || !validPublicHolderJwk(input.newHolderPublicJwk) ||
+            json(input.newHolderPublicJwk) === json(credential.holderPublicJwk)) throw new Error('HOLDER_KEY_ROTATION_INVALID');
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'credential.holder-key-rotated', credential.subject);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, idempotencyKey);
+          if (retry) { result = retry; return; }
+          const latest = this._get('credential', input.credentialId);
+          if (!latest || latest.statusVersion !== input.expectedStatusVersion || latest.status !== 'active') {
+            throw new Error('HOLDER_KEY_ROTATION_INVALID');
+          }
+          latest.holderPublicJwk = input.newHolderPublicJwk;
+          latest.authenticatorSignCount = 0;
+          latest.statusVersion += 1;
+          const receipt = this._commitAudit(preparedAudit);
+          this._put('credential', input.credentialId, latest);
+          result = { status: 'active', statusVersion: latest.statusVersion, auditReceipt: receipt };
+          this._remember(operation, idempotencyKey, result);
+        });
+        return result;
+      }
+
+      case 'revokeAllSessions': {
+        const idempotencyKey = typeof input.idempotencyKey === 'string' &&
+          input.idempotencyKey.length >= 8 && input.idempotencyKey.length <= 256
+          ? input.idempotencyKey
+          : crypto.randomUUID();
+        const cached = this._idempotent(operation, idempotencyKey);
+        if (cached) return cached;
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'sessions.revoked', input.subject);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, idempotencyKey);
+          if (retry) { result = retry; return; }
+          this._revokeSubjectSessions(input.subject);
+          const receipt = this._commitAudit(preparedAudit);
+          result = { revoked: true, auditReceipt: receipt };
+          this._remember(operation, idempotencyKey, result);
+        });
+        return result;
+      }
+
+      case 'appendAuditEvent': {
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) return cached;
+        const preparedAudit = await this._prepareAudit(input.tenantId, input.eventType, input.subject ?? null);
+        let receipt;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { receipt = retry; return; }
+          receipt = this._commitAudit(preparedAudit);
+          this._remember(operation, input.idempotencyKey, receipt);
+        });
+        return receipt;
+      }
+
+      case 'readAuditHistory': {
+        const limit = Number.isInteger(input.limit) ? Math.min(100, Math.max(1, input.limit)) : 50;
+        const rows = this.ctx.storage.sql.exec(
+          'SELECT sequence,receipt_id,event_type,subject,digest,created_at FROM audit_events WHERE sequence > ? ORDER BY sequence ASC LIMIT ?',
+          this._sequenceAfter(input.afterReceiptId), limit,
+        ).toArray();
+        return { events: rows.map(row => ({ receiptId: row.receipt_id, eventType: row.event_type,
+          sequence: row.sequence, digest: row.digest, createdAt: row.created_at, tenantId: input.tenantId })),
+          nextAfterReceiptId: rows.length === limit ? rows[rows.length - 1].receipt_id : null };
+      }
+
+      case 'verifyAuditHistory':
+        return this._verifyAuditHistory(input);
+
+      case 'exportIdentity': {
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) return cached;
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'identity.exported', input.subject);
+        let exported;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { exported = retry; return; }
+          const authorizedCredential = this._get('credential', input.credentialId);
+          if (!authorizedCredential || authorizedCredential.subject !== input.subject ||
+              !['active', 'suspended'].includes(authorizedCredential.status)) {
+            throw new Error('IDENTITY_NOT_FOUND_OR_INACTIVE');
+          }
+          const rows = this.ctx.storage.sql.exec(
+            'SELECT record_key, value_json FROM state_records WHERE kind = ?', 'credential',
+          ).toArray();
+          const credentials = rows.map(row => parse(row.value_json))
+            .filter(item => item?.subject === input.subject && ['active', 'suspended', 'revoked'].includes(item.status))
+            .map(item => ({
+              credentialId: item.credentialId,
+              status: item.status,
+              statusVersion: item.statusVersion,
+              holderPublicJwk: item.holderPublicJwk,
+              assuranceLevel: item.assuranceLevel,
+              verifiedAt: item.verifiedAt,
+            }));
+          const receipt = this._commitAudit(preparedAudit);
+          exported = {
+            exportId: crypto.randomUUID(),
+            package: { format: 'dii-portable-identity-v1', identity: { subject: input.subject, credentials } },
+            createdAt: nowSeconds(),
+            auditReceipt: receipt,
+          };
+          this._remember(operation, input.idempotencyKey, exported);
+        });
+        return exported;
+      }
+
+      case 'deleteIdentity': {
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) return cached;
+        const credential = this._get('credential', input.credentialId);
+        if (!credential || credential.subject !== input.subject ||
+            credential.statusVersion !== input.expectedStatusVersion) throw new Error('IDENTITY_DELETE_PRECONDITION_FAILED');
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'identity.deleted', input.subject);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { result = retry; return; }
+          const latest = this._get('credential', input.credentialId);
+          if (!latest || latest.subject !== input.subject ||
+              latest.statusVersion !== input.expectedStatusVersion) throw new Error('IDENTITY_DELETE_PRECONDITION_FAILED');
+          const previousStatusVersion = latest.statusVersion;
+          const receipt = this._commitAudit(preparedAudit);
+          this._deleteSubjectCredentials(input.subject);
+          this._revokeSubjectSessions(input.subject);
+          this._deleteSubjectOidcIdentity(input.subject);
+          this._deleteSubjectIdempotency(input.subject);
+          result = { deleted: true, deletedAt: nowSeconds(), retentionExceptions: [],
+            previousStatusVersion, sessionsRevoked: true, auditReceipt: receipt };
+          this._remember(operation, input.idempotencyKey, result);
+        });
+        return result;
+      }
+
+      case 'createOAuthState':
+      case 'createAuthorizationCode':
+      case 'createOidcSession': {
+        const key = operation === 'createOAuthState' ? input.stateHash :
+          operation === 'createAuthorizationCode' ? input.codeHash : input.sessionHash;
+        if (typeof key !== 'string' || key.length < 16 || key.length > 512 || !validObject(input.value)) {
+          throw new Error('OIDC_STATE_INVALID');
+        }
+        const kind = operation === 'createOAuthState' ? 'oauth-state' :
+          operation === 'createAuthorizationCode' ? 'authorization-code' : 'oidc-session';
+        const expiry = Number.isInteger(input.expiresAt) ? input.expiresAt : null;
+        this.ctx.storage.transactionSync(() => {
+          if (this._get(kind, key)) throw new Error('OIDC_STATE_ALREADY_EXISTS');
+          this._put(kind, key, input.value, expiry);
+        });
+        return { created: true };
+      }
+
+      case 'consumeOAuthState':
+      case 'redeemAuthorizationCode': {
+        const key = operation === 'consumeOAuthState' ? input.stateHash : input.codeHash;
+        const kind = operation === 'consumeOAuthState' ? 'oauth-state' : 'authorization-code';
+        let value = null;
+        this.ctx.storage.transactionSync(() => {
+          const current = this._get(kind, key);
+          if (!current) return;
+          if (operation === 'redeemAuthorizationCode' &&
+              (current.clientId !== input.clientId || current.redirectUri !== input.redirectUri)) return;
+          value = current;
+          this._delete(kind, key);
+        });
+        return value;
+      }
+
+      case 'recordIssuedToken':
+        this._put('issued-token', input.jti, { identityId: input.identityId, clientId: input.clientId,
+          expiresAt: input.expiresAt }, input.expiresAt);
+        return { recorded: true };
+
+      case 'isTokenRevoked': {
+        const token = this._get('revoked-token', input.jti);
+        return token !== null;
+      }
+
+      case 'revokeToken':
+        this._put('revoked-token', input.jti, { clientId: input.clientId, tokenUse: input.tokenUse,
+          expiresAt: input.expiresAt }, input.expiresAt);
+        return { revoked: true };
+
+      case 'getConsent':
+        return this._get('consent', json([input.identityId, input.clientId]));
+
+      case 'saveConsent':
+        this._put('consent', json([input.identityId, input.clientId]), { identityId: input.identityId,
+          clientId: input.clientId, scopes: input.scopes, updatedAt: nowSeconds() });
+        return { saved: true };
+
+      case 'revokeConsent':
+        this._delete('consent', json([input.identityId, input.clientId]));
+        return { revoked: true };
+
+      case 'listConsents': {
+        const rows = this.ctx.storage.sql.exec(
+          'SELECT value_json FROM state_records WHERE kind = ?',
+          'consent',
+        ).toArray();
+        return rows.map(row => parse(row.value_json)).filter(item => item?.identityId === input.identityId);
+      }
+
+      case 'getOidcSession':
+        return this._get('oidc-session', input.sessionHash);
+
+      case 'deleteOidcSession':
+        this._delete('oidc-session', input.sessionHash);
+        return { deleted: true };
+
+      case 'saveOidcIdentity':
+        this._put('oidc-identity', input.subject, input.value);
+        return { saved: true };
+
+      case 'getOidcIdentity':
+        return this._get('oidc-identity', input.subject);
+
+      default:
+        throw new Error('AUTHORITY_OPERATION_NOT_IMPLEMENTED');
+    }
+  }
+
+  async execute(operation, input) {
+    if (operation === 'verifyAuditHistory') {
+      const task = this.auditSyncPromise.catch(() => undefined)
+        .then(() => this._executeOperation(operation, input));
+      this.auditSyncPromise = task;
+      return task;
+    }
+    const result = await this._executeOperation(operation, input);
+    if (AUDITED_OPERATIONS.has(operation)) {
+      const receiptIds = new Set();
+      if (typeof result?.receiptId === 'string') receiptIds.add(result.receiptId);
+      for (const [key, value] of Object.entries(validObject(result) ? result : {})) {
+        if (/Receipt$/.test(key) && validObject(value) && typeof value.receiptId === 'string') {
+          receiptIds.add(value.receiptId);
+        }
+      }
+      if (receiptIds.size > 0) {
+        const task = this.auditSyncPromise.catch(() => undefined).then(async () => {
+          for (const receiptId of receiptIds) {
+            await this._verifyAuditHistory({ tenantId: input.tenantId, receiptId });
+          }
+        });
+        this.auditSyncPromise = task;
+        await task;
+      }
+    }
+    return result;
+  }
+
+  _sequenceAfter(receiptId) {
+    if (receiptId === null || receiptId === undefined) return 0;
+    const row = this.ctx.storage.sql.exec(
+      'SELECT sequence FROM audit_events WHERE receipt_id = ?', receiptId,
+    ).toArray()[0];
+    return row?.sequence ?? 0;
+  }
+
+  _revokeSubjectSessions(subject) {
+    const identityRecord = this._get('oidc-identity', subject);
+    const identityIds = new Set([subject, identityRecord?.identityId, identityRecord?.id]
+      .filter(value => typeof value === 'string' && value.length > 0));
+    for (const kind of ['oidc-session', 'oauth-state', 'authorization-code', 'issued-token']) {
+      const rows = this.ctx.storage.sql.exec(
+        'SELECT record_key FROM state_records WHERE kind = ?', kind,
+      ).toArray();
+      for (const row of rows) {
+        const value = this._get(kind, row.record_key);
+        const identity = value?.identity;
+        const matches = value?.subject === subject || identityIds.has(value?.identityId) ||
+          identityIds.has(identity?.subject) || identityIds.has(identity?.sub) ||
+          identityIds.has(value?.sub);
+        if (!matches) continue;
+        if (kind === 'issued-token') {
+          this._put('revoked-token', row.record_key, {
+            clientId: value.clientId ?? null,
+            tokenUse: 'all-sessions-revoked',
+            expiresAt: value.expiresAt ?? null,
+          }, value.expiresAt ?? null);
+        }
+        this._delete(kind, row.record_key);
+      }
+    }
+  }
+
+  _deleteSubjectCredentials(subject) {
+    const rows = this.ctx.storage.sql.exec(
+      'SELECT record_key FROM state_records WHERE kind = ?', 'credential',
+    ).toArray();
+    for (const row of rows) {
+      const credential = this._get('credential', row.record_key);
+      if (credential?.subject !== subject) continue;
+      this._put('credential', row.record_key, {
+        credentialId: credential.credentialId,
+        status: 'deleted',
+        statusVersion: (credential.statusVersion ?? 0) + 1,
+        deletedAt: nowSeconds(),
+      });
+    }
+  }
+
+  _deleteSubjectIdempotency(subject) {
+    const rows = this.ctx.storage.sql.exec(
+      'SELECT operation, idempotency_key, result_json FROM idempotency',
+    ).toArray();
+    for (const row of rows) {
+      const result = parse(row.result_json);
+      if (result?.subject === subject || result?.package?.identity?.subject === subject) {
+        this.ctx.storage.sql.exec(
+          'DELETE FROM idempotency WHERE operation = ? AND idempotency_key = ?',
+          row.operation, row.idempotency_key,
+        );
+      }
+    }
+  }
+
+  _deleteSubjectOidcIdentity(subject) {
+    const identityRecord = this._get('oidc-identity', subject);
+    const identityIds = new Set([subject, identityRecord?.identityId, identityRecord?.id]
+      .filter(value => typeof value === 'string' && value.length > 0));
+    this._delete('oidc-identity', subject);
+    const rows = this.ctx.storage.sql.exec(
+      'SELECT record_key, value_json FROM state_records WHERE kind = ?', 'consent',
+    ).toArray();
+    for (const row of rows) {
+      const consent = parse(row.value_json);
+      if (identityIds.has(consent?.identityId)) this._delete('consent', row.record_key);
+    }
+  }
+}
+
+function constantTimeEqual(left, right) {
+  if (typeof left !== 'string' || typeof right !== 'string') return false;
+  let diff = left.length ^ right.length;
+  const length = Math.max(left.length, right.length);
+  for (let i = 0; i < length; i += 1) {
+    diff |= (left.charCodeAt(i) || 0) ^ (right.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
+async function readBoundedJson(request) {
+  const declared = request.headers.get('content-length');
+  if (declared && (!/^\d+$/.test(declared) || Number(declared) > 524288)) throw new Error('BODY_TOO_LARGE');
+  const reader = request.body?.getReader();
+  if (!reader) throw new Error('BODY_MISSING');
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 524288) throw new Error('BODY_TOO_LARGE');
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } finally {
+    for (const chunk of chunks) chunk.fill(0);
+    try { reader.releaseLock(); } catch {}
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method !== 'POST' || !url.pathname.startsWith('/v1/dii/portable-identity/')) {
+      return new Response('Not Found', { status: 404 });
+    }
+    const operation = url.pathname.slice('/v1/dii/portable-identity/'.length);
+    if (!OPERATIONS.has(operation)) return Response.json({ ok: false, error: 'NOT_FOUND' }, { status: 404 });
+    const serviceToken = env.DII_STATE_AUTHORITY_TOKEN;
+    if (typeof serviceToken !== 'string' || serviceToken.length < 32 || serviceToken.length > 4096) {
+      return Response.json({ ok: false, error: 'SERVICE_AUTH_NOT_CONFIGURED' },
+        { status: 503, headers: { 'cache-control': 'no-store' } });
+    }
+    if (!constantTimeEqual(request.headers.get('authorization') ?? '', 'Bearer ' + serviceToken)) {
+      return Response.json({ ok: false, error: 'UNAUTHORIZED' },
+        { status: 401, headers: { 'cache-control': 'no-store' } });
+    }
+    let input;
+    try { input = await readBoundedJson(request); }
+    catch (error) {
+      return Response.json({ ok: false, error: error.message === 'BODY_TOO_LARGE' ? 'BODY_TOO_LARGE' : 'INVALID_JSON' },
+        { status: error.message === 'BODY_TOO_LARGE' ? 413 : 400, headers: { 'cache-control': 'no-store' } });
+    }
+    if (!validObject(input) || (typeof input.tenantId !== 'string' || !TENANT.test(input.tenantId))) {
+      return Response.json({ ok: false, error: 'INVALID_REQUEST' }, { status: 400, headers: { 'cache-control': 'no-store' } });
+    }
+    try {
+      const tenantId = input.tenantId;
+      const id = env.TENANT_STATE.idFromName(tenantId);
+      const state = env.TENANT_STATE.get(id);
+      const result = await state.execute(operation, input);
+      return Response.json({ ok: true, result }, { headers: { 'cache-control': 'no-store' } });
+    } catch (error) {
+      const code = typeof error?.message === 'string' && /^[A-Z0-9_]{1,64}$/.test(error.message)
+        ? error.message : 'UNEXPECTED_ERROR';
+      console.error(JSON.stringify({ event: 'dii_state_authority_failure', operation, code }));
+      return Response.json({ ok: false, error: 'AUTHORITY_UNAVAILABLE' }, { status: 503, headers: { 'cache-control': 'no-store' } });
+    }
+  },
+};

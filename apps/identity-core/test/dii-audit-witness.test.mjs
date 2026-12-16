@@ -1,0 +1,352 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+import { createWitnessHandler } from '../aws/dii-audit-witness/handler.mjs';
+
+const template = await readFile(resolve(import.meta.dirname, '../aws/dii-audit-witness/template.yaml'), 'utf8');
+
+const tenantId = 'metadusk-first-party';
+const token = 'synthetic-only-witness-token-with-sufficient-entropy-123456';
+const keyPair = generateKeyPairSync('ed25519');
+const publicJwk = keyPair.publicKey.export({ format: 'jwk' });
+const env = {
+  DII_AUDIT_WITNESS_TABLE: 'metadusk-dii-audit-witness',
+  DII_AUDIT_ARCHIVE_BUCKET: 'metadusk-dii-audit-checkpoints-test',
+  DII_AUDIT_ARCHIVE_KMS_KEY_ARN: 'arn:aws:kms:eu-north-1:000000000000:key/test',
+  DII_AUDIT_WITNESS_TOKEN_SECRET_ARN: 'arn:aws:secretsmanager:eu-north-1:000000000000:secret:test',
+  DII_AUDIT_PUBLIC_KEYS_JSON: JSON.stringify([{ keyId: 'dii-audit-test-key', publicJwk }]),
+  DII_AUDIT_RETENTION_DAYS: '365',
+};
+
+function commands() {
+  return Object.fromEntries([
+    'GetCommand','UpdateCommand','DescribeTableCommand','DescribeContinuousBackupsCommand','HeadBucketCommand',
+    'HeadObjectCommand','ListObjectsV2Command','GetObjectLockConfigurationCommand','GetBucketVersioningCommand','GetBucketEncryptionCommand','PutObjectCommand','GetSecretValueCommand',
+  ].map(name => [name, class { constructor(input) { this.name = name; this.input = input; } }]));
+}
+function event(operation, body = {}, authorization = 'Bearer ' + token, stage = undefined) {
+  return {
+    rawPath: (stage ? '/' + stage : '') + '/v1/dii/audit-witness/' + operation,
+    requestContext: { http: { method: 'POST' }, ...(stage ? { stage } : {}) },
+    headers: { authorization },
+    body: JSON.stringify({ tenantId, ...body }),
+    isBase64Encoded: false,
+  };
+}
+function checkpoint(overrides = {}, signatureFormat = 'raw', signingPair = keyPair) {
+  const value = {
+    version: 1, keyId: 'dii-audit-test-key', tenantId, treeSize: 1,
+    rootHash: 'a'.repeat(64), issuedAt: Math.floor(Date.now() / 1000),
+    ...overrides,
+  };
+  const payload = JSON.stringify([
+    value.version, value.keyId, value.tenantId, value.treeSize,
+    value.rootHash, value.issuedAt,
+  ]);
+  const header = Buffer.from(JSON.stringify({ alg: 'EdDSA', typ: 'JWT', kid: value.keyId })).toString('base64url');
+  const claims = Buffer.from(JSON.stringify({
+    version: value.version, keyId: value.keyId, tenantId: value.tenantId,
+    treeSize: value.treeSize, rootHash: value.rootHash, issuedAt: value.issuedAt,
+  })).toString('base64url');
+  const signingInput = signatureFormat === 'jws' ? header + '.' + claims : payload;
+  value.signature = sign(null, Buffer.from(signingInput), signingPair.privateKey).toString('base64url');
+  return value;
+}
+function merkleLeaf(receiptId, sequence, eventDigest, createdAt) {
+  const canonical = JSON.stringify([1, tenantId, receiptId, sequence, eventDigest, createdAt]);
+  return createHash('sha256').update(Buffer.from([0])).update(Buffer.from(canonical)).digest();
+}
+function merkleNode(left, right) {
+  return createHash('sha256').update(Buffer.from([1])).update(left).update(right).digest();
+}
+function fixture({ conditionalFailure = false, existingCheckpoint = null, additionalPublicKeys = [], archivedCheckpoints = [] } = {}) {
+  const calls = [];
+  const archives = new Map();
+  const archiveKey = checkpoint => `checkpoints/${tenantId}/${String(checkpoint.treeSize).padStart(16, '0')}-${checkpoint.rootHash}.json`;
+  if (existingCheckpoint) archives.set(archiveKey(existingCheckpoint), {
+    ObjectLockMode: 'COMPLIANCE',
+    ObjectLockRetainUntilDate: new Date(Date.now() + 86400_000),
+    Metadata: {
+      tenant: tenantId, treesize: String(existingCheckpoint.treeSize), roothash: existingCheckpoint.rootHash,
+    },
+  });
+  for (const checkpoint of archivedCheckpoints) archives.set(archiveKey(checkpoint), {
+    ObjectLockMode: 'COMPLIANCE',
+    ObjectLockRetainUntilDate: new Date(Date.now() + 86400_000),
+    Metadata: {
+      tenant: tenantId, treesize: String(checkpoint.treeSize), roothash: checkpoint.rootHash,
+    },
+  });
+  const cmd = commands();
+  const docClient = { async send(command) {
+    calls.push(command);
+    if (command.name === 'GetCommand') return { Item: existingCheckpoint ? { checkpoint: existingCheckpoint } : null };
+    if (command.name === 'UpdateCommand') {
+      if (conditionalFailure) throw Object.assign(new Error('conditional'), { name: 'ConditionalCheckFailedException' });
+      return {};
+    }
+    throw new Error('unexpected DynamoDB command ' + command.name);
+  } };
+  const ddbClient = { async send(command) {
+    calls.push(command);
+    if (command.name === 'DescribeTableCommand') return {
+      Table: { TableStatus: 'ACTIVE', SSEDescription: { Status: 'ENABLED' } },
+    };
+    if (command.name === 'DescribeContinuousBackupsCommand') return {
+      ContinuousBackupsDescription: {
+        PointInTimeRecoveryDescription: { PointInTimeRecoveryStatus: 'ENABLED' },
+      },
+    };
+    throw new Error('unexpected DynamoDB client command ' + command.name);
+  } };
+  const s3Client = { async send(command) {
+    calls.push(command);
+    if (command.name === 'HeadBucketCommand') return { $metadata: { httpStatusCode: 200 } };
+    if (command.name === 'ListObjectsV2Command') return {
+      Contents: [...archives.keys()].map(Key => ({ Key })),
+      IsTruncated: false,
+    };
+    if (command.name === 'HeadObjectCommand') {
+      const archived = archives.get(command.input.Key);
+      if (!archived) throw Object.assign(new Error('not found'), { name: 'NotFound', $metadata: { httpStatusCode: 404 } });
+      return archived;
+    }
+    if (command.name === 'GetObjectLockConfigurationCommand') return {
+      ObjectLockConfiguration: { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE', Days: 365 } } },
+    };
+    if (command.name === 'GetBucketVersioningCommand') return { Status: 'Enabled' };
+    if (command.name === 'GetBucketEncryptionCommand') return {
+      ServerSideEncryptionConfiguration: {
+        Rules: [{ ApplyServerSideEncryptionByDefault: {
+          SSEAlgorithm: 'aws:kms', KMSMasterKeyID: env.DII_AUDIT_ARCHIVE_KMS_KEY_ARN,
+        } }],
+      },
+    };
+    if (command.name === 'PutObjectCommand') {
+      archives.set(command.input.Key, {
+        ObjectLockMode: command.input.ObjectLockMode,
+        ObjectLockRetainUntilDate: command.input.ObjectLockRetainUntilDate,
+        Metadata: {
+          tenant: command.input.Metadata.tenant,
+          treesize: command.input.Metadata.treeSize,
+          roothash: command.input.Metadata.rootHash,
+        },
+      });
+      return {};
+    }
+    throw new Error('unexpected S3 command ' + command.name);
+  } };
+  const secretsClient = { async send(command) {
+    calls.push(command);
+    assert.equal(command.name, 'GetSecretValueCommand');
+    return { SecretString: JSON.stringify({ token }) };
+  } };
+  return {
+    calls,
+    run: createWitnessHandler({ ddbClient, docClient, s3Client, secretsClient, commands: cmd, env: { ...env, DII_AUDIT_PUBLIC_KEYS_JSON: JSON.stringify([{ keyId: 'dii-audit-test-key', publicJwk }, ...additionalPublicKeys]) } }),
+  };
+}
+async function body(response) { return JSON.parse(response.body); }
+
+test('health reports ready only when DynamoDB and the locked archive bucket are reachable', async () => {
+  const f = fixture();
+  const response = await f.run(event('health'));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, {
+    status: 'ready', tenantId, atomicCompareAndSet: true, tenantIsolation: true, durable: true, immutableArchive: true, encryptedArchive: true, pointInTimeRecovery: true, encryptedTable: true, archiveConsistent: true,
+  });
+});
+
+test('advances a signed bootstrap checkpoint with CAS-before-archive ordering', async () => {
+  const f = fixture();
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 0, expectedRootHash: null, consistencyPath: [], checkpoint: checkpoint(),
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, {
+    advanced: true, treeSize: 1, rootHash: 'a'.repeat(64),
+  });
+  const names = f.calls.map(x => x.name);
+  assert.ok(names.indexOf('UpdateCommand') < names.indexOf('PutObjectCommand'));
+  const archive = f.calls.find(x => x.name === 'PutObjectCommand').input;
+  assert.equal(archive.ObjectLockMode, 'COMPLIANCE');
+  assert.equal(archive.ServerSideEncryption, 'aws:kms');
+});
+
+test('rejects an invalid checkpoint signature before archiving or advancing', async () => {
+  const f = fixture();
+  const bad = { ...checkpoint(), signature: 'A'.repeat(86) };
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 0, expectedRootHash: null, consistencyPath: [], checkpoint: bad,
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, { advanced: false });
+  assert.equal(f.calls.some(x => x.name === 'PutObjectCommand'), false);
+  assert.equal(f.calls.some(x => x.name === 'UpdateCommand'), false);
+});
+
+test('conditional checkpoint race returns advanced false without overwriting the witness', async () => {
+  const f = fixture({ conditionalFailure: true });
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 0, expectedRootHash: null, consistencyPath: [], checkpoint: checkpoint(),
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, { advanced: false });
+});
+
+test('rejects unauthorized callers and cross-tenant checkpoints', async () => {
+  const f = fixture();
+  const unauthorized = await f.run(event('read', {}, 'Bearer wrong'));
+  assert.equal(unauthorized.statusCode, 401);
+  const crossTenant = await f.run(event('advance', {
+    expectedTreeSize: 0, expectedRootHash: null,
+    consistencyPath: [], checkpoint: checkpoint({ tenantId: 'another-tenant' }),
+  }));
+  assert.equal(crossTenant.statusCode, 200);
+  assert.deepEqual((await body(crossTenant)).result, { advanced: false });
+});
+
+test('AWS witness template is isolated, encrypted, and immutable by retention policy', () => {
+  assert.match(template, /TableName: metadusk-dii-audit-witness/);
+  assert.match(template, /ObjectLockEnabled: true/);
+  assert.match(template, /Mode: COMPLIANCE/);
+  assert.match(template, /PointInTimeRecoveryEnabled: true/);
+  assert.match(template, /ServerSideEncryptionByDefault:/);
+  assert.match(template, /Runtime: nodejs24.x/);
+  assert.match(template, /metadusk-dii-audit-witness/);
+  assert.doesNotMatch(template, /metadusk-identity-vpc|metadusk-identity-worker/);
+});
+
+test('read returns the current checkpoint without inventing one', async () => {
+  const f = fixture();
+  const response = await f.run(event('read'));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(await body(response), { ok: true, result: null });
+});
+
+test('AWS API is an explicit DII-only HTTP API stage', () => {
+  assert.match(template, /WitnessApi:/);
+  assert.match(template, /ApiId: !Ref WitnessApi/);
+  assert.match(template, /StageName: prod/);
+  assert.match(template, /AuditRetentionDays:/);
+  for (const resource of ['AuditArchiveKey', 'AuditCheckpointTable', 'AuditCheckpointArchive', 'AuditWitnessToken']) {
+    assert.match(template, new RegExp('  ' + resource + ':\\n    DeletionPolicy: Retain\\n    UpdateReplacePolicy: Retain'));
+  }
+});
+
+test('rejects a checkpoint fork or malformed consistency path before archive write', async () => {
+  const existing = checkpoint();
+  const f = fixture({ existingCheckpoint: existing });
+  const next = checkpoint({ treeSize: 2, rootHash: 'b'.repeat(64) });
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 1,
+    expectedRootHash: existing.rootHash,
+    consistencyPath: ['not-a-merkle-hash'],
+    checkpoint: next,
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, { advanced: false });
+  assert.equal(f.calls.some(x => x.name === 'PutObjectCommand'), false);
+  assert.equal(f.calls.some(x => x.name === 'UpdateCommand'), false);
+});
+
+test('treats an already witnessed identical checkpoint as an idempotent success', async () => {
+  const existing = checkpoint();
+  const f = fixture({ existingCheckpoint: existing });
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 1,
+    expectedRootHash: existing.rootHash,
+    consistencyPath: [],
+    checkpoint: existing,
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, {
+    advanced: true, treeSize: existing.treeSize, rootHash: existing.rootHash,
+  });
+  assert.equal(f.calls.some(x => x.name === 'PutObjectCommand'), false);
+});
+
+test('accepts a valid append-only extension from the independently witnessed root', async () => {
+  const issuedAt = Math.floor(Date.now() / 1000);
+  const firstLeaf = merkleLeaf('receipt-one', 1, '1'.repeat(64), issuedAt);
+  const secondLeaf = merkleLeaf('receipt-two', 2, '2'.repeat(64), issuedAt);
+  const old = checkpoint({ treeSize: 1, rootHash: firstLeaf.toString('hex') });
+  const next = checkpoint({
+    treeSize: 2,
+    rootHash: merkleNode(firstLeaf, secondLeaf).toString('hex'),
+  });
+  const f = fixture({ existingCheckpoint: old });
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 1,
+    expectedRootHash: old.rootHash,
+    consistencyPath: [secondLeaf.toString('hex')],
+    checkpoint: next,
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, {
+    advanced: true, treeSize: 2, rootHash: next.rootHash,
+  });
+  assert.ok(f.calls.some(x => x.name === 'PutObjectCommand'));
+  assert.ok(f.calls.some(x => x.name === 'UpdateCommand'));
+});
+
+test('accepts JWS signatures from the dedicated DII signer', async () => {
+  const f = fixture();
+  const signed = checkpoint({}, 'jws');
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 0, expectedRootHash: null,
+    consistencyPath: [], checkpoint: signed,
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, {
+    advanced: true, treeSize: 1, rootHash: signed.rootHash,
+  });
+});
+
+test('dispatches correctly behind a named API Gateway stage', async () => {
+  const f = fixture();
+  const response = await f.run(event('read', {}, 'Bearer ' + token, 'prod'));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(await body(response), { ok: true, result: null });
+});
+
+test('accepts a checkpoint signed by the next pinned DII key during key rotation', async () => {
+  const nextPair = generateKeyPairSync('ed25519');
+  const oldCheckpoint = checkpoint();
+  const sibling = Buffer.from('b'.repeat(64), 'hex');
+  const oldRoot = Buffer.from(oldCheckpoint.rootHash, 'hex');
+  const newRoot = createHash('sha256').update(Buffer.from([1])).update(oldRoot).update(sibling).digest('hex');
+  const nextCheckpoint = checkpoint({
+    keyId: 'dii-audit-next-key', treeSize: 2, rootHash: newRoot,
+  }, 'raw', nextPair);
+  const f = fixture({
+    existingCheckpoint: oldCheckpoint,
+    additionalPublicKeys: [{ keyId: 'dii-audit-next-key', publicJwk: nextPair.publicKey.export({ format: 'jwk' }) }],
+  });
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 1, expectedRootHash: oldCheckpoint.rootHash,
+    checkpoint: nextCheckpoint, consistencyPath: [sibling.toString('hex')],
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, {
+    advanced: true, treeSize: 2, rootHash: newRoot,
+  });
+});
+
+test('detects DynamoDB rollback against a newer immutable S3 checkpoint', async () => {
+  const old = checkpoint();
+  const newer = checkpoint({ treeSize: 2, rootHash: 'b'.repeat(64) });
+  const f = fixture({ existingCheckpoint: old, archivedCheckpoints: [newer] });
+  const response = await f.run(event('read'));
+  assert.equal(response.statusCode, 503);
+});
+
+test('fails closed when immutable archive contains same-size checkpoint forks', async () => {
+  const first = checkpoint();
+  const fork = checkpoint({ rootHash: 'c'.repeat(64) });
+  const f = fixture({ existingCheckpoint: first, archivedCheckpoints: [fork] });
+  const response = await f.run(event('read'));
+  assert.equal(response.statusCode, 503);
+});

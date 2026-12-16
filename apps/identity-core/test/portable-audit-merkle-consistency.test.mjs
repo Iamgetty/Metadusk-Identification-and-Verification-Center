@@ -22,6 +22,7 @@ function fixture() {
   const pair = generateKeyPairSync('ed25519');
   const leaves = ['a', 'b', 'c'].map(value => hashLeaf(Buffer.from(value)));
   return {
+    pair,
     publicKey: pair.publicKey,
     oldOne: checkpoint(pair, 1, leaves[0]),
     newTwo: checkpoint(pair, 2, hashNode(leaves[0], leaves[1])),
@@ -59,4 +60,19 @@ test('rejects tampering, rollback, cross-tenant checkpoints and invalid signatur
   assert.equal(verify(fx, fx.newTwo, fx.oldOne, [fx.leaves[1].toString('hex')]).verified, false);
   assert.equal(verify(fx, fx.oldOne, { ...fx.newTwo, tenantId: 'other-tenant' }, [fx.leaves[1].toString('hex')]).verified, false);
   assert.equal(verify(fx, fx.oldOne, { ...fx.newTwo, signature: 'A'.repeat(86) }, [fx.leaves[1].toString('hex')]).verified, false);
+});
+
+test('verifies JWS-signed checkpoints for append-only consistency', () => {
+  const fx = fixture();
+  const makeJws = value => {
+    const header = Buffer.from(JSON.stringify({ alg: 'EdDSA', typ: 'JWT', kid: value.keyId })).toString('base64url');
+    const claims = Buffer.from(JSON.stringify({
+      version: value.version, keyId: value.keyId, tenantId: value.tenantId,
+      treeSize: value.treeSize, rootHash: value.rootHash, issuedAt: value.issuedAt,
+    })).toString('base64url');
+    return sign(null, Buffer.from(header + '.' + claims), fx.pair.privateKey).toString('base64url');
+  };
+  const oldCheckpoint = { ...fx.oldOne, signature: makeJws(fx.oldOne) };
+  const newCheckpoint = { ...fx.newTwo, signature: makeJws(fx.newTwo) };
+  assert.equal(verify(fx, oldCheckpoint, newCheckpoint, [fx.leaves[1].toString('hex')]).verified, true);
 });

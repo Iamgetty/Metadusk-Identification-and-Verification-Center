@@ -67,9 +67,17 @@ export function verifyPortableAuditMerkleInclusion({
       checkpoint.rootHash,
       checkpoint.issuedAt,
     ]);
+    const checkpointHeader = Buffer.from(JSON.stringify({
+      alg: 'EdDSA', typ: 'JWT', kid: checkpoint.keyId,
+    })).toString('base64url');
+    const checkpointClaims = Buffer.from(JSON.stringify({
+      version: checkpoint.version, keyId: checkpoint.keyId, tenantId: checkpoint.tenantId,
+      treeSize: checkpoint.treeSize, rootHash: checkpoint.rootHash, issuedAt: checkpoint.issuedAt,
+    })).toString('base64url');
     const checkpointSignature = Buffer.from(checkpoint.signature, 'base64url');
     if (checkpointSignature.length !== 64 ||
-        !verifySignature(null, Buffer.from(checkpointPayload, 'utf8'), publicKey, checkpointSignature)) {
+        (!verifySignature(null, Buffer.from(checkpointPayload, 'utf8'), publicKey, checkpointSignature) &&
+         !verifySignature(null, Buffer.from(checkpointHeader + '.' + checkpointClaims, 'utf8'), publicKey, checkpointSignature))) {
       return invalid();
     }
 

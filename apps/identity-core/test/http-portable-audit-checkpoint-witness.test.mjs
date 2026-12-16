@@ -20,7 +20,7 @@ test('uses bounded HTTPS tenant-scoped calls and verifies witness readiness guar
  }});
  assert.equal(await adapter.healthCheck({tenantId:'tenant-a'}),true);
  assert.equal(await adapter.read({tenantId:'tenant-a'}),null);
- const result=await adapter.advance({tenantId:'tenant-a',expectedTreeSize:0,expectedRootHash:null,checkpoint:{treeSize:1}});
+ const result=await adapter.advance({tenantId:'tenant-a',expectedTreeSize:0,expectedRootHash:null,checkpoint:{treeSize:1},consistencyPath:[]});
  assert.equal(result.advanced,true);
  assert.equal(calls.length,3);
  assert.equal(calls[0].options.redirect,'error');

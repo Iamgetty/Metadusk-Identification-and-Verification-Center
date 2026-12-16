@@ -1,0 +1,150 @@
+name: DII State Authority encrypted backup export
+
+on:
+  workflow_dispatch:
+    inputs:
+      approval:
+        description: Type RUN-DII-BACKUP-EXPORT to authorize this backup run
+        required: true
+        type: string
+      namespace_id:
+        description: Dedicated DII State Authority Durable Object namespace ID
+        required: true
+        type: string
+      backup_prefix:
+        description: Optional S3 prefix (no leading slash)
+        required: false
+        default: dii-state-authority
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: dii-state-authority-backup-export
+  cancel-in-progress: false
+
+jobs:
+  export-and-verify:
+    if: ${{ inputs.approval == 'RUN-DII-BACKUP-EXPORT' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      CF_ACCOUNT_ID: ${{ vars.DII_CLOUDFLARE_ACCOUNT_ID }}
+      CF_API_TOKEN: ${{ secrets.DII_CLOUDFLARE_BACKUP_API_TOKEN }}
+      DII_BACKUP_BUCKET: ${{ vars.DII_BACKUP_BUCKET }}
+      DII_BACKUP_KMS_KEY_ARN: ${{ vars.DII_BACKUP_KMS_KEY_ARN }}
+      DII_BACKUP_ROLE_ARN: ${{ vars.DII_BACKUP_ROLE_ARN }}
+      DII_NAMESPACE_ID: ${{ inputs.namespace_id }}
+      DII_BACKUP_PREFIX: ${{ inputs.backup_prefix }}
+    steps:
+      - name: Validate dedicated DII backup configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in CF_ACCOUNT_ID CF_API_TOKEN DII_BACKUP_BUCKET DII_BACKUP_KMS_KEY_ARN DII_BACKUP_ROLE_ARN DII_NAMESPACE_ID; do
+            if [[ -z "${!name:-}" ]]; then echo "::error::Missing required DII backup configuration: $name"; exit 1; fi
+          done
+          [[ "$DII_NAMESPACE_ID" =~ ^[a-f0-9]{32}$ ]] || { echo "::error::Invalid namespace ID"; exit 1; }
+          [[ "$DII_BACKUP_BUCKET" =~ ^[a-z0-9.-]{3,63}$ ]] || { echo "::error::Invalid S3 bucket name"; exit 1; }
+          [[ "$DII_BACKUP_KMS_KEY_ARN" == arn:aws:kms:*:key/* ]] || { echo "::error::Expected a KMS key ARN"; exit 1; }
+          [[ "$DII_BACKUP_ROLE_ARN" == arn:aws:iam::*:role/* ]] || { echo "::error::Expected an AWS role ARN"; exit 1; }
+          [[ "$DII_BACKUP_PREFIX" != /* && "$DII_BACKUP_PREFIX" != *..* ]] || { echo "::error::Invalid backup prefix"; exit 1; }
+
+      - name: Configure AWS credentials through GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@7474bc4690e29a8392af63c5b98e7449536d5c3a # v4.3.1
+        with:
+          role-to-assume: ${{ env.DII_BACKUP_ROLE_ARN }}
+          aws-region: eu-north-1
+          role-session-name: dii-state-backup-${{ github.run_id }}
+
+      - name: Verify immutable DII backup bucket controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws s3api get-bucket-versioning --bucket "$DII_BACKUP_BUCKET" > /tmp/dii-bucket-versioning.json
+          jq -e '.Status == "Enabled"' /tmp/dii-bucket-versioning.json >/dev/null
+          aws s3api get-object-lock-configuration --bucket "$DII_BACKUP_BUCKET" > /tmp/dii-object-lock.json
+          jq -e '.ObjectLockConfiguration.ObjectLockEnabled == "Enabled" and
+            .ObjectLockConfiguration.Rule.DefaultRetention.Mode == "COMPLIANCE" and
+            (.ObjectLockConfiguration.Rule.DefaultRetention.Days // 0) > 0' \
+            /tmp/dii-object-lock.json >/dev/null
+
+      - name: Enumerate, export, verify and archive every stored Durable Object
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq unzip
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          export_root="$work/export"
+          mkdir -p "$export_root"
+          run_stamp="$(date -u +%Y%m%dT%H%M%SZ)"
+          destination="$DII_BACKUP_PREFIX/$run_stamp/run-${GITHUB_RUN_ID}"
+          cursor=""
+          count=0
+          manifest="$work/manifest.jsonl"
+          : > "$manifest"
+
+          while :; do
+            url="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/durable_objects/namespaces/$DII_NAMESPACE_ID/objects?limit=1000"
+            if [[ -n "$cursor" ]]; then url+="&cursor=$(python3 -c 'import urllib.parse,sys; print(urllib.parse.quote(sys.argv[1], safe=""))' "$cursor")"; fi
+            page="$work/page.json"
+            curl --silent --show-error --fail-with-body --retry 3 --retry-all-errors \
+              -H "Authorization: Bearer $CF_API_TOKEN" "$url" -o "$page"
+            jq -e '.success == true and (.result | type == "array")' "$page" >/dev/null
+            while IFS=$'\t' read -r object_id has_data; do
+              [[ "$has_data" == "true" ]] || continue
+              [[ "$object_id" =~ ^[a-f0-9]{64}$ ]] || { echo "::error::Unexpected Durable Object identifier"; exit 1; }
+              archive="$export_root/$object_id.zip"
+              export_url="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/workers/durable_objects/namespaces/$DII_NAMESPACE_ID/export?durable_object_id=$object_id"
+              curl --silent --show-error --fail-with-body --retry 3 --retry-all-errors \
+                -H "Authorization: Bearer $CF_API_TOKEN" "$export_url" -o "$archive"
+              unzip -tq "$archive" >/dev/null
+              entries="$(unzip -Z1 "$archive")"
+              if grep -qx 'INCOMPLETE.txt' <<<"$entries"; then
+                echo "::error::Cloudflare returned an incomplete export for a Durable Object"
+                exit 1
+              fi
+              grep -qx 'main.sqlite' <<<"$entries" || { echo "::error::Export missing main.sqlite"; exit 1; }
+              grep -qx 'BOOKMARK.txt' <<<"$entries" || { echo "::error::Export missing recovery bookmark"; exit 1; }
+              bookmark="$(unzip -p "$archive" BOOKMARK.txt | tr -d '\r\n')"
+              [[ "$bookmark" =~ ^[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{8}-[0-9a-f]{32}$ ]] || { echo "::error::Invalid recovery bookmark"; exit 1; }
+              digest="$(sha256sum "$archive" | awk '{print $1}')"
+              object_key="$destination/objects/$object_id.zip"
+              aws s3 cp "$archive" "s3://$DII_BACKUP_BUCKET/$object_key" \
+                --sse aws:kms --sse-kms-key-id "$DII_BACKUP_KMS_KEY_ARN" --only-show-errors
+              object_kms="$(aws s3api head-object --bucket "$DII_BACKUP_BUCKET" --key "$object_key" --query 'SSEKMSKeyId' --output text)"
+              [[ "$object_kms" == "$DII_BACKUP_KMS_KEY_ARN" ]] || { echo "::error::Object archive encryption verification failed"; exit 1; }
+              object_lock="$(aws s3api head-object --bucket "$DII_BACKUP_BUCKET" --key "$object_key")"
+              jq -e '.ObjectLockMode == "COMPLIANCE" and (.ObjectLockRetainUntilDate | type == "string")' <<<"$object_lock" >/dev/null
+              printf '{"objectId":"%s","sha256":"%s","bookmark":"%s","key":"%s/objects/%s.zip"}\n' \
+                "$object_id" "$digest" "$bookmark" "$destination" "$object_id" >> "$manifest"
+              count=$((count + 1))
+            done < <(jq -r '.result[] | [.id, (.hasStoredData // false)] | @tsv' "$page")
+
+            cursor="$(jq -r '.result_info.cursor // empty' "$page")"
+            [[ -n "$cursor" ]] || break
+          done
+
+          [[ "$count" -gt 0 ]] || { echo "::error::No stored DII Durable Objects were exported; refusing to declare a backup"; exit 1; }
+          jq -s --arg createdAt "$run_stamp" --arg namespaceId "$DII_NAMESPACE_ID" \
+            --arg workflowRun "$GITHUB_RUN_ID" --argjson objectCount "$count" \
+            '{formatVersion:1,createdAt:$createdAt,namespaceId:$namespaceId,workflowRun:$workflowRun,objectCount:$objectCount,objects:.}' \
+            "$manifest" > "$work/manifest.json"
+          aws s3 cp "$work/manifest.json" "s3://$DII_BACKUP_BUCKET/$destination/manifest.json" \
+            --sse aws:kms --sse-kms-key-id "$DII_BACKUP_KMS_KEY_ARN" --only-show-errors
+          manifest_kms="$(aws s3api head-object --bucket "$DII_BACKUP_BUCKET" --key "$destination/manifest.json" --query 'SSEKMSKeyId' --output text)"
+          [[ "$manifest_kms" == "$DII_BACKUP_KMS_KEY_ARN" ]] || { echo "::error::Manifest encryption verification failed"; exit 1; }
+          manifest_lock="$(aws s3api head-object --bucket "$DII_BACKUP_BUCKET" --key "$destination/manifest.json")"
+          jq -e '.ObjectLockMode == "COMPLIANCE" and (.ObjectLockRetainUntilDate | type == "string")' <<<"$manifest_lock" >/dev/null
+          echo "Verified and archived $count stored DII Durable Object databases."
+          echo "Backup location: s3://$DII_BACKUP_BUCKET/$destination/"
+
+  approval-not-supplied:
+    if: ${{ inputs.approval != 'RUN-DII-BACKUP-EXPORT' }}
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "::error::Backup export requires the exact RUN-DII-BACKUP-EXPORT approval input." && exit 1

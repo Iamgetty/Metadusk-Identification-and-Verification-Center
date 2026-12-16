@@ -1,0 +1,70 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+const root = resolve(import.meta.dirname, '..');
+const worker = await readFile(resolve(root, 'cloudflare/dii-state-authority-worker.mjs'), 'utf8');
+const config = await readFile(resolve(root, 'wrangler.dii-state-authority.toml'), 'utf8');
+
+test('DII state authority uses a SQLite-backed tenant-partitioned Durable Object', () => {
+  assert.match(worker, /import \{ DurableObject \} from 'cloudflare:workers'/);
+  assert.match(worker, /CREATE TABLE IF NOT EXISTS tenant_metadata/);
+  assert.match(worker, /CREATE TABLE IF NOT EXISTS state_records/);
+  assert.match(worker, /CREATE TABLE IF NOT EXISTS audit_events/);
+  assert.match(worker, /TENANT_STATE\.idFromName\(tenantId\)/);
+  assert.match(worker, /TENANT_ISOLATION_VIOLATION/);
+  assert.match(config, /new_sqlite_classes = \["DiiTenantState"\]/);
+  assert.match(config, /name = "metadusk-dii-state-authority"/);
+  assert.match(config, /binding = "DII_SIGNER"/);
+  assert.match(config, /workers_dev = false/);
+});
+
+test('state authority endpoint requires bearer authentication and bounded JSON input', () => {
+  assert.match(worker, /DII_STATE_AUTHORITY_TOKEN/);
+  assert.match(worker, /constantTimeEqual/);
+  assert.match(worker, /524288/);
+  assert.match(worker, /'cache-control': 'no-store'/);
+});
+
+test('production readiness remains closed until audit signing and independent witness qualify', () => {
+  assert.match(worker, /status: 'degraded'/);
+  assert.match(worker, /signer-and-witness-runtime-not-configured-or-qualified/);
+  assert.match(worker, /backup-and-restore-not-qualified/);
+  assert.match(worker, /DII_SIGNER_SHARED_SECRET/);
+  assert.match(worker, /DII_AUDIT_WITNESS_URL/);
+  assert.match(worker, /DII_AUDIT_WITNESS_TOKEN/);
+  assert.match(worker, /proof_signature TEXT NOT NULL/);
+  assert.match(worker, /subjectHash: typeof subject === 'string' \? await digest\(subject\) : null/);
+  assert.match(worker, /prepared\.subjectHash/);
+  assert.match(worker, /createPortableAuditMerkleIndex/);
+  assert.match(worker, /CREATE TABLE IF NOT EXISTS audit_merkle_nodes/);
+  assert.match(worker, /CREATE TABLE IF NOT EXISTS audit_merkle_state/);
+  assert.match(worker, /async _syncAuditMerkle/);
+  assert.match(worker, /index\.consistencyPath/);
+  assert.match(worker, /index\.inclusionPath/);
+  assert.match(worker, /async _verifyAuditHistory/);
+  assert.match(worker, /const AUDITED_OPERATIONS = new Set/);
+  assert.match(worker, /for \(const receiptId of receiptIds\)/);
+  assert.match(worker, /await this\._verifyAuditHistory\(\{ tenantId: input\.tenantId, receiptId \}\)/);
+  assert.match(worker, /await this\._callWitness\('advance'/);
+  assert.match(worker, /typeof input\.tenantId !== 'string' \|\| !TENANT\.test\(input\.tenantId\)/);
+  assert.match(config, /workers_dev = false/);
+  assert.match(config, /\[observability\.logs\][\s\S]*enabled = true/);
+  assert.match(worker, /dii_state_authority_failure/);
+  assert.doesNotMatch(worker, /state\.verifyAuditReceipt\(tenantId, receiptId\)/);
+  assert.doesNotMatch(worker, /status: 'ready'/);
+  assert.doesNotMatch(worker, /AUDIT_TREE_CAPACITY_EXCEEDED/);
+});
+
+test('credential challenge and lifecycle paths use durable SQLite state', () => {
+  for (const operation of [
+    'registerCredential', 'getCredentialStatus', 'createHolderChallenge',
+    'consumeHolderChallenge', 'revokeCredential', 'recoverCredential',
+    'rotateHolderKey', 'revokeAllSessions', 'createOAuthState',
+    'consumeOAuthState', 'createAuthorizationCode', 'redeemAuthorizationCode',
+    'recordIssuedToken', 'isTokenRevoked', 'revokeToken', 'createOidcSession',
+    'getOidcSession', 'deleteOidcSession',
+  ]) assert.ok(worker.includes(`case '${operation}'`), operation);
+  assert.match(worker, /transactionSync/);
+});

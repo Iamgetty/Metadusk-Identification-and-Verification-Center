@@ -26,6 +26,12 @@ function fixture(overrides = {}) {
     return { version: 1, keyId, tenantId: proofTenantId, receiptId, digest, issuedAt,
       signature: sign(null, Buffer.from(payload, 'utf8'), auditKeyPair.privateKey).toString('base64url') };
   };
+  const makeAuditProofJws = ({ tenantId: proofTenantId, receiptId, digest, keyId = 'dii-audit-test-key', issuedAt = now / 1000 }) => {
+    const proof = { version: 1, keyId, tenantId: proofTenantId, receiptId, digest, issuedAt };
+    const header = Buffer.from(JSON.stringify({ alg: 'EdDSA', typ: 'JWT', kid: keyId })).toString('base64url');
+    const claims = Buffer.from(JSON.stringify(proof)).toString('base64url');
+    return { ...proof, signature: sign(null, Buffer.from(header + '.' + claims, 'utf8'), auditKeyPair.privateKey).toString('base64url') };
+  };
   const makeAuditInclusionProof = ({ tenantId: proofTenantId, receiptId, digest }) => {
     const leaf = {
       version: 1, tenantId: proofTenantId, receiptId, sequence: 1,
@@ -84,7 +90,9 @@ function fixture(overrides = {}) {
         tenantId: requestedTenant, receiptId, digest,
       });
       return {
-        proof: makeAuditProof({ tenantId: requestedTenant, receiptId, digest }),
+        proof: overrides.auditProofMode === 'jws'
+          ? makeAuditProofJws({ tenantId: requestedTenant, receiptId, digest })
+          : makeAuditProof({ tenantId: requestedTenant, receiptId, digest }),
         inclusionProof,
         checkpoint: inclusionProof.checkpoint,
         consistencyPath: [],
@@ -191,7 +199,7 @@ function fixture(overrides = {}) {
     rpId: 'example.test',
     clock: () => now,
   });
-  return { service, authority, state, holderPublicJwk, proofingVerifier, holderProofVerifier, makeAuditProof };
+  return { service, authority, state, holderPublicJwk, proofingVerifier, holderProofVerifier, makeAuditProof, makeAuditProofJws };
 }
 
 async function issued(fx) {
@@ -703,4 +711,13 @@ test('portable credential service delegates checkpoint advancement to the indepe
   assert.equal(result.appendOnlyVerified, true);
   assert.equal(observed.length, 1);
   assert.equal(observed[0].checkpoint, checkpoint);
+});
+
+test('verifies audit receipt signatures issued through the dedicated DII signer JWS endpoint', async () => {
+  const fx = fixture({ auditProofMode: 'jws' });
+  const result = await fx.service.verifyAuditHistory({ tenantId, receiptId: 'receipt-jws-signed' });
+  assert.equal(result.verified, true);
+  assert.equal(result.signatureVerified, true);
+  assert.equal(result.inclusionVerified, true);
+  assert.equal(result.tenantBound, true);
 });

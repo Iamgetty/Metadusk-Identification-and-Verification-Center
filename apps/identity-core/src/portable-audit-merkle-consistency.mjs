@@ -28,10 +28,19 @@ function verifyCheckpoint(checkpoint, publicKey, { expectedKeyId, tenantId, nowS
     checkpoint.version, checkpoint.keyId, checkpoint.tenantId,
     checkpoint.treeSize, checkpoint.rootHash, checkpoint.issuedAt,
   ]);
+  const header = Buffer.from(JSON.stringify({
+    alg: 'EdDSA', typ: 'JWT', kid: checkpoint.keyId,
+  })).toString('base64url');
+  const claims = Buffer.from(JSON.stringify({
+    version: checkpoint.version, keyId: checkpoint.keyId, tenantId: checkpoint.tenantId,
+    treeSize: checkpoint.treeSize, rootHash: checkpoint.rootHash, issuedAt: checkpoint.issuedAt,
+  })).toString('base64url');
   const signature = Buffer.from(checkpoint.signature, 'base64url');
   try {
-    return signature.length === 64 &&
-      verifySignature(null, Buffer.from(payload, 'utf8'), publicKey, signature);
+    return signature.length === 64 && (
+      verifySignature(null, Buffer.from(payload, 'utf8'), publicKey, signature) ||
+      verifySignature(null, Buffer.from(header + '.' + claims, 'utf8'), publicKey, signature)
+    );
   } catch {
     return false;
   } finally {

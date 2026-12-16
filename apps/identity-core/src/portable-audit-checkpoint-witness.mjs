@@ -69,7 +69,7 @@ export function createPortableAuditCheckpointWitness({ witness, trustedKeys, clo
 
     const result = await witness.advance({
       tenantId, expectedTreeSize: existing?.treeSize ?? 0,
-      expectedRootHash: existing?.rootHash ?? null, checkpoint,
+      expectedRootHash: existing?.rootHash ?? null, checkpoint, consistencyPath,
     });
     if (!result || result.advanced !== true ||
         result.treeSize !== checkpoint.treeSize || result.rootHash !== checkpoint.rootHash) {
