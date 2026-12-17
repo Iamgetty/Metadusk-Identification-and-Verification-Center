@@ -839,4 +839,4 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - The older ADR's “Approved for implementation” status is therefore stale and must not be treated as current authorization. Its Worker source and Wrangler configuration remain in the repository but are not approved standalone dependencies or conformance evidence; do not connect, deploy, reactivate or wire them into the six-profile matrix.
 - Updated the registration authority readiness audit and runner inventory on PR #278 to make this precedence explicit. No runtime, state, endpoint, infrastructure, AWS/Cloudflare, IAM, secret, MTS, TradeMate or deployment change was made.
 - `standalone:first-party` remains unqualified. No fourth authority is selected. If full parity cannot be achieved inside the controlling boundary, return the contradiction for an explicit owner decision rather than implementing the superseded ADR.
-
+- Also marked `docs/architecture/ADR-DII-METADUSK-OPERATED-STATE-AUTHORITY.md` as superseded at its status header while preserving its historical proposal text; the later PR #272 decision is now explicit at the source document, not only in the audit.
