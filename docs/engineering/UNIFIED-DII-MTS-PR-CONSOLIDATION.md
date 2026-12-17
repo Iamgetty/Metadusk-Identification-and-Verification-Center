@@ -1048,3 +1048,11 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - Added a candidate shared canonicalization note in the DII design branch and cross-referenced it from DII registration applicability and MAS enrollment-intent design. It proposes deterministic field-ID/length-prefixed UTF-8 framing, but deliberately leaves email/display-name normalization, identifier syntax, MAC algorithm and key lifecycle unresolved. A shared golden-vector matrix is specified; no vectors are declared normative yet.
 - No runtime code, tests, API contract, endpoints, schemas, migrations, persistence adapters, database product, key-management system, IAM, secrets, cloud resources, MTS, TradeMate or deployments changed.
 - No PR merged. Standing merge approval does not waive independent security review, exact-head required checks, branch protection or architecture gates.
+
+
+### 2026-12-17 — canonicalization branch validation update
+
+- DII #278 head before this ledger correction: 06365dfc10b195f041bd164fea16c3ea9754f513. GitHub recheck reports mergeable=true; branch compare is 78 ahead / 0 behind main. Five exact-head PR workflows are now queued/in progress (Verification Platform CI, DII provider/VPC qualification, signer Worker validation, staging runtime smoke and image-publisher qualification). No exact-head push workflows were returned. Do not merge until all required workflows finish and independent review is obtained.
+- MAS #13 head: 7661ded93f958798848e1a24003a75ac91fe9e95. Exact-head MAS core verification passed for both pull_request run 50159445996 and push run 50159436758. PR remains draft, with no reviews or inline threads.
+- The shared canonicalization proposal is explicitly non-normative: framing is a candidate; field normalization, identifier syntax, MAC algorithm and key lifecycle remain open. No canonical byte or MAC golden vectors have been frozen.
+- The earlier entry's PR #278 mergeable=false and no-run observations are superseded by this recheck: mergeable is now true and five exact-head PR workflows have started. Owner approval remains on an earlier head and is not independent review.
