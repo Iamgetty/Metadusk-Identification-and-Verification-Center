@@ -63,3 +63,31 @@ test("DII rejects an invalid registration MAC response", async () => {
   };
   await assert.rejects(deriveRegistrationAuthorityValues({ input, provider }), error => error.code === "DII_REGISTRATION_MAC_INVALID");
 });
+
+test("DII can recompute an exact retry under the historical registration key version", async () => {
+  const { deriveRegistrationRequestMacV02 } = await import("../src/registration-authority-v02.mjs");
+  const provider = {
+    async generate({ purpose, version, message }) {
+      assert.equal(purpose, "registration");
+      assert.equal(version, "reg-v1");
+      assert.ok(Buffer.from(message).includes(Buffer.from("alice@example.com")));
+      return { version, mac: "d".repeat(64) };
+    }
+  };
+  const result = await deriveRegistrationRequestMacV02({ input, provider, version: "reg-v1" });
+  assert.equal(result.version, "reg-v1");
+  assert.equal(result.mac, "d".repeat(64));
+});
+
+test("DII fails closed when a historical registration key version is unavailable", async () => {
+  const { deriveRegistrationRequestMacV02 } = await import("../src/registration-authority-v02.mjs");
+  const result = await assert.rejects(
+    deriveRegistrationRequestMacV02({
+      input,
+      provider: { async generate() { throw new Error("key unavailable"); } },
+      version: "retired-reg-v0"
+    }),
+    error => error.code === "DII_REGISTRATION_MAC_UNAVAILABLE"
+  );
+  assert.equal(result, undefined);
+});
