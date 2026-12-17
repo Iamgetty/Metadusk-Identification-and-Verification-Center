@@ -215,3 +215,37 @@ A direct read of the current Identity Core migration set confirms that the first
 
 Therefore the new Metadusk state service requires a new tenant-aware schema and migration lineage. Do not copy the legacy first-party schema unchanged. The new service must not store password verifiers, passkeys, MFA factors/secrets, authentication sessions, refresh tokens, token-signing private keys or raw proofing evidence. A separately reviewed migration/data-flow plan is required to move the legacy DII account-security/session responsibilities to MAS; no migration or data movement is authorized by this audit.
 
+
+
+## 14. Reconciliation with the later owner-approved state-authority direction and registration applicability — 2026-12-17
+
+This addendum is later than sections 8–9 and controls where they conflict.
+
+### State-authority decision precedence
+
+Sections 8–9 accurately recorded the earlier audit's reading of merged PR #272, which prohibited a fourth mandatory state authority. The owner subsequently approved in principle a separately operated Metadusk durable identity-state service for **standalone + first-party only**, recorded in `ADR-DII-FIRST-PARTY-DURABLE-IDENTITY-AUTHORITY.md` on this branch.
+
+That later scoped decision supersedes the earlier no-fourth-authority constraint only for standalone + first-party. Therefore the statements in sections 8–9 that no external state authority is approved for standalone + first-party are historical and no longer current. The following remain controlling:
+
+- DII Identity Core remains database-free and calls the separately operated service through a narrow authenticated API.
+- The state service is a durable transactional state authority, not a second customer-facing IdP; DII retains identity policy and lifecycle authority.
+- No database product, account, region, topology, endpoint, schema, IAM, secret, infrastructure or deployment has been selected or authorized.
+- The historical Cloudflare Durable Object/SQLite plus AWS DynamoDB/S3 witness proposal remains superseded and disconnected.
+- The approval does not extend to MIS + first-party. That profile remains unresolved and unqualified.
+- Customer-owned DB and delegated-provider modes retain their separate ownership. MIS remains storage-only. MTS remains transient and zero-database.
+
+### DII–MAS registration applicability
+
+The new companion document `DII-MAS-REGISTRATION-APPLICABILITY-AND-V0.2-DESIGN.md` records the six-profile applicability analysis and the proposed recovery questions. The v0.1 MAS-to-DII person-registration request is not a universal registrar for every storage/authority profile.
+
+In particular, delegated customer identity remains customer-authoritative for registration, password verification, account lifecycle and sessions. MAS must not create a competing password authority or a DII shadow identity. Applying MAS's current password-enrollment orchestration to delegated identities requires a separate explicit, versioned customer-authorized contract; no such contract is established here.
+
+For customer-owned DB + first-party, the optional customer-controlled identity adapter would need a credential-free DII registrar with the v0.1 atomic request-reference semantics. The inspected legacy password-bearing route is not that registrar. For MIS + first-party, the state authority remains unresolved; MIS cannot substitute for it.
+
+### MAS orchestration gap clarified
+
+The current MAS `IdentityRegistrationService` calls DII before it looks up or creates the MAS credential record. The inspected code does not first persist a durable enrollment intent binding the tenant/client/reference, canonical identity request and password-enrollment attempt. The MAS credential repository remains an interface without an approved durable production adapter, and the injected audit sink is not proven to be an atomic outbox.
+
+Thus the current implementation does not prove recovery of a changed-password retry after DII success but before credential persistence, nor tenant-scoped concurrent single-winner credential creation and durable audit completion across instances. The proposed v0.2 design must resolve those gaps without assuming a distributed transaction or inventing a DII pending/activation endpoint.
+
+No endpoint, status, adapter, persistence implementation, migration, runner, database product, infrastructure, secret, IAM, MTS or TradeMate resource was changed by this addendum.
