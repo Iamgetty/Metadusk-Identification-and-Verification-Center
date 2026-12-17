@@ -116,6 +116,13 @@ The sequence requires MAS to resolve the principal through DII first, bind tenan
 
 MAS PR #6 now includes `api/contracts/mas-authentication/v0.1/session-refresh-messages.schema.json` and its README. The draft covers session persistence after completed authentication and DII authorization, refresh-token rotation, session revocation and refresh-family revocation. It requires digest-only refresh-token persistence, atomic consume-and-successor creation, replay detection, and durable cross-instance revocation. It does not define access-token issuance, issuer/JWKS, public routes, transport, or idempotent recovery after a committed rotation with a lost response. The contract is not approved for production use and must not be treated as an operational API.
 
+
+### MAS password-factor orchestration implementation note
+
+MAS PR #6 now contains an initial, unit-tested internal orchestration service at `packages/authentication/src/password-authentication-service.mjs`. It calls the DII subject-resolution port before credential lookup, binds the tenant/client/subject context, verifies the password factor, applies injected abuse/risk decisions, and requests a context-bound step-up challenge when required. Denial responses omit subject/challenge references to reduce account enumeration.
+
+This is an internal service module only. It has no HTTP/RPC endpoint, no production DII client/transport, no durable credential adapter, no distributed abuse-control implementation, no completed MFA verifier, no DII authorization call, no session creation and no token issuance. DII integration remains blocked until the versioned service-authentication/transport and authorization-decision integrity model is approved and implemented.
+
 ### Phase B — implement MAS runtime
 
 MAS must provide, behind its own trust boundary:
