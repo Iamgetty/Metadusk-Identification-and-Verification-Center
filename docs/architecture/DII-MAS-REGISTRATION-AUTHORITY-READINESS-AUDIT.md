@@ -97,3 +97,19 @@ The repository still contains `apps/identity-core/cloudflare/dii-state-authority
 
 This reconciliation does not change the six-profile product requirement. It confirms that `standalone:first-party` remains blocked until a design satisfies the full identity capability contract without violating the later no-fourth-authority boundary. If those constraints cannot be reconciled, the conflict must return to the owner for an explicit decision; implementation must not choose a side silently.
 
+## 9. Source-level qualification of the no-database first-party portable runtime
+
+A follow-up source audit of `main` confirms that the existing portable implementation is not a self-contained, stateless first-party identity authority:
+
+- `apps/identity-core/adapters/portable-identity-runtime.mjs` composes `createHttpPortableIdentityCredentialAuthority()` and `createHttpPortableAuditCheckpointWitness()` as two separately configured HTTPS services. Startup requires both health checks to pass; the credential authority and audit witness have distinct endpoint/token configuration, and the runtime health check continues to require both.
+- `apps/identity-core/src/portable-identity-credential-authority-contract.mjs` defines 30 required operations and production guarantees including durable state, atomic credential lifecycle, immediate revocation, cross-instance consistency, holder recovery, audit receipts/history, privacy export/deletion and atomic OAuth single-use. This is a stateful identity authority, not merely a proof verifier.
+- `apps/identity-core/src/portable-audit-checkpoint-witness.mjs` requires an independently durable witness with `read()` and `advance()` and verifies rollback-resistant monotonic checkpoints through atomic compare-and-set. `apps/identity-core/adapters/http-portable-audit-checkpoint-witness.mjs` implements that as a separate remote service with its own HTTPS endpoint and secret.
+- `apps/identity-core/src/portable-identity-credential-service.mjs` also requires a managed signing-key store, an approved external proofing verifier and a WebAuthn/passkey holder-proof verifier. Those are additional service/security dependencies; do not conflate them with the two durable state authorities or imply they have been selected or production-qualified.
+- `apps/identity-core/test/portable-identity-runtime.test.mjs` proves composition and fail-closed readiness against synthetic HTTP fixtures. It does not prove a real provider's durability, isolation, atomicity, operational independence or production security.
+
+**Qualification result:** the portable runtime is an implementation prototype for a first-party no-connected-database design, but its required two durable remote state authorities have not been reconciled with the controlling no-fourth-mandatory-authority decision in merged PR #272. The source code and synthetic tests cannot override that architecture decision. The runtime must remain disconnected and must not be counted as standalone first-party conformance evidence.
+
+**Next decision boundary:** before any wiring, an explicit architecture reconciliation must identify whether the identity authority and independently operated audit witness are permitted under the no-fourth-authority rule, whether their independence is a security invariant that cannot be collapsed, who owns each service and its data, and how the design meets the full parity contract. If the approved constraints cannot accommodate both state authorities, return the conflict for owner decision; do not merge them into one service, weaken rollback protection, replace either with process memory, or create a hidden persistence layer as an implementation shortcut.
+
+This source audit changes no runtime behavior and does not select a provider, signing-key product, endpoint, region, key custody model or production topology.
+
