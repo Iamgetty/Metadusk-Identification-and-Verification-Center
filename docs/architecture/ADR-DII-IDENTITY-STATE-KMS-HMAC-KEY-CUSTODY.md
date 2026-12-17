@@ -1,8 +1,9 @@
 # ADR — DII identity-state keyed digest and identifier fingerprint custody
 
-- **Status:** Proposed; not approved or implemented.
+- **Status:** Owner-approved cryptographic direction; AWS resources and runtime activation not approved by this ADR alone.
+- **Approval date:** 2026-12-18.
 - **Scope:** Standalone + first-party DII state service only.
-- **Decision required:** Owner approval of AWS KMS HMAC keys and the key-custody boundary.
+- **Decision:** AWS KMS HMAC_256 keys with state-authority-only MAC operations.
 
 ## Context
 
@@ -14,7 +15,7 @@ Use AWS KMS HMAC keys, with key material non-exportable and all MAC generation p
 
 - Request binding key: KMS key spec HMAC_256, algorithm HMAC_SHA_256, alias family alias/metadusk/dii/identity-state/request-mac-vN.
 - Identifier fingerprint key: separate KMS key spec HMAC_256, algorithm HMAC_SHA_256, alias family alias/metadusk/dii/identity-state/identifier-fingerprint-vN.
-- The state-authority Lambda receives only kms:GenerateMac permission for the exact active key ARNs. No DII Identity Core, MAS runtime or customer receives key material or direct KMS permissions.
+- The state-authority Lambda receives only `kms:GenerateMac` and `kms:VerifyMac` permissions for exact approved key ARNs. No DII Identity Core, MAS runtime or customer receives key material or direct KMS permissions.
 - The state API accepts canonicalized, credential-free identity attributes and identifier values, computes HMACs internally, and stores only the MAC outputs and key-version labels.
 - Identifier MAC input is domain-separated by identifier type and protocol version. Request MAC input is domain-separated and binds tenant, client, registration reference, profile schema version and canonical request bytes.
 - The canonicalization contract must be finalized first. The state service must not introduce a second email/display-name normalizer.
@@ -44,4 +45,4 @@ No automatic KMS key deletion, rotation or alias retargeting is permitted.
 
 ## Non-decisions
 
-This ADR does not approve a KMS key, alias, key policy, IAM change, API contract change, schema migration, key creation or production deployment. It does not select MAS persistence. Independent security review remains mandatory.
+The owner approved the KMS HMAC_256 design and state-authority custody boundary on 2026-12-18. This does not approve creation of a live KMS key or alias, key policy/IAM deployment, API activation, schema migration, production data re-fingerprinting or production deployment. Those remain separately gated. The branch now contains a KMS MAC provider and fake-client unit tests; handler integration remains blocked on normative canonicalization and fingerprint framing. It does not select MAS persistence. Independent security review remains mandatory.
