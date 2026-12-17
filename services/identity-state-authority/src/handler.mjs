@@ -167,8 +167,6 @@ export function validateRegistration(input) {
   }
   const profileAttributes = validateIdentityAttributes(input.profileAttributes);
   const identifierFingerprints = validateIdentifierFingerprints(input.identifierFingerprints);
-  return { type: item.type, keyVersion: item.keyVersion, fingerprint: item.fingerprint };
-  });
   return {
     tenantId: input.tenantId,
     clientId: input.clientId,
