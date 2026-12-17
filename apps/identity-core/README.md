@@ -2,6 +2,10 @@
 
 First-party identity authority for Metadusk products and approved external applications.
 
+## DII and MAS authority boundary
+
+DII is the logical identity authority: identity records/lifecycle, proofing and verification decisions, organization relationships and authorization policy. Metadusk Authentication System (MAS) is the separate authentication authority for password verifiers, passkeys, MFA factors, authentication challenges, sessions, refresh tokens, token issuance/signing/validation/revocation and JWKS. Integration must use the versioned DII–MAS contract. Existing DII session/account-security routes and PostgreSQL staging material are legacy/current implementation assets; they do not change the target ownership boundary or authorize duplicate MAS credential/session storage. Do not route MAS enrollment through the legacy password-bearing DII registration route.
+
 ## Organisation security and session administration
 
 The organisation permission catalogue includes these security capabilities:
