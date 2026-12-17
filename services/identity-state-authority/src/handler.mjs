@@ -582,6 +582,7 @@ async function createOrganizationRelationship(input, principalArn) {
           ["identity_id", identityId], ["organization_ref", organizationRef]
         ], transactionId
       );
+      if (existing.length !== 1) throw httpError(409, "ORGANIZATION_RELATIONSHIP_CONFLICT");
       const row = existing[0];
       if (!row || row[0] !== relationshipId || row[1] !== identityId ||
           row[2] !== organizationRef ||
@@ -707,6 +708,7 @@ async function recordProofingDecision(input, principalArn) {
           ["provider_ref", providerRef], ["decision_ref", decisionRef]
         ], transactionId
       );
+      if (existing.length !== 1) throw httpError(409, "PROOFING_DECISION_CONFLICT");
       const row = existing[0];
       if (!row || row[0] !== decisionRefId || row[1] !== identityId || row[2] !== providerRef ||
           row[3] !== decisionRef || row[4] !== outcome || row[5] !== assuranceLevel ||
