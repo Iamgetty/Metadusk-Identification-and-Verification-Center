@@ -22,6 +22,7 @@ function validateKeyring(keyring) {
   }
 
   const normalized = {};
+  const assignedKeyArns = new Set();
   for (const purpose of PURPOSES) {
     const entry = keyring[purpose];
     if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
@@ -36,6 +37,8 @@ function validateKeyring(keyring) {
       if (!VERSION.test(version) || typeof keyArn !== "string" || !KEY_ARN.test(keyArn)) {
         throw configurationError();
       }
+      if (assignedKeyArns.has(keyArn)) throw configurationError();
+      assignedKeyArns.add(keyArn);
       versions[version] = keyArn;
     }
     if (!Object.hasOwn(versions, entry.activeVersion)) throw configurationError();
