@@ -32,6 +32,22 @@ export const MIGRATIONS = [
       )`,
       `CREATE INDEX IF NOT EXISTS tenant_client_binding_principal_idx
         ON identity_state.tenant_client_binding (principal_arn, binding_state)`,
+      `CREATE TABLE IF NOT EXISTS identity_state.tenant_control_audit (
+        tenant_id text NOT NULL,
+        control_event_id uuid NOT NULL,
+        client_id text NOT NULL,
+        principal_arn text NOT NULL,
+        action text NOT NULL CHECK (action IN ('tenant_binding_created','tenant_binding_suspended','tenant_binding_reactivated')),
+        operation_set_version text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (tenant_id, control_event_id)
+      )`,
+      `CREATE INDEX IF NOT EXISTS tenant_control_audit_history_idx
+        ON identity_state.tenant_control_audit (tenant_id, created_at DESC)`,
+      `DROP TRIGGER IF EXISTS tenant_control_audit_immutable ON identity_state.tenant_control_audit`,
+      `CREATE TRIGGER tenant_control_audit_immutable
+        BEFORE UPDATE OR DELETE ON identity_state.tenant_control_audit
+        FOR EACH ROW EXECUTE FUNCTION identity_state.reject_audit_mutation()`,
       `CREATE TABLE IF NOT EXISTS identity_state.identity (
         tenant_id text NOT NULL REFERENCES identity_state.tenant_registry(tenant_id),
         identity_id uuid NOT NULL,
@@ -155,7 +171,7 @@ export const MIGRATIONS = [
         DECLARE table_name text;
         BEGIN
           FOREACH table_name IN ARRAY ARRAY[
-            'tenant_registry','identity','registration_request',
+            'tenant_registry','tenant_control_audit','identity','registration_request',
             'identity_identifier_index','identity_audit_event',
             'organization_relationship','proofing_decision_reference','privacy_request'
           ] LOOP
