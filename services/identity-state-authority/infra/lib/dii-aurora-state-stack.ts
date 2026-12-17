@@ -50,7 +50,7 @@ export class DiiAuroraIdentityStateStack extends Stack {
       ),
       subnets: { subnets: privateSubnets },
       securityGroups: [endpointSecurityGroup],
-      privateDnsEnabled: true
+      privateDnsEnabled: false
     });
 
     const clusterSecurityGroup = new ec2.SecurityGroup(this, "AuroraSecurityGroup", {
@@ -263,8 +263,12 @@ export class DiiAuroraIdentityStateStack extends Stack {
     }));
 
     new cdk.CfnOutput(this, "DiiStateApiUrl", {
-      value: api.url,
-      description: "Private API Gateway URL; reachable only through the configured VPC endpoint and authorized DII IAM role."
+      value: "https://" + executeApiEndpoint.vpcEndpointDnsEntries[0] + "/prod/v1/identity-state",
+      description: "VPC-endpoint-specific private API URL. Requests must include the signed x-apigw-api-id header."
+    });
+    new cdk.CfnOutput(this, "DiiStateApiId", {
+      value: api.restApiId,
+      description: "Value for the signed x-apigw-api-id request header."
     });
     new cdk.CfnOutput(this, "DiiStateAuroraClusterArn", {
       value: cluster.clusterArn
