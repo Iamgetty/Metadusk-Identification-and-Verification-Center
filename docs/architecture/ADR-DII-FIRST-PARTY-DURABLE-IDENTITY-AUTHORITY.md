@@ -34,6 +34,7 @@ No profile may silently switch identity authority or fall back to another store 
 ## Constraints preserved
 
 - The durable authority applies only to standalone first-party DII; it does not make a Metadusk database mandatory for customer-database or delegated-provider modes.
+- The MIS + first-party profile remains unresolved: MIS is not an identity authority, and the 2026-12-17 owner approval does not automatically extend this new service to the MIS storage mode. Keep that six-profile cell unqualified until a separate authority decision is recorded.
 - TradeMate is not a DII launch dependency.
 - MTS remains outside DII identity persistence and must not retain customer identities, credentials, sessions, verification evidence or provider payloads.
 - No Render checks, AppDeploy, production deployment or infrastructure mutation is authorized by this ADR.
