@@ -669,7 +669,7 @@ async function recordProofingDecision(input, principalArn) {
       typeof providerRef !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(providerRef) ||
       typeof decisionRef !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/.test(decisionRef) ||
       !["approved","rejected","review_required","expired"].includes(outcome) ||
-      typeof decidedAt !== "string" || !Number.isFinite(Date.parse(decidedAt)) ||
+      typeof decidedAt !== "string" || !/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?(?:Z|[+-]\\d{2}:\\d{2})$/.test(decidedAt) || !Number.isFinite(Date.parse(decidedAt)) ||
       Date.parse(decidedAt) > Date.now() + 5 * 60_000) {
     throw httpError(400, "INVALID_PROOFING_DECISION");
   }
