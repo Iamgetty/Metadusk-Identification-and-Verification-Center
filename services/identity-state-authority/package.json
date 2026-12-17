@@ -1,0 +1,28 @@
+{
+  "name": "@metadusk/dii-identity-state-authority",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test",
+    "test:integration": "node --test test/integration/*.test.mjs",
+    "cdk:synth": "cdk synth",
+    "cdk:diff": "cdk diff",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@aws-sdk/client-rds-data": "^3.900.0",
+    "@aws-sdk/client-secrets-manager": "^3.900.0"
+  },
+  "devDependencies": {
+    "aws-cdk": "^2.1030.0",
+    "aws-cdk-lib": "^2.230.0",
+    "aws-lambda-nodejs": "^2.230.0",
+    "constructs": "^10.4.2",
+    "esbuild": "^0.27.0",
+    "typescript": "^5.9.3"
+  }
+}
