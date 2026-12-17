@@ -29,7 +29,6 @@ function validCredentials(value, now) {
 }
 
 async function boundedText(response, limit = 8192) {
-  if (!response.ok) throw fail("AWS_INSTANCE_METADATA_UNAVAILABLE");
   const declared = response.headers?.get?.("content-length");
   if (declared && (!/^\d+$/.test(declared) || Number(declared) > limit)) {
     await response.body?.cancel?.();
@@ -95,18 +94,21 @@ export function createEc2InstanceProfileCredentialsProvider({
         redirect: "error",
         signal: AbortSignal.timeout(1500)
       });
+      if (!tokenResponse.ok) throw fail("AWS_IMDSV2_TOKEN_UNAVAILABLE");
       const token = (await boundedText(tokenResponse, 4096)).trim();
       if (token.length < 16 || token.length > 4096) throw fail("AWS_IMDSV2_TOKEN_INVALID");
       const metadataHeaders = { "X-aws-ec2-metadata-token": token };
       const roleResponse = await fetchImpl(IMDS_ROOT + "/latest/meta-data/iam/security-credentials/", {
         method: "GET", headers: metadataHeaders, redirect: "error", signal: AbortSignal.timeout(1500)
       });
+      if (!roleResponse.ok) throw fail("AWS_INSTANCE_METADATA_UNAVAILABLE");
       const roleName = (await boundedText(roleResponse, 1024)).trim();
       if (roleName !== expectedRoleName) throw fail("AWS_INSTANCE_PROFILE_ROLE_MISMATCH");
       const credentialsResponse = await fetchImpl(
         IMDS_ROOT + "/latest/meta-data/iam/security-credentials/" + encodeURIComponent(roleName),
         { method: "GET", headers: metadataHeaders, redirect: "error", signal: AbortSignal.timeout(1500) }
       );
+      if (!credentialsResponse.ok) throw fail("AWS_INSTANCE_PROFILE_CREDENTIALS_UNAVAILABLE");
       let document;
       try { document = JSON.parse(await boundedText(credentialsResponse, 8192)); }
       catch { throw fail("AWS_INSTANCE_PROFILE_CREDENTIALS_INVALID"); }
@@ -150,9 +152,11 @@ function signingKey(secret, date, region, service) {
 export function signExecuteApiRequest({ url, apiId, region, body, credentials, date }) {
   if (!(url instanceof URL) || url.protocol !== "https:" || url.username || url.password ||
       url.search || url.hash || !/^[a-z0-9]{8,32}$/.test(apiId) ||
-      region !== "eu-north-1" || typeof body !== "string") {
+      region !== "eu-north-1" || typeof body !== "string" || !(date instanceof Date) ||
+      !Number.isFinite(date.getTime())) {
     throw fail("IDENTITY_STATE_SIGNING_INPUT_INVALID");
   }
+  credentials = validCredentials(credentials, date.getTime());
   const timestamp = amzTimestamp(date);
   const shortDate = timestamp.slice(0, 8);
   const payloadHash = sha256(body);
@@ -237,9 +241,10 @@ export function createDiiIdentityStateAuthorityClient({
     const headers = signExecuteApiRequest({
       url: endpoint, apiId, region, body, credentials, date: clock()
     });
+    const { host: _signedHost, ...wireHeaders } = headers;
     const response = await fetchImpl(endpoint, {
       method: "POST",
-      headers,
+      headers: wireHeaders,
       body,
       redirect: "error",
       signal: AbortSignal.timeout(8000)
@@ -257,9 +262,9 @@ export function createDiiIdentityStateAuthorityClient({
   return Object.freeze({
     contractVersion: "1.0.0",
     healthCheck: () => request({ operation: "healthCheck" }),
-    registerIdentity: input => request({ operation: "registerIdentity", ...input }),
-    getIdentity: input => request({ operation: "getIdentity", ...input }),
-    setIdentityStatus: input => request({ operation: "setIdentityStatus", ...input }),
-    readAuditHistory: input => request({ operation: "readAuditHistory", ...input })
+    registerIdentity: input => request({ ...input, operation: "registerIdentity" }),
+    getIdentity: input => request({ ...input, operation: "getIdentity" }),
+    setIdentityStatus: input => request({ ...input, operation: "setIdentityStatus" }),
+    readAuditHistory: input => request({ ...input, operation: "readAuditHistory" })
   });
 }
