@@ -139,6 +139,7 @@ function validateIdentityAttributes(value) {
   catch (error) {
     if (error?.code === "DII_REGISTRATION_V02_INVALID_EMAIL") throw httpError(400, "INVALID_EMAIL");
     if (error?.code === "DII_REGISTRATION_V02_INVALID_DISPLAY_NAME") throw httpError(400, "INVALID_DISPLAY_NAME");
+    if (error?.field === "profile") throw httpError(400, "PROFILE_FIELD_NOT_ALLOWED");
     throw httpError(400, "INVALID_PROFILE");
   }
 }
