@@ -81,7 +81,7 @@ test("DII can recompute an exact retry under the historical registration key ver
 
 test("DII fails closed when a historical registration key version is unavailable", async () => {
   const { deriveRegistrationRequestMacV02 } = await import("../src/registration-authority-v02.mjs");
-  const result = await assert.rejects(
+  await assert.rejects(
     deriveRegistrationRequestMacV02({
       input,
       provider: { async generate() { throw new Error("key unavailable"); } },
@@ -89,5 +89,4 @@ test("DII fails closed when a historical registration key version is unavailable
     }),
     error => error.code === "DII_REGISTRATION_MAC_UNAVAILABLE"
   );
-  assert.equal(result, undefined);
 });
