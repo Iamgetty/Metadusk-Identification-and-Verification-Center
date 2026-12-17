@@ -718,3 +718,56 @@ Remaining Gate 2 work: run metadata and signing commands against actual customer
 
 ### Documentation PR tracking
 - Draft documentation PR #219 was opened from `docs/dii-mts-launch-readiness-2026-12-12` at exact initial head `b8fa3ba3e4099bc3591553814c1b6e7fbf3d8e5a`, based on main `5335423811f296b81fc1cb4231e227623a027849`. It contains three documentation files only; no merge or production action is authorized. The live PR metadata is authoritative for the latest branch head and check state.
+
+
+## 2026-12-17 — DII–MAS ownership and contract consolidation
+
+**Owner authorization:** The repository owner explicitly authorized merging any PR needed to continue this work. This authorization was used for the focused DII and MAS PRs listed below. It did not authorize production deployment, infrastructure changes, provider activation, secret/IAM changes, or changes to MTS/TradeMate.
+
+### DII PRs merged to main
+
+| PR | Source head | Merge commit | Exact-head CI evidence | Result |
+|---|---|---|---|---|
+| #271 MIS metadata provider socket / MAS credential ownership | `de89786680c4af289bc6d3522c7caed8f307fbef` | `1e4bede2ccb82e12640aa4db7b0579ef994cbbf2` | `50052088951`, `50052088945`, `50052088828`, `50052088918`, `50052089089` — all success | Merged |
+| #272 six-profile launch gate / no fourth mandatory authority | `d6d4a2ec56a2f90260b8527295df1c59b7f08218` | `8d884c74bbcbbaf47e313f6b7d72bade30a59d2a` | `50102947400`, `50102947483`, `50102947571`, `50102947415`, `50102947443` — all success | Merged |
+| #273 DII–MAS integration execution plan | `d2504775ba7ad20b17d4793c34d6e221c34cffe8` | `fb11b85c386135381c5ab9f25b9451c6c585730f` | `50106358066` — success | Merged |
+
+All three DII PRs were open and mergeable at merge time. The review API returned no review submissions for #271, #272 or #273; no independent human security review is claimed. Merge authorization came from the repository owner. CI success is not launch qualification.
+
+### MAS PRs merged to main
+
+| PR | Final source head | Merge commit | Exact-head CI run | Result |
+|---|---|---|---|---|
+| #2 ownership charter and initial credential foundation | `0cc9fc244235aa3986f3bb4410a8949aeee06f3d` | `0963fe3dcaddfcf2a2a89fbf4fb4deaa87f711ab` | `50062350155` — success | Merged |
+| #3 monorepo/workspace layout | `505c809dae7e2fbcc578b9d751ae25fa056a5834` | `131e262215e0a6a620fd7002853570e375c74711` | `50107800765` — success | Merged |
+| #4 MAS runtime boundaries | `842792ffd8310f5cb07efe89a831726d9876df73` | `70696d14c0c191ad04edba1016e66c66d0221589` | `50107982979` — success | Merged |
+| #5 DII–MAS logical contract v0.1 | `c5375c42d7ae952dc9147aa86392479c2c71478e` | `9ebf2e397382b9058d3ee5992a37dce88e939398` | `50108143388` — success | Merged |
+| #6 MAS persistence/authentication foundations | `e5b4b96c4bbdc7ce3d0c58612bacbd1bff4c7ce7` | `85f122462cf59d1a4011716623270afddea2bc1b` | `50108323997` — success | Merged |
+| #7 correct credential-free registration sequence description | `56459dc61f1cd2d88b71d2e171ef813b300df38e` | `4a39079e70ba391d5972a708e3e6fd6c3e2b2226` | `50109111423` — success | Merged |
+
+MAS PRs #2–#6 had no review submissions returned by the review API; no independent human security review is claimed. The owner authorized the merges. PR #7's first workflow run `50108975120` failed because a test searched the entire schema definition, including its explanatory description, for the word `verifier`. The test was corrected to inspect the schema's allowed properties only; exact-head run `50109111423` then passed.
+
+### Stack reconciliation
+
+PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting main commit so the PR diff contained only the monorepo-layout delta; its exact rebuilt head passed CI before merge. PRs #4, #5 and #6 were each rebuilt on the then-current main after their predecessor merged. Their final heads and exact-head workflow runs are recorded above. No merge used an explicit branch-protection bypass.
+
+### Current main heads and merge-commit CI
+
+- DII `main`: `fb11b85c386135381c5ab9f25b9451c6c585730f`; merge-commit Verification Platform CI run `50107264409` — success.
+- MAS `main`: `85f122462cf59d1a4011716623270afddea2bc1b`; merge-commit MAS core verification run `50108441053` — success at the time of verification.
+
+### Follow-up DII contract-validator PR
+
+- PR #274, branch `feat/dii-mas-registration-contract-validator`, head `8b05e2f8b2cef06e4f49f8e111cf0074d05f66dd`, based on DII main `fb11b85c386135381c5ab9f25b9451c6c585730f`.
+- Adds a pinned copy of the MAS-owned v0.1 schema from MAS commit `4a39079e70ba391d5972a708e3e6fd6c3e2b2226`, blob `2712c4102e2e54a75edf805489ae6947c6d01ae1`; a local validator for the schema keywords used by that snapshot; and negative/positive tests for registration and response privacy semantics.
+- The validator is pure local validation only. It does not expose a route, authenticate MAS, establish message integrity/replay protection, provide durable idempotency, or write identity state. It does not qualify any launch profile.
+- Exact-head CI had not yet been returned at the time of this ledger update. Do not claim the PR passes until the workflow completes successfully.
+
+### Remaining blockers and non-actions
+
+- The MAS-to-DII service identity, authenticated transport, message integrity, audience/freshness and replay protection contract remains unapproved. No trusted registration endpoint or runtime adapter has been exposed.
+- DII first-party registration still accepts and hashes passwords through the legacy local identity service on `main`; this remains an ownership mismatch until the coordinated migration is implemented and tested.
+- The six-profile launch gate remains unqualified; standalone:first-party remains blocked by the missing approved durable identity-state design. No hidden KV/DO/R2/process-memory state authority was introduced.
+- MAS still has no production persistence adapter, public authentication API, complete MFA/WebAuthn service, session/refresh runtime, token issuer/JWKS runtime or deployed service.
+- No AWS, Cloudflare, secrets, IAM, databases, MTS, TradeMate, provider activation, production deployment or production routing changes were made.
+- The merges above do not constitute independent security/privacy/legal review or production launch approval.
