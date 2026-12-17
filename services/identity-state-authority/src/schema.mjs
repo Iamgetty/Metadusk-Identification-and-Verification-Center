@@ -129,7 +129,7 @@ export const MIGRATIONS = [
         identity_id uuid NOT NULL,
         organization_ref text NOT NULL CHECK (organization_ref ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}
         relationship_state text NOT NULL CHECK (relationship_state IN ('active','suspended','ended')),
-        role_refs text[] NOT NULL DEFAULT '{}' CHECK (cardinality(role_refs) BETWEEN 1 AND 20),
+        role_refs text[] NOT NULL CHECK (cardinality(role_refs) BETWEEN 1 AND 20),
         relationship_version bigint NOT NULL DEFAULT 1 CHECK (relationship_version > 0),
         created_at timestamptz NOT NULL DEFAULT now(),
         updated_at timestamptz NOT NULL DEFAULT now(),
