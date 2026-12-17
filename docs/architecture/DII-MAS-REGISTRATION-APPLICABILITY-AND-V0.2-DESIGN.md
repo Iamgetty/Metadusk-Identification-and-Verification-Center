@@ -1,0 +1,108 @@
+# DII–MAS registration applicability and v0.2 design questions
+
+**Status:** Architecture/design note only; not an approved API contract or implementation plan.  
+**Date:** 2026-12-17  
+**Related PRs:** DII #278 (state-authority architecture), DII #277 (registration readiness/signature prototype), MAS #11 (signature prototype).  
+**Scope:** Registration ownership, six-profile applicability, and the cross-service recovery boundary.
+
+## 1. Purpose
+
+The DII–MAS v0.1 contract defines a credential-free person-registration request from MAS to DII. It does not, by itself, define a complete registration workflow, select a registrar for every DII storage/authority profile, or make DII identity creation and MAS credential persistence atomic.
+
+This note reconciles the current owner decisions and records the remaining design questions. It does not change v0.1, add endpoints or statuses, select a persistence product, or authorize implementation.
+
+## 2. Binding ownership boundaries
+
+- **DII** owns identity records and immutable subject references, identity lifecycle/status, proofing and verification decisions, organisation relationships, authorization policy, and identity audit semantics.
+- **MAS** owns password verifiers, passkeys, MFA factors, authentication challenges, authentication sessions, refresh tokens, token issuance/signing/validation/revocation, and MAS authentication audit events.
+- **MIS** stores only approved non-secret metadata/protocol state. It is not an identity authority or credential store.
+- **MTS** remains a separate transient, zero-database trust service.
+- **Delegated customer identity provider/application** remains authoritative for customer-managed account creation, password verification, account lifecycle and sessions under its own versioned contract.
+- **Customer-owned database mode** remains customer-controlled. It is not a Metadusk-operated database.
+- **Standalone + first-party DII** has an owner-approved-in-principle direction for a separately operated Metadusk durable identity-state service. DII Identity Core remains database-free and calls that service through a narrow authenticated API. The service is a durable transaction/state authority, not a second customer-facing IdP.
+
+No service may create a shadow identity or credential authority, silently fall back to another store, or infer ownership from the selected storage provider alone.
+
+## 3. Registration applicability across the six profiles
+
+The v0.1 MAS registrar message must not be treated as universally applicable merely because a profile appears in the storage-mode matrix.
+
+| Storage mode | Identity authority | Delegated authority | First-party authority |
+|---|---|---|---|
+| Standalone / no connected DB | Identity provider selected by authority mode | Customer provider owns registration. DII must not create a shadow identity. MAS v0.1 password enrollment is not applicable unless a separate customer-authorized credential/federation contract is approved. | DII registrar is the target logical boundary. The approved-in-principle Metadusk state service is the durable state authority for this profile only. Not implemented or qualified. |
+| Customer-owned DB | Customer-controlled DB/provider integration, with DII retaining its documented logical policy role | Customer application/provider owns registration and credentials. MAS must not create a competing password authority. | A credential-free DII registrar could be implemented over the optional customer-owned identity adapter, but the current inspected route/provider contracts do not expose the v0.1 registrar semantics. Not qualified. |
+| Metadusk MIS | MIS is metadata/protocol storage only; identity authority remains separate | Customer provider owns registration; MIS cannot become the registrar or credential authority. | Unresolved. The standalone + first-party state-service approval does not extend to MIS + first-party. MIS cannot be used as a substitute identity authority. |
+
+**Interpretation:** The v0.1 MAS-to-DII registration flow is a candidate for first-party identity registration only, and even there it is not yet implemented or qualified. For delegated profiles, the customer remains authoritative; do not call the MAS password-registration service unless the customer has explicitly delegated the relevant credential authority through a separately versioned and reviewed contract. For customer-owned DB + first-party, the registrar capability is a missing adapter/contract, not permission to route MAS through the legacy password-bearing DII route. MIS + first-party remains unresolved.
+
+The table is an architecture applicability analysis, not evidence that any cell passes conformance. All six cells remain unqualified for the MAS v0.1 atomic `registrationRequestRef` operation.
+
+## 4. Existing v0.1 boundary
+
+The pinned v0.1 registration request contains tenant/client context, `principalType: person`, `registrationRequestRef`, email and display name. It deliberately excludes password material and credential verifiers. Its DII outcomes include `created`, `already_processed`, `conflict` and `rejected`; successful exact retries must return the same canonical principal/subject references, while conflict/rejected outcomes must not disclose those references.
+
+The v0.1 contract does not define:
+- A durable MAS enrollment-intent record before the DII call.
+- A cross-service pending/active/complete state machine.
+- A DII operation that completes or activates a pending identity after MAS credential commit.
+- A distributed transaction across DII identity state and MAS credential persistence.
+- Production service transport, endpoint path, concrete registrar adapter or persistence implementation.
+
+Do not invent these capabilities in an adapter or route. Any change to the request/response schema, lifecycle states or operations requires an explicitly versioned contract and compatibility review.
+
+## 5. MAS orchestration source gap
+
+The current MAS `IdentityRegistrationService` is an injected internal foundation, not an HTTP endpoint or production-ready workflow. Its current sequence calls the DII registrar first, then looks up or creates a MAS credential record, and finally appends an audit event.
+
+The inspected implementation does not first persist a durable enrollment intent that binds the tenant, client, registration reference, canonical identity request and password-enrollment attempt before calling DII. The credential repository remains an interface with no approved durable production adapter. The audit sink is injected and is not shown to be an atomic transactional outbox with the credential record.
+
+Consequently:
+- DII exact-retry semantics are necessary but do not alone make the cross-service workflow recoverable.
+- If DII succeeds and MAS credential persistence fails or the process crashes, recovery depends on retrying the same stable reference and DII returning the same identity references.
+- The current source does not prove that MAS can reject a changed password/request after DII success but before a credential record exists.
+- The current source does not prove atomic tenant-scoped uniqueness, concurrent single-winner credential enrollment, or durable audit completion across independent MAS instances.
+- The code must not be wired to the current DII `POST /v1/identities` route: that legacy route forwards to a password-bearing DII identity service and does not invoke the credential-free v0.1 registrar pipeline.
+
+These are source-level gaps, not a claim that a production MAS persistence implementation exists elsewhere.
+
+## 6. Required v0.2 design decisions before integration
+
+A versioned DII–MAS registration workflow must resolve, at minimum:
+
+1. **Applicability:** Which first-party profiles use MAS-managed credentials, and what explicit protocol applies to delegated customer identities?
+2. **Enrollment intent:** Whether MAS must durably reserve `(tenantId, clientId, enrollmentRequestRef)` before the DII call, including a canonical request binding and safe password-retry semantics.
+3. **DII idempotency:** How DII atomically binds `(tenantId, clientId, registrationRequestRef)`, canonical identity content, identity record and identity audit event; same-content retry, changed-content conflict, duplicate detection, concurrent winner and restart recovery.
+4. **Activation semantics:** Whether a DII identity is independently active while it has no MAS credential, or whether a new pending/complete DII lifecycle operation is required. Do not assume a pending state or completion endpoint.
+5. **MAS credential commit:** How MAS atomically creates/recovers a tenant- and subject-bound credential from a durable intent, including concurrent uniqueness and exact retry.
+6. **Crash recovery:** Defined behaviour after every network, persistence and audit boundary, including ambiguous timeouts. Reconcile by stable references; do not destructively compensate on an unknown outcome.
+7. **Authentication gate:** MAS must not authenticate a principal without a committed active credential and authoritative DII subject/lifecycle status. A pending enrollment must never become an authentication success.
+8. **Audit and privacy:** Secret-free, tenant-bound events; no password, verifier, token or raw proofing payload in DII; retention/deletion and reconciliation rules.
+9. **Compatibility:** Versioned schemas, error mapping, timeouts, retry budgets, deadlines, duplicate semantics, rollout and rollback without dual-writing credentials.
+10. **Conformance:** Real multi-instance tests for exact retry, changed-content reuse, concurrent duplicate requests, process restart, ambiguous responses, DII outage, MAS repository outage, and audit failure.
+
+The design must not assume a distributed database transaction between DII and MAS. Each service commits only the state it owns, with a recoverable protocol across the boundary.
+
+## 7. Candidate recovery shape — not approved
+
+The following is a discussion sequence, not an approved state machine or endpoint design:
+
+1. MAS validates the request and establishes a stable enrollment reference.
+2. MAS durably records an enrollment intent and request binding in MAS-owned persistence before making the DII request.
+3. MAS sends a credential-free v0.1-compatible identity registration request to the selected first-party DII registrar.
+4. DII atomically creates or recovers the identity and its request-reference binding in the selected identity authority.
+5. MAS atomically commits or recovers the password credential against the immutable DII subject reference and the original enrollment intent.
+6. MAS returns success only after the credential and required audit state are durably confirmed.
+7. Retry/reconciliation resumes from durable references and verifies that the request content matches the original intent.
+
+Open design question: whether DII identity lifecycle needs an explicit pending/activation transition, or whether an identity without an active MAS credential is simply not authenticatable because MAS has no credential to validate. The answer must preserve DII's authority over identity lifecycle and must not make MAS the identity authority. If explicit activation is required, it needs a new versioned DII–MAS contract; it is not present in v0.1.
+
+## 8. Explicit non-actions and gates
+
+This note does not:
+- Add or change an API endpoint, route, schema, status, event, adapter or runtime.
+- Select a database product, service topology, region, API path, key-management service, IAM role or secret.
+- Authorize a customer database connection, Metadusk state-service provisioning, provider activation or deployment.
+- Change MIS or MTS ownership, or any TradeMate infrastructure.
+- Qualify any of the six profiles or approve production use.
+
+The separately operated Metadusk identity-state service remains an approved direction in principle for standalone + first-party only; its database product and implementation remain unselected. MIS + first-party remains unresolved. MAS durable credential persistence and the DII–MAS v0.2 recovery contract remain unimplemented. Independent security review and explicit implementation/production approvals remain required.
