@@ -8,10 +8,10 @@
   },
   "scripts": {
     "test": "node --test",
-    "test:integration": "node --test test/integration/*.test.mjs",
     "cdk:synth": "cdk synth",
     "cdk:diff": "cdk diff",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "provision:tenant": "node scripts/provision-tenant-binding.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-rds-data": "^3.900.0",
