@@ -52,7 +52,7 @@ Aurora PostgreSQL 16.16 Serverless v2
 
 A separate migration/bootstrap function uses the cluster's managed master secret only for controlled schema and role migrations. The state API Lambda does not receive the master secret and has no DDL or role-management privilege. The DII runtime receives neither a database URL nor database credentials and has no database security-group path.
 
-The private API is authenticated with AWS IAM. Its resource policy must require the DII production runtime role and the existing DII VPC. The dedicated execute-api VPC endpoint policy must restrict invocation to this API ARN. The DII role receives only `execute-api:Invoke` on the exact API/stage/method/resource ARN. The Lambda has no VPC attachment and accesses Aurora only through RDS Data API; the cluster itself remains in the two private subnets. This avoids direct database networking and connection-pool management in the service runtime.
+The private API is authenticated with AWS IAM. Its resource policy must require the DII production runtime role and the existing DII VPC. The dedicated execute-api VPC endpoint policy must restrict invocation to this API ARN. The endpoint uses endpoint-specific DNS with private DNS disabled, so it does not override execute-api DNS resolution for other workloads in the shared VPC; requests include the signed `x-apigw-api-id` header. The DII role receives only `execute-api:Invoke` on the exact API/stage/method/resource ARN. The Lambda has no VPC attachment and accesses Aurora only through RDS Data API; the cluster itself remains in the two private subnets. This avoids direct database networking and connection-pool management in the service runtime.
 
 ## 4. Database and runtime security baseline
 
