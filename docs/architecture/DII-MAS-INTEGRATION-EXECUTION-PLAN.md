@@ -253,3 +253,35 @@ Required evidence before launch:
 ## 6. Non-goals and safeguards
 
 This plan does not authorize a production deployment, merge, AWS change, Cloudflare change, database provisioning, new secret creation or modification of shared DII/MTS infrastructure. It does not select a MAS database or define an unreviewed MAS API. It is an execution map to prevent partial migration and repeated audits of the same code paths.
+
+### DII registration implementation gate — source-level conformance findings
+
+A second source inspection of the current DII `main` baseline confirms that the registration hand-off requires more than removing the password field from the HTTP handler:
+
+- `IdentityService.register()` currently accepts `{ email, displayName, password }`, applies the DII password policy, calls the local password hasher and passes `passwordHash` to the repository.
+- `InMemoryIdentityRepository.create()` persists that verifier in its process-local identity record. The adapter is explicitly documented as local-development/test-only; it is not a durable production identity store.
+- The current identity record and registration repository API do not model `tenantId`, `clientId`, `registrationRequestRef`, a DII-issued `principalRef`, or a stable idempotency lookup. The existing email uniqueness check is process-local and cannot establish cross-instance idempotency.
+- The HTTP server's existing first-party registration route invokes this local registration service. There is no trusted MAS caller context, service authentication verifier, message-integrity verifier or credential-free registration handler in the inspected baseline.
+- The MAS v0.1 schema and README agree on the required sequence: MAS sends identity attributes before MAS hashes/persists the password credential. The schema itself does not authenticate the sender, and the MAS registration module explicitly expects an injected DII adapter implementing the separately approved trusted service channel.
+
+Accordingly, the DII implementation must be split into these independently testable pieces:
+
+1. **Contract validator (pure, no network):** validate the exact v0.1 request/response shape, reject unknown properties, normalize email consistently, and reject any credential-bearing property. Keep the version pinned to the reviewed schema; do not hand-roll a second divergent schema.
+2. **Trusted-call boundary:** a server-side verifier must establish the MAS service identity, audience, message integrity, freshness and replay/idempotency context before the registration service is invoked. This remains blocked until DII and MAS approve the transport and integrity profile. Do not expose an unauthenticated `POST` route or trust a caller-supplied `isMas` flag.
+3. **Identity registration port:** accept only validated tenant/client/registration reference and identity attributes. It must never accept a password, password verifier, authenticator, recovery code, session, refresh token or bearer token.
+4. **Durable idempotency and uniqueness semantics:** same tenant/client/reference plus same normalized payload returns the same DII-issued principal and subject references; same reference with changed payload fails closed; duplicate normalized email under a different reference returns a generic conflict without exposing the existing identity. The implementation must provide cross-instance atomicity, not a process-local map or lock.
+5. **Persistence-profile compatibility:** the adapter must be available only where the selected DII identity authority/profile already provides an approved identity-state authority. It must not silently turn the zero-database standalone profile into a database-backed profile, add KV/DO/R2/process-local durable state, or make MIS a credential/identity authority. The six-profile launch gate remains authoritative.
+6. **Coordinated retirement:** the current first-party password registration and local authentication path cannot be removed independently. Registration cutover must be coordinated with MAS password enrollment/authentication, session and recovery ownership, MFA, account deletion, identity status propagation, and the OAuth/OIDC route migration. Until then, the existing path remains a known ownership mismatch and must not be represented as MAS-integrated.
+
+#### Required DII acceptance tests
+
+- A valid trusted MAS request creates one identity and returns only DII-issued non-secret references.
+- Missing, invalid, expired, wrong-audience, wrong-service, tampered or replayed service context is rejected before identity mutation.
+- Requests containing `password`, `passwordHash`, `verifier`, `passkey`, `authenticator`, `recoveryCode`, `session`, `refreshToken` or other unapproved fields are rejected; none appear in persistence, logs or audit events.
+- Exact retry across separate service instances returns the same references without creating a second identity.
+- Reusing the same idempotency reference with changed normalized attributes fails closed.
+- Duplicate normalized email under another reference returns a generic conflict and leaks no existing identity identifiers or status.
+- Tenant/client mismatch cannot resolve or mutate an identity.
+- The implementation is exercised against each supported profile/authority combination; unsupported profile combinations remain explicitly unqualified rather than falling back to ephemeral state.
+
+**Current decision:** do not implement or expose the trusted MAS endpoint until service authentication and message-integrity semantics are jointly approved. Pure schema validation and isolated unit tests may proceed without that decision; any persistence adapter or production route must wait for the applicable profile and durable idempotency authority to be established.
