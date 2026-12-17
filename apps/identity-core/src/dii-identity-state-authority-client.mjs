@@ -135,6 +135,15 @@ export function createEc2InstanceProfileCredentialsProvider({
   };
 }
 
+function isApprovedPrivateEndpoint(url) {
+  return url instanceof URL &&
+    url.protocol === "https:" &&
+    !url.port &&
+    /^vpce-[a-z0-9-]+\\.execute-api\\.eu-north-1\\.vpce\\.amazonaws\\.com$/.test(url.hostname) &&
+    url.pathname === "/prod/v1/identity-state" &&
+    !url.search && !url.hash && !url.username && !url.password;
+}
+
 function canonicalUri(pathname) {
   if (typeof pathname !== "string" || !pathname.startsWith("/") ||
       /[\r\n?#]/.test(pathname) || /%(?![0-9A-Fa-f]{2})/.test(pathname)) {
@@ -155,8 +164,7 @@ function signingKey(secret, date, region, service) {
 }
 
 export function signExecuteApiRequest({ url, apiId, region, body, credentials, date }) {
-  if (!(url instanceof URL) || url.protocol !== "https:" || url.username || url.password ||
-      url.search || url.hash || !/^[a-z0-9]{8,32}$/.test(apiId) ||
+  if (!isApprovedPrivateEndpoint(url) || !/^[a-z0-9]{10}$/.test(apiId) ||
       region !== "eu-north-1" || typeof body !== "string" || !(date instanceof Date) ||
       !Number.isFinite(date.getTime())) {
     throw fail("IDENTITY_STATE_SIGNING_INPUT_INVALID");
@@ -231,9 +239,8 @@ export function createDiiIdentityStateAuthorityClient({
 } = {}) {
   let endpoint;
   try { endpoint = new URL(url); } catch { throw new TypeError("IDENTITY_STATE_AUTHORITY_URL is required."); }
-  if (endpoint.protocol !== "https:" || endpoint.username || endpoint.password ||
-      endpoint.search || endpoint.hash || typeof apiId !== "string" ||
-      !/^[a-z0-9]{8,32}$/.test(apiId) || region !== "eu-north-1" ||
+  if (!isApprovedPrivateEndpoint(endpoint) || typeof apiId !== "string" ||
+      !/^[a-z0-9]{10}$/.test(apiId) || region !== "eu-north-1" ||
       typeof fetchImpl !== "function" || typeof credentialsProvider !== "function" ||
       typeof clock !== "function") {
     throw new TypeError("Invalid DII identity-state authority client configuration.");
