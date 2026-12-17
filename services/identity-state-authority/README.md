@@ -36,8 +36,11 @@ One private IAM-authenticated POST route accepts a strict JSON operation envelop
 - `registerIdentity`
 - `getIdentity`
 - `getIdentityByIdentifier` (caller supplies a versioned keyed fingerprint)
-- `updateIdentityProfile` (optimistic identity-version check)
+- `updateIdentityProfile` (optimistic identity-version check and atomic fingerprint-index replacement)
 - `setIdentityStatus` (optimistic identity-version check)
+- `createOrganizationRelationship`, `listOrganizationRelationships`, `setOrganizationRelationshipState`
+- `recordProofingDecision`, `listProofingDecisions` (decision references only; no provider payload)
+- `createPrivacyRequest`, `getPrivacyRequest`, `setPrivacyRequestState` (deletion cannot be marked complete until the MAS revocation/erasure saga is implemented)
 - `readAuditHistory`
 
 The caller principal is derived from API Gateway's authenticated AWS IAM context. A caller-supplied tenant/client pair is accepted only when it matches an active server-provisioned binding for that IAM principal. Tenant context is set transaction-locally before any tenant-owned query. The binding's `operation_set_version` is checked against a server-side allow-list (`dii-state-v1` or `dii-state-readonly-v1`). The privileged `scripts/provision-tenant-binding.mjs` command creates bindings using the master secret; it must be run only by an operator role and is not callable through the DII API.
