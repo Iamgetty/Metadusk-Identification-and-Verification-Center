@@ -34,6 +34,12 @@ OIDC login uses `POST /v1/oidc/authorize` followed by the configured provider ca
 The PostgreSQL metadata schema is provided at `apps/identity-core/sql/customer-metadata-store.sql` for customer-controlled application. Runtime startup never runs this schema. DII's database-free operating mode remains supported when the optional customer metadata provider is not configured.
 
 
+## Standalone first-party state-authority architecture status
+
+Owner direction dated 2026-12-17 approves in principle a separately operated Metadusk durable identity-state service for standalone + first-party identity. This is a future service-to-service state authority; it is not a database embedded in Identity Core. Identity Core must remain database-free and must not receive a direct database connection or database credentials for this profile.
+
+The PostgreSQL staging profile below is an existing staging-only, customer-owned database integration. It is **not** the approved standalone first-party state-authority implementation and must not be reinterpreted as permission to make a Metadusk-owned DII database mandatory. The new service is not implemented, configured, deployed or production-qualified. Do not add environment variables, endpoints, routes, infrastructure or secrets for it until its ADR, service contract, independent review and separate implementation approval are complete.
+
 ## Durable first-party DII staging
 
 The default DII mode remains database-free and the explicitly named ephemeral preview is non-durable. To run first-party DII with durable identity and account-security state, enable the separate staging-only profile:
