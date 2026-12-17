@@ -792,3 +792,12 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - No keys/certificates, secrets, IAM, AWS, Cloudflare, databases, deployment, MTS or TradeMate changes were made. No independent security review is claimed.
 
 - MAS PR #8 (`Record approved layered DII trusted channel`) merged after its unit-test check passed: merge commit `389431d17acba05c656b2bf820034a7bed42cbd7`. It aligns the MAS runtime gates and DII integration contract with the approved mTLS + RFC 9421/RFC 9530 profile while retaining unresolved algorithm, PKI, key-custody and topology gates. No MAS runtime implementation or deployment was included.
+
+
+## 2026-12-17 — Owner approval of Ed25519 for MAS–DII HTTP signatures
+
+- Owner approved Ed25519 as the initial HTTP Message Signature algorithm after reviewing the RFC 9421 algorithm registry and AWS KMS compatibility evidence. The approval is restricted to RFC 9421 application-level HTTP signatures; it does not select mTLS certificate algorithms, TLS cipher suites, certificate issuer/trust roots, key custody/KMS/HSM, service identity names, freshness values, proxy topology or deployment.
+- Updated the trusted service-channel decision record to pin RFC 9421 algorithm identifier `ed25519` as the sole initial algorithm. Runtime algorithm negotiation, fallback and downgrade are prohibited. The signer/verifier and peer-certificate dependencies remain injected and fail closed when unconfigured.
+- Rechecked DII PR #275: exact head `ed2de663be4d48561731772f25889eec2c380fb2`; Verification Platform CI run `50112293638` completed successfully, including Identity Core tests, service typecheck/tests, SDK/CLI, secret/dependency/SBOM checks, parser isolation, container/Compose validation and the production-release gate. Review submissions and inline threads returned empty; no independent review is claimed. PR #275 remains open/unmerged pending this decision update and review.
+- MAS PR #8 is already merged at `389431d17acba05c656b2bf820034a7bed42cbd7`; a corresponding MAS follow-up is required to record the Ed25519 algorithm pin.
+- No runtime code, keys/certificates, secrets, IAM, AWS, Cloudflare, databases, deployment, MTS, TradeMate, provider activation or production routing changed. Independent security review remains mandatory before production use.
