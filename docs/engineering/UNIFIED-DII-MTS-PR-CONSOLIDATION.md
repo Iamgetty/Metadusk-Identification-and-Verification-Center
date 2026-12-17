@@ -999,3 +999,12 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - This is transport-neutral orchestration only, not a production transport, route, endpoint, key/certificate or deployment. No endpoint path, mTLS PKI, freshness values, replay authority, persistence provider or production key custody was selected.
 - No production route, secret, IAM, AWS/Cloudflare resource, database, MIS, replay store, MTS or TradeMate resource was changed. No fourth state authority was introduced.
 - Independent security review remains mandatory before production use.
+
+
+## 2026-12-17 — Transport adapter documentation synchronized
+
+- Updated `docs/architecture/DII-MAS-HTTP-SIGNATURE-PROTOTYPE.md` to describe DII `processVerifiedMasRequest` and MAS `sendSignedDiiRequest`, their injected transport/trust boundaries, and the handler's authorization/atomic idempotency responsibility. DII documentation commit: `2d6c41390198d15ebdd97444e62967fd689f90e1`.
+- Updated `docs/architecture/DII-MAS-TRUSTED-SERVICE-CHANNEL-DECISION.md` with the transport-neutral orchestration status and explicit non-actions. DII documentation commit: `df317c6aa36641bc9b1cf8954f2d68b43e49bd8f`.
+- Updated MAS `packages/http-message-signatures/README.md` and `docs/security/MAS-DII-HTTP-MESSAGE-SIGNATURE-LIBRARY-ASSESSMENT.md` with the transport orchestration and preflight behavior. MAS documentation commits: `dd72aaad19e277e5e62e43c500e44826edd93dfb` and `53b5ba5d957d93d58aa42120c9b99bfbcf91c92d`.
+- Latest PR heads after documentation-only updates: DII #277 `df317c6aa36641bc9b1cf8954f2d68b43e49bd8f`; MAS #11 `53b5ba5d957d93d58aa42120c9b99bfbcf91c92d`. Latest code/test heads remain DII `d6244123fdd8b5cdb73cb50001235eaf1e6ba047` and MAS `98e3165e18d2386696fa9a9d59762e4233746251`; no runtime code changed after the successful exact-head test runs recorded above.
+- Both PRs remain open/unmerged with no independent review submissions or inline review threads at the latest check.
