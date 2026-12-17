@@ -128,3 +128,28 @@ These source contracts do not currently define how MAS can enroll a password whi
 
 This is a contract-applicability finding, not a selected implementation. It does not change provider contract v2.0.0, DII–MAS schema v0.1, MAS code, routes or credential ownership.
 
+## 11. First-party standalone registration has an unresolved state/consistency impossibility
+
+The owner-approved storage parity contract requires standalone first-party DII to provide registration, lifecycle, status/revocation, recovery, session/protocol state and privacy-minimised audit/history at the same externally observable capability level as customer-database and MIS modes. The later merged PR #272 explicitly rejects a DII-operated fourth durable state authority and removes the portable external-state-authority runner from qualification. These decisions leave no currently approved durable authority for standalone first-party state.
+
+This is not merely a missing adapter. The current DII–MAS v0.1 registration semantics require all of the following:
+
+1. A tenant-scoped unique `registrationRequestRef` reservation.
+2. Atomic create-or-read behavior under concurrent requests and across process restarts/instances.
+3. Exact retry returns the same canonical `principalRef` and `subjectRef`.
+4. Reuse of the same reference with changed normalized identity content returns `conflict` and discloses no existing subject reference.
+5. Duplicate identity detection under a different registration reference without disclosing the existing account.
+6. A durable identity record whose status, lifecycle, recovery and revocation remain authoritative after process restart.
+
+A stateless verifier/signing service plus portable holder credentials cannot, by itself, enforce global uniqueness, remember the first payload bound to an idempotency reference, atomically arbitrate concurrent creates, or produce a durable authoritative deletion/revocation/audit history. Deterministic references can make a response repeatable for an unchanged input, but cannot detect changed-content reuse or collisions without a durable authority. A user-held credential proves possession of a key; it does not supply a globally consistent tenant registry or durable audit witness. Process memory and hidden persistence are explicitly not acceptable substitutes.
+
+**Qualification result:** no implementation can honestly claim the current v0.1 atomic registration and full standalone first-party parity guarantees under the combined constraints until the owner resolves the authority conflict. Do not add a stateless pseudo-idempotency shortcut, claim deterministic IDs are atomic uniqueness, silently use MIS/customer DB, or reconnect the superseded Durable Object/AWS witness topology.
+
+**Owner decision required — choose and explicitly amend one constraint set before implementation:**
+
+- **Option A — authorize a Metadusk-operated durable authority for standalone first-party:** revisit the no-fourth-authority decision through a new architecture ADR and explicit review. The historical DO/AWS design is not revived automatically; provider, control-plane separation, data ownership, recovery, privacy, cost and independent security review must be decided afresh.
+- **Option B — keep the no-fourth-authority rule:** redesign standalone first-party as a genuinely portable/user-held protocol and explicitly revise the current product/contract guarantees that cannot be met without shared durable state (for example tenant-wide duplicate detection, immediate central revocation and durable server-side audit). This is a product/contract change, not an implementation-only workaround, and must not be described as current full parity until approved.
+- **Option C — make an existing customer authority mandatory for this profile:** this changes standalone's defining no-connected-database choice and must be explicitly approved as a product/storage-mode change; MIS or a customer DB cannot be silently assumed.
+
+Until one option is approved, the first-party standalone registration runner remains unmapped/unqualified, the six-profile gate remains closed, and no MAS registrar route or DII endpoint should be wired. This finding does not alter any existing requirement or select an option.
+
