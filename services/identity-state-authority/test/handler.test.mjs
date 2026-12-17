@@ -119,3 +119,21 @@ test("migration handler isolates the runtime role from schema ownership and RLS 
   assert.match(migration, /GRANT CONNECT ON DATABASE/);
   assert.doesNotMatch(migration, /SET ROLE dii_state_runtime|GRANT .*dii_state_owner/);
 });
+
+test("identifier lookup and profile update are explicit versioned operations", () => {
+  assert.equal(validateOperation({
+    operation: "getIdentityByIdentifier", tenantId: "tenant-1", clientId: "client-1",
+    identifierType: "email", keyVersion: "hmac-v1", fingerprint: "a".repeat(64)
+  }), "getIdentityByIdentifier");
+  assert.equal(validateOperation({
+    operation: "updateIdentityProfile", tenantId: "tenant-1", clientId: "client-1",
+    identityId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e77", expectedVersion: 1,
+    profileSchemaVersion: "profile-v1",
+    profileAttributes: { email: "person@example.test", displayName: "Person" }
+  }), "updateIdentityProfile");
+  assert.throws(() => validateOperation({
+    operation: "getIdentityByIdentifier", tenantId: "tenant-1", clientId: "client-1",
+    identifierType: "email", keyVersion: "hmac-v1", fingerprint: "a".repeat(64),
+    email: "person@example.test"
+  }), error => error.code === "REQUEST_FIELD_NOT_ALLOWED");
+});
