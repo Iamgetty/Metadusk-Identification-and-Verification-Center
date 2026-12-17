@@ -80,3 +80,30 @@ This ADR does not select RDS/Aurora PostgreSQL, DynamoDB, Cloudflare Durable Obj
 - Independent security review completed with findings addressed.
 - Profile-specific conformance runner and failure/recovery tests defined.
 - Separate explicit approval obtained for infrastructure and implementation changes.
+
+## Preliminary candidate screen — 2026-12-17 (not a final selection)
+
+The current identity domain is relational: tenants, principals, subjects, organization relationships, lifecycle records, registration references and audit events have integrity constraints and transactional boundaries. The existing DII repository also already carries PostgreSQL migrations and PostgreSQL integration-test coverage. This is evidence for starting the evaluation with relational storage, not proof that any AWS product has been selected.
+
+### Candidate 1: Amazon Aurora PostgreSQL
+
+**Current leading candidate for detailed evaluation, not approved.** Its full PostgreSQL feature surface aligns with the existing DII SQL/migration model and provides relational constraints, transactions, joins and PostgreSQL extensions. It should be evaluated for the required tenant-scoped uniqueness, atomic create-or-read, multi-row transaction boundaries, RLS/tenant isolation, failover, backup/restore, operational complexity and cost. Aurora's managed storage/compute model and serverless capacity may be useful, but do not assume serverless means zero operational responsibility or zero cost.
+
+### Candidate 2: Amazon RDS for PostgreSQL
+
+**Credible alternative.** It preserves community PostgreSQL compatibility and portability, and may be a simpler cost-conscious fit at modest scale. Compare Multi-AZ availability/failover, instance sizing, connection management, backup/restore and operational overhead against Aurora. This may be preferable if portability and predictable initial cost outweigh Aurora-specific scaling and availability benefits.
+
+### Candidate 3: Amazon DynamoDB
+
+**Alternative requiring a stronger justification.** DynamoDB supports conditional writes and transactions, and can scale key-based access patterns without instance management. However, DII's relational identity model, joins, flexible operational queries, evolving schema and existing PostgreSQL implementation create additional data-modelling and query complexity. It should remain in the evaluation only if measured scale/availability requirements justify redesigning access patterns and proving every required atomic workflow with transactional semantics. Do not select it merely for hypothetical future scale.
+
+### Preliminary disposition
+
+Continue with Aurora PostgreSQL as the first candidate to validate, RDS for PostgreSQL as the direct relational alternative, and DynamoDB as a deliberate non-relational challenger. No service is selected. The final decision requires a workload model, failure/consistency analysis, regional and residency requirements, backup/restore design, security threat model, cost envelope and explicit owner approval.
+
+Official starting references:
+- Aurora PostgreSQL: https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.AuroraPostgreSQL.html
+- RDS for PostgreSQL: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_PostgreSQL.html
+- DynamoDB: https://docs.aws.amazon.com/amazondynamodb/
+
+
