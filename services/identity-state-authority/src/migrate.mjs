@@ -62,12 +62,12 @@ export async function handler(event) {
     );
     if (!role.records?.length) {
       await execute(
-        "CREATE ROLE dii_state_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT",
+        "CREATE ROLE dii_state_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS",
         masterSecretArn, resourceArn, database, transactionId
       );
     }
     await execute(
-      "ALTER ROLE dii_state_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD " +
+      "ALTER ROLE dii_state_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT NOBYPASSRLS PASSWORD " +
       quoteLiteral(runtime.password),
       masterSecretArn, resourceArn, database, transactionId
     );
