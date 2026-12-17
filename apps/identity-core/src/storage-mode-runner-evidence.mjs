@@ -139,11 +139,11 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
  * The caller must preserve the original runner output and invocation metadata.
  * No storage mode or authority is inferred here.
  */
-function sharedSourcesFor(checkId, context = {}) {
-  const { identityAuthority } = context;
-  if (identityAuthority === 'delegated' && checkId === 'identity.registration') {
-    return [['identity-provider', ['identity-registration-delegation']]];
-  }
+function sharedSourcesFor(checkId) {
+  // A DII-side rejection of delegated registration proves only that DII
+  // refuses to create a shadow account. It is not evidence that the customer's
+  // own registration authority successfully created and read back an identity.
+  // Keep registration unmapped until a positive authority-specific runner exists.
   return SHARED_CHECK_SOURCES[checkId] ?? [];
 }
 
