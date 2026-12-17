@@ -20,6 +20,10 @@ const HEX_256 = /^[a-f0-9]{64}$/;
 const KEY_VERSION = /^[A-Za-z0-9._:-]{1,64}$/;
 const IDENTIFIER_TYPES = new Set(["email", "phone", "government_id", "provider_subject"]);
 const IDENTITY_STATES = new Set(["active", "suspended", "closed"]);
+const OPERATION_SETS = {
+  "dii-state-v1": new Set(["registerIdentity", "getIdentity", "setIdentityStatus", "readAuditHistory"]),
+  "dii-state-readonly-v1": new Set(["getIdentity", "readAuditHistory"])
+};
 
 function assertRuntimeConfiguration() {
   if (!RESOURCE_ARN || !/^arn:aws:rds:[a-z0-9-]+:\d{12}:cluster:[a-z0-9-]+$/.test(RESOURCE_ARN)) {
@@ -204,7 +208,7 @@ function stableRolePrincipalArn(userArn) {
   throw httpError(401, "AWS_IAM_ROLE_REQUIRED");
 }
 
-async function bindCaller(transactionId, principalArn, tenantId, clientId) {
+async function bindCaller(transactionId, principalArn, tenantId, clientId, operation) {
   await execute(
     "SELECT set_config('app.principal_arn', :principal_arn, true)",
     [["principal_arn", principalArn]],
@@ -217,7 +221,8 @@ async function bindCaller(transactionId, principalArn, tenantId, clientId) {
     [["principal_arn", principalArn], ["tenant_id", tenantId], ["client_id", clientId]],
     transactionId
   );
-  if (!binding.length || binding[0][0] !== "active" ||
+  const operationSet = binding.length ? OPERATION_SETS[binding[0][1]] : null;
+  if (!binding.length || binding[0][0] !== "active" || !operationSet || !operationSet.has(operation) ||
       new Date(binding[0][2]).getTime() > Date.now() ||
       (binding[0][3] && new Date(binding[0][3]).getTime() <= Date.now())) {
     throw httpError(403, "CALLER_NOT_BOUND_TO_TENANT");
@@ -256,7 +261,7 @@ async function appendAudit(transactionId, {
 async function registerIdentity(input, principalArn) {
   const request = validateRegistration(input);
   return inTransaction(async transactionId => {
-    await bindCaller(transactionId, principalArn, request.tenantId, request.clientId);
+    await bindCaller(transactionId, principalArn, request.tenantId, request.clientId, "registerIdentity");
     const reservation = await execute(
       "INSERT INTO identity_state.registration_request " +
       "(tenant_id,client_id,registration_request_ref,request_digest,digest_key_version,outcome) " +
@@ -346,7 +351,7 @@ async function getIdentity(input, principalArn) {
     throw httpError(400, "INVALID_IDENTITY_LOOKUP");
   }
   return inTransaction(async transactionId => {
-    await bindCaller(transactionId, principalArn, tenantId, clientId);
+    await bindCaller(transactionId, principalArn, tenantId, clientId, "getIdentity");
     const rows = await execute(
       "SELECT identity_id::text,subject_ref,lifecycle_state,identity_version,profile_schema_version," +
       "profile_attributes::text,created_at::text,updated_at::text FROM identity_state.identity " +
@@ -375,7 +380,7 @@ async function setIdentityStatus(input, principalArn) {
     throw httpError(400, "INVALID_LIFECYCLE_UPDATE");
   }
   return inTransaction(async transactionId => {
-    await bindCaller(transactionId, principalArn, tenantId, clientId);
+    await bindCaller(transactionId, principalArn, tenantId, clientId, "setIdentityStatus");
     const current = await execute(
       "SELECT lifecycle_state,identity_version,subject_ref FROM identity_state.identity " +
       "WHERE tenant_id=:tenant_id AND identity_id=CAST(:identity_id AS uuid) FOR UPDATE",
@@ -413,7 +418,7 @@ async function readAuditHistory(input, principalArn) {
     throw httpError(400, "INVALID_AUDIT_QUERY");
   }
   return inTransaction(async transactionId => {
-    await bindCaller(transactionId, principalArn, tenantId, clientId);
+    await bindCaller(transactionId, principalArn, tenantId, clientId, "readAuditHistory");
     const rows = await execute(
       "SELECT event_sequence,event_id::text,identity_id::text,subject_ref,actor_client_id,correlation_ref," +
       "event_type,event_attributes::text,created_at::text FROM identity_state.identity_audit_event " +
