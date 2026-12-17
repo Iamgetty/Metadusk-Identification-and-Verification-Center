@@ -190,5 +190,7 @@ This amendment preserves the distinction between the DII application and its sel
 
 This section also supersedes the section 12 default that external providers are always opt-in for standalone + first-party only: the separately operated Metadusk state service is an explicit owner-approved required dependency for that profile. It does not require the customer to provision or operate it. All other external-provider integrations remain explicitly selected/opt-in as their contracts specify.
 
+The existing first-party PostgreSQL staging profile documented in the Identity Core README remains a customer-owned staging integration and legacy implementation asset; it is not the new standalone Metadusk state service and does not override MAS ownership of credentials, MFA or sessions. A migration from legacy DII account-security/session storage to MAS requires its own versioned contract, data-flow and recovery plan.
+
 This amendment does not weaken MTS's zero-database/transient boundary and does not authorize any MTS persistence.
 
