@@ -881,3 +881,14 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - The prototype provides no replay protection or authorization. State-changing registration remains unavailable until the selected identity authority's atomic replay/idempotency semantics are defined and qualified.
 - No DII-owned database, MIS, cache, KV, Durable Object, R2, queue or fourth state authority was added.
 - No production route, key/certificate, secret, IAM, AWS/Cloudflare resource, deployment, MTS or TradeMate system was changed.
+
+## 2026-12-17 — Node HTTP adapter compatibility follow-up
+
+- DII PR #277 latest code/test head before this ledger update: `810446685292200141d595ac802449365de2d042`.
+- MAS PR #11 latest code/test head: `e65fdcc6854ab0492e8abd085af63520a2a62879`.
+- Added support for Node HTTP `getHeaders()` / `setHeader()` message objects in both wrappers; MAS and DII tests now exercise those accessors rather than only plain header maps.
+- MAS exact-head PR run `50119160490`: success; signature prototype suite 10 passed, 0 failed.
+- DII latest-head Verification Platform run `50119162582`: Identity Core job passed 818 tests, 0 failed, including the request verifier, body-tampering/algorithm-policy and response-binding tests. All other listed jobs had passed at the time of this ledger entry except MTS isolated runtime qualification, which was still running.
+- DII provider/VPC qualification `50119162533`: success. DII signer Worker bundle validation `50119162607`: success. Identity staging smoke `50119162724`: synthetic provider smoke and database-free image jobs passed; first-party PostgreSQL account-security integration was still running. Production image publisher qualification `50119162637` was still running.
+- PR #277 and PR #11 remain open and unmerged; no independent review submissions or inline review threads have been recorded.
+- No production route imports the prototype. No deployment, key/certificate, secret, IAM, AWS/Cloudflare, database, MTS or TradeMate changes were made. No replay cache or new state authority was introduced.
