@@ -67,7 +67,7 @@ test("v0.2 retains compatibility semantics without NFC or local-part case preser
 
 test("v0.2 enforces the existing UTF-16 code-unit limits", () => {
   assert.throws(
-    () => normalizeRegistrationRequestV02({ ...valid, email: "a".repeat(246) + "@b.com" }),
+    () => normalizeRegistrationRequestV02({ ...valid, email: "a".repeat(249) + "@b.com" }),
     error => error.code === "DII_REGISTRATION_V02_INVALID_EMAIL"
   );
   assert.throws(
