@@ -1,6 +1,11 @@
 # ADR: Metadusk-operated DII State Authority
 
-**Status:** Approved for implementation by the DII owner on 2026-12-15. Implementation and production qualification pending.  
+**Status: SUPERSEDED — NOT AUTHORIZED FOR IMPLEMENTATION.**  
+**Superseded by:** owner-approved DII PR #272, merged as `8d884c74bbcbbaf47e313f6b7d72bade30a59d2a` on 2026-12-17.  
+**Historical proposal date:** 2026-12-15.  
+
+> This ADR is retained as a historical design proposal only. Its Cloudflare Durable Object/SQLite state authority and AWS DynamoDB/S3 audit witness conflict with the later no-fourth-mandatory-authority decision. Do not deploy, connect, reactivate, or use the Worker, Durable Object namespace, AWS witness, or portable-authority runner described below for standalone DII or six-profile qualification. The later PR #272 decision controls. This file does not authorize infrastructure or runtime changes.
+
 **Scope:** DII only. This decision does not authorize changes to MTS, shared Workers, shared tunnels, shared routing, or live production traffic.
 
 ## Context
@@ -89,3 +94,10 @@ The service must preserve the existing bounded HTTPS, no-redirect, bearer-authen
 - Cloudflare Durable Objects limits: https://developers.cloudflare.com/durable-objects/platform/limits/
 - AWS DynamoDB conditional writes: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/WorkingWithItems.html
 - AWS S3 Object Lock: https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html
+
+
+## 2026-12-17 owner selection and implementation amendment
+
+The project owner has selected Amazon Aurora PostgreSQL 16.16 Serverless v2 in AWS eu-north-1 for the separately operated identity-state service serving standalone + first-party DII only. The selected implementation uses private Aurora subnets and a private IAM-authenticated API Gateway endpoint; the state Lambda accesses Aurora through RDS Data API. DII Identity Core remains database-free and has no database credentials or direct database connection. The detailed selected topology and security baseline are in [ADR-DII-AURORA-POSTGRESQL-IDENTITY-STATE-AUTHORITY.md](ADR-DII-AURORA-POSTGRESQL-IDENTITY-STATE-AUTHORITY.md).
+
+This selection does not finalize the DII/MAS v0.2 canonicalization, MAC key lifecycle, registration activation, enrollment intent persistence, privacy/retention, or operational recovery contracts. It does not qualify production use, authorize live provisioning or deployment, extend the service to MIS + first-party, or change MAS/MIS/MTS ownership. The new service implementation is under review in feature branch `feat/dii-aurora-identity-state-authority`; all runtime and infrastructure changes remain subject to exact-head CI, independent security/privacy review and deployment gates.
