@@ -24,7 +24,7 @@ const validRegistration = () => ({
 });
 
 test("state API exposes only the versioned operation allow-list", () => {
-  for (const operation of ["healthCheck", "registerIdentity", "getIdentity", "setIdentityStatus", "readAuditHistory"]) {
+  for (const operation of ["healthCheck", "registerIdentity", "getIdentity", "getIdentityByIdentifier", "updateIdentityProfile", "setIdentityStatus", "readAuditHistory"]) {
     assert.equal(validateOperation({ operation }), operation);
   }
   assert.throws(() => validateOperation({ operation: "executeSql" }), error => error.statusCode === 404);
