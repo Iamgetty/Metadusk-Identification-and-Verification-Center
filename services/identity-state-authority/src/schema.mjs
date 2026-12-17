@@ -109,11 +109,125 @@ export const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS identity_audit_subject_idx
         ON identity_state.identity_audit_event (tenant_id, identity_id, event_sequence DESC)`,
       `CREATE OR REPLACE FUNCTION identity_state.reject_audit_mutation()
-        RETURNS trigger LANGUAGE plpgsql AS $
+        RETURNS trigger LANGUAGE plpgsql AS $dii$
         BEGIN
           RAISE EXCEPTION 'identity audit events are append-only' USING ERRCODE = '55000';
         END;
-        $`,
+        $diiexport const MIGRATIONS = [
+  {
+    version: "0001",
+    name: "tenant-scoped-identity-state",
+    statements: [
+      `CREATE SCHEMA IF NOT EXISTS identity_state`,
+      `CREATE TABLE IF NOT EXISTS identity_state.schema_migrations (
+        version text PRIMARY KEY,
+        name text NOT NULL,
+        applied_at timestamptz NOT NULL DEFAULT now()
+      )`,
+      `CREATE TABLE IF NOT EXISTS identity_state.tenant_registry (
+        tenant_id text PRIMARY KEY,
+        lifecycle_state text NOT NULL CHECK (lifecycle_state IN ('active','suspended','retired')),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        state_version bigint NOT NULL DEFAULT 1 CHECK (state_version > 0)
+      )`,
+      `CREATE TABLE IF NOT EXISTS identity_state.tenant_client_binding (
+        tenant_id text NOT NULL REFERENCES identity_state.tenant_registry(tenant_id),
+        client_id text NOT NULL,
+        principal_arn text NOT NULL,
+        binding_state text NOT NULL CHECK (binding_state IN ('active','suspended','retired')),
+        operation_set_version text NOT NULL,
+        valid_from timestamptz NOT NULL DEFAULT now(),
+        valid_until timestamptz,
+        binding_version bigint NOT NULL DEFAULT 1 CHECK (binding_version > 0),
+        PRIMARY KEY (tenant_id, client_id, principal_arn),
+        CHECK (length(tenant_id) BETWEEN 1 AND 128),
+        CHECK (length(client_id) BETWEEN 1 AND 128),
+        CHECK (length(principal_arn) BETWEEN 20 AND 512)
+      )`,
+      `CREATE INDEX IF NOT EXISTS tenant_client_binding_principal_idx
+        ON identity_state.tenant_client_binding (principal_arn, binding_state)`,
+      `CREATE TABLE IF NOT EXISTS identity_state.tenant_control_audit (
+        tenant_id text NOT NULL REFERENCES identity_state.tenant_registry(tenant_id),
+        control_event_id uuid NOT NULL,
+        client_id text NOT NULL,
+        principal_arn text NOT NULL,
+        action text NOT NULL CHECK (action IN ('tenant_binding_created','tenant_binding_suspended','tenant_binding_reactivated')),
+        operation_set_version text NOT NULL,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (tenant_id, control_event_id)
+      )`,
+      `CREATE INDEX IF NOT EXISTS tenant_control_audit_history_idx
+        ON identity_state.tenant_control_audit (tenant_id, created_at DESC)`,
+
+      `CREATE TABLE IF NOT EXISTS identity_state.identity (
+        tenant_id text NOT NULL REFERENCES identity_state.tenant_registry(tenant_id),
+        identity_id uuid NOT NULL,
+        subject_ref text NOT NULL,
+        lifecycle_state text NOT NULL CHECK (lifecycle_state IN ('active','suspended','closed')),
+        identity_version bigint NOT NULL DEFAULT 1 CHECK (identity_version > 0),
+        profile_schema_version text NOT NULL,
+        profile_attributes jsonb NOT NULL DEFAULT '{}'::jsonb,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        updated_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (tenant_id, identity_id),
+        UNIQUE (tenant_id, subject_ref),
+        CHECK (jsonb_typeof(profile_attributes) = 'object')
+      )`,
+      `CREATE TABLE IF NOT EXISTS identity_state.registration_request (
+        tenant_id text NOT NULL,
+        client_id text NOT NULL,
+        registration_request_ref text NOT NULL,
+        request_digest char(64) NOT NULL CHECK (request_digest ~ '^[a-f0-9]{64}$'),
+        digest_key_version text NOT NULL,
+        outcome text NOT NULL CHECK (outcome IN ('reserved','created','rejected')),
+        identity_id uuid,
+        subject_ref text,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        completed_at timestamptz,
+        PRIMARY KEY (tenant_id, client_id, registration_request_ref),
+        FOREIGN KEY (tenant_id, identity_id)
+          REFERENCES identity_state.identity(tenant_id, identity_id),
+        CHECK ((outcome = 'created' AND identity_id IS NOT NULL AND subject_ref IS NOT NULL AND completed_at IS NOT NULL)
+            OR (outcome IN ('reserved','rejected') AND identity_id IS NULL AND subject_ref IS NULL AND completed_at IS NULL))
+      )`,
+      `CREATE TABLE IF NOT EXISTS identity_state.identity_identifier_index (
+        tenant_id text NOT NULL,
+        identity_id uuid NOT NULL,
+        identifier_type text NOT NULL CHECK (identifier_type IN ('email','phone','government_id','provider_subject')),
+        fingerprint_key_version text NOT NULL,
+        identifier_fingerprint char(64) NOT NULL CHECK (identifier_fingerprint ~ '^[a-f0-9]{64}$'),
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (tenant_id, identifier_type, fingerprint_key_version, identifier_fingerprint),
+        FOREIGN KEY (tenant_id, identity_id)
+          REFERENCES identity_state.identity(tenant_id, identity_id)
+      )`,
+      `CREATE INDEX IF NOT EXISTS identity_identifier_subject_idx
+        ON identity_state.identity_identifier_index (tenant_id, identity_id)`,
+      `CREATE TABLE IF NOT EXISTS identity_state.identity_audit_event (
+        event_sequence bigserial NOT NULL,
+        tenant_id text NOT NULL,
+        event_id uuid NOT NULL,
+        identity_id uuid,
+        subject_ref text,
+        actor_client_id text NOT NULL,
+        correlation_ref text,
+        event_type text NOT NULL CHECK (event_type ~ '^[a-z][a-z0-9._-]{1,127}$'),
+        event_attributes jsonb NOT NULL DEFAULT '{}'::jsonb,
+        created_at timestamptz NOT NULL DEFAULT now(),
+        PRIMARY KEY (tenant_id, event_sequence),
+        UNIQUE (tenant_id, event_id),
+        FOREIGN KEY (tenant_id, identity_id)
+          REFERENCES identity_state.identity(tenant_id, identity_id),
+        CHECK (jsonb_typeof(event_attributes) = 'object')
+      )`,
+      `CREATE INDEX IF NOT EXISTS identity_audit_subject_idx
+        ON identity_state.identity_audit_event (tenant_id, identity_id, event_sequence DESC)`,
+      `CREATE OR REPLACE FUNCTION identity_state.reject_audit_mutation()
+        RETURNS trigger LANGUAGE plpgsql AS $dii$
+        BEGIN
+          RAISE EXCEPTION 'identity audit events are append-only' USING ERRCODE = '55000';
+        END;,
       `REVOKE ALL ON FUNCTION identity_state.reject_audit_mutation() FROM PUBLIC`,
       `DROP TRIGGER IF EXISTS identity_audit_event_immutable ON identity_state.identity_audit_event`,
       `CREATE TRIGGER identity_audit_event_immutable
