@@ -118,6 +118,13 @@ MAS PR #6 now includes `api/contracts/mas-authentication/v0.1/session-refresh-me
 
 
 
+
+### MAS durable MFA replay-state contract note
+
+MAS PR #6 further tightens its adapter boundary: step-up challenge records and consumption are bound to tenant, subject, client, authentication request, factor type and purpose. TOTP authenticators carry explicit algorithm/digits/period metadata and a durable last-accepted time-step; authenticator updates use expected-version compare-and-set to support replay-safe updates across instances. The MAS unit suite validates these record and mutation shapes.
+
+This remains an adapter contract, not evidence of an implemented durable store. No challenge adapter, replay-state transaction, envelope decryption integration or WebAuthn verifier has been qualified. DII continues to delegate MFA entirely to MAS and must not persist these authentication secrets or states.
+
 ### MAS TOTP primitive implementation note
 
 MAS PR #6 now includes a policy-driven RFC 6238 TOTP primitive, verified against the published SHA-1, SHA-256 and SHA-512 vectors. It requires explicit caller-supplied algorithm, digit count, period and accepted time-window policy; no product defaults have been selected. The secret must already have been decrypted into a transient Buffer by an approved secret-provider boundary.
