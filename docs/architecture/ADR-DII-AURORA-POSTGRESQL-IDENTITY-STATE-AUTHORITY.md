@@ -110,3 +110,8 @@ No production registration operation may be enabled until canonicalization, requ
 - No DII or MTS direct database access.
 - No changes to MTS, MIS, TradeMate or their infrastructure.
 - No production deployment, traffic cutover, provider activation or customer-data migration by this ADR alone.
+
+
+## 9. Cost review reference
+
+A preliminary compute-only model is maintained in [DII-AURORA-COST-ESTIMATE-2026-12-17.md](../operations/DII-AURORA-COST-ESTIMATE-2026-12-17.md). It estimates USD $102.20/month at the configured 0.5 ACU minimum for both instances and USD $817.60/month if both instances remained at 4 ACUs continuously, using the regional $0.14/ACU-hour reference. These figures exclude storage, I/O, backup, Data API, PrivateLink, Lambda, API Gateway, Secrets Manager and CloudWatch. A complete regional cost review remains mandatory before provisioning.
