@@ -138,3 +138,9 @@ test("identifier lookup and profile update are explicit versioned operations", (
     email: "person@example.test"
   }), error => error.code === "REQUEST_FIELD_NOT_ALLOWED");
 });
+
+test("registration and profile mutation require an email fingerprint", () => {
+  const request = validRegistration();
+  request.identifierFingerprints = [{ type: "phone", keyVersion: "hmac-v1", fingerprint: "c".repeat(64) }];
+  assert.throws(() => validateRegistration(request), error => error.code === "EMAIL_FINGERPRINT_REQUIRED");
+});
