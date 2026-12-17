@@ -38,7 +38,7 @@ One private IAM-authenticated POST route accepts a strict JSON operation envelop
 - `setIdentityStatus`
 - `readAuditHistory`
 
-The caller principal is derived from API Gateway's authenticated AWS IAM context. A caller-supplied tenant/client pair is accepted only when it matches an active server-provisioned binding for that IAM principal. Tenant context is set transaction-locally before any tenant-owned query.
+The caller principal is derived from API Gateway's authenticated AWS IAM context. A caller-supplied tenant/client pair is accepted only when it matches an active server-provisioned binding for that IAM principal. Tenant context is set transaction-locally before any tenant-owned query. The binding's `operation_set_version` is checked against a server-side allow-list (`dii-state-v1` or `dii-state-readonly-v1`). The privileged `scripts/provision-tenant-binding.mjs` command creates bindings using the master secret; it must be run only by an operator role and is not callable through the DII API.
 
 Registration atomically commits the tenant/client/request reference, keyed request digest, identity record, keyed identifier fingerprints and privacy-minimized audit event. The unique reservation key is `(tenant_id, client_id, registration_request_ref)`. Exact retries return the original result; changed-content reuse returns a conflict without revealing the prior subject reference.
 
