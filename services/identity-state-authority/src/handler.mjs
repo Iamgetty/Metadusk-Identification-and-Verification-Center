@@ -561,7 +561,6 @@ async function createOrganizationRelationship(input, principalArn) {
       [["tenant_id", tenantId], ["identity_id", identityId]], transactionId
     );
     if (!identity.length) throw httpError(404, "IDENTITY_NOT_FOUND");
-    if (identity[0][0] === "closed") throw httpError(409, "IDENTITY_CLOSED");
     const inserted = await execute(
       "INSERT INTO identity_state.organization_relationship " +
       "(tenant_id,relationship_id,identity_id,organization_ref,relationship_state,role_refs) " +
@@ -591,6 +590,7 @@ async function createOrganizationRelationship(input, principalArn) {
       }
       return { outcome: "already_processed", relationshipId, identityId, organizationRef, roleRefs, relationshipState: row[3], relationshipVersion: Number(row[5]) };
     }
+    if (identity[0][0] === "closed") throw httpError(409, "IDENTITY_CLOSED");
     await appendAudit(transactionId, {
       tenantId, identityId, subjectRef: identity[0][1], clientId,
       eventType: "identity.organization_relationship_created",
@@ -686,7 +686,6 @@ async function recordProofingDecision(input, principalArn) {
       [["tenant_id", tenantId], ["identity_id", identityId]], transactionId
     );
     if (!identity.length) throw httpError(404, "IDENTITY_NOT_FOUND");
-    if (identity[0][0] === "closed") throw httpError(409, "IDENTITY_CLOSED");
     const inserted = await execute(
       "INSERT INTO identity_state.proofing_decision_reference " +
       "(tenant_id,decision_ref_id,identity_id,provider_ref,decision_ref,outcome,assurance_level,decided_at) " +
@@ -716,6 +715,7 @@ async function recordProofingDecision(input, principalArn) {
       }
       return { outcome: "already_processed", decisionRefId, identityId, decisionOutcome: outcome };
     }
+    if (identity[0][0] === "closed") throw httpError(409, "IDENTITY_CLOSED");
     await appendAudit(transactionId, {
       tenantId, identityId, subjectRef: identity[0][1], clientId,
       eventType: "identity.proofing_decision_recorded",
@@ -762,7 +762,6 @@ async function createPrivacyRequest(input, principalArn) {
       [["tenant_id", tenantId], ["identity_id", identityId]], transactionId
     );
     if (!identity.length) throw httpError(404, "IDENTITY_NOT_FOUND");
-    if (identity[0][0] === "closed" && requestType !== "export") throw httpError(409, "IDENTITY_CLOSED");
     const inserted = await execute(
       "INSERT INTO identity_state.privacy_request " +
       "(tenant_id,privacy_request_id,identity_id,request_type,request_state) " +
@@ -786,6 +785,7 @@ async function createPrivacyRequest(input, principalArn) {
         requestType: row[2], requestState: row[3], requestVersion: Number(row[4]), requestedAt: row[5]
       };
     }
+    if (identity[0][0] === "closed" && requestType !== "export") throw httpError(409, "IDENTITY_CLOSED");
     await appendAudit(transactionId, {
       tenantId, identityId, subjectRef: identity[0][1], clientId,
       eventType: "identity.privacy_request_received",
