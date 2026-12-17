@@ -337,3 +337,33 @@ test('DII verified-request pipeline never invokes the application handler for an
   }));
   assert.equal(handlerCalled, false);
 });
+
+
+test('DII response-signing configuration is preflighted before the application handler runs', async () => {
+  const { keyId, signer, trust } = await fixture();
+  const request = requestObject();
+  const body = encoder.encode('{"preflight":true}');
+  await signMasFixture(request, body, keyId, signer);
+  const response = {
+    req: request,
+    statusCode: 200,
+    headers: { 'content-type': 'application/json' },
+  };
+  let handlerCalled = false;
+
+  await assert.rejects(() => processVerifiedMasRequest({
+    request,
+    rawBody: body,
+    response,
+    ...trust,
+    authorizeAndApply: async () => {
+      handlerCalled = true;
+      return { statusCode: 201, contentType: 'application/json', rawBody: encoder.encode('{}') };
+    },
+    responseKeyId: '',
+    responseSigner: async () => new Uint8Array(64),
+    responseCreated: nowSeconds,
+    responseExpiresAfter: 120,
+  }));
+  assert.equal(handlerCalled, false);
+});
