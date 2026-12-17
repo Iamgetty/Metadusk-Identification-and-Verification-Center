@@ -106,3 +106,15 @@ This note does not:
 - Qualify any of the six profiles or approve production use.
 
 The separately operated Metadusk identity-state service remains an approved direction in principle for standalone + first-party only; its database product and implementation remain unselected. MIS + first-party remains unresolved. MAS durable credential persistence and the DII–MAS v0.2 recovery contract remain unimplemented. Independent security review and explicit implementation/production approvals remain required.
+
+
+## 9. Additional MAS source and contract drift found during continuation
+
+A direct comparison of MAS `packages/credentials/src/credential-repository.mjs`, its package tests, `packages/authentication/src/identity-registration-service.mjs`, and `docs/CREDENTIAL-REPOSITORY-CONTRACT.md` found two additional items:
+
+1. The implementation's canonical credential record includes `enrollmentRequestRef`, and the repository port exposes `findPasswordCredentialByEnrollmentRequest`. The current credential repository documentation's canonical record list and required operations do not include those fields/operations. The documentation is behind the implementation and should be reconciled in a separate MAS documentation change.
+2. The current registration unit tests prove that a changed password is rejected after a credential record already exists. They do not simulate the critical failure window where DII has successfully created/recovered the identity but MAS credential persistence fails before any credential record exists. On retry, the current code calls DII again, receives the same identity reference, finds no MAS credential, and can create a verifier from the newly supplied password. Therefore the current tests do not prove password binding across that failure window.
+
+This reinforces the need for a durable MAS enrollment-intent record written before the DII call, with tenant/client/reference uniqueness and a request binding that prevents a changed-password retry from claiming an already-created DII identity. The exact representation and recovery semantics require a versioned design; do not persist raw passwords, add an unreviewed password-derived digest, or implement a guessed state machine.
+
+No MAS code, tests, documentation, endpoint, persistence adapter or production resource was changed by this finding.
