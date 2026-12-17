@@ -118,3 +118,35 @@ A direct comparison of MAS `packages/credentials/src/credential-repository.mjs`,
 This reinforces the need for a durable MAS enrollment-intent record written before the DII call, with tenant/client/reference uniqueness and a request binding that prevents a changed-password retry from claiming an already-created DII identity. The exact representation and recovery semantics require a versioned design; do not persist raw passwords, add an unreviewed password-derived digest, or implement a guessed state machine.
 
 No MAS code, tests, documentation, endpoint, persistence adapter or production resource was changed by this finding.
+
+
+## 10. MAS pre-DII durable enrollment-intent proposal — 2026-12-17
+
+A companion MAS architecture proposal, `MAS-DURABLE-ENROLLMENT-INTENT-AND-REGISTRATION-RECOVERY.md`, now records a candidate solution to the retry failure window identified in sections 6 and 9. It is a design proposal only, not an approved v0.2 contract.
+
+### Candidate invariant
+
+Before MAS calls DII, MAS durably reserves the enrollment under the full `(tenantId, clientId, enrollmentRequestRef)` scope and binds that attempt to the canonical identity request plus an MAS-generated Argon2id password verifier. An exact retry verifies the original request binding and submitted password against the stored verifier; a changed identity or password fails closed before another DII call. The verifier is never replaced by a retry and is never sent to DII.
+
+The binding for identity attributes should use a keyed MAC over a deterministic canonical request representation, not an unkeyed hash of low-entropy email/name fields. Key custody, key-versioning and rotation remain unresolved. The Argon2id verifier is sensitive MAS credential data even while the intent is incomplete.
+
+### Candidate sequence
+
+1. MAS validates input and generates the Argon2id verifier once.
+2. MAS atomically creates or recovers a durable enrollment intent and its keyed identity-request binding before network I/O.
+3. MAS sends the existing credential-free v0.1 identity request to DII.
+4. DII creates or recovers its identity using its own state authority.
+5. MAS atomically binds the returned subject reference, creates/recovers the credential, completes the intent and writes a secret-free audit/outbox event in MAS-owned durable state.
+6. Completion is returned only after the MAS transaction commits. If DII or MAS has an ambiguous failure, the same durable intent and DII reference are retried; no new password verifier or identity request is minted.
+
+This model avoids requiring a DII pending/activation status solely to protect password registration. An identity may exist in DII before an MAS credential exists, but it is not password-authenticatable without a committed enabled MAS credential. DII lifecycle remains authoritative. If a product requirement needs a cross-service pending identity lifecycle, it must be designed and versioned separately.
+
+### Newly identified scope mismatch
+
+The DII registrar scope is tenant + client + request reference, while the current MAS credential lookup port accepts tenant + request reference only. The v0.2 contract must either make references tenant-wide unique and enforce that rule everywhere, or extend MAS enrollment uniqueness/lookup to include client ID. The preferred proposal is to align the full tenant/client/reference tuple across both services. No repository interface has been changed.
+
+### Required qualification
+
+The candidate requires a durable MAS enrollment-intent transaction, tenant/client-scoped uniqueness, safe verifier handling, keyed request-binding lifecycle, exact retry, changed-password and changed-identity rejection, multi-instance concurrency, process-restart recovery, DII response-loss recovery, atomic credential + intent + outbox commit, cleanup/tombstone policy and independent security review.
+
+No endpoint, HTTP method, state enum, physical schema, database, topology, key-management service, IAM, secret, migration, adapter, test, runtime or deployment is selected or authorized by this proposal.
