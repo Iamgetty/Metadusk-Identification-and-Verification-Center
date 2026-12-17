@@ -1,5 +1,5 @@
 import test from 'node:test';
-import { createHash } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign as cryptoSign, verify as cryptoVerify } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import * as sh from 'structured-headers';
@@ -204,4 +204,54 @@ test('DII rejects malformed and additional signature envelope members', async (t
       await assert.rejects(() => verifyMasRequest({ request, rawBody: body, ...trust }));
     });
   }
+});
+
+
+test('DII accepts an independently generated Node crypto Ed25519 signature over the independently reconstructed profile base', async () => {
+  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const keyId = 'independent-node-ed25519-01';
+  const created = nowSeconds;
+  const expires = nowSeconds + 120;
+  const request = requestObject();
+  const body = encoder.encode('{"independent":true}');
+  const digest = `sha-256=:${createHash('sha256').update(body).digest('base64')}:`;
+  const correlationId = request.headers[DII_MAS_CORRELATION_HEADER];
+  const components = [
+    '"@method" "@authority" "@path" "content-type" "content-digest" "' + DII_MAS_CORRELATION_HEADER + '"',
+  ];
+  const signatureParams = `(${components[0]});created=${created};expires=${expires};keyid="${keyId}";alg="ed25519"`;
+  const expectedSigningBase = [
+    '"@method": POST',
+    '"@authority": dii.test',
+    '"@path": /v1/identities',
+    '"content-type": application/json',
+    `"content-digest": ${digest}`,
+    `"${DII_MAS_CORRELATION_HEADER}": ${correlationId}`,
+    `"@signature-params": ${signatureParams}`,
+  ].join('\n');
+  const signature = cryptoSign(null, Buffer.from(expectedSigningBase, 'utf8'), privateKey);
+  request.headers['content-digest'] = digest;
+  request.headers['signature-input'] = `${DII_MAS_SIGNATURE_LABEL}=${signatureParams}`;
+  request.headers.signature = `${DII_MAS_SIGNATURE_LABEL}=: ${signature.toString('base64')} :`.replace(': ', ':').replace(' :', ':');
+
+  const result = await verifyMasRequest({
+    request,
+    rawBody: body,
+    peerIdentity: { service: 'mas-independent-test' },
+    tenantContext: { tenant: 'dii-test' },
+    validatePeerIdentity: async (peer) => peer?.service === 'mas-independent-test',
+    validateRequestTarget: (target) => target.url === 'https://dii.test/v1/identities' && target.method === 'POST',
+    resolveTrustedKey: async ({ keyId: requested }) => requested === keyId ? publicKey : undefined,
+    verifySignature: async ({ key, signature: received, signingString }) => {
+      assert.equal(signingString, expectedSigningBase, 'RFC 9421 canonical base must match independent profile fixture');
+      return cryptoVerify(null, Buffer.from(signingString, 'utf8'), key, Buffer.from(received));
+    },
+    now,
+    clockSkew,
+    validateFreshness,
+  });
+
+  assert.equal(result.verified, true);
+  assert.equal(result.algorithm, 'ed25519');
+  assert.equal(result.keyId, keyId);
 });
