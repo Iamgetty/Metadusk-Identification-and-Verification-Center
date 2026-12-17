@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { KMSClient } from "@aws-sdk/client-kms";
+import { createKmsMacProvider, parseKmsMacKeyring } from "./kms-mac.mjs";
+import { deriveRegistrationAuthorityValues, deriveEmailFingerprintsV02, normalizeProfileForAuthorityV02 } from "./registration-authority-v02.mjs";
 import {
   RDSDataClient,
   BeginTransactionCommand,
@@ -12,6 +15,16 @@ const client = new RDSDataClient({ region: REGION });
 const RESOURCE_ARN = process.env.DII_STATE_CLUSTER_ARN;
 const SECRET_ARN = process.env.DII_STATE_RUNTIME_SECRET_ARN;
 const DATABASE = process.env.DII_STATE_DATABASE ?? "dii_identity_state";
+const KMS_KEYRING_JSON = process.env.DII_KMS_MAC_KEYRING_JSON;
+let kmsMacProvider;
+function getKmsMacProvider() {
+  if (kmsMacProvider) return kmsMacProvider;
+  if (typeof KMS_KEYRING_JSON !== "string" || KMS_KEYRING_JSON.length < 2) throw httpError(503, "IDENTITY_CRYPTO_UNAVAILABLE");
+  try {
+    kmsMacProvider = createKmsMacProvider({ client: new KMSClient({ region: REGION }), keyring: parseKmsMacKeyring(KMS_KEYRING_JSON) });
+    return kmsMacProvider;
+  } catch { throw httpError(503, "IDENTITY_CRYPTO_UNAVAILABLE"); }
+}
 const MAX_BODY_BYTES = 32 * 1024;
 const TENANT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const CLIENT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -122,20 +135,12 @@ async function inTransaction(operation) {
 }
 
 function validateIdentityAttributes(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw httpError(400, "INVALID_PROFILE");
-  const keys = Object.keys(value);
-  if (keys.some(key => !["email", "displayName"].includes(key))) throw httpError(400, "PROFILE_FIELD_NOT_ALLOWED");
-  if (typeof value.email !== "string" || value.email.length < 3 || value.email.length > 254 ||
-      /[\u0000-\u001f\u007f\s]/.test(value.email) ||
-      !/^[^@]+@[^@]+\.[^@]+$/.test(value.email)) throw httpError(400, "INVALID_EMAIL");
-  if (typeof value.displayName !== "string" || value.displayName.trim().length < 1 ||
-      value.displayName.length > 100 || /[\u0000-\u001f\u007f]/.test(value.displayName)) {
-    throw httpError(400, "INVALID_DISPLAY_NAME");
+  try { return normalizeProfileForAuthorityV02(value); }
+  catch (error) {
+    if (error?.code === "DII_REGISTRATION_V02_INVALID_EMAIL") throw httpError(400, "INVALID_EMAIL");
+    if (error?.code === "DII_REGISTRATION_V02_INVALID_DISPLAY_NAME") throw httpError(400, "INVALID_DISPLAY_NAME");
+    throw httpError(400, "INVALID_PROFILE");
   }
-  // Canonicalization is owned by the versioned DII/MAS registration contract.
-  // The state authority stores the exact values supplied by DII; it does not
-  // introduce a second normalizer.
-  return { email: value.email, displayName: value.displayName };
 }
 
 function validateIdentifierFingerprints(value) {
@@ -162,29 +167,17 @@ function validateIdentifierFingerprints(value) {
 
 export function validateRegistration(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw httpError(400, "INVALID_REQUEST");
+  const allowed = new Set(["operation", "tenantId", "clientId", "registrationRequestRef", "profileSchemaVersion", "profileAttributes"]);
+  if (Object.keys(input).some(key => !allowed.has(key))) throw httpError(400, "REQUEST_FIELD_NOT_ALLOWED");
   if (typeof input.tenantId !== "string" || !TENANT_ID.test(input.tenantId) ||
       typeof input.clientId !== "string" || !CLIENT_ID.test(input.clientId) ||
-      typeof input.registrationRequestRef !== "string" || !REQUEST_REF.test(input.registrationRequestRef)) {
-    throw httpError(400, "INVALID_REGISTRATION_SCOPE");
-  }
-  if (typeof input.requestDigest !== "string" || !HEX_256.test(input.requestDigest) ||
-      typeof input.digestKeyVersion !== "string" || !KEY_VERSION.test(input.digestKeyVersion)) {
-    throw httpError(400, "INVALID_REQUEST_BINDING");
-  }
-  if (typeof input.profileSchemaVersion !== "string" || !KEY_VERSION.test(input.profileSchemaVersion)) {
-    throw httpError(400, "INVALID_PROFILE_SCHEMA_VERSION");
-  }
-  const profileAttributes = validateIdentityAttributes(input.profileAttributes);
-  const identifierFingerprints = validateIdentifierFingerprints(input.identifierFingerprints);
+      typeof input.registrationRequestRef !== "string" || !REQUEST_REF.test(input.registrationRequestRef)) throw httpError(400, "INVALID_REGISTRATION_SCOPE");
+  if (typeof input.profileSchemaVersion !== "string" || !KEY_VERSION.test(input.profileSchemaVersion)) throw httpError(400, "INVALID_PROFILE_SCHEMA_VERSION");
   return {
-    tenantId: input.tenantId,
-    clientId: input.clientId,
+    tenantId: input.tenantId, clientId: input.clientId,
     registrationRequestRef: input.registrationRequestRef,
-    requestDigest: input.requestDigest,
-    digestKeyVersion: input.digestKeyVersion,
     profileSchemaVersion: input.profileSchemaVersion,
-    profileAttributes,
-    identifierFingerprints
+    profileAttributes: validateIdentityAttributes(input.profileAttributes)
   };
 }
 
@@ -277,9 +270,29 @@ async function appendAudit(transactionId, {
 }
 
 async function registerIdentity(input, principalArn) {
-  const request = validateRegistration(input);
+  const validated = validateRegistration(input);
   return inTransaction(async transactionId => {
-    await bindCaller(transactionId, principalArn, request.tenantId, request.clientId, "registerIdentity");
+    await bindCaller(transactionId, principalArn, validated.tenantId, validated.clientId, "registerIdentity");
+    let authorityValues;
+    try {
+      authorityValues = await deriveRegistrationAuthorityValues({
+        input: { tenantId: validated.tenantId, clientId: validated.clientId,
+          registrationRequestRef: validated.registrationRequestRef,
+          email: validated.profileAttributes.email, displayName: validated.profileAttributes.displayName },
+        provider: getKmsMacProvider()
+      });
+    } catch (error) {
+      if (error?.statusCode) throw error;
+      if (typeof error?.code === "string" && error.code.startsWith("DII_REGISTRATION_V02_INVALID")) throw httpError(400, "INVALID_REGISTRATION_PROFILE");
+      throw httpError(503, "IDENTITY_CRYPTO_UNAVAILABLE");
+    }
+    const request = {
+      ...validated,
+      profileAttributes: { email: authorityValues.normalized.email, displayName: authorityValues.normalized.displayName },
+      requestDigest: authorityValues.requestDigest,
+      digestKeyVersion: authorityValues.digestKeyVersion,
+      identifierFingerprints: authorityValues.identifierFingerprints
+    };
     const reservation = await execute(
       "INSERT INTO identity_state.registration_request " +
       "(tenant_id,client_id,registration_request_ref,request_digest,digest_key_version,outcome) " +
@@ -934,7 +947,7 @@ export function validateOperation(input) {
   }
   const allowed = {
     healthCheck: ["operation"],
-    registerIdentity: ["operation","tenantId","clientId","registrationRequestRef","requestDigest","digestKeyVersion","profileSchemaVersion","profileAttributes","identifierFingerprints"],
+    registerIdentity: ["operation","tenantId","clientId","registrationRequestRef","profileSchemaVersion","profileAttributes"],
     getIdentity: ["operation","tenantId","clientId","identityId"],
     getIdentityByIdentifier: ["operation","tenantId","clientId","identifierType","keyVersion","fingerprint"],
     updateIdentityProfile: ["operation","tenantId","clientId","identityId","expectedVersion","profileSchemaVersion","profileAttributes","identifierFingerprints","correlationRef"],
