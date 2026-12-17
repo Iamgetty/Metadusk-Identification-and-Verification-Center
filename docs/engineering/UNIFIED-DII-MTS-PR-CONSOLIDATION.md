@@ -933,3 +933,36 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - DII's temporary signature-base diagnostic logging was removed in the correction. Both tests now assert that the candidate parser's reconstructed signature base equals the independently constructed expected base after Node-native Ed25519 verification succeeds.
 - Latest DII PR head at this append: `7b32421acf810d5f8d874ea8ac538d368fc0c2f9`. Latest MAS PR #11 head: `995e5f609f01265b919ca2e0c5191d555d5b5e42`.
 - No production runtime, endpoint, deployment, key/certificate, secret, IAM, AWS/Cloudflare resource, database, MIS, replay store, MTS or TradeMate resource was changed.
+
+
+## 2026-12-17 — Independent Node-native Ed25519 interoperability checks passed
+
+### Exact source heads
+
+- DII PR #277 code/test head: `15306d68c4bfaefab2cbc0e9776e008ae9cd7da8`.
+- MAS PR #11 code/test head: `995e5f609f01265b919ca2e0c5191d555d5b5e42`.
+- Both PRs remain open and unmerged.
+
+### Independent test coverage
+
+- DII accepts a MAS-style request whose Ed25519 signature was generated using Node's native `node:crypto` signer. The test independently reconstructs the expected DII profile signature base, checks that the candidate RFC 9421 parser produces exactly that base, and verifies the signature using Node's native crypto verifier. It then mutates the signature bytes and confirms rejection.
+- MAS accepts a DII-style response signature generated using Node's native `node:crypto` signer. Its test independently reconstructs the response signature base, including `@method`, `@authority`, `@path`, content type, content digest and correlation ID from the original request via RFC 9421 `;req` binding; it checks the parser output and verifies with Node's native crypto verifier.
+- The candidate package still performs structured-field parsing and signature-base reconstruction. These tests provide an independent signer/cryptographic-verifier oracle and explicit expected-base checks; they are not a complete second RFC 9421 implementation, a formal conformance suite or an independent security audit.
+- DII Identity Core suite: **828 passed, 0 failed, 0 skipped**.
+- MAS HTTP signature workspace: **11 passed, 0 failed**. MAS core verification workflow completed successfully.
+
+### Exact-head CI
+
+- DII Verification Platform run `50123417926`: success; all 12 jobs passed, including Identity Core, service tests/typecheck, SDK/CLI, parser seccomp x86_64/aarch64, container/Compose, security/SBOM, MTS isolated runtime qualification and production-release-gate verification.
+- DII signer Worker configuration validation `50123417960`: success; bundle validation only, no deployment.
+- DII provider/VPC qualification `50123417751`: success.
+- DII staging runtime smoke `50123417602`: all 3 jobs passed (synthetic provider HTTP smoke, first-party PostgreSQL account-security integration and database-free image build); synthetic qualification only.
+- DII production image publisher `50123417669`: qualification passed; publish job skipped.
+- MAS core verification `50123230250`: success; includes 11 passing HTTP signature workspace tests.
+- Earlier failed runs caused by Node `KeyObject` incompatibility with the candidate library's CryptoKey metadata check are superseded by these successful exact-code-head runs.
+
+### Review and release boundary
+
+- DII PR #277 and MAS PR #11 review submissions and inline review threads were empty at the latest check; no independent review is claimed.
+- No production route imports the prototype. No production endpoint, transport deployment, key/certificate, secret, IAM, AWS/Cloudflare resource, database, MIS, replay store, MTS or TradeMate resource was changed. No fourth state authority was introduced.
+- PRs remain open and unmerged pending independent review. Production activation remains blocked.
