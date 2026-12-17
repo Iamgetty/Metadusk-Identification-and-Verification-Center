@@ -150,3 +150,17 @@ The DII registrar scope is tenant + client + request reference, while the curren
 The candidate requires a durable MAS enrollment-intent transaction, tenant/client-scoped uniqueness, safe verifier handling, keyed request-binding lifecycle, exact retry, changed-password and changed-identity rejection, multi-instance concurrency, process-restart recovery, DII response-loss recovery, atomic credential + intent + outbox commit, cleanup/tombstone policy and independent security review.
 
 No endpoint, HTTP method, state enum, physical schema, database, topology, key-management service, IAM, secret, migration, adapter, test, runtime or deployment is selected or authorized by this proposal.
+
+
+## 11. MAS enrollment-intent threat model and review criteria — 2026-12-17
+
+The companion MAS proposal now includes a threat model and decision register covering the incomplete-intent Argon2id verifier, tenant/client/reference replay, changed-identity reuse, concurrent first-request races, DII response loss, MAS crash recovery, password-verification oracle risk, Argon2id resource exhaustion, keyed-MAC rotation/key loss, privacy retention and tombstone cleanup.
+
+Important cross-service constraints:
+- Align idempotency on the full tenant + client + request-reference tuple unless both contract owners explicitly approve and enforce another globally unique scope.
+- DII and MAS must share versioned canonicalization rules and golden test vectors for the identity content used in the registration binding.
+- If only a keyed MAC is retained, old MAC verification keys may need to remain available for the lifetime of unresolved intents and idempotency tombstones. Key loss must fail closed; no unkeyed-hash fallback is permitted.
+- MAS must not hold a database transaction open during the DII network call. Intent reservation commits before the call; credential + completion + outbox commit after DII returns a canonical result.
+- An incomplete intent is never an authentication credential. A DII identity without a committed enabled MAS credential is not password-authenticatable; DII lifecycle remains authoritative.
+
+See MAS PR #13, `docs/architecture/MAS-DURABLE-ENROLLMENT-INTENT-AND-REGISTRATION-RECOVERY.md`, sections 10 and 11. This threat model is still a proposal. It does not select a MAC algorithm, key-management system, database, schema, endpoint, state enum or operational topology, and does not authorize implementation.
