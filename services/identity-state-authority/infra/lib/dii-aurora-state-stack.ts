@@ -11,6 +11,7 @@ import * as rds from "aws-cdk-lib/aws-rds";
 import * as secretsmanager from "aws-cdk-lib/aws-secretsmanager";
 import { Construct } from "constructs";
 import * as path from "node:path";
+import { fileURLToPath } from "node:url";
 
 export class DiiAuroraIdentityStateStack extends Stack {
   constructor(scope: Construct, id: string, props?: StackProps) {
@@ -95,7 +96,7 @@ export class DiiAuroraIdentityStateStack extends Stack {
       }
     });
 
-    const serviceRoot = path.join(__dirname, "..");
+    const serviceRoot = fileURLToPath(new URL("../../", import.meta.url));
     const stateHandler = new nodejs.NodejsFunction(this, "DiiStateApiHandler", {
       entry: path.join(serviceRoot, "src", "handler.mjs"),
       handler: "handler",
