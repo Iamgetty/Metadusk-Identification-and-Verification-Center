@@ -263,7 +263,7 @@ export class DiiAuroraIdentityStateStack extends Stack {
     }));
 
     new cdk.CfnOutput(this, "DiiStateApiUrl", {
-      value: "https://" + executeApiEndpoint.vpcEndpointDnsEntries[0] + "/prod/v1/identity-state",
+      value: "https://" + cdk.Fn.select(0, executeApiEndpoint.vpcEndpointDnsEntries) + "/prod/v1/identity-state",
       description: "VPC-endpoint-specific private API URL. Requests must include the signed x-apigw-api-id header."
     });
     new cdk.CfnOutput(this, "DiiStateApiId", {
