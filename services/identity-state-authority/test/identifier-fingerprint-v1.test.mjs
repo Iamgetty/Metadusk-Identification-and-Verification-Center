@@ -29,7 +29,7 @@ test("rejects unsupported types, empty or unknown fields, malformed Unicode and 
   assert.throws(() => encodeIdentifierFingerprintV1({ tenantId: "tenant-a", identifierType: "passport", identifierValue: "x" }),
     error => error.code === "DII_IDENTIFIER_FINGERPRINT_TYPE_UNSUPPORTED");
   assert.throws(() => encodeIdentifierFingerprintV1({ tenantId: "tenant-a", identifierType: "email", identifierValue: "" }));
-  assert.throws(() => encodeIdentifierFingerprintV1({ tenantId: "tenant-a", identifierType: "email", identifierValue: "\\ud800" }));
+  assert.throws(() => encodeIdentifierFingerprintV1({ tenantId: "tenant-a", identifierType: "email", identifierValue: "\ud800" }));
   assert.throws(() => encodeIdentifierFingerprintV1({ tenantId: "tenant-a", identifierType: "email", identifierValue: "x", unexpected: true }));
   assert.throws(() => encodeIdentifierFingerprintV1({ tenantId: "t".repeat(4096), identifierType: "email", identifierValue: "x" }),
     error => error.code === "DII_IDENTIFIER_FINGERPRINT_INPUT_TOO_LARGE");
