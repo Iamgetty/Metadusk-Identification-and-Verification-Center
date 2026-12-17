@@ -228,3 +228,8 @@ The implementation prototype is tracked in [DII–MAS HTTP Message Signature pro
 The candidate library is installed only as a development/test dependency in the prototype workspace / identity-core test environment. No production Identity Core route imports it. Peer mTLS identity, trusted request target, key resolution, signature verification/signing, clock and freshness policy are injected and fail closed. Freshness numerical values remain caller-supplied and are not selected by this prototype.
 
 The prototype does not implement replay protection or authorization. State-changing registration remains blocked until the selected identity authority supplies qualified atomic replay/idempotency semantics. No new persistence authority is introduced. Independent security review remains mandatory before production use.
+
+
+## 2026-12-17 — transport-neutral orchestration prototype follow-up
+
+The isolated implementation now includes transport-neutral MAS outbound orchestration and a DII verified-request pipeline. MAS preflights response trust providers before calling its injected transport; DII preflights response signing before invoking the application handler. DII's handler remains responsible for authorization and atomic replay/idempotency through the selected identity authority. Neither adapter creates a route, chooses an endpoint path, configures concrete mTLS PKI, selects a freshness value, or adds replay storage. The implementation and exact-head CI evidence are tracked in [the HTTP Message Signature prototype record](DII-MAS-HTTP-SIGNATURE-PROTOTYPE.md) and the unified consolidation ledger.
