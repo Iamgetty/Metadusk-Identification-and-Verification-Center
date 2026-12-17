@@ -61,7 +61,7 @@ export const MIGRATIONS = [
         FOREIGN KEY (tenant_id, identity_id)
           REFERENCES identity_state.identity(tenant_id, identity_id),
         CHECK ((outcome = 'created' AND identity_id IS NOT NULL AND subject_ref IS NOT NULL AND completed_at IS NOT NULL)
-            OR (outcome IN ('reserved','rejected') AND completed_at IS NULL))
+            OR (outcome IN ('reserved','rejected') AND identity_id IS NULL AND subject_ref IS NULL AND completed_at IS NULL))
       )`,
       `CREATE TABLE IF NOT EXISTS identity_state.identity_identifier_index (
         tenant_id text NOT NULL,
