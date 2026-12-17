@@ -1,6 +1,6 @@
 # DII–MAS Trusted Service Channel — Decision Record
 
-**Status:** Proposed for owner and security review; no mechanism selected or approved.  
+**Status:** Owner-approved for implementation; independent security review is mandatory before production use. The approved channel profile is layered mTLS plus RFC 9421 HTTP Message Signatures. Cryptographic algorithm, PKI/key custody, service identities and operational timing parameters remain explicit implementation gates.  
 **Scope:** MAS-to-DII and DII-to-MAS server-to-server calls, beginning with credential-free identity registration and later subject-resolution/authorization decisions.  
 **Contract baseline:** MAS-owned DII–MAS logical message schema v0.1, pinned in DII at commit `65d1f29e0977c015678fc084b00aff0edf603261`.  
 **Out of scope:** Public customer authentication, token issuer/JWKS profile, MAS persistence selection, DII storage-mode selection, deployment topology, cloud resource provisioning, and any MTS/TradeMate change.
@@ -108,9 +108,16 @@ Assumptions that still require explicit validation:
 - Prove the actual Cloudflare/tunnel/proxy path preserves signed request semantics before relying on it.
 - Define cross-account and non-AWS operation before adopting this as the only supported channel.
 
-## 4. Candidate recommendation for review — layered mTLS plus signed messages
+## 4. Approved profile — layered mTLS plus signed messages
 
-The strongest provider-neutral candidate is **mTLS plus application-level signed HTTP messages**, with narrow per-operation authorization. This is a recommendation to evaluate, not an approved selection.
+**Owner decision (2026-12-17): approved for implementation.** The selected profile is mTLS plus application-level signed HTTP messages, with narrow per-operation authorization. This approval authorizes implementation and test work only; independent security review remains mandatory before production use.
+
+### Standards baseline
+- **RFC  9421 — HTTP Message Signatures:** use the standardized `Signature-Input` and `Signature` fields and RFC-defined signature-base construction. Do not invent a proprietary canonicalization or signature header format. The application profile must mandate verification of required covered components and reject signatures that do not meet the profile.
+- **RFC 9530 — Digest Fields:** use `Content-Digest` to bind the exact HTTP message content bytes into the HTTP Message Signature. The receiver must recompute and compare the digest against the received content; verifying only the signature over the digest field is insufficient.
+- **TLS:** mandatory for every hop. HTTP Message Signatures do not replace TLS confidentiality or transport protection.
+
+The signature algorithm must be selected from an approved RFC 9421-compatible algorithm/key profile after compatibility and cryptographic review. No algorithm is selected by this record. The mTLS certificate authority, workload identity naming scheme, key custody/KMS/HSM, and certificate lifecycle also remain unselected. Implementation must use injected interfaces and fail closed until those deployment-specific dependencies are explicitly configured; it must not create or provision keys/certificates or select cloud resources.
 
 - mTLS authenticates the immediate workload connection and protects the channel.
 - Message signatures provide integrity and sender attribution across approved intermediaries and bind the response to the request.
@@ -182,16 +189,15 @@ Before implementation, jointly decide:
 
 No existing DII user-token key, Cloudflare Access assertion, MAS password credential, static cloud key or general application secret is automatically approved for this purpose.
 
-## 9. Approval checklist
+## 9. Approval status and remaining gates
 
-This record remains **unapproved** until the owners explicitly decide:
+The owner has approved layered mTLS plus RFC 9421 HTTP Message Signatures for implementation. The following remain mandatory before production use:
 
-- [ ] Select Option A, B, C, or layered mTLS + signed messages.
-- [ ] Approve the service identity names and per-operation authorization matrix.
-- [ ] Approve the signature standard/canonicalization and signed request/response components, if applicable.
-- [ ] Approve freshness, clock-skew, retry and replay rules.
+- [ ] Approve concrete service identity names and per-operation authorization matrix.
+- [ ] Select and review the signature algorithm/key profile and enforce it without runtime algorithm negotiation or downgrade.
+- [ ] Approve mTLS trust roots, certificate issuance, workload binding, key/certificate custody, rotation, revocation and incident response.
+- [ ] Approve freshness, clock-skew, retry and replay parameters based on the actual deployment clocks and selected identity authority.
 - [ ] Confirm registration idempotency is backed by the selected DII identity authority, without a new mandatory state authority.
-- [ ] Approve key/certificate custody, provisioning, rotation, revocation and incident response.
 - [ ] Confirm deployment/proxy topology and prove the selected trust boundary end-to-end.
 - [ ] Approve versioned contract changes and cross-repository conformance tests.
 - [ ] Obtain independent security review before production use.
@@ -208,4 +214,4 @@ Only after approval:
 7. Migrate DII password/session/MFA/OAuth/OIDC ownership only as a coordinated release; do not remove password handling in isolation.
 8. Re-run all six launch profiles and the existing endpoint/state authority gates.
 
-This document authorizes none of those implementation or operational actions. It selects no API path, issuer, algorithm, key store, cloud topology, persistence provider, deployment, secret, IAM policy or production route.
+This owner approval authorizes implementation and test work for the selected layered channel only. It does not approve any API path, issuer, concrete algorithm, key store, cloud topology, persistence provider, deployment, secret, IAM policy or production route. No credentials/certificates may be provisioned and no production use may occur before the remaining gates and independent security review are satisfied.
