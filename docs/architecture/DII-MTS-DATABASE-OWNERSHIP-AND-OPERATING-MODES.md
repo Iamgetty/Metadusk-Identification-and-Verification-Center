@@ -188,5 +188,7 @@ This amendment preserves the distinction between the DII application and its sel
 
 **Approval boundary:** this records architecture direction only. No AWS product, database engine, region, account, topology, API path, schema, IAM, secret, key, infrastructure, runtime implementation or production deployment has been approved. The architecture ADR must be finalized and independently reviewed before implementation. Provisioning and implementation require separate explicit approval.
 
+This section also supersedes the section 12 default that external providers are always opt-in for standalone + first-party only: the separately operated Metadusk state service is an explicit owner-approved required dependency for that profile. It does not require the customer to provision or operate it. All other external-provider integrations remain explicitly selected/opt-in as their contracts specify.
+
 This amendment does not weaken MTS's zero-database/transient boundary and does not authorize any MTS persistence.
 
