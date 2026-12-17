@@ -8,7 +8,7 @@
 
 ## 1. Compute estimate
 
-The current regional public price-list reference available for this estimate reports **USD $0.14 per ACU-hour** for Aurora Serverless v2 Standard in eu-north-1. AWS bills Serverless v2 capacity by ACU-hour and measures capacity per writer/reader instance.
+The AWS Price List API for Amazon RDS, filtered to `EU (Stockholm)` and `Aurora PostgreSQL`, returned the `ServerlessV2` product with usage type `EUN1-Aurora:ServerlessV2Usage` at **USD $0.14 per ACU-hour**. AWS bills Serverless v2 capacity by ACU-hour and measures capacity per writer/reader instance.
 
 Assuming a 730-hour month and both instances remaining at the configured minimum:
 
@@ -49,6 +49,6 @@ No total monthly estimate should be presented until these dimensions are include
 
 - AWS Aurora pricing: https://aws.amazon.com/rds/aurora/pricing/
 - AWS Aurora Serverless v2 capacity and ACU-hour billing: https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/aurora-serverless-v2.how-it-works.html
-- Regional ACU reference used for the arithmetic: https://clowdey.ai/aws-bill/rds/aurora-serverlessv2usage/ (price list checked 2026-11-03; revalidate immediately before provisioning).
+- AWS Price List API (`AmazonRDS`, `EU (Stockholm)`, `Aurora PostgreSQL`, product family `ServerlessV2`, usage type `EUN1-Aurora:ServerlessV2Usage`), queried 2026-12-17; revalidate immediately before provisioning.
 
 This document is a reproducible compute-only estimate. It is not a complete AWS bill projection.
