@@ -215,3 +215,8 @@ Only after approval:
 8. Re-run all six launch profiles and the existing endpoint/state authority gates.
 
 This owner approval authorizes implementation and test work for the selected layered channel and Ed25519 HTTP signature algorithm only. It does not approve any API path, issuer, mTLS certificate algorithm or issuer, key store, cloud topology, persistence provider, deployment, secret, IAM policy or production route. No credentials/certificates may be provisioned and no production use may occur before the remaining gates and independent security review are satisfied.
+
+
+## 11. RFC 9421 library candidate assessment
+
+MAS PR #10 records `@misskey-dev/node-http-message-signatures@1.1.3` as a candidate for isolated interoperability testing only. It is not yet a runtime dependency or production approval. DII and MAS must share the same pinned implementation and cross-repository vectors only after the RFC 9421-only wrapper, Ed25519 allowlist, RFC 9530 exact-body digest checks, request/response binding and dependency review pass. The package's legacy draft API must not be used. The assessment is documented at https://github.com/Iamgetty/Metadusk-Authentication-System/pull/10. No DII runtime dependency or endpoint is added by this decision record.
