@@ -1,6 +1,6 @@
 # DII–MAS Trusted Service Channel — Decision Record
 
-**Status:** Owner-approved for implementation; independent security review is mandatory before production use. The approved channel profile is layered mTLS plus RFC 9421 HTTP Message Signatures. Cryptographic algorithm, PKI/key custody, service identities and operational timing parameters remain explicit implementation gates.  
+**Status:** Owner-approved for implementation; independent security review is mandatory before production use. The approved channel profile is layered mTLS plus RFC 9421 HTTP Message Signatures using Ed25519 (`ed25519`) as the sole initial HTTP signature algorithm. PKI/key custody, service identities and operational timing parameters remain explicit implementation gates.  
 **Scope:** MAS-to-DII and DII-to-MAS server-to-server calls, beginning with credential-free identity registration and later subject-resolution/authorization decisions.  
 **Contract baseline:** MAS-owned DII–MAS logical message schema v0.1, pinned in DII at commit `65d1f29e0977c015678fc084b00aff0edf603261`.  
 **Out of scope:** Public customer authentication, token issuer/JWKS profile, MAS persistence selection, DII storage-mode selection, deployment topology, cloud resource provisioning, and any MTS/TradeMate change.
@@ -117,7 +117,7 @@ Assumptions that still require explicit validation:
 - **RFC 9530 — Digest Fields:** use `Content-Digest` to bind the exact HTTP message content bytes into the HTTP Message Signature. The receiver must recompute and compare the digest against the received content; verifying only the signature over the digest field is insufficient.
 - **TLS:** mandatory for every hop. HTTP Message Signatures do not replace TLS confidentiality or transport protection.
 
-The signature algorithm must be selected from an approved RFC 9421-compatible algorithm/key profile after compatibility and cryptographic review. No algorithm is selected by this record. The mTLS certificate authority, workload identity naming scheme, key custody/KMS/HSM, and certificate lifecycle also remain unselected. Implementation must use injected interfaces and fail closed until those deployment-specific dependencies are explicitly configured; it must not create or provision keys/certificates or select cloud resources.
+The owner approved Ed25519 (`ed25519`, RFC 9421 algorithm identifier) as the initial and only HTTP Message Signature algorithm for the MAS–DII profile on 2026-12-17. Implementations must pin this algorithm; no runtime algorithm negotiation, fallback or downgrade is permitted. Ed25519 approval applies only to RFC 9421 application-level HTTP signatures. It does not select the mTLS certificate public-key algorithm, TLS cipher suites, certificate issuer, workload identity naming, private-key custody/KMS/HSM, or certificate lifecycle. Those remain unselected. Implementations must use injected signing/verification and peer-certificate interfaces and fail closed until deployment-specific dependencies are explicitly configured; they must not create or provision keys/certificates or select cloud resources.
 
 - mTLS authenticates the immediate workload connection and protects the channel.
 - Message signatures provide integrity and sender attribution across approved intermediaries and bind the response to the request.
@@ -194,7 +194,7 @@ No existing DII user-token key, Cloudflare Access assertion, MAS password creden
 The owner has approved layered mTLS plus RFC 9421 HTTP Message Signatures for implementation. The following remain mandatory before production use:
 
 - [ ] Approve concrete service identity names and per-operation authorization matrix.
-- [ ] Select and review the signature algorithm/key profile and enforce it without runtime algorithm negotiation or downgrade.
+- [x] Owner selected Ed25519 (`ed25519`) as the sole initial RFC 9421 HTTP signature algorithm; implementation must pin it without runtime algorithm negotiation or downgrade. Independent cryptographic/security review remains required before production.
 - [ ] Approve mTLS trust roots, certificate issuance, workload binding, key/certificate custody, rotation, revocation and incident response.
 - [ ] Approve freshness, clock-skew, retry and replay parameters based on the actual deployment clocks and selected identity authority.
 - [ ] Confirm registration idempotency is backed by the selected DII identity authority, without a new mandatory state authority.
@@ -214,4 +214,4 @@ Only after approval:
 7. Migrate DII password/session/MFA/OAuth/OIDC ownership only as a coordinated release; do not remove password handling in isolation.
 8. Re-run all six launch profiles and the existing endpoint/state authority gates.
 
-This owner approval authorizes implementation and test work for the selected layered channel only. It does not approve any API path, issuer, concrete algorithm, key store, cloud topology, persistence provider, deployment, secret, IAM policy or production route. No credentials/certificates may be provisioned and no production use may occur before the remaining gates and independent security review are satisfied.
+This owner approval authorizes implementation and test work for the selected layered channel and Ed25519 HTTP signature algorithm only. It does not approve any API path, issuer, mTLS certificate algorithm or issuer, key store, cloud topology, persistence provider, deployment, secret, IAM policy or production route. No credentials/certificates may be provisioned and no production use may occur before the remaining gates and independent security review are satisfied.
