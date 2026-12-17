@@ -112,6 +112,6 @@ async function main() {
 }
 
 main().catch(error => {
-  process.stderr.write((error?.message ?? "DII_STATE_BINDING_PROVISION_FAILED") + "\n");
+  process.stderr.write("DII_STATE_BINDING_PROVISION_FAILED\n");
   process.exitCode = 1;
 });
