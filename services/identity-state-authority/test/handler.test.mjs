@@ -24,7 +24,7 @@ const validRegistration = () => ({
 });
 
 test("state API exposes only the versioned operation allow-list", () => {
-  for (const operation of ["healthCheck", "registerIdentity", "getIdentity", "getIdentityByIdentifier", "updateIdentityProfile", "setIdentityStatus", "readAuditHistory"]) {
+  for (const operation of ["healthCheck", "registerIdentity", "getIdentity", "getIdentityByIdentifier", "updateIdentityProfile", "setIdentityStatus", "createOrganizationRelationship", "listOrganizationRelationships", "setOrganizationRelationshipState", "recordProofingDecision", "listProofingDecisions", "createPrivacyRequest", "getPrivacyRequest", "setPrivacyRequestState", "readAuditHistory"]) {
     assert.equal(validateOperation({ operation }), operation);
   }
   assert.throws(() => validateOperation({ operation: "executeSql" }), error => error.statusCode === 404);
@@ -143,4 +143,32 @@ test("registration and profile mutation require an email fingerprint", () => {
   const request = validRegistration();
   request.identifierFingerprints = [{ type: "phone", keyVersion: "hmac-v1", fingerprint: "c".repeat(64) }];
   assert.throws(() => validateRegistration(request), error => error.code === "EMAIL_FINGERPRINT_REQUIRED");
+});
+
+test("organization, proofing and privacy operations have strict request envelopes", () => {
+  assert.equal(validateOperation({
+    operation: "createOrganizationRelationship", tenantId: "tenant-1", clientId: "client-1",
+    relationshipId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e77",
+    identityId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e78",
+    organizationRef: "org-123", roleRefs: ["owner"]
+  }), "createOrganizationRelationship");
+  assert.equal(validateOperation({
+    operation: "recordProofingDecision", tenantId: "tenant-1", clientId: "client-1",
+    decisionRefId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e77",
+    identityId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e78",
+    providerRef: "provider-1", decisionRef: "decision-1", outcome: "approved",
+    assuranceLevel: "high", decidedAt: "2026-12-17T20:00:00.000Z"
+  }), "recordProofingDecision");
+  assert.equal(validateOperation({
+    operation: "createPrivacyRequest", tenantId: "tenant-1", clientId: "client-1",
+    privacyRequestId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e77",
+    identityId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e78", requestType: "deletion"
+  }), "createPrivacyRequest");
+  assert.throws(() => validateOperation({
+    operation: "recordProofingDecision", tenantId: "tenant-1", clientId: "client-1",
+    decisionRefId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e77",
+    identityId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e78",
+    providerRef: "provider-1", decisionRef: "decision-1", outcome: "approved",
+    rawProviderPayload: { sensitive: true }
+  }), error => error.code === "REQUEST_FIELD_NOT_ALLOWED");
 });
