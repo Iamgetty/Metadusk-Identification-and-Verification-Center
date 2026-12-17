@@ -164,3 +164,12 @@ Important cross-service constraints:
 - An incomplete intent is never an authentication credential. A DII identity without a committed enabled MAS credential is not password-authenticatable; DII lifecycle remains authoritative.
 
 See MAS PR #13, `docs/architecture/MAS-DURABLE-ENROLLMENT-INTENT-AND-REGISTRATION-RECOVERY.md`, sections 10 and 11. This threat model is still a proposal. It does not select a MAC algorithm, key-management system, database, schema, endpoint, state enum or operational topology, and does not authorize implementation.
+
+
+## 12. Verified MAS v0.1 source mismatch — client scope
+
+A source-level audit of MAS main confirms the v0.1 implementation currently looks up and enforces enrollment uniqueness using only tenantId + enrollmentRequestRef. The DII registrar request and response bind tenantId + clientId + registrationRequestRef. MAS validates and sends clientId to DII, but omits it from its credential lookup and deterministic credential-ID derivation.
+
+This is a concrete cross-service scope mismatch. Two clients in one tenant reusing the same registration reference can collide in MAS even though DII scopes the request by client. The proposed v0.2 protocol must align both sides on the full tenant + client + request-reference tuple. The companion MAS #12 documentation now states that the existing port remains v0.1-only and that v0.2 requires a coordinated contract, record, uniqueness, identifier and migration change. MAS #13 now records the source audit, including the pre-DII verifier gap and non-transactional audit-sink boundary.
+
+Do not change the DII v0.1 contract to match the narrower MAS implementation. Do not silently add client scope to only one repository method. A coordinated v0.2 contract and cross-repository conformance vectors must define the complete tuple before any implementation.
