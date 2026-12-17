@@ -1,6 +1,6 @@
 # DII–MAS HTTP Message Signature prototype
 
-**Status:** Isolated DII verifier/response-signer prototype; test-only, not wired into Identity Core routes.
+**Status:** Isolated verifier/response-signer and transport-neutral request-pipeline prototype; test-only, not wired into Identity Core routes.
 
 ## Ownership
 
@@ -20,6 +20,13 @@
 - The parser receives an injected clock and explicit parser clock-skew settings. A separate injected freshness policy requires `created` and `expires`; no production numerical values are selected here.
 - Key resolution is injected and must be scoped to trusted tenant/service context. Request-provided keys or key URLs are never trusted.
 - The mTLS peer validator, request-target validator, key resolver, verifier, signer, clock and freshness policy fail closed when absent.
+
+## Transport-neutral orchestration
+
+- DII exposes a prototype `processVerifiedMasRequest` pipeline. It preflights response-signing configuration, verifies the MAS request and exact body bytes, and only then invokes the required application callback. It validates the returned response descriptor and signs the response with original-request `;req` binding.
+- The function prepares a signed response but does not write it to a network socket or register an HTTP route. The callback must enforce DII authorization and the selected identity authority's atomic replay/idempotency semantics before any state change.
+- The corresponding MAS `sendSignedDiiRequest` helper preflights DII response trust before invoking an injected transport callback, then verifies the exact response bytes and authenticated peer identity before returning.
+- The transport callback remains responsible for the approved mTLS transport and for deriving peer identity from its verified TLS peer. Neither side selects an endpoint path, concrete network client, retry policy, certificate authority, freshness number or replay store.
 
 ## State and replay boundary
 
