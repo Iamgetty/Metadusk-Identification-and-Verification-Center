@@ -73,8 +73,12 @@ export async function handler(event) {
       masterSecretArn, resourceArn, database, transactionId
     );
     await execute(
-      "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='dii_state_runtime') " +
-      "THEN CREATE ROLE dii_state_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT; END IF; END $$",
+      "ALTER ROLE dii_state_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT",
+      masterSecretArn, resourceArn, database, transactionId
+    );
+    await execute(
+      "DO $ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='dii_state_runtime') " +
+      "THEN CREATE ROLE dii_state_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT; END IF; END $",
       masterSecretArn, resourceArn, database, transactionId
     );
     await execute(
