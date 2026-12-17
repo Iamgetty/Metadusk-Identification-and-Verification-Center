@@ -136,7 +136,7 @@ Accordingly:
 - The portable identity-authority runner remains unregistered and must not be treated as standalone/first-party evidence.
 - The `metadusk-dii-state-authority` Worker source/configuration is a retained historical artifact, not an approved standalone runtime dependency.
 - No Worker, Durable Object namespace, AWS witness, or alternate state service may be wired into the six-cell runner under the superseded ADR.
-- The standalone first-party cell remains incomplete until an owner-approved design meets the parity contract without crossing the no-fourth-authority boundary.
+- The standalone first-party cell remains incomplete until the owner-approved separately operated Metadusk identity-state service is implemented and qualified. The 2026-12-17 owner decision is the scoped exception to the former no-fourth-authority boundary; the historical Worker/DO/AWS-witness proposal remains excluded.
 
 See [the registration authority readiness audit](DII-MAS-REGISTRATION-AUTHORITY-READINESS-AUDIT.md), section 8, for the source-history and decision-precedence record.
 
