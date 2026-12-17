@@ -8,9 +8,9 @@
 
 The MAS–DII registration contract and MAS orchestration foundation exist, and the new signed-message adapters provide transport-neutral request/response processing. They are not yet connected to a usable DII registration service.
 
-The current DII `POST /v1/identities` route still accepts a password and calls `IdentityService.register`, which hashes and persists a local `passwordHash`. It does not consume the credential-free MAS v0.1 message, use `registrationRequestRef`, invoke the new MAS signature verifier, or return the v0.1 DII registration response.
+The DII HTTP server is dependency-injected: `POST /v1/identities` forwards its JSON body to the supplied `identityService.register`. The built-in `IdentityService.register` implementation accepts a password, hashes it and passes a local `passwordHash` to its repository. The route does not invoke the new MAS signature verifier or implement the MAS v0.1 request/response contract. This source audit does not establish which exact identity-service implementation is injected into a deployed instance.
 
-The current DII `InMemoryIdentityRepository` is explicitly a development/test-only process-memory adapter. It cannot provide durable, cross-instance registration idempotency. The DII six-profile gate still has no first-party `identity.registration` runner mapping. MAS also has no approved production credential persistence adapter or selected persistence authority.
+The built-in DII `InMemoryIdentityRepository` is explicitly a development/test-only process-memory adapter; it cannot provide durable, cross-instance registration idempotency. The endpoint state-authority matrix defines customer-provider and optional customer-database modes, with local memory only for development/test and legacy first-party PostgreSQL marked non-default. The six-profile gate still has no first-party `identity.registration` runner mapping. This does not prove that a configured customer-provider adapter lacks idempotency; it means no qualified mapping has been demonstrated for every required launch profile. MAS also has no approved production credential persistence adapter or selected persistence authority.
 
 **Therefore: do not wire MAS registration to the existing DII route and do not add a new registration endpoint yet.** Doing so would either preserve DII-owned password handling or create an unqualified state/idempotency path.
 
@@ -47,9 +47,9 @@ Source: MAS `packages/credentials/src/credential-repository.mjs` and `docs/archi
 
 Source: DII `apps/identity-core/src/http-server.mjs`.
 
-- `POST /v1/identities` reads a JSON body, applies the account-security rate limiter, and calls `identityService.register(body)`.
-- It does not invoke `processVerifiedMasRequest`, a MAS registrar port, or a credential-free registration contract.
-- The route's current request shape is the existing first-party registration request, not the MAS v0.1 `IdentityRegistrationRequest`.
+- `POST /v1/identities` reads a JSON body, applies the account-security rate limiter, and calls the injected `identityService.register(body)`.
+- The route does not invoke `processVerifiedMasRequest`, a MAS registrar port, or the MAS v0.1 registration schema validator.
+- The built-in `IdentityService.register` requires a password; the HTTP server source alone does not prove the production dependency wiring or whether a customer provider is injected.
 
 ### Existing identity service and repository
 
@@ -62,7 +62,7 @@ Source: DII `apps/identity-core/src/identity-repository.mjs`.
 
 - `InMemoryIdentityRepository` stores records in process-local Maps.
 - Its source comment explicitly limits it to local development and tests; it is not a production persistence implementation.
-- It does not implement atomic `registrationRequestRef` reservation, normalized-payload matching or cross-instance recovery.
+- It does not implement atomic `registrationRequestRef` reservation, normalized-payload matching or cross-instance recovery. The matrix allows configured customer identity/database authorities in their respective modes, but the first-party runner mapping remains unresolved.
 
 ### New prototype boundary
 
