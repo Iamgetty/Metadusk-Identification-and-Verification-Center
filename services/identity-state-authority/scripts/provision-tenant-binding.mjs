@@ -12,7 +12,7 @@ const database = process.env.DII_STATE_DATABASE ?? "dii_identity_state";
 const tenantId = process.env.DII_STATE_TENANT_ID;
 const clientId = process.env.DII_STATE_CLIENT_ID;
 const principalArn = process.env.DII_STATE_PRINCIPAL_ARN;
-const operationSetVersion = process.env.DII_STATE_OPERATION_SET_VERSION ?? "dii-state-v1";
+const operationSetVersion = process.env.DII_STATE_OPERATION_SET_VERSION ?? "dii-state-v1.2";
 
 function required(value, pattern, label) {
   if (typeof value !== "string" || !pattern.test(value)) throw new Error(label + "_INVALID");
@@ -35,7 +35,7 @@ async function main() {
   required(tenantId, /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/, "DII_STATE_TENANT_ID");
   required(clientId, /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/, "DII_STATE_CLIENT_ID");
   required(principalArn, /^arn:aws:iam::\d{12}:role\/[A-Za-z0-9+=,.@_/-]{1,512}$/, "DII_STATE_PRINCIPAL_ARN");
-  if (!["dii-state-v1", "dii-state-readonly-v1"].includes(operationSetVersion)) {
+  if (!["dii-state-v1", "dii-state-readonly-v1", "dii-state-v1.2", "dii-state-readonly-v1.2"].includes(operationSetVersion)) {
     throw new Error("DII_STATE_OPERATION_SET_VERSION_INVALID");
   }
 
