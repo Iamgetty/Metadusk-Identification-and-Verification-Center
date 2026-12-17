@@ -101,6 +101,16 @@ MAS PR #6 now includes a separate draft at `api/contracts/mas-credentials/v0.1/`
 
 This is a MAS-owned credential lifecycle slice, not a complete login/authentication API. It does not define password authentication initiation, MFA/passkey challenges, sessions, refresh tokens, access-token issuance, issuer/JWKS or transport paths. It is not yet approved for production use. DII must not call these draft schemas as a runtime API; the MAS and DII owners must approve the subject-binding and service-authentication model first. The DII–MAS subject-resolution/authorization messages remain separately defined in MAS PR #5.
 
+
+### Additional MAS contract artifact — password verification step v0.1
+
+MAS PR #6 also carries a separate draft at `api/contracts/mas-authentication/v0.1/`:
+
+- `password-messages.schema.json` defines an internal password-verification request and result.
+- `README.md` makes clear that `password_verified` is only one factor result, not completed authentication, authorization, session creation or token issuance. A step-up result carries an opaque MAS challenge reference; denial is generic.
+
+The sequence requires MAS to resolve the principal through DII first, bind tenant/client/subject context, verify the password, complete any required step-up, obtain a current DII authorization decision, durably create MAS session/refresh state and then use a separately approved token contract. This draft does not define the remaining MFA, session, refresh, token, transport or service-authentication APIs. It is not approved for production use.
+
 ### Phase B — implement MAS runtime
 
 MAS must provide, behind its own trust boundary:
