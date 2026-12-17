@@ -922,3 +922,14 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - Diagnostic commit: `888adc6b30765dd83dd2bf732026fe3c8a2475a3`; it logs the candidate parser's actual signature base so the independent fixture can be corrected. The diagnostic is temporary and must be removed before the PR is considered ready.
 - Other workflows on the same DII head were still in progress at the time of this note. The preceding code/test commit `f2857245d6934bb98705084dbd96a8138bf675c6` added the native Node crypto fixture; the latest branch head is re-fetched from GitHub rather than inferred from local state.
 - No production route, runtime import, endpoint, deployment, key/certificate, secret, IAM, AWS/Cloudflare resource, DII database, MIS, replay store, MTS or TradeMate resource was changed.
+
+
+## 2026-12-17 — Independent test key-provider compatibility correction
+
+- Initial independent-fixture runs exposed a test-key integration mismatch: the candidate RFC 9421 library expects a WebCrypto Ed25519 CryptoKey with algorithm metadata during its algorithm/key checks; Node `KeyObject` values alone were rejected before the injected verifier callback ran. This is a test-fixture compatibility issue, not evidence of a cryptographic primitive defect.
+- DII and MAS test fixtures now import the generated Node Ed25519 public key as a WebCrypto CryptoKey for the candidate parser's key-resolution contract, while the injected verification callback uses Node's native `node:crypto` Ed25519 verification with the original Node public KeyObject. Signatures are generated using Node's native `node:crypto` implementation.
+- DII test commit: `7b32421acf810d5f8d874ea8ac538d368fc0c2f9`. MAS test commit: `995e5f609f01265b919ca2e0c5191d555d5b5e42`.
+- Prior failed runs: DII Identity Core suite reported 819 passed / 1 failed / 8 skipped; DII provider/VPC qualification failed because its job executes that same failing Identity Core suite. MAS suite reported 10 passed / 1 failed. Both failures came from the independent test fixture's Node KeyObject being incompatible with the candidate library's key metadata check. The fixture has been corrected; exact-head CI is required to establish the result.
+- DII's temporary signature-base diagnostic logging was removed in the correction. Both tests now assert that the candidate parser's reconstructed signature base equals the independently constructed expected base after Node-native Ed25519 verification succeeds.
+- Latest DII PR head at this append: `7b32421acf810d5f8d874ea8ac538d368fc0c2f9`. Latest MAS PR #11 head: `995e5f609f01265b919ca2e0c5191d555d5b5e42`.
+- No production runtime, endpoint, deployment, key/certificate, secret, IAM, AWS/Cloudflare resource, database, MIS, replay store, MTS or TradeMate resource was changed.
