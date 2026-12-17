@@ -196,3 +196,45 @@ This sequence is a design requirement, not an approved API or implementation. Do
 - Obtain independent security review and address findings before implementation approval or production use.
 - Obtain separate explicit approval before provisioning infrastructure, changing IAM/secrets, implementing runtime code, enabling routes or deploying.
 
+### Logical data model and atomic registration boundary (design proposal; not a schema)
+
+The first implementation spike should validate the following logical records without committing table names or physical partitioning:
+
+- **Identity:** tenant-scoped principal/subject references, lifecycle status, approved profile attributes, normalized identifier lookup token, timestamps and version.
+- **Registration request:** tenant + client + request reference, protected canonical-content binding, processing/result state, principal/subject references and timestamps. Enforce a unique key across tenant/client/request reference.
+- **Identity audit event:** tenant-scoped event identifier, actor/service context, event type, subject reference, minimal structured metadata, event time and integrity linkage. Append within the same transaction as the identity transition.
+- **Relationship:** tenant-scoped organization/principal relationship and lifecycle, only where the DII identity domain owns the relationship.
+- **Proofing decision reference:** decision status, verifier/provider reference, policy version and minimal evidence reference/retention metadata. Raw documents, biometrics and provider payloads remain outside this service.
+
+The request-content binding must use a canonical, versioned representation. Do not persist a plain unsalted hash of normalized email or other low-entropy personal data as a privacy shortcut; the design must assess a keyed digest, key rotation and deletion implications. Duplicate detection must be tenant-scoped and must never disclose whether an identity exists in another tenant.
+
+For a successful registration, one database transaction must:
+1. reserve or validate the unique tenant/client/request reference;
+2. compare the canonical request-content binding on a retry;
+3. enforce the tenant-scoped duplicate-identity rule;
+4. create the identity record and its initial lifecycle state;
+5. commit the registration result/reference binding; and
+6. append the corresponding identity audit event.
+
+A same-content retry returns the original result. A changed-content retry returns conflict without disclosing existing references. Concurrent requests must produce one winner; all losing requests must resolve deterministically to the committed result or conflict. A process restart or service-instance change must not change the outcome.
+
+### Proposed DII–MAS enrollment state machine (requires a new versioned protocol decision)
+
+The existing v0.1 contract does not define the cross-service activation boundary. A safe candidate is a recoverable saga, not a distributed database transaction:
+
+1. **MAS PREPARED:** MAS durably records the enrollment reference and canonical request digest before sending the DII request. No credential is usable yet.
+2. **DII PENDING_CREDENTIAL:** DII reserves the registration reference and creates a non-authenticatable pending identity in one transaction. Exact retries return the same pending identity references.
+3. **MAS CREDENTIAL_COMMITTED:** MAS stores the password verifier/credential and changes its enrollment record atomically in MAS-owned persistence. Credentials remain unusable until DII confirms activation.
+4. **DII ACTIVE:** MAS calls a versioned DII completion operation. DII atomically changes pending to active and appends the lifecycle audit event. Repeating completion is idempotent.
+5. **MAS COMPLETE:** MAS marks the enrollment complete. Authentication is permitted only when both MAS credential state and DII identity status are active.
+
+Crash recovery:
+- Before step 2: retry the same MAS intent.
+- After step 2 and before step 3: repeat the same DII registration request; it returns the same pending identity, then commit the MAS credential.
+- After step 3 and before step 4: retry DII completion; no duplicate credential is created.
+- After step 4 and before step 5: retry completion/read status and mark MAS enrollment complete.
+- Any changed payload under the same enrollment reference is rejected as conflict. No automatic destructive compensation should delete an identity or credential after an ambiguous network failure; reconciliation must use the same stable references and explicit lifecycle transitions.
+
+This proposal likely requires a new DII–MAS contract version with explicit pending/active semantics and an idempotent completion operation. It is **not** part of v0.1 and is not approved for implementation. The MAS credential repository remains a separate durable authority and separate qualification gate. Do not activate a credential or issue an authentication session while the DII identity is pending or revoked.
+
+
