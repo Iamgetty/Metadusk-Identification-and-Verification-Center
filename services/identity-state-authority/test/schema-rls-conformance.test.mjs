@@ -27,7 +27,7 @@ test("every tenant-owned relation is explicitly enumerated in the RLS conformanc
     assert.match(
       sql,
       new RegExp("CREATE TABLE IF NOT EXISTS identity_state\\." + table + "\\b"),
-      \`missing tenant-owned table definition: \${table}\`
+      `missing tenant-owned table definition: ${table}`
     );
   }
   assert.equal(new Set(TENANT_TABLES).size, TENANT_TABLES.length);
@@ -35,17 +35,17 @@ test("every tenant-owned relation is explicitly enumerated in the RLS conformanc
 
 test("every tenant-owned relation enables and forces row-level security", () => {
   for (const table of TENANT_TABLES) {
-    const enable = statementFor(\`ALTER TABLE identity_state.\${table} ENABLE ROW LEVEL SECURITY\`);
-    const force = statementFor(\`ALTER TABLE identity_state.\${table} FORCE ROW LEVEL SECURITY\`);
-    assert.ok(enable, \`RLS is not enabled for \${table}\`);
-    assert.ok(force, \`RLS is not forced for \${table}\`);
+    const enable = statementFor(`ALTER TABLE identity_state.${table} ENABLE ROW LEVEL SECURITY`);
+    const force = statementFor(`ALTER TABLE identity_state.${table} FORCE ROW LEVEL SECURITY`);
+    assert.ok(enable, `RLS is not enabled for ${table}`);
+    assert.ok(force, `RLS is not forced for ${table}`);
   }
 });
 
 test("tenant-owned data policies enforce the transaction-local tenant boundary", () => {
   for (const table of TENANT_TABLES.filter(name => name !== "tenant_client_binding")) {
-    const policy = statementFor(\`CREATE POLICY tenant_isolation ON identity_state.\${table}\`);
-    assert.ok(policy, \`tenant isolation policy is missing for \${table}\`);
+    const policy = statementFor(`CREATE POLICY tenant_isolation ON identity_state.${table}`);
+    assert.ok(policy, `tenant isolation policy is missing for ${table}`);
     assert.match(policy, /USING \(tenant_id = current_setting\('app\.tenant_id', true\)\)/);
     assert.match(policy, /WITH CHECK \(tenant_id = current_setting\('app\.tenant_id', true\)\)/);
   }
