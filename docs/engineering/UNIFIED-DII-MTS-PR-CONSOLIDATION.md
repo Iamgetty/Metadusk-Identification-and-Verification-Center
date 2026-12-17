@@ -892,3 +892,11 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - Added privacy request create/read/state transitions. Deletion requests cannot be marked completed: final erasure requires the MAS credential/session revocation saga and a dedicated erasure operation, which are not yet implemented.
 - Extended the state API client and strict operation/field allow-lists. The API operation-set version remains `dii-state-v1`; readonly callers may only read identity, identifier, organization, proofing, privacy-request and audit state.
 - These additions are code-level implementation, not production qualification. Aurora integration tests, tenant isolation/concurrency/retry tests, MAS coordination, independent review and launch acceptance remain outstanding.
+
+
+### 2026-12-17 — schema recovery and validation checkpoint
+
+- Reconstructed `services/identity-state-authority/src/schema.mjs` from the last known clean source revision after a sequence of scripted edits had duplicated/corrupted its tail and dollar-quoted trigger function. The canonical file is now one 233-line migration with exactly one `MIGRATIONS` export, explicit RLS policies, a correctly tagged PL/pgSQL dollar quote, tenant-aware tables, scoped grants and no duplicate tail.
+- DII identity-state authority CI run `50171789041` passed on code head `4dcb78e3bae6e347033b9727e3de840b39010b6d`: unit tests, TypeScript infrastructure check and CDK synthesis all succeeded.
+- DII production image qualification run `50171789179` passed on that same head: complete DII test suite, production Compose validation and image build/inspection succeeded. The publish job was skipped; no image was published or deployed.
+- Subsequent least-privilege grant refinement and the new credential-free Identity Core facade/MAS registration handler plus tests were committed after that validated head. They require another exact-head CI run before merge consideration.
