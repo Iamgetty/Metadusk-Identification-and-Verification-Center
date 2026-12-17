@@ -14,6 +14,13 @@ function quoteLiteral(value) {
   return "'" + value.replaceAll("'", "''") + "'";
 }
 
+function quoteIdentifier(value) {
+  if (typeof value !== "string" || !/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(value)) {
+    throw new Error("MASTER_DATABASE_USERNAME_INVALID");
+  }
+  return '"' + value.replaceAll('"', '""') + '"';
+}
+
 async function getSecret(arn) {
   const result = await secrets.send(new GetSecretValueCommand({ SecretId: arn }));
   if (typeof result.SecretString !== "string") throw new Error("DATABASE_SECRET_INVALID");
@@ -44,6 +51,10 @@ export async function handler(event) {
     return { PhysicalResourceId: "dii-identity-state-schema-v1" };
   }
 
+  const master = await getSecret(masterSecretArn);
+  if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(master.username)) {
+    throw new Error("MASTER_DATABASE_USERNAME_INVALID");
+  }
   const runtime = await getSecret(runtimeSecretArn);
   if (runtime.username !== "dii_state_runtime" || !/^[A-Za-z0-9]{32,128}$/.test(runtime.password)) {
     throw new Error("RUNTIME_SECRET_INVALID");
@@ -73,6 +84,10 @@ export async function handler(event) {
     );
     await execute(
       "GRANT CONNECT ON DATABASE " + database.replace(/[^A-Za-z0-9_]/g, "") + " TO dii_state_runtime",
+      masterSecretArn, resourceArn, database, transactionId
+    );
+    await execute(
+      "GRANT dii_state_owner TO " + quoteIdentifier(master.username),
       masterSecretArn, resourceArn, database, transactionId
     );
     await execute(
