@@ -29,9 +29,7 @@ const MAX_BODY_BYTES = 32 * 1024;
 const TENANT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const CLIENT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const REQUEST_REF = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
-const HEX_256 = /^[a-f0-9]{64}$/;
 const KEY_VERSION = /^[A-Za-z0-9._:-]{1,64}$/;
-const IDENTIFIER_TYPES = new Set(["email", "phone", "government_id", "provider_subject"]);
 const IDENTITY_STATES = new Set(["active", "suspended", "closed"]);
 const OPERATION_SETS = {
   "dii-state-v1": new Set(["registerIdentity", "getIdentity", "setIdentityStatus", "readAuditHistory"]),
@@ -142,28 +140,6 @@ function validateIdentityAttributes(value) {
     if (error?.field === "profile") throw httpError(400, "PROFILE_FIELD_NOT_ALLOWED");
     throw httpError(400, "INVALID_PROFILE");
   }
-}
-
-function validateIdentifierFingerprints(value) {
-  if (!Array.isArray(value) || value.length < 1 || value.length > 4) {
-    throw httpError(400, "INVALID_IDENTIFIER_FINGERPRINTS");
-  }
-  const seen = new Set();
-  const fingerprints = value.map(item => {
-    if (!item || typeof item !== "object" || !IDENTIFIER_TYPES.has(item.type) ||
-        typeof item.keyVersion !== "string" || !KEY_VERSION.test(item.keyVersion) ||
-        typeof item.fingerprint !== "string" || !HEX_256.test(item.fingerprint)) {
-      throw httpError(400, "INVALID_IDENTIFIER_FINGERPRINT");
-    }
-    const key = item.type + ":" + item.keyVersion;
-    if (seen.has(key)) throw httpError(400, "DUPLICATE_IDENTIFIER_FINGERPRINT");
-    seen.add(key);
-    return { type: item.type, keyVersion: item.keyVersion, fingerprint: item.fingerprint };
-  });
-  if (!fingerprints.some(item => item.type === "email")) {
-    throw httpError(400, "EMAIL_FINGERPRINT_REQUIRED");
-  }
-  return fingerprints;
 }
 
 export function validateRegistration(input) {
