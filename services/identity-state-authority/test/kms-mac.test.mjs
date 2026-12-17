@@ -20,6 +20,10 @@ test("keyring requires distinct purpose-specific HMAC keys and an active version
     ...keyring,
     identifier: { activeVersion: "missing", versions: { "identifier-v1": identifierArn } }
   })), error => error.code === "DII_KMS_MAC_CONFIGURATION_INVALID");
+  assert.throws(() => parseKmsMacKeyring(JSON.stringify({
+    registration: keyring.registration,
+    identifier: { activeVersion: "identifier-v1", versions: { "identifier-v1": registrationArn } }
+  })), error => error.code === "DII_KMS_MAC_CONFIGURATION_INVALID");
 });
 
 test("generation uses the configured active KMS key and HMAC_SHA_256", async () => {
