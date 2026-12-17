@@ -856,3 +856,10 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - This creates an unresolved applicability boundary: invoking MAS registration for delegated principals could create a second password authority. The audit now records first-party-only as the least ambiguous interpretation, but not a binding approved decision; no delegated MAS registration may be implemented until owner approval or a separate customer-authoritative protocol is defined.
 - No runtime code, provider contract, schema, endpoint, credential repository, persistence, infra or deployment changed.
 
+### Standalone first-party registration authority conflict — 2026-12-17
+
+- Reconciled the 2026-12-14 owner-approved full storage-mode parity requirement with merged PR #272's 2026-12-16 no-fourth-durable-authority decision.
+- Current DII–MAS v0.1 semantics require tenant-scoped atomic idempotency, exact retry recovery, changed-content conflict, duplicate identity detection, and durable lifecycle/revocation. Stateless signing plus holder-held credentials cannot enforce these global concurrent/durable properties without an authority.
+- Documented the precise conflict and three owner-decision paths in section 11 of the registration readiness audit. No option is selected. Do not add stateless pseudo-idempotency, hidden persistence, MIS/customer DB fallback, or revive the superseded DO/AWS design.
+- Until explicit architecture resolution, standalone first-party registration remains unmapped/unqualified and no registrar route should be wired. No runtime code, schema, provider, persistence, infra or deployment changed.
+
