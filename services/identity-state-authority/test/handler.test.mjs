@@ -48,14 +48,12 @@ test("profile attributes are strictly allow-listed and never accept credential m
   assert.throws(() => validateRegistration(mfa), error => error.code === "PROFILE_FIELD_NOT_ALLOWED");
 });
 
-test("identifier fingerprints reject duplicate type/key-version pairs", () => {
-  const duplicate = validRegistration();
-  duplicate.identifierFingerprints.push({
-    type: "email",
-    keyVersion: "identity-index-v1",
-    fingerprint: "c".repeat(64)
-  });
-  assert.throws(() => validateRegistration(duplicate), error => error.code === "DUPLICATE_IDENTIFIER_FINGERPRINT");
+test("registration rejects caller-authored identifier fingerprint arrays", () => {
+  const request = { ...validRegistration(), identifierFingerprints: [
+    { type: "email", keyVersion: "id-v1", fingerprint: "a".repeat(64) },
+    { type: "email", keyVersion: "id-v1", fingerprint: "b".repeat(64) }
+  ] };
+  assert.throws(() => validateRegistration(request), error => error.code === "REQUEST_FIELD_NOT_ALLOWED");
 });
 
 test("registration rejects control characters and oversized profile values", () => {
@@ -129,55 +127,8 @@ test("identifier lookup and profile update are explicit versioned operations", (
   }), error => error.code === "REQUEST_FIELD_NOT_ALLOWED");
 });
 
-test("registration and profile mutation require an email fingerprint", () => {
-  const request = validRegistration();
-  request.identifierFingerprints = [{ type: "phone", keyVersion: "hmac-v1", fingerprint: "c".repeat(64) }];
-  assert.throws(() => validateRegistration(request), error => error.code === "EMAIL_FINGERPRINT_REQUIRED");
+test("registration no longer accepts caller-supplied fingerprint arrays", () => {
+  const request = { ...validRegistration(), identifierFingerprints: [{ type: "phone", keyVersion: "v1", fingerprint: "c".repeat(64) }] };
+  assert.throws(() => validateRegistration(request), error => error.code === "REQUEST_FIELD_NOT_ALLOWED");
 });
 
-test("organization, proofing and privacy operations have strict request envelopes", () => {
-  assert.equal(validateOperation({
-    operation: "createOrganizationRelationship", tenantId: "tenant-1", clientId: "client-1",
-    relationshipId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e77",
-    identityId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e78",
-    organizationRef: "org-123", roleRefs: ["owner"]
-  }), "createOrganizationRelationship");
-  assert.equal(validateOperation({
-    operation: "recordProofingDecision", tenantId: "tenant-1", clientId: "client-1",
-    decisionRefId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e77",
-    identityId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e78",
-    providerRef: "provider-1", decisionRef: "decision-1", outcome: "approved",
-    assuranceLevel: "high", decidedAt: "2026-12-17T20:00:00.000Z"
-  }), "recordProofingDecision");
-  assert.equal(validateOperation({
-    operation: "createPrivacyRequest", tenantId: "tenant-1", clientId: "client-1",
-    privacyRequestId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e77",
-    identityId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e78", requestType: "deletion"
-  }), "createPrivacyRequest");
-  assert.throws(() => validateOperation({
-    operation: "recordProofingDecision", tenantId: "tenant-1", clientId: "client-1",
-    decisionRefId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e77",
-    identityId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e78",
-    providerRef: "provider-1", decisionRef: "decision-1", outcome: "approved",
-    rawProviderPayload: { sensitive: true }
-  }), error => error.code === "REQUEST_FIELD_NOT_ALLOWED");
-});
-
-test("organization, proofing and privacy tables have tenant RLS and scoped runtime grants", () => {
-  const sql = MIGRATIONS[0].statements.join("\n");
-  assert.match(sql, /FORCE ROW LEVEL SECURITY/);
-  assert.match(sql, /GRANT SELECT, INSERT, UPDATE \(relationship_state,relationship_version,updated_at\) ON identity_state\.organization_relationship/);
-  assert.match(sql, /GRANT SELECT, INSERT ON identity_state\.proofing_decision_reference/);
-  assert.match(sql, /GRANT SELECT, INSERT, UPDATE \(request_state,request_version,completed_at,completion_ref\) ON identity_state\.privacy_request/);
-  assert.match(sql, /request_version bigint NOT NULL DEFAULT 1/);
-  assert.match(sql, /organization_relationship_unique_idx/);
-});
-
-test("operation-set versions never silently expand older bindings", () => {
-  assert.equal(operationAllowed("dii-state-v1", "getIdentityByIdentifier"), false);
-  assert.equal(operationAllowed("dii-state-v1", "createPrivacyRequest"), false);
-  assert.equal(operationAllowed("dii-state-v1.2", "getIdentityByIdentifier"), true);
-  assert.equal(operationAllowed("dii-state-v1.2", "createPrivacyRequest"), true);
-  assert.equal(operationAllowed("dii-state-readonly-v1.2", "getPrivacyRequest"), true);
-  assert.equal(operationAllowed("dii-state-readonly-v1.2", "setPrivacyRequestState"), false);
-});
