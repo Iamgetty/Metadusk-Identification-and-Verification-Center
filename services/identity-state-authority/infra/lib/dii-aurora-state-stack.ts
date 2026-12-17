@@ -98,7 +98,13 @@ export class DiiAuroraIdentityStateStack extends Stack {
     });
 
     const serviceRoot = fileURLToPath(new URL("../../", import.meta.url));
+    const stateHandlerLogGroup = new logs.LogGroup(this, "DiiStateApiLambdaLogs", {
+      logGroupName: "/aws/lambda/metadusk-dii-state-api",
+      retention: logs.RetentionDays.ONE_MONTH,
+      removalPolicy: RemovalPolicy.RETAIN
+    });
     const stateHandler = new nodejs.NodejsFunction(this, "DiiStateApiHandler", {
+      functionName: "metadusk-dii-state-api",
       entry: path.join(serviceRoot, "src", "handler.mjs"),
       handler: "handler",
       runtime: lambda.Runtime.NODEJS_22_X,
@@ -115,7 +121,7 @@ export class DiiAuroraIdentityStateStack extends Stack {
         sourceMap: true,
         target: "node22"
       },
-      logRetention: logs.RetentionDays.ONE_MONTH,
+      logGroup: stateHandlerLogGroup,
       description: "Tenant-scoped DII identity state API; no direct database sockets."
     });
     runtimeSecret.grantRead(stateHandler);
@@ -129,7 +135,13 @@ export class DiiAuroraIdentityStateStack extends Stack {
       resources: [cluster.clusterArn]
     }));
 
+    const migrationHandlerLogGroup = new logs.LogGroup(this, "DiiStateMigrationLambdaLogs", {
+      logGroupName: "/aws/lambda/metadusk-dii-state-migration",
+      retention: logs.RetentionDays.ONE_MONTH,
+      removalPolicy: RemovalPolicy.RETAIN
+    });
     const migrationHandler = new nodejs.NodejsFunction(this, "DiiStateMigrationHandler", {
+      functionName: "metadusk-dii-state-migration",
       entry: path.join(serviceRoot, "src", "migrate.mjs"),
       handler: "handler",
       runtime: lambda.Runtime.NODEJS_22_X,
@@ -142,7 +154,7 @@ export class DiiAuroraIdentityStateStack extends Stack {
         sourceMap: true,
         target: "node22"
       },
-      logRetention: logs.RetentionDays.ONE_MONTH,
+      logGroup: migrationHandlerLogGroup,
       description: "Controlled schema migration handler; master secret is not exposed to the state API."
     });
     if (!cluster.secret) throw new Error("Aurora master secret was not generated.");
@@ -159,8 +171,7 @@ export class DiiAuroraIdentityStateStack extends Stack {
     }));
 
     const migrationProvider = new cr.Provider(this, "DiiStateMigrationProvider", {
-      onEventHandler: migrationHandler,
-      totalTimeout: Duration.minutes(15)
+      onEventHandler: migrationHandler
     });
     const schemaMigration = new cdk.CustomResource(this, "DiiStateSchemaMigration", {
       serviceToken: migrationProvider.serviceToken,
