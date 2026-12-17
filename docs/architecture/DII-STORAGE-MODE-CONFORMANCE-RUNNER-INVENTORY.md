@@ -127,3 +127,16 @@ The earlier “Portable first-party runner extension” note describes intended 
 - The shared `identity.registration` check remains incomplete for first-party authority, and delegated coverage remains only a negative ownership-boundary check until the customer's registration path is exercised.
 
 See [DII–MAS registration authority readiness audit](DII-MAS-REGISTRATION-AUTHORITY-READINESS-AUDIT.md) for the six-profile disposition and closure sequence. No storage mode is qualified by this correction.
+
+## Architecture correction — portable authority and state-authority Worker remain excluded
+
+The later merged DII PR #272 (`8d884c74bbcbbaf47e313f6b7d72bade30a59d2a`) supersedes the older Metadusk-operated state-authority ADR (`7412fd3b6b4d02b5419f1fd3bf9d1b641977f82d`). The controlling decision prohibits a fourth mandatory state authority and specifically excludes DII-managed Durable Object/SQLite, KV, R2 and equivalent hidden persistence from standalone.
+
+Accordingly:
+- The portable identity-authority runner remains unregistered and must not be treated as standalone/first-party evidence.
+- The `metadusk-dii-state-authority` Worker source/configuration is a retained historical artifact, not an approved standalone runtime dependency.
+- No Worker, Durable Object namespace, AWS witness, or alternate state service may be wired into the six-cell runner under the superseded ADR.
+- The standalone first-party cell remains incomplete until an owner-approved design meets the parity contract without crossing the no-fourth-authority boundary.
+
+See [the registration authority readiness audit](DII-MAS-REGISTRATION-AUTHORITY-READINESS-AUDIT.md), section 8, for the source-history and decision-precedence record.
+
