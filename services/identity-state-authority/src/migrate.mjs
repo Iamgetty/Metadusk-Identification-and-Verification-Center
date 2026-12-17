@@ -133,8 +133,13 @@ export async function handler(event) {
         resourceArn, secretArn: masterSecretArn, transactionId
       }));
     } catch {
-      // Preserve the original migration failure.
+      // Preserve only a sanitized failure; never log SQL or credential-bearing values.
     }
-    throw error;
+    console.error(JSON.stringify({
+      event: "dii_state_schema_migration_failed",
+      errorType: typeof error?.name === "string" ? error.name : "UnknownError",
+      httpStatusCode: error?.$metadata?.httpStatusCode ?? null
+    }));
+    throw new Error("DII_STATE_SCHEMA_MIGRATION_FAILED");
   }
 }
