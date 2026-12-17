@@ -401,36 +401,44 @@ async function getIdentity(input, principalArn) {
 }
 
 async function getIdentityByIdentifier(input, principalArn) {
-  const { tenantId, clientId, identifierType, keyVersion, fingerprint } = input;
+  const { tenantId, clientId, identifierType, identifierValue } = input;
   if (typeof tenantId !== "string" || !TENANT_ID.test(tenantId) ||
       typeof clientId !== "string" || !CLIENT_ID.test(clientId) ||
-      !IDENTIFIER_TYPES.has(identifierType) ||
-      typeof keyVersion !== "string" || !KEY_VERSION.test(keyVersion) ||
-      typeof fingerprint !== "string" || !HEX_256.test(fingerprint)) {
+      identifierType !== "email" || typeof identifierValue !== "string") {
     throw httpError(400, "INVALID_IDENTIFIER_LOOKUP");
   }
+  const normalized = validateIdentityAttributes({ email: identifierValue, displayName: "lookup" });
   return inTransaction(async transactionId => {
     await bindCaller(transactionId, principalArn, tenantId, clientId, "getIdentityByIdentifier");
-    const rows = await execute(
-      "SELECT i.identity_id::text,i.subject_ref,i.lifecycle_state,i.identity_version," +
-      "i.profile_schema_version,i.profile_attributes::text,i.created_at::text,i.updated_at::text " +
-      "FROM identity_state.identity_identifier_index x " +
-      "JOIN identity_state.identity i ON i.tenant_id=x.tenant_id AND i.identity_id=x.identity_id " +
-      "WHERE x.tenant_id=:tenant_id AND x.identifier_type=:identifier_type " +
-      "AND x.fingerprint_key_version=:key_version AND x.identifier_fingerprint=:fingerprint",
-      [
-        ["tenant_id", tenantId], ["identifier_type", identifierType],
-        ["key_version", keyVersion], ["fingerprint", fingerprint]
-      ],
-      transactionId
-    );
-    if (!rows.length) throw httpError(404, "IDENTITY_NOT_FOUND");
-    const row = rows[0];
-    return {
-      identityId: row[0], subjectRef: row[1], lifecycleState: row[2],
-      identityVersion: Number(row[3]), profileSchemaVersion: row[4],
-      profileAttributes: JSON.parse(row[5]), createdAt: row[6], updatedAt: row[7]
-    };
+    let fingerprints;
+    try {
+      fingerprints = await deriveEmailFingerprintsV02({
+        tenantId, email: normalized.email, provider: getKmsMacProvider()
+      });
+    } catch {
+      throw httpError(503, "IDENTITY_CRYPTO_UNAVAILABLE");
+    }
+    for (const fingerprint of fingerprints) {
+      const rows = await execute(
+        "SELECT i.identity_id::text,i.subject_ref,i.lifecycle_state,i.identity_version," +
+        "i.profile_schema_version,i.profile_attributes::text,i.created_at::text,i.updated_at::text " +
+        "FROM identity_state.identity_identifier_index x " +
+        "JOIN identity_state.identity i ON i.tenant_id=x.tenant_id AND i.identity_id=x.identity_id " +
+        "WHERE x.tenant_id=:tenant_id AND x.identifier_type='email' " +
+        "AND x.fingerprint_key_version=:key_version AND x.identifier_fingerprint=:fingerprint",
+        [["tenant_id", tenantId], ["key_version", fingerprint.keyVersion], ["fingerprint", fingerprint.fingerprint]],
+        transactionId
+      );
+      if (rows.length) {
+        const row = rows[0];
+        return {
+          identityId: row[0], subjectRef: row[1], lifecycleState: row[2],
+          identityVersion: Number(row[3]), profileSchemaVersion: row[4],
+          profileAttributes: JSON.parse(row[5]), createdAt: row[6], updatedAt: row[7]
+        };
+      }
+    }
+    throw httpError(404, "IDENTITY_NOT_FOUND");
   });
 }
 
@@ -445,9 +453,16 @@ async function updateIdentityProfile(input, principalArn) {
     throw httpError(400, "INVALID_PROFILE_UPDATE");
   }
   const profileAttributes = validateIdentityAttributes(input.profileAttributes);
-  const identifierFingerprints = validateIdentifierFingerprints(input.identifierFingerprints);
   return inTransaction(async transactionId => {
     await bindCaller(transactionId, principalArn, tenantId, clientId, "updateIdentityProfile");
+    let identifierFingerprints;
+    try {
+      identifierFingerprints = await deriveEmailFingerprintsV02({
+        tenantId, email: profileAttributes.email, provider: getKmsMacProvider()
+      });
+    } catch {
+      throw httpError(503, "IDENTITY_CRYPTO_UNAVAILABLE");
+    }
     const current = await execute(
       "SELECT lifecycle_state,identity_version,subject_ref FROM identity_state.identity " +
       "WHERE tenant_id=:tenant_id AND identity_id=CAST(:identity_id AS uuid) FOR UPDATE",
@@ -949,8 +964,8 @@ export function validateOperation(input) {
     healthCheck: ["operation"],
     registerIdentity: ["operation","tenantId","clientId","registrationRequestRef","profileSchemaVersion","profileAttributes"],
     getIdentity: ["operation","tenantId","clientId","identityId"],
-    getIdentityByIdentifier: ["operation","tenantId","clientId","identifierType","keyVersion","fingerprint"],
-    updateIdentityProfile: ["operation","tenantId","clientId","identityId","expectedVersion","profileSchemaVersion","profileAttributes","identifierFingerprints","correlationRef"],
+    getIdentityByIdentifier: ["operation","tenantId","clientId","identifierType","identifierValue"],
+    updateIdentityProfile: ["operation","tenantId","clientId","identityId","expectedVersion","profileSchemaVersion","profileAttributes","correlationRef"],
     setIdentityStatus: ["operation","tenantId","clientId","identityId","expectedVersion","lifecycleState","reasonCode"],
     createOrganizationRelationship: ["operation","tenantId","clientId","relationshipId","identityId","organizationRef","roleRefs"],
     listOrganizationRelationships: ["operation","tenantId","clientId","identityId"],
