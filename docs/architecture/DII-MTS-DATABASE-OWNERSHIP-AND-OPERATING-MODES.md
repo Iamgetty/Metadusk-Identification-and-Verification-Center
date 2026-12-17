@@ -8,6 +8,18 @@
 
 This contract resolves inconsistent statements in historical pull requests and documentation. It is the architecture baseline for the unified PR. Historical PR descriptions, old roadmap statements, deployment examples and implementation choices do not override this contract.
 
+## Owner amendment — 2026-12-17: standalone first-party state authority
+
+The project owner has now explicitly selected **Amazon Aurora PostgreSQL 16.16 Serverless v2 in AWS eu-north-1** for a separately operated Metadusk identity-state service serving **standalone + first-party DII only**. This is not a database embedded in or directly connected by DII Identity Core.
+
+- DII Identity Core remains database-free and has no Aurora database URL, password, driver, role or direct database network path.
+- DII calls a private API Gateway REST API using AWS IAM/SigV4. The state Lambda uses RDS Data API to reach Aurora; the cluster remains in private subnets.
+- Only the state API and controlled migration function access the cluster. The state API receives a least-privilege runtime DB secret; only the migration function receives the RDS-managed master secret.
+- The service is the durable transactional state authority, while DII remains identity policy and lifecycle authority. MAS remains credential/authentication authority.
+- This is a scoped exception for standalone + first-party only. It does not change customer-owned DB or delegated identity modes and does not authorize MIS + first-party.
+- The earlier statement that no Metadusk-operated durable authority is allowed is superseded only for this scoped profile by the owner decision and the selected-architecture ADR: [Aurora PostgreSQL identity-state authority](ADR-DII-AURORA-POSTGRESQL-IDENTITY-STATE-AUTHORITY.md).
+- Product/region selection authorizes implementation on a feature branch. It does not by itself authorize production provisioning, traffic activation or customer-data migration.
+
 ## 2. DII: optional customer database, database-free operation supported
 
 DII is not dependent on a Metadusk-owned database. DII must be capable of operating without a database.
