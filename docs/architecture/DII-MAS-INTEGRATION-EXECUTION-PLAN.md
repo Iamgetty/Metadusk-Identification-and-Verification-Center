@@ -1,0 +1,170 @@
+# DII–MAS integration execution plan
+
+**Status:** Engineering execution plan; not an API specification or deployment authorization.  
+**Baseline reviewed:** DII `main` at `5d45bea1da7fc765ed868a732208417ab1af99b7`.  
+**Related work:** DII PRs #271 and #272; MAS PRs #2 and #3.
+
+## 1. Objective
+
+Move authentication credential ownership and authentication-token issuance from DII to the Metadusk Authentication System (MAS), while keeping identity authority and authorization decisions in DII.
+
+This plan records the current DII implementation points and the order in which they must be migrated. It deliberately does not invent MAS HTTP paths, request schemas, token claims, issuer values, signing algorithms, token lifetimes, or transport details. Those belong in a reviewed, versioned DII–MAS API contract before runtime integration begins.
+
+## 2. Ownership boundary
+
+### DII remains authoritative for
+
+- Immutable identity subject references and identity lifecycle/status.
+- Identity attributes and proofing/verification evidence and decisions.
+- Organisation relationships and membership.
+- Application and service-principal registration metadata that is not secret material.
+- Tenant/resource authorization policy and current authorization decisions.
+- Identity-to-tenant and identity-to-application/service authorization bindings.
+
+### MAS becomes authoritative for
+
+- Password verifiers, passkeys, MFA factors and authentication credentials.
+- Application and service-client secrets and their enrollment, verification, rotation and revocation.
+- Authentication challenges, assurance/risk evaluation and authentication sessions.
+- Refresh tokens, OAuth/OIDC token issuance, signing, validation and revocation.
+- Signing keys and JWKS publication for MAS-issued tokens.
+
+### Storage constraints
+
+- MIS is not a credential vault or authentication authority.
+- DII remains zero-database for its launch profile; no DII-owned database or hidden durable state authority is introduced.
+- Customer-supplied storage remains an optional customer-selected plug-in where supported. It is not a new mandatory DII launch dependency.
+- This migration must not introduce a fourth mandatory state authority or change the six-profile launch gate.
+
+## 3. Current DII implementation points (main baseline)
+
+The following code paths were inspected on the baseline commit above.
+
+| File | Current responsibility to migrate or retain |
+|---|---|
+| `apps/identity-core/src/index.mjs` | Constructs application and service-identity registries, constructs the native DII OAuth/OIDC provider, and wires OAuth/OIDC/federation services into the HTTP server. |
+| `apps/identity-core/src/application-registry.mjs` | Generates confidential application secrets, stores SHA-256 secret hashes in the registry, authenticates secrets, rotates secrets and revokes applications. |
+| `apps/identity-core/src/service-identity-registry.mjs` | Generates service-identity secrets, stores SHA-256 secret hashes, authenticates, rotates and revokes them. |
+| `apps/identity-core/src/native-identity-provider.mjs` | Constructs DII-local `OAuthAuthorizationServer` and `OpenIdConnectServer` instances using DII signing keys and state stores. |
+| `apps/identity-core/src/oauth-server.mjs` | Implements DII-local OAuth client-credentials token issuance, validation, introspection and revocation. |
+| `apps/identity-core/src/oidc-server.mjs` | Implements DII-local OIDC authorization-code and refresh-token flows, consent and session-related protocol state. |
+| `apps/identity-core/src/http-server.mjs` | Exposes token, JWKS, introspection, revocation, authorization, federation and application/service-identity management routes. It calls local registries and local OAuth/OIDC services for credential verification and token operations. |
+
+### Route-level migration map
+
+- `POST /oauth2/token` with `client_credentials`: currently calls `oauthServer.issueClientCredentials()`. MAS must own client authentication and token issuance; DII must supply or authorize the tenant/subject/scope binding through the agreed contract.
+- `POST /oauth2/introspect`: currently authenticates application/service secrets through DII registries and introspects with the DII OAuth server. Token validation/introspection must move to the MAS contract.
+- `POST /oauth2/revoke`: currently authenticates the client through DII registries and revokes through DII OAuth/OIDC services. MAS must own token/client revocation.
+- `GET /oauth2/jwks` and OAuth/OIDC discovery: currently aggregate or expose DII-local signing material and metadata. They must not advertise DII as issuer for tokens that MAS issues; discovery and JWKS ownership must follow the approved MAS issuer design.
+- `POST /oauth2/federation/revoke` and token exchange: currently include DII application-secret authentication and DII federation token handling. These flows need explicit contract treatment; do not assume they can be removed or redirected without preserving federation semantics.
+- `/v1/applications` and application secret rotation: DII currently manages registration and secret lifecycle through the application registry. Keep non-secret registration metadata and authorization configuration in DII; move secret enrollment/rotation/authentication to MAS.
+- `/v1/organisations/{id}/service-identities` and service-secret rotation: keep service-principal metadata, organisation binding and scope policy in DII; move service credential lifecycle and authentication to MAS.
+- OIDC authorization, consent and refresh-token routes: DII currently uses its native OIDC server and DII authentication session. These are not safely migrated by changing only the client-credentials endpoint. MAS must own authentication sessions and protocol tokens while DII remains the source of identity and authorization decisions.
+
+The DII HTTP surface and the existing external/customer federation connectors must be assessed route-by-route during implementation. Do not conflate inbound social/enterprise identity federation with MAS acting as the authentication authority for Metadusk applications.
+
+## 4. Required migration phases
+
+### Phase A — freeze and approve the protocol contract
+
+Before implementation, publish a versioned contract that defines:
+
+- MAS credential-provider operations and error semantics.
+- DII subject-resolution and current-authorization decision operations.
+- Tenant, application, service-principal, audience and scope binding rules.
+- Authentication assurance/context passed to DII and returned to MAS.
+- Service-to-service authentication and message integrity (for example, whether mutual TLS plus a signed, audience-bound authorization assertion is required).
+- MAS issuer identifier, token profile/claims, supported algorithms, key rotation, JWKS behavior, expiry, refresh, introspection and revocation semantics.
+- Idempotency, replay protection, timeouts, retry rules, audit events and fail-closed behavior.
+- Version negotiation and backward-compatibility/deprecation policy.
+
+All concrete endpoint paths, schemas and cryptographic parameters remain **TBD pending contract review**. Do not implement guessed values.
+
+### Phase B — implement MAS runtime
+
+MAS must provide, behind its own trust boundary:
+
+1. A versioned authentication API and credential-provider interface.
+2. A production persistence adapter selected through a separately reviewed authority decision; no process-local production persistence.
+3. Password/passkey/MFA credential verification and enrollment lifecycle.
+4. Application and service credential enrollment, authentication, rotation and revocation.
+5. Authentication session and refresh-token lifecycle.
+6. Token issuance, signing, validation, revocation and JWKS publication.
+7. Rate limiting, abuse controls, audit-safe logging, health/readiness checks and key-rotation procedures.
+8. Contract tests and tenant-isolation/security tests.
+
+The current MAS credentials package is a foundation only. Its abstract repository port and Argon2id primitive do not constitute a running authentication service or production persistence adapter.
+
+### Phase C — add a DII MAS provider adapter
+
+Add a dedicated, versioned MAS client/provider boundary to DII. It must:
+
+- Load only from explicit, validated configuration.
+- Authenticate DII-to-MAS using the reviewed service identity mechanism.
+- Verify response authenticity, audience, version and freshness.
+- Enforce bounded timeouts and safe retry rules.
+- Fail closed when MAS is unavailable, misconfigured, stale or returns an ambiguous result.
+- Expose health/readiness and non-sensitive capability information.
+- Never fall back to DII-local credential verification or token issuance in production.
+- Keep DII authorization decisions authoritative and current.
+
+Do not add a local in-memory or durable substitute for MAS credentials, sessions or tokens.
+
+### Phase D — migrate all affected DII routes together
+
+Migrate the complete set of affected paths as one coherent release:
+
+- Application client-secret enrollment and rotation.
+- Service-client credential enrollment and rotation.
+- Client-credentials authentication and token issuance.
+- Introspection, token validation and revocation.
+- JWKS and issuer/discovery metadata.
+- OIDC authorization-code, consent and refresh-token flows.
+- Federation/token-exchange paths that currently rely on DII-owned client secrets or DII-issued tokens.
+- Identity disablement and organisation/membership changes so stale MAS sessions/tokens cannot retain authorization.
+
+DII must not issue a second token family in parallel after the migration. Any temporary compatibility mode must be explicitly bounded, observable, time-limited and excluded from production launch qualification.
+
+### Phase E — remove obsolete DII authentication ownership
+
+After all routes are migrated and compatibility has been retired:
+
+- Remove DII-local application/service secret generation, verifier storage, authentication and rotation.
+- Remove DII-local OAuth/OIDC token issuance, signing, refresh-token and revocation ownership.
+- Remove unused local signing-key and protocol-state dependencies only after verifying no remaining DII-owned protocol needs them.
+- Retain DII identity lifecycle, proofing, organisation relationships, application/service registration metadata and authorization policy.
+- Update capability discovery and documentation so they report the actual MAS-backed capabilities, not legacy local implementations.
+
+### Phase F — qualify and cut over
+
+Required evidence before launch:
+
+- MAS and DII contract tests pass against the real integration, not only mocks.
+- Tenant isolation and cross-tenant negative tests pass.
+- Disabled/deleted identity and changed membership/policy promptly prevent new authorization and invalidate or constrain existing tokens according to the approved contract.
+- MAS outage, timeout, stale policy, replay, invalid signature, key rotation and ambiguous response tests all fail closed.
+- No DII application/service credential verifier or DII-issued production access token remains.
+- Six DII storage/identity-authority profiles remain qualified under the existing launch gate.
+- No fourth mandatory authority, DII-owned database or MIS credential storage has been introduced.
+- Dedicated DII AWS runtime and dedicated Cloudflare origin are deployed and healthy before any DII-only route cutover.
+- MTS shared infrastructure and routing remain unchanged.
+
+## 5. Acceptance checklist
+
+- [ ] Versioned DII–MAS API contract approved.
+- [ ] MAS production persistence authority and operational ownership approved.
+- [ ] MAS runtime, health checks, audit controls and key rotation implemented.
+- [ ] DII MAS provider adapter implemented with fail-closed behavior.
+- [ ] Application/service credential lifecycle delegated to MAS.
+- [ ] OAuth/OIDC token and session ownership delegated to MAS.
+- [ ] DII authorization remains authoritative and is checked before token issuance.
+- [ ] Federation and token-exchange compatibility explicitly tested.
+- [ ] Legacy DII credential and token code removed or proven unreachable and disabled in production.
+- [ ] Cross-service security and failure-injection tests pass.
+- [ ] Six-profile DII launch qualification passes.
+- [ ] Dedicated AWS/Cloudflare production runtime is healthy.
+- [ ] No production deployment or shared DII/MTS routing change occurs without explicit approval.
+
+## 6. Non-goals and safeguards
+
+This plan does not authorize a production deployment, merge, AWS change, Cloudflare change, database provisioning, new secret creation or modification of shared DII/MTS infrastructure. It does not select a MAS database or define an unreviewed MAS API. It is an execution map to prevent partial migration and repeated audits of the same code paths.
