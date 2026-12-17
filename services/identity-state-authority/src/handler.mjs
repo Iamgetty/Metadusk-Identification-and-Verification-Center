@@ -21,8 +21,10 @@ const KEY_VERSION = /^[A-Za-z0-9._:-]{1,64}$/;
 const IDENTIFIER_TYPES = new Set(["email", "phone", "government_id", "provider_subject"]);
 const IDENTITY_STATES = new Set(["active", "suspended", "closed"]);
 const OPERATION_SETS = {
-  "dii-state-v1": new Set(["registerIdentity", "getIdentity", "getIdentityByIdentifier", "updateIdentityProfile", "setIdentityStatus", "createOrganizationRelationship", "listOrganizationRelationships", "setOrganizationRelationshipState", "recordProofingDecision", "listProofingDecisions", "createPrivacyRequest", "getPrivacyRequest", "setPrivacyRequestState", "readAuditHistory"]),
-  "dii-state-readonly-v1": new Set(["getIdentity", "getIdentityByIdentifier", "listOrganizationRelationships", "listProofingDecisions", "getPrivacyRequest", "readAuditHistory"])
+  "dii-state-v1": new Set(["registerIdentity", "getIdentity", "setIdentityStatus", "readAuditHistory"]),
+  "dii-state-readonly-v1": new Set(["getIdentity", "readAuditHistory"]),
+  "dii-state-v1.2": new Set(["registerIdentity", "getIdentity", "getIdentityByIdentifier", "updateIdentityProfile", "setIdentityStatus", "createOrganizationRelationship", "listOrganizationRelationships", "setOrganizationRelationshipState", "recordProofingDecision", "listProofingDecisions", "createPrivacyRequest", "getPrivacyRequest", "setPrivacyRequestState", "readAuditHistory"]),
+  "dii-state-readonly-v1.2": new Set(["getIdentity", "getIdentityByIdentifier", "listOrganizationRelationships", "listProofingDecisions", "getPrivacyRequest", "readAuditHistory"])
 };
 
 function assertRuntimeConfiguration() {
@@ -961,7 +963,7 @@ export async function handleOperation(input, principalArn) {
         "SELECT version FROM identity_state.schema_migrations WHERE version='0001'"
       );
       if (!schema.length) throw httpError(503, "STATE_SCHEMA_NOT_READY");
-      return { status: "ready", contractVersion: "1.1.0", schemaVersion: schema[0][0] };
+      return { status: "ready", contractVersion: "1.2.0", schemaVersion: schema[0][0] };
     }
     case "registerIdentity": return registerIdentity(input, principalArn);
     case "getIdentity": return getIdentity(input, principalArn);
