@@ -863,3 +863,12 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - Documented the precise conflict and three owner-decision paths in section 11 of the registration readiness audit. No option is selected. Do not add stateless pseudo-idempotency, hidden persistence, MIS/customer DB fallback, or revive the superseded DO/AWS design.
 - Until explicit architecture resolution, standalone first-party registration remains unmapped/unqualified and no registrar route should be wired. No runtime code, schema, provider, persistence, infra or deployment changed.
 
+### Owner approval — durable standalone first-party identity authority direction — 2026-12-17
+
+- Owner approved in principle the direction to introduce a Metadusk-operated durable identity authority for standalone first-party DII. This explicitly amends merged PR #272's no-fourth-authority constraint for that profile only.
+- Added `docs/architecture/ADR-DII-FIRST-PARTY-DURABLE-IDENTITY-AUTHORITY.md` with accepted direction / architecture selection pending. Updated section 11 of the registration readiness audit.
+- Approval is limited to architecture evaluation and ADR work. No AWS service, database engine, region, topology, schema, endpoint, KMS/HSM, IAM, secret, infrastructure, implementation or production deployment has been selected or authorized.
+- The historical Cloudflare Durable Object/SQLite + AWS witness design and portable two-authority prototype remain disconnected and unapproved. Customer-owned DB remains optional; delegated authority remains customer-owned; MIS remains storage-only; MAS remains authentication authority.
+- Next: compare transactional relational and conditional-write/key-value candidates, define atomic registration/lifecycle/audit boundaries, threat model, privacy/retention, tenant isolation, backup/restore, DR, residency, cost and operations; obtain independent security review before implementation.
+- The standalone first-party runner and six-profile gate remain unqualified pending selected architecture and evidence. No runtime code or infrastructure changed.
+
