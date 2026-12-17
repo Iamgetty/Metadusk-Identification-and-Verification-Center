@@ -40,10 +40,11 @@ DII Identity Core (existing EC2 runtime)
 Private API Gateway REST API
   |
   v
-State Authority Lambda (private subnets; reserved concurrency)
-  |  IAM database authentication; TLS
+State Authority Lambda (reserved concurrency; no VPC attachment)
+  |  RDS Data API over AWS HTTPS endpoint; IAM authorization
   v
 Aurora PostgreSQL 16.16 Serverless v2
+  - database remains in private subnets
   - private DB subnet group across eu-north-1a / eu-north-1b
   - encrypted storage and automated backups / point-in-time recovery
   - tenant-aware composite keys and FORCE ROW LEVEL SECURITY
@@ -51,14 +52,15 @@ Aurora PostgreSQL 16.16 Serverless v2
 
 A separate migration/bootstrap function uses the cluster's managed master secret only for controlled schema and role migrations. The state API Lambda does not receive the master secret and has no DDL or role-management privilege. The DII runtime receives neither a database URL nor database credentials and has no database security-group path.
 
-The private API is authenticated with AWS IAM. Its resource policy must require the DII production runtime role and the dedicated VPC endpoint. The VPC endpoint policy must restrict invocation to this API. The DII role receives only `execute-api:Invoke` on the exact API/stage/method/resource ARN.
+The private API is authenticated with AWS IAM. Its resource policy must require the DII production runtime role and the dedicated VPC endpoint. The VPC endpoint policy must restrict invocation to this API. The DII role receives only `execute-api:Invoke` on the exact API/stage/method/resource ARN. The Lambda has no VPC attachment and accesses Aurora only through RDS Data API; the cluster itself remains in the two private subnets. This avoids direct database networking and connection-pool management in the service runtime.
 
 ## 4. Database and runtime security baseline
 
 - Aurora storage encryption enabled; use the AWS-managed RDS KMS key initially. A customer-managed key is not selected by this decision.
-- TLS required for every database connection; certificate verification must remain enabled.
-- IAM database authentication for the state runtime role; no static database password in the API runtime.
-- Master credentials managed by RDS/Secrets Manager and available only to the migration/bootstrap function and tightly controlled break-glass operators.
+- RDS Data API uses the AWS HTTPS endpoint; TLS is provided by the AWS service endpoint. Any direct database connection used only by the migration/bootstrap path must require TLS with certificate verification enabled.
+- RDS Data API is enabled for the Aurora cluster; the state Lambda invokes only the Data API over HTTPS with IAM permissions scoped to the exact cluster ARN.
+- Master credentials are managed by RDS/Secrets Manager and available only to the migration/bootstrap function and tightly controlled break-glass operators.
+- A distinct runtime database user and Secrets Manager secret are provisioned by the migration function. The state Lambda can retrieve only that runtime secret; it cannot read the master secret.
 - Runtime DB role is not a table owner, has no `BYPASSRLS`, no DDL, no role administration and no migration grants.
 - Enable and FORCE RLS on every tenant-owned table. Set tenant context transaction-locally after authenticating and resolving the caller's server-side tenant/client binding.
 - Tenant ID and client ID in the request body are assertions only; the service derives the allowed binding from the authenticated AWS principal and controlled binding registry.
@@ -71,7 +73,7 @@ The private API is authenticated with AWS IAM. Its resource policy must require 
 
 Initial infrastructure code will expose explicit, reviewable parameters for Serverless v2 minimum/maximum ACUs, reader count, Lambda reserved concurrency, connection-pool maximum, backup retention, deletion protection and log retention. Defaults must be conservative and cost-visible.
 
-The proposed first production sizing baseline is 0.5–4 ACUs per Aurora instance with a writer and one reader in separate AZs, Lambda reserved concurrency 10 and per-invocation pool maximum 2. These are implementation defaults, not a claim that a cost estimate or RPO/RTO has been accepted. No live cluster may be provisioned until the generated regional cost estimate, capacity assumptions and expected monthly spend are reviewed.
+The proposed first production sizing baseline is 0.5–4 ACUs per Aurora instance with a writer and one reader in separate AZs and Lambda reserved concurrency 10. RDS Data API manages database connections, so there is no application-side PostgreSQL connection pool. These are implementation defaults, not a claim that a cost estimate or RPO/RTO has been accepted. No live cluster may be provisioned until the generated regional cost estimate, capacity assumptions and expected monthly spend are reviewed.
 
 Set deletion protection and retain the cluster on stack removal. Automated backups and point-in-time recovery must be enabled. Final RPO/RTO, backup retention beyond the initial 35-day proposal, restore objectives, regional recovery and failover runbooks remain explicit launch acceptance items.
 
