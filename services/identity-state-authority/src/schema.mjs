@@ -44,10 +44,7 @@ export const MIGRATIONS = [
       )`,
       `CREATE INDEX IF NOT EXISTS tenant_control_audit_history_idx
         ON identity_state.tenant_control_audit (tenant_id, created_at DESC)`,
-      `DROP TRIGGER IF EXISTS tenant_control_audit_immutable ON identity_state.tenant_control_audit`,
-      `CREATE TRIGGER tenant_control_audit_immutable
-        BEFORE UPDATE OR DELETE ON identity_state.tenant_control_audit
-        FOR EACH ROW EXECUTE FUNCTION identity_state.reject_audit_mutation()`,
+
       `CREATE TABLE IF NOT EXISTS identity_state.identity (
         tenant_id text NOT NULL REFERENCES identity_state.tenant_registry(tenant_id),
         identity_id uuid NOT NULL,
@@ -120,6 +117,10 @@ export const MIGRATIONS = [
       `DROP TRIGGER IF EXISTS identity_audit_event_immutable ON identity_state.identity_audit_event`,
       `CREATE TRIGGER identity_audit_event_immutable
         BEFORE UPDATE OR DELETE ON identity_state.identity_audit_event
+        FOR EACH ROW EXECUTE FUNCTION identity_state.reject_audit_mutation()`,
+      `DROP TRIGGER IF EXISTS tenant_control_audit_immutable ON identity_state.tenant_control_audit`,
+      `CREATE TRIGGER tenant_control_audit_immutable
+        BEFORE UPDATE OR DELETE ON identity_state.tenant_control_audit
         FOR EACH ROW EXECUTE FUNCTION identity_state.reject_audit_mutation()`,
       `CREATE TABLE IF NOT EXISTS identity_state.organization_relationship (
         tenant_id text NOT NULL,
