@@ -1082,3 +1082,19 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - DII's current email regex does not reject every control character (notably NUL); do not promote it unchanged without a versioned control-character policy.
 - Added a non-normative candidate v0.2 normalization/parity policy to the canonicalization proposal and cross-referenced it from DII applicability and MAS enrollment-intent design.
 - No runtime code, tests, contract schema, endpoint, migration or provider implementation was changed. v0.1 remains unchanged; normalization policy and Unicode determinism require joint owner approval.
+
+
+
+### 2026-12-17 — continuation: cross-repository status and normalization review (22:29 UTC+1)
+
+- Re-read the five canonical DII/MTS documents from `main` in the required order. Important reconciliation note: the `main` ledger and older mainline architecture text still contain the earlier blanket no-fourth-authority/no-Metadusk-first-party-state position. The scoped owner decision for a separately operated durable identity-state service applies only to standalone + first-party and is recorded in the open PR #278 branch; it is not yet merged into `main`. Do not treat the branch proposal as an implemented or production-qualified service.
+- Rechecked exact current PR heads, review submissions, inline threads and pull-request workflow runs:
+  - DII #277 head `06e878be381dcfc3363ca705b6624b93c8f5e0a3`: five workflows completed successfully; one owner approval (2026-12-17 19:20:43 UTC), zero inline threads. Independent security review remains absent.
+  - DII #278 head `8cdfae32806a2421826db98bf45079a829a41fac`: five workflows completed successfully; one owner approval (2026-12-17 19:20:16 UTC), zero inline threads. PR is open/draft/mergeable. The approval predates the latest branch updates and is not treated as approval of this exact head; independent review remains absent.
+  - MAS #11 head `388398a8d13f97ace60a4b2cca0e037a51a3f81d`: MAS core verification passed; no reviews or inline threads.
+  - MAS #12 head `3fb70724b6bc87ebeb88ebc690c223f0b1f1752d`: MAS core verification passed; no reviews or inline threads.
+  - MAS #13 head `c5b2c4a8f49b57e37b7614b1d6e84212b72dceae`: MAS core verification passed; no reviews or inline threads.
+- Re-inspected the DII canonicalization proposal and MAS current `identity-registration-service.mjs`. Confirmed the canonicalization document correctly remains non-normative: binary framing is only a candidate; email/display-name normalization, identifier syntax/byte bounds, Unicode-version behavior, malformed-surrogate policy, MAC algorithm/key lifecycle and migration compatibility remain open. No shared canonical bytes or MAC vectors should be frozen yet.
+- Reconfirmed the MAS v0.1 implementation mismatch: its credential lookup and deterministic credential ID omit `clientId`, even though DII registration binds tenant + client + reference. MAS calls DII before generating the Argon2id verifier; the audit append occurs after credential persistence and is not proven transactional. These are design blockers for v0.2, not authorization to change v0.1.
+- Next safe work is to prepare a joint decision register / review checklist for canonicalization and the tenant-client-reference idempotency tuple, then obtain explicit contract-owner decisions before publishing normative vectors or changing runtime interfaces.
+- No PR was merged. No runtime code, tests, API, schema, migration, repository port, persistence adapter, database product, key-management system, IAM, secrets, AWS/Cloudflare resources, MTS, TradeMate, infrastructure, deployment, provider activation or customer data changed. Standing merge approval remains subject to exact-head branch protection, independent review and security/architecture gates.
