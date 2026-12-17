@@ -281,6 +281,13 @@ export async function processVerifiedMasRequest({
   if (!response || response.req !== request) {
     reject('The HTTP response must retain the exact verified request object.', 'DII_MAS_RESPONSE_REQUEST_REQUIRED');
   }
+  if (!responseKeyId || typeof responseSigner !== 'function' ||
+      !Number.isSafeInteger(responseCreated) || !Number.isSafeInteger(responseExpiresAfter) || responseExpiresAfter <= 0) {
+    reject('DII response signing configuration must be valid before application processing.', 'DII_MAS_SIGNER_CONFIG_REQUIRED');
+  }
+  if (typeof response.setHeader !== 'function' && (!response.headers || typeof response.headers !== 'object')) {
+    reject('Mutable HTTP response headers are required before application processing.', 'DII_MAS_RESPONSE_HEADERS_UNAVAILABLE');
+  }
   const verified = await verifyMasRequest({
     request,
     rawBody,
