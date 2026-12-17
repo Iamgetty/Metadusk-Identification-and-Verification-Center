@@ -115,3 +115,15 @@ The runner exercises real external authority calls for portable credential issua
 The normalizer now receives the cell's storage mode and authority profile. It maps the portable runner's observations only to standalone/first-party capabilities. Delegated registration maps only to the delegated identity-provider runner. Portable evidence is not reused to make customer-owned or MIS cells pass.
 
 Still unmapped and therefore always incomplete: audit history/append-only verification, delegated proofing, sessions expiry outside standalone first-party, and first-party registration/proofing/lifecycle for customer-owned and MIS cells. The runner does not claim independent evidence authentication or production qualification.
+
+## Correction after source-to-runner wiring audit — 2026-12-17
+
+The earlier “Portable first-party runner extension” note describes intended coverage, but it overstates the executable integration on the audited `main` revision (`650fa670f26e2f065ceb63c6236a8bba7fd32e13`):
+
+- `run-portable-identity-authority-conformance.mjs` exists and executes a standalone first-party portable-credential workflow.
+- It is not registered in `storage-mode-process-runners.mjs`, `storage-mode-cell-runner.mjs`, or the shared evidence normalizer. The six-cell matrix CLI therefore does not execute or consume its report.
+- Its current checks do not establish MAS v0.1 `registrationRequestRef` exact-retry recovery, changed-content conflict, concurrent reservation, restart recovery or cross-instance atomicity.
+- The delegated `identity-registration-delegation` observation proves DII rejects shadow registration. It does not prove the customer-side registration API creates and reads back a synthetic identity. It must not be treated as full end-to-end registration parity.
+- The shared `identity.registration` check remains incomplete for first-party authority, and delegated coverage remains only a negative ownership-boundary check until the customer's registration path is exercised.
+
+See [DII–MAS registration authority readiness audit](DII-MAS-REGISTRATION-AUTHORITY-READINESS-AUDIT.md) for the six-profile disposition and closure sequence. No storage mode is qualified by this correction.
