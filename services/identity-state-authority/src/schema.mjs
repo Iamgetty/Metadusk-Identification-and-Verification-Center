@@ -169,24 +169,42 @@ export const MIGRATIONS = [
       )`,
       `CREATE INDEX IF NOT EXISTS privacy_request_identity_idx
         ON identity_state.privacy_request (tenant_id, identity_id, requested_at DESC)`,
-      `DO $$
-        DECLARE table_name text;
-        BEGIN
-          FOREACH table_name IN ARRAY ARRAY[
-            'tenant_registry','tenant_control_audit','identity','registration_request',
-            'identity_identifier_index','identity_audit_event',
-            'organization_relationship','proofing_decision_reference','privacy_request'
-          ] LOOP
-            EXECUTE format('ALTER TABLE identity_state.%I ENABLE ROW LEVEL SECURITY', table_name);
-            EXECUTE format('ALTER TABLE identity_state.%I FORCE ROW LEVEL SECURITY', table_name);
-            EXECUTE format('DROP POLICY IF EXISTS tenant_isolation ON identity_state.%I', table_name);
-            EXECUTE format(
-              'CREATE POLICY tenant_isolation ON identity_state.%I USING (tenant_id = current_setting(''app.tenant_id'', true)) WITH CHECK (tenant_id = current_setting(''app.tenant_id'', true))',
-              table_name
-            );
-          END LOOP;
-        END;
-        $$`,
+      `ALTER TABLE identity_state.tenant_registry ENABLE ROW LEVEL SECURITY`,
+      `ALTER TABLE identity_state.tenant_registry FORCE ROW LEVEL SECURITY`,
+      `DROP POLICY IF EXISTS tenant_isolation ON identity_state.tenant_registry`,
+      `CREATE POLICY tenant_isolation ON identity_state.tenant_registry USING (tenant_id = current_setting('app.tenant_id', true)) WITH CHECK (tenant_id = current_setting('app.tenant_id', true))`,
+      `ALTER TABLE identity_state.tenant_control_audit ENABLE ROW LEVEL SECURITY`,
+      `ALTER TABLE identity_state.tenant_control_audit FORCE ROW LEVEL SECURITY`,
+      `DROP POLICY IF EXISTS tenant_isolation ON identity_state.tenant_control_audit`,
+      `CREATE POLICY tenant_isolation ON identity_state.tenant_control_audit USING (tenant_id = current_setting('app.tenant_id', true)) WITH CHECK (tenant_id = current_setting('app.tenant_id', true))`,
+      `ALTER TABLE identity_state.identity ENABLE ROW LEVEL SECURITY`,
+      `ALTER TABLE identity_state.identity FORCE ROW LEVEL SECURITY`,
+      `DROP POLICY IF EXISTS tenant_isolation ON identity_state.identity`,
+      `CREATE POLICY tenant_isolation ON identity_state.identity USING (tenant_id = current_setting('app.tenant_id', true)) WITH CHECK (tenant_id = current_setting('app.tenant_id', true))`,
+      `ALTER TABLE identity_state.registration_request ENABLE ROW LEVEL SECURITY`,
+      `ALTER TABLE identity_state.registration_request FORCE ROW LEVEL SECURITY`,
+      `DROP POLICY IF EXISTS tenant_isolation ON identity_state.registration_request`,
+      `CREATE POLICY tenant_isolation ON identity_state.registration_request USING (tenant_id = current_setting('app.tenant_id', true)) WITH CHECK (tenant_id = current_setting('app.tenant_id', true))`,
+      `ALTER TABLE identity_state.identity_identifier_index ENABLE ROW LEVEL SECURITY`,
+      `ALTER TABLE identity_state.identity_identifier_index FORCE ROW LEVEL SECURITY`,
+      `DROP POLICY IF EXISTS tenant_isolation ON identity_state.identity_identifier_index`,
+      `CREATE POLICY tenant_isolation ON identity_state.identity_identifier_index USING (tenant_id = current_setting('app.tenant_id', true)) WITH CHECK (tenant_id = current_setting('app.tenant_id', true))`,
+      `ALTER TABLE identity_state.identity_audit_event ENABLE ROW LEVEL SECURITY`,
+      `ALTER TABLE identity_state.identity_audit_event FORCE ROW LEVEL SECURITY`,
+      `DROP POLICY IF EXISTS tenant_isolation ON identity_state.identity_audit_event`,
+      `CREATE POLICY tenant_isolation ON identity_state.identity_audit_event USING (tenant_id = current_setting('app.tenant_id', true)) WITH CHECK (tenant_id = current_setting('app.tenant_id', true))`,
+      `ALTER TABLE identity_state.organization_relationship ENABLE ROW LEVEL SECURITY`,
+      `ALTER TABLE identity_state.organization_relationship FORCE ROW LEVEL SECURITY`,
+      `DROP POLICY IF EXISTS tenant_isolation ON identity_state.organization_relationship`,
+      `CREATE POLICY tenant_isolation ON identity_state.organization_relationship USING (tenant_id = current_setting('app.tenant_id', true)) WITH CHECK (tenant_id = current_setting('app.tenant_id', true))`,
+      `ALTER TABLE identity_state.proofing_decision_reference ENABLE ROW LEVEL SECURITY`,
+      `ALTER TABLE identity_state.proofing_decision_reference FORCE ROW LEVEL SECURITY`,
+      `DROP POLICY IF EXISTS tenant_isolation ON identity_state.proofing_decision_reference`,
+      `CREATE POLICY tenant_isolation ON identity_state.proofing_decision_reference USING (tenant_id = current_setting('app.tenant_id', true)) WITH CHECK (tenant_id = current_setting('app.tenant_id', true))`,
+      `ALTER TABLE identity_state.privacy_request ENABLE ROW LEVEL SECURITY`,
+      `ALTER TABLE identity_state.privacy_request FORCE ROW LEVEL SECURITY`,
+      `DROP POLICY IF EXISTS tenant_isolation ON identity_state.privacy_request`,
+      `CREATE POLICY tenant_isolation ON identity_state.privacy_request USING (tenant_id = current_setting('app.tenant_id', true)) WITH CHECK (tenant_id = current_setting('app.tenant_id', true))`,
       `ALTER TABLE identity_state.tenant_client_binding ENABLE ROW LEVEL SECURITY`,
       `ALTER TABLE identity_state.tenant_client_binding FORCE ROW LEVEL SECURITY`,
       `DROP POLICY IF EXISTS caller_binding_isolation ON identity_state.tenant_client_binding`,
