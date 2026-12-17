@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   RDSDataClient, BeginTransactionCommand, ExecuteStatementCommand,
   CommitTransactionCommand, RollbackTransactionCommand
@@ -67,6 +68,19 @@ async function main() {
       ],
       transactionId
     );
+    if (inserted.records?.length) {
+      await execute(
+        "INSERT INTO identity_state.tenant_control_audit " +
+        "(tenant_id,control_event_id,client_id,principal_arn,action,operation_set_version) " +
+        "VALUES(:tenant_id,CAST(:event_id AS uuid),:client_id,:principal_arn,'tenant_binding_created',:operation_set_version)",
+        [
+          param("tenant_id", tenantId), param("event_id", randomUUID()),
+          param("client_id", clientId), param("principal_arn", principalArn),
+          param("operation_set_version", operationSetVersion)
+        ],
+        transactionId
+      );
+    }
     if (!inserted.records?.length) {
       const existing = await execute(
         "SELECT binding_state,operation_set_version FROM identity_state.tenant_client_binding " +
