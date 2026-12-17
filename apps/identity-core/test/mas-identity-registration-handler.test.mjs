@@ -18,12 +18,12 @@ function client() {
 }
 
 const body = {
+  contractVersion: "0.1",
+  tenantId: "tenant-1",
+  clientId: "client-1",
+  principalType: "person",
   registrationRequestRef: "mas-registration-123",
-  requestDigest: "b".repeat(64),
-  digestKeyVersion: "mac-v1",
-  profileSchemaVersion: "profile-v1",
-  profileAttributes: { email: "person@example.test", displayName: "Person" },
-  identifierFingerprints: [{ type: "email", keyVersion: "hmac-v1", fingerprint: "a".repeat(64) }]
+  identity: { email: "person@example.test", displayName: "Person" }
 };
 
 test("MAS registration is processed only after a trusted verifier returns tenant/client context", async () => {
@@ -37,10 +37,18 @@ test("MAS registration is processed only after a trusted verifier returns tenant
     stateAuthorityClient: value
   });
   const result = await handler({ raw: "signed-request" });
-  assert.equal(result.outcome, "created");
+  assert.equal(result.status, "created");
+  assert.equal(result.principalRef, "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e77");
+  assert.equal(result.subjectRef, undefined);
   assert.equal(verified, true);
   assert.equal(calls[0].input.tenantId, "tenant-1");
   assert.equal(calls[0].input.clientId, "client-1");
+  assert.deepEqual(calls[0].input, {
+    tenantId: "tenant-1", clientId: "client-1",
+    registrationRequestRef: "mas-registration-123",
+    profileSchemaVersion: "profile-v1",
+    profileAttributes: { email: "person@example.test", displayName: "Person" }
+  });
 });
 
 test("MAS registration fails closed when request verification fails", async () => {
@@ -62,6 +70,6 @@ test("MAS registration rejects password-bearing identity payloads", async () => 
     }),
     stateAuthorityClient: value
   });
-  await assert.rejects(handler({}), error => error.code === "INVALID_IDENTITY_REGISTRATION_INPUT");
+  await assert.rejects(handler({}), error => error.code === "MAS_REGISTRATION_CONTRACT_INVALID");
   assert.equal(calls.length, 0);
 });
