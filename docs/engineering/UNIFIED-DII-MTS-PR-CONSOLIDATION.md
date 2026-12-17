@@ -1019,3 +1019,10 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - The six-profile launch gate still lacks a first-party `identity.registration` runner mapping. Registration integration is therefore blocked; do not wire MAS to the existing password-based route, add a new endpoint, use process memory, or introduce a fourth state authority.
 - Current DII PR #277 head after audit doc: `1361904cfe1de61442fec7e8bfd3a0e7a76ae10d`. The successful code/test head remains `d6244123fdd8b5cdb73cb50001235eaf1e6ba047` with 831 Identity Core tests passed and all exact-head workflows successful; the new audit/ledger commits are documentation-only.
 - No runtime, route, database, provider, IAM, secret, key/certificate, AWS/Cloudflare, MTS or TradeMate changes were made.
+
+
+## 2026-12-17 — MAS registration orchestration documentation synchronized
+
+- MAS PR #11 now also updates `docs/architecture/MAS-DII-REGISTRATION-ORCHESTRATION.md` (commit `2bb5aa24efadb4e39abb09155f27092dd5eb2ddb`) to record the test-only signed transport helper and the confirmed DII/MAS registration blockers.
+- The MAS document now explicitly distinguishes the transport-neutral prototype from a concrete mTLS client, endpoint or production route; it also records the DII password-based route, DII process-memory repository, missing first-party registration runner mapping and unselected MAS persistence authority.
+- Latest PR heads: DII #277 `7ec2de398ef99aa9a416a1866b793d4202865cf5`; MAS #11 `2bb5aa24efadb4e39abb09155f27092dd5eb2ddb`. These latest commits are documentation-only; the latest tested code heads and passing CI results are recorded above.
