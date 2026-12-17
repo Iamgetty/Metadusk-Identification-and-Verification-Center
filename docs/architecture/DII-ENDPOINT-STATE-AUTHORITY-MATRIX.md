@@ -84,7 +84,8 @@ The owner has approved in principle a separately operated Metadusk durable ident
 | Standalone + first-party | DII | Separately operated Metadusk identity-state service, called through a narrow authenticated API | No customer DB or MIS | Owner-approved direction; not implemented or qualified |
 | Customer DB + first-party | DII | Customer-owned database adapter, subject to its supported contract | Customer DB explicitly selected by customer | Existing customer-owned boundary |
 | Customer DB + delegated | Customer identity provider | Customer's configured identity/provider system | Customer DB optional and customer-owned | Existing contract |
-| MIS + delegated/first-party | Depends on identity-authority model; MIS is never promoted to identity authority | MIS stores only approved metadata/protocol state; identity authority remains the delegated provider or approved first-party authority | MIS optional and separately qualified | Not production-qualified |
+| MIS + delegated | Customer identity provider/application | Customer's configured identity authority; MIS stores only approved metadata/protocol state | MIS optional and separately qualified | Not production-qualified |
+| MIS + first-party | DII | Separate first-party identity-state authority still requires an explicit decision; MIS is not that authority | MIS optional; no identity authority supplied by MIS | Not selected or qualified; the 2026-12-17 approval for standalone + first-party does not automatically extend to this cell |
 
 For standalone + first-party, the new state service is the sole selected durable authority for DII identity state. It must provide tenant-scoped atomic registration, exact retry recovery, changed-content conflict, duplicate-identity protection, durable lifecycle/revocation, recovery and privacy-minimised audit history. DII must not connect directly to the underlying database.
 
