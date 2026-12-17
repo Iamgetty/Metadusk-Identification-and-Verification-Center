@@ -820,3 +820,14 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - Updated `apps/identity-core/test/storage-mode-runner-evidence.test.mjs` with a regression test proving that a passing DII rejection observation cannot produce a registration pass.
 - No portable runner wiring was added in this change: its external durable authority and state ownership require a separate explicit profile-boundary review; its current credential issuance check is not the MAS v0.1 person-registration operation. No new state authority was selected.
 - Tests have not yet run; exact-head CI is pending. No independent review is claimed. No runtime route, API, persistence, database, replay store, AWS/Cloudflare/IAM/secrets, MTS, TradeMate or deployment changes were made. No merge is authorized.
+
+### Exact-head validation update — PR #279
+
+- Code/test head `b320e3a86e9dea77861a32e5a8725ecbaf67614f` was included in the following successful workflows:
+  - Verification platform CI: run `50134770430` — success; all reported jobs completed successfully, including Identity Core unit/PostgreSQL integration tests, service typecheck/tests, SDKs, CLI, parser isolation on x86_64/aarch64, MTS isolated runtime, container/Compose, SBOM/security checks and release-gate verification.
+  - DII provider and VPC qualification: run `50134770326` — success; full Identity Core test suite and qualification script/Compose validations completed.
+  - DII signer Worker configuration validation: run `50134770288` — success; bundle validation only, no deployment.
+  - DII production image publisher: run `50134770268` — success; qualification job built and inspected the production image. No publish/deploy job ran.
+- The final PR ledger commit is documentation-only and changes the PR head to `fb2e579a356364e21de6cef0c47568793d00d266`; exact-head workflows must be re-run for that final head before declaring validation current.
+- PR #279 remains draft/open/unmerged. Review submissions and inline review threads were empty at the last check; independent review is outstanding. The six-profile matrix remains unqualified and `productionQualified: false`.
+- Portable runner wiring remains deferred: its provider is an external durable state authority (it owns credential status, challenge consumption, recovery, revocation, audit and OIDC state), not a passive test fixture. It cannot be wired into standalone/first-party until its authority relationship is explicitly reconciled with the no-fourth-authority and first-party ownership rules. Its portable credential issuance check is not MAS v0.1 person registration.
