@@ -279,6 +279,14 @@ export function createDiiIdentityStateAuthorityClient({
     getIdentityByIdentifier: input => request({ ...input, operation: "getIdentityByIdentifier" }),
     updateIdentityProfile: input => request({ ...input, operation: "updateIdentityProfile" }),
     setIdentityStatus: input => request({ ...input, operation: "setIdentityStatus" }),
+    createOrganizationRelationship: input => request({ ...input, operation: "createOrganizationRelationship" }),
+    listOrganizationRelationships: input => request({ ...input, operation: "listOrganizationRelationships" }),
+    setOrganizationRelationshipState: input => request({ ...input, operation: "setOrganizationRelationshipState" }),
+    recordProofingDecision: input => request({ ...input, operation: "recordProofingDecision" }),
+    listProofingDecisions: input => request({ ...input, operation: "listProofingDecisions" }),
+    createPrivacyRequest: input => request({ ...input, operation: "createPrivacyRequest" }),
+    getPrivacyRequest: input => request({ ...input, operation: "getPrivacyRequest" }),
+    setPrivacyRequestState: input => request({ ...input, operation: "setPrivacyRequestState" }),
     readAuditHistory: input => request({ ...input, operation: "readAuditHistory" })
   });
 }
