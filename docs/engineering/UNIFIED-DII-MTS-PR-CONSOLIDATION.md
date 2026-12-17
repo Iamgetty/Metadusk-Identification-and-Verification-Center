@@ -840,3 +840,12 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - Updated the registration authority readiness audit and runner inventory on PR #278 to make this precedence explicit. No runtime, state, endpoint, infrastructure, AWS/Cloudflare, IAM, secret, MTS, TradeMate or deployment change was made.
 - `standalone:first-party` remains unqualified. No fourth authority is selected. If full parity cannot be achieved inside the controlling boundary, return the contradiction for an explicit owner decision rather than implementing the superseded ADR.
 - Also marked `docs/architecture/ADR-DII-METADUSK-OPERATED-STATE-AUTHORITY.md` as superseded at its status header while preserving its historical proposal text; the later PR #272 decision is now explicit at the source document, not only in the audit.
+
+### Portable first-party runtime source qualification — 2026-12-17
+
+- Audited `portable-identity-runtime.mjs`, its HTTP authority adapters, the credential authority contract, portable credential service and synthetic runtime tests on `main`.
+- The portable first-party runtime requires two distinct remote durable state authorities: a credential/identity authority with 30 operations and lifecycle/OAuth/audit/privacy guarantees, plus an independently durable rollback-resistant audit checkpoint witness using read/advance atomic compare-and-set. Both have separate HTTPS endpoint/token configuration and mandatory readiness/health checks.
+- The runtime additionally requires a managed signing-key store, external proofing verifier and WebAuthn/passkey holder-proof verifier; none is thereby selected or production-qualified. Synthetic tests validate composition/fail-closed behavior only, not provider guarantees.
+- This topology has not been reconciled with the later merged PR #272 no-fourth-mandatory-authority boundary. Keep it disconnected and do not count it as standalone first-party conformance evidence. Do not collapse the independent witness, weaken rollback protection, or add hidden persistence without an explicit architecture decision.
+- Added source-level qualification and the explicit decision boundary to section 9 of the registration readiness audit. Documentation-only; no runtime, infrastructure, secret, endpoint or deployment change.
+
