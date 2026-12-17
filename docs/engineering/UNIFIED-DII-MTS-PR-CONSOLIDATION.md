@@ -875,3 +875,10 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - CI previously confirmed the state service unit tests and TypeScript check passed; CDK synthesis initially exposed an invalid custom-resource Provider timeout configuration. That was removed, and the exact-head synthesis must pass again after the latest infrastructure changes. No deployment has been performed.
 
 - Revalidated the live DII EC2 instance profile with AWS read-only calls: `i-0886162025ac685f4` uses instance profile `MetaduskDIIProductionInstanceProfile`, which attaches IAM role `MetaduskDIIProductionRuntimeRole` (`arn:aws:iam::661406600284:role/MetaduskDIIProductionRuntimeRole`). This confirms the imported role name and IMDSv2 expected-role guard in the new DII SigV4 client match the actual host identity.
+
+### 2026-12-17 — exact implementation validation checkpoint
+
+- DII identity-state authority CI run `50168444067` completed successfully on code head `749729ed72dc5a47ad287b29941614ad8829ad50`: unit tests, TypeScript check and CDK synthesis all passed.
+- DII production image publisher qualification run `50168443975` completed successfully on the same code head: locked dependency install, complete DII test suite (including the new SigV4 client tests), production Compose validation, and production image build/inspection passed. Its `publish` job was skipped; no image was published to ECR and no deployment occurred.
+- The broader Verification Platform CI and provider/VPC qualification workflows were cancelled by the repository's workflow concurrency behavior on that head; the production image qualification did run the complete DII test suite successfully. These cancellations are not treated as passing checks or independent review.
+- Latest documentation-only head after the cost model update is `507479f8283755144b67576d3309f7c6440a6916`; implementation code remains unchanged from the fully tested code head above.
