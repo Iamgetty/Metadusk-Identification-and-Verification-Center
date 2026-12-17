@@ -2,7 +2,7 @@
 
 **Status:** Engineering execution plan; not an API specification or deployment authorization.  
 **Baseline reviewed:** DII `main` at `5d45bea1da7fc765ed868a732208417ab1af99b7`.  
-**Related work:** DII PRs #271 and #272; MAS PRs #2 and #3.
+**Related work:** DII PRs #271, #272 and #273; MAS PRs #2–#5 (all review status must be checked independently).
 
 ## 1. Objective
 
@@ -79,6 +79,17 @@ Before implementation, publish a versioned contract that defines:
 - Version negotiation and backward-compatibility/deprecation policy.
 
 All concrete endpoint paths, schemas and cryptographic parameters remain **TBD pending contract review**. Do not implement guessed values.
+
+### Current contract artifact — draft v0.1
+
+MAS PR #5 now carries a transport-neutral draft at `api/contracts/dii-mas/v0.1/`:
+
+- `messages.schema.json` defines the subject-resolution request/response and authorization-decision request/response payload shapes.
+- `README.md` records message direction, fail-closed semantics, request/response matching rules and unresolved security decisions.
+
+This is a draft for joint review, not an approved production API. It does not define HTTP/RPC paths, service authentication, message signatures, token claims, issuer values, cryptographic algorithms or token lifetimes. DII implementation must not consume these schemas as a released contract until both repository owners approve the version and the transport/integrity profile.
+
+The schemas require DII responses to identify the tenant and subject context, and require authorization decisions to include granted scopes, policy version and a validity interval. DII remains the only authority that can produce the subject/lifecycle and authorization decisions. MAS must validate that each response matches the request before it can issue a token.
 
 ### Phase B — implement MAS runtime
 
