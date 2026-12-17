@@ -72,6 +72,10 @@ export async function handler(event) {
       masterSecretArn, resourceArn, database, transactionId
     );
     await execute(
+      "REVOKE CONNECT, TEMP ON DATABASE " + database.replace(/[^A-Za-z0-9_]/g, "") + " FROM PUBLIC",
+      masterSecretArn, resourceArn, database, transactionId
+    );
+    await execute(
       "GRANT CONNECT ON DATABASE " + database.replace(/[^A-Za-z0-9_]/g, "") + " TO dii_state_runtime",
       masterSecretArn, resourceArn, database, transactionId
     );
