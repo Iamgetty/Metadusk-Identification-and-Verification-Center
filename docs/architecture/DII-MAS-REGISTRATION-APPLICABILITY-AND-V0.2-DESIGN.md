@@ -189,3 +189,10 @@ MAS PR #13 now records the proposed cross-repository delta:
 The v0.2 canonicalization specification remains unresolved. Both repositories must agree on UTF-8 encoding, Unicode normalization, email trimming/case semantics, display-name whitespace behavior, field inclusion/order, null/omitted semantics and scope encoding, with shared golden vectors. The current MAS email/display-name normalization is implementation evidence only, not a normative cross-service standard.
 
 See MAS PR #13 section 12. This delta is design-only; do not alter the pinned v0.1 schema or runtime until the v0.2 contract is jointly approved.
+
+
+## 14. Shared canonicalization proposal — 2026-12-17
+
+A new companion design note, DII-MAS-REGISTRATION-CANONICALIZATION-V0.2.md, proposes a versioned typed/length-prefixed UTF-8 framing structure for shared DII/MAS request binding. It deliberately leaves email normalization, display-name normalization, identifier syntax and MAC/key lifecycle unresolved pending joint contract-owner decisions. The proposal includes a shared golden-vector test matrix and rejects implementation-derived expected values.
+
+This is not a normative v0.2 contract. The current MAS email lowercasing/trimming behavior is not promoted to a cross-service rule, and no v0.1 behavior or runtime is changed. Both repositories must agree on the field registry, normalization rules, canonical bytes and MAC test vectors before implementation.
