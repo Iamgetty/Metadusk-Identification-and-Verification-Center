@@ -35,8 +35,8 @@ One private IAM-authenticated POST route accepts a strict JSON operation envelop
 - `healthCheck` (checks the required schema migration)
 - `registerIdentity`
 - `getIdentity`
-- `getIdentityByIdentifier` (caller supplies a versioned keyed fingerprint)
-- `updateIdentityProfile` (optimistic identity-version check and atomic fingerprint-index replacement)
+- `getIdentityByIdentifier` (email value only; DII normalizes and derives fingerprints for every retained identifier-key version)
+- `updateIdentityProfile` (optimistic identity-version check; DII derives and atomically replaces email fingerprints)
 - `setIdentityStatus` (optimistic identity-version check)
 - `createOrganizationRelationship`, `listOrganizationRelationships`, `setOrganizationRelationshipState`
 - `recordProofingDecision`, `listProofingDecisions` (decision references only; no provider payload)
@@ -47,7 +47,7 @@ The caller principal is derived from API Gateway's authenticated AWS IAM context
 
 Registration atomically commits the tenant/client/request reference, keyed request digest, identity record, keyed identifier fingerprints and privacy-minimized audit event. The unique reservation key is `(tenant_id, client_id, registration_request_ref)`. Exact retries return the original result; changed-content reuse returns a conflict without revealing the prior subject reference.
 
-The owner approved AWS KMS HMAC_256 custody for registration request MACs and identifier fingerprints on 2026-12-18. A branch-only KMS MAC provider now supports purpose-separated keyrings, active-version GenerateMac, historical-version VerifyMac and fail-closed handling. The KMS provider is not yet wired into the registration/lookup handlers: the current API still accepts caller-supplied versioned MAC values. This will be replaced only after the DII/MAS v0.2 canonical byte framing, identifier normalization and shared golden vectors are finalized. No KMS keys, aliases, IAM permissions or runtime keyring values have been provisioned. The DII SigV4 client is available at `apps/identity-core/src/dii-identity-state-authority-client.mjs`; it is not yet wired into the production Identity Core runtime. Do not enable production registration until the protocol, KMS integration, key provisioning and qualification gates are complete.
+The owner approved AWS KMS HMAC_256 custody for registration request MACs and identifier fingerprints on 2026-12-18. The branch now wires the KMS MAC provider into registration, email lookup and profile updates: DII applies the approved v0.2 normalization, constructs canonical bytes, generates registration MACs and derives email fingerprints for every retained key version inside the trusted state-authority boundary. The API rejects caller-supplied request digests, key-version labels and identifier fingerprints. Exact registration retries recompute the request MAC under the historical key version stored with the original reservation, so key rotation does not break idempotent retries; unavailable historical keys fail closed. Email is the only identifier profile enabled in this integration; phone, government ID and provider-subject fingerprints remain disabled pending their own approved normalization contracts. The verified MAS v0.1 registration adapter now maps credential-free identity attributes into this DII API and returns the stable subject reference. The MAS IdentityRegistrationService preserves raw identity strings and delegates normalization to DII. No KMS keys, aliases, IAM permissions or runtime keyring values have been provisioned. The DII SigV4 client and adapter remain branch foundations; production route/runtime wiring and key provisioning are not complete. Do not enable production registration until approved keys/IAM are provisioned, the runtime is wired, and all qualification gates pass.
 
 
 The current state API contract version is `1.2.0`; `healthCheck` verifies that schema migration `0001` is present before returning `ready`.
