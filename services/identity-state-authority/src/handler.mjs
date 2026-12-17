@@ -21,8 +21,8 @@ const KEY_VERSION = /^[A-Za-z0-9._:-]{1,64}$/;
 const IDENTIFIER_TYPES = new Set(["email", "phone", "government_id", "provider_subject"]);
 const IDENTITY_STATES = new Set(["active", "suspended", "closed"]);
 const OPERATION_SETS = {
-  "dii-state-v1": new Set(["registerIdentity", "getIdentity", "getIdentityByIdentifier", "updateIdentityProfile", "setIdentityStatus", "readAuditHistory"]),
-  "dii-state-readonly-v1": new Set(["getIdentity", "getIdentityByIdentifier", "readAuditHistory"])
+  "dii-state-v1": new Set(["registerIdentity", "getIdentity", "getIdentityByIdentifier", "updateIdentityProfile", "setIdentityStatus", "createOrganizationRelationship", "listOrganizationRelationships", "setOrganizationRelationshipState", "recordProofingDecision", "listProofingDecisions", "createPrivacyRequest", "getPrivacyRequest", "setPrivacyRequestState", "readAuditHistory"]),
+  "dii-state-readonly-v1": new Set(["getIdentity", "getIdentityByIdentifier", "listOrganizationRelationships", "listProofingDecisions", "getPrivacyRequest", "readAuditHistory"])
 };
 
 function assertRuntimeConfiguration() {
@@ -522,6 +522,358 @@ async function setIdentityStatus(input, principalArn) {
       attributes: { from: current[0][0], to: lifecycleState, reasonCode, identityVersion: Number(updated[0][0]) }
     });
     return { identityId, lifecycleState, identityVersion: Number(updated[0][0]), updatedAt: updated[0][1] };
+  });
+}
+
+function validUuid(value) {
+  return typeof value === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value);
+}
+
+function validateRoleRefs(value) {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 20) {
+    throw httpError(400, "INVALID_ORGANIZATION_ROLES");
+  }
+  const roles = value.map(role => {
+    if (typeof role !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(role)) {
+      throw httpError(400, "INVALID_ORGANIZATION_ROLE");
+    }
+    return role;
+  });
+  if (new Set(roles).size !== roles.length) throw httpError(400, "DUPLICATE_ORGANIZATION_ROLE");
+  return roles;
+}
+
+async function createOrganizationRelationship(input, principalArn) {
+  const { tenantId, clientId, relationshipId, identityId, organizationRef } = input;
+  if (typeof tenantId !== "string" || !TENANT_ID.test(tenantId) ||
+      typeof clientId !== "string" || !CLIENT_ID.test(clientId) ||
+      !validUuid(relationshipId) || !validUuid(identityId) ||
+      typeof organizationRef !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(organizationRef)) {
+    throw httpError(400, "INVALID_ORGANIZATION_RELATIONSHIP");
+  }
+  const roleRefs = validateRoleRefs(input.roleRefs);
+  return inTransaction(async transactionId => {
+    await bindCaller(transactionId, principalArn, tenantId, clientId, "createOrganizationRelationship");
+    const identity = await execute(
+      "SELECT lifecycle_state,subject_ref FROM identity_state.identity " +
+      "WHERE tenant_id=:tenant_id AND identity_id=CAST(:identity_id AS uuid) FOR UPDATE",
+      [["tenant_id", tenantId], ["identity_id", identityId]], transactionId
+    );
+    if (!identity.length) throw httpError(404, "IDENTITY_NOT_FOUND");
+    if (identity[0][0] === "closed") throw httpError(409, "IDENTITY_CLOSED");
+    const inserted = await execute(
+      "INSERT INTO identity_state.organization_relationship " +
+      "(tenant_id,relationship_id,identity_id,organization_ref,relationship_state,role_refs) " +
+      "VALUES (:tenant_id,CAST(:relationship_id AS uuid),CAST(:identity_id AS uuid),:organization_ref,'active',:role_refs) " +
+      "ON CONFLICT DO NOTHING RETURNING relationship_id::text",
+      [
+        ["tenant_id", tenantId], ["relationship_id", relationshipId], ["identity_id", identityId],
+        ["organization_ref", organizationRef], ["role_refs", roleRefs]
+      ], transactionId
+    );
+    if (!inserted.length) {
+      const existing = await execute(
+        "SELECT relationship_id::text,identity_id::text,organization_ref,relationship_state,role_refs " +
+        "FROM identity_state.organization_relationship WHERE tenant_id=:tenant_id " +
+        "AND (relationship_id=CAST(:relationship_id AS uuid) OR " +
+        "(identity_id=CAST(:identity_id AS uuid) AND organization_ref=:organization_ref)) FOR UPDATE",
+        [
+          ["tenant_id", tenantId], ["relationship_id", relationshipId],
+          ["identity_id", identityId], ["organization_ref", organizationRef]
+        ], transactionId
+      );
+      const row = existing[0];
+      if (!row || row[0] !== relationshipId || row[1] !== identityId ||
+          row[2] !== organizationRef || row[3] !== "active" ||
+          JSON.stringify(row[4]) !== JSON.stringify(roleRefs)) {
+        throw httpError(409, "ORGANIZATION_RELATIONSHIP_CONFLICT");
+      }
+      return { outcome: "already_processed", relationshipId, identityId, organizationRef, roleRefs, relationshipState: row[3] };
+    }
+    await appendAudit(transactionId, {
+      tenantId, identityId, subjectRef: identity[0][1], clientId,
+      eventType: "identity.organization_relationship_created",
+      attributes: { relationshipId, roleCount: roleRefs.length }
+    });
+    return { outcome: "created", relationshipId, identityId, organizationRef, roleRefs, relationshipState: "active", relationshipVersion: 1 };
+  });
+}
+
+async function listOrganizationRelationships(input, principalArn) {
+  const { tenantId, clientId, identityId } = input;
+  if (typeof tenantId !== "string" || !TENANT_ID.test(tenantId) ||
+      typeof clientId !== "string" || !CLIENT_ID.test(clientId) || !validUuid(identityId)) {
+    throw httpError(400, "INVALID_ORGANIZATION_QUERY");
+  }
+  return inTransaction(async transactionId => {
+    await bindCaller(transactionId, principalArn, tenantId, clientId, "listOrganizationRelationships");
+    const rows = await execute(
+      "SELECT relationship_id::text,organization_ref,relationship_state,role_refs,relationship_version," +
+      "created_at::text,updated_at::text FROM identity_state.organization_relationship " +
+      "WHERE tenant_id=:tenant_id AND identity_id=CAST(:identity_id AS uuid) ORDER BY created_at ASC",
+      [["tenant_id", tenantId], ["identity_id", identityId]], transactionId
+    );
+    return { relationships: rows.map(row => ({
+      relationshipId: row[0], organizationRef: row[1], relationshipState: row[2],
+      roleRefs: row[3], relationshipVersion: Number(row[4]), createdAt: row[5], updatedAt: row[6]
+    })) };
+  });
+}
+
+async function setOrganizationRelationshipState(input, principalArn) {
+  const { tenantId, clientId, relationshipId, expectedVersion, relationshipState, reasonCode } = input;
+  if (typeof tenantId !== "string" || !TENANT_ID.test(tenantId) ||
+      typeof clientId !== "string" || !CLIENT_ID.test(clientId) || !validUuid(relationshipId) ||
+      !Number.isSafeInteger(expectedVersion) || expectedVersion < 1 ||
+      !["active","suspended","ended"].includes(relationshipState) ||
+      typeof reasonCode !== "string" || !/^[A-Z0-9_]{2,64}$/.test(reasonCode)) {
+    throw httpError(400, "INVALID_ORGANIZATION_RELATIONSHIP_UPDATE");
+  }
+  return inTransaction(async transactionId => {
+    await bindCaller(transactionId, principalArn, tenantId, clientId, "setOrganizationRelationshipState");
+    const current = await execute(
+      "SELECT r.relationship_state,r.relationship_version,r.identity_id::text,i.subject_ref " +
+      "FROM identity_state.organization_relationship r JOIN identity_state.identity i " +
+      "ON i.tenant_id=r.tenant_id AND i.identity_id=r.identity_id " +
+      "WHERE r.tenant_id=:tenant_id AND r.relationship_id=CAST(:relationship_id AS uuid) FOR UPDATE",
+      [["tenant_id", tenantId], ["relationship_id", relationshipId]], transactionId
+    );
+    if (!current.length) throw httpError(404, "ORGANIZATION_RELATIONSHIP_NOT_FOUND");
+    if (Number(current[0][1]) !== expectedVersion) throw httpError(409, "ORGANIZATION_RELATIONSHIP_VERSION_CONFLICT");
+    const updated = await execute(
+      "UPDATE identity_state.organization_relationship SET relationship_state=:state," +
+      "relationship_version=relationship_version+1,updated_at=now() WHERE tenant_id=:tenant_id " +
+      "AND relationship_id=CAST(:relationship_id AS uuid) AND relationship_version=:expected_version " +
+      "RETURNING relationship_version,updated_at::text",
+      [
+        ["state", relationshipState], ["tenant_id", tenantId],
+        ["relationship_id", relationshipId], ["expected_version", expectedVersion]
+      ], transactionId
+    );
+    if (!updated.length) throw httpError(409, "ORGANIZATION_RELATIONSHIP_VERSION_CONFLICT");
+    await appendAudit(transactionId, {
+      tenantId, identityId: current[0][2], subjectRef: current[0][3], clientId,
+      eventType: "identity.organization_relationship_changed",
+      attributes: { relationshipId, from: current[0][0], to: relationshipState, reasonCode, relationshipVersion: Number(updated[0][0]) }
+    });
+    return { relationshipId, relationshipState, relationshipVersion: Number(updated[0][0]), updatedAt: updated[0][1] };
+  });
+}
+
+async function recordProofingDecision(input, principalArn) {
+  const { tenantId, clientId, decisionRefId, identityId, providerRef, decisionRef, outcome, decidedAt } = input;
+  if (typeof tenantId !== "string" || !TENANT_ID.test(tenantId) ||
+      typeof clientId !== "string" || !CLIENT_ID.test(clientId) ||
+      !validUuid(decisionRefId) || !validUuid(identityId) ||
+      typeof providerRef !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(providerRef) ||
+      typeof decisionRef !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/.test(decisionRef) ||
+      !["approved","rejected","review_required","expired"].includes(outcome) ||
+      typeof decidedAt !== "string" || !Number.isFinite(Date.parse(decidedAt)) ||
+      Date.parse(decidedAt) > Date.now() + 5 * 60_000) {
+    throw httpError(400, "INVALID_PROOFING_DECISION");
+  }
+  const assuranceLevel = input.assuranceLevel ?? null;
+  if (assuranceLevel !== null && (typeof assuranceLevel !== "string" ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(assuranceLevel))) {
+    throw httpError(400, "INVALID_ASSURANCE_LEVEL");
+  }
+  return inTransaction(async transactionId => {
+    await bindCaller(transactionId, principalArn, tenantId, clientId, "recordProofingDecision");
+    const identity = await execute(
+      "SELECT lifecycle_state,subject_ref FROM identity_state.identity " +
+      "WHERE tenant_id=:tenant_id AND identity_id=CAST(:identity_id AS uuid) FOR UPDATE",
+      [["tenant_id", tenantId], ["identity_id", identityId]], transactionId
+    );
+    if (!identity.length) throw httpError(404, "IDENTITY_NOT_FOUND");
+    if (identity[0][0] === "closed") throw httpError(409, "IDENTITY_CLOSED");
+    const inserted = await execute(
+      "INSERT INTO identity_state.proofing_decision_reference " +
+      "(tenant_id,decision_ref_id,identity_id,provider_ref,decision_ref,outcome,assurance_level,decided_at) " +
+      "VALUES (:tenant_id,CAST(:decision_ref_id AS uuid),CAST(:identity_id AS uuid),:provider_ref,:decision_ref,:outcome,:assurance_level,CAST(:decided_at AS timestamptz)) " +
+      "ON CONFLICT DO NOTHING RETURNING decision_ref_id::text",
+      [
+        ["tenant_id", tenantId], ["decision_ref_id", decisionRefId], ["identity_id", identityId],
+        ["provider_ref", providerRef], ["decision_ref", decisionRef], ["outcome", outcome],
+        ["assurance_level", assuranceLevel], ["decided_at", new Date(Date.parse(decidedAt)).toISOString()]
+      ], transactionId
+    );
+    if (!inserted.length) {
+      const existing = await execute(
+        "SELECT decision_ref_id::text,identity_id::text,provider_ref,decision_ref,outcome,assurance_level,decided_at::text " +
+        "FROM identity_state.proofing_decision_reference WHERE tenant_id=:tenant_id AND " +
+        "(decision_ref_id=CAST(:decision_ref_id AS uuid) OR (provider_ref=:provider_ref AND decision_ref=:decision_ref)) FOR UPDATE",
+        [
+          ["tenant_id", tenantId], ["decision_ref_id", decisionRefId],
+          ["provider_ref", providerRef], ["decision_ref", decisionRef]
+        ], transactionId
+      );
+      const row = existing[0];
+      if (!row || row[0] !== decisionRefId || row[1] !== identityId || row[2] !== providerRef ||
+          row[3] !== decisionRef || row[4] !== outcome || row[5] !== assuranceLevel ||
+          Date.parse(row[6]) !== Date.parse(decidedAt)) {
+        throw httpError(409, "PROOFING_DECISION_CONFLICT");
+      }
+      return { outcome: "already_processed", decisionRefId, identityId, decisionOutcome: outcome };
+    }
+    await appendAudit(transactionId, {
+      tenantId, identityId, subjectRef: identity[0][1], clientId,
+      eventType: "identity.proofing_decision_recorded",
+      attributes: { decisionRefId, outcome, assuranceLevel }
+    });
+    return { outcome: "recorded", decisionRefId, identityId, decisionOutcome: outcome, assuranceLevel };
+  });
+}
+
+async function listProofingDecisions(input, principalArn) {
+  const { tenantId, clientId, identityId } = input;
+  if (typeof tenantId !== "string" || !TENANT_ID.test(tenantId) ||
+      typeof clientId !== "string" || !CLIENT_ID.test(clientId) || !validUuid(identityId)) {
+    throw httpError(400, "INVALID_PROOFING_QUERY");
+  }
+  return inTransaction(async transactionId => {
+    await bindCaller(transactionId, principalArn, tenantId, clientId, "listProofingDecisions");
+    const rows = await execute(
+      "SELECT decision_ref_id::text,provider_ref,decision_ref,outcome,assurance_level,decided_at::text " +
+      "FROM identity_state.proofing_decision_reference WHERE tenant_id=:tenant_id " +
+      "AND identity_id=CAST(:identity_id AS uuid) ORDER BY decided_at DESC",
+      [["tenant_id", tenantId], ["identity_id", identityId]], transactionId
+    );
+    return { decisions: rows.map(row => ({
+      decisionRefId: row[0], providerRef: row[1], decisionRef: row[2],
+      outcome: row[3], assuranceLevel: row[4], decidedAt: row[5]
+    })) };
+  });
+}
+
+async function createPrivacyRequest(input, principalArn) {
+  const { tenantId, clientId, privacyRequestId, identityId, requestType } = input;
+  if (typeof tenantId !== "string" || !TENANT_ID.test(tenantId) ||
+      typeof clientId !== "string" || !CLIENT_ID.test(clientId) ||
+      !validUuid(privacyRequestId) || !validUuid(identityId) ||
+      !["export","deletion","rectification"].includes(requestType)) {
+    throw httpError(400, "INVALID_PRIVACY_REQUEST");
+  }
+  return inTransaction(async transactionId => {
+    await bindCaller(transactionId, principalArn, tenantId, clientId, "createPrivacyRequest");
+    const identity = await execute(
+      "SELECT lifecycle_state,subject_ref FROM identity_state.identity " +
+      "WHERE tenant_id=:tenant_id AND identity_id=CAST(:identity_id AS uuid) FOR UPDATE",
+      [["tenant_id", tenantId], ["identity_id", identityId]], transactionId
+    );
+    if (!identity.length) throw httpError(404, "IDENTITY_NOT_FOUND");
+    if (identity[0][0] === "closed" && requestType !== "export") throw httpError(409, "IDENTITY_CLOSED");
+    const inserted = await execute(
+      "INSERT INTO identity_state.privacy_request " +
+      "(tenant_id,privacy_request_id,identity_id,request_type,request_state) " +
+      "VALUES (:tenant_id,CAST(:request_id AS uuid),CAST(:identity_id AS uuid),:request_type,'received') " +
+      "ON CONFLICT DO NOTHING RETURNING privacy_request_id::text",
+      [
+        ["tenant_id", tenantId], ["request_id", privacyRequestId],
+        ["identity_id", identityId], ["request_type", requestType]
+      ], transactionId
+    );
+    if (!inserted.length) {
+      const existing = await execute(
+        "SELECT privacy_request_id::text,identity_id::text,request_type,request_state,request_version,requested_at::text " +
+        "FROM identity_state.privacy_request WHERE tenant_id=:tenant_id AND privacy_request_id=CAST(:request_id AS uuid) FOR UPDATE",
+        [["tenant_id", tenantId], ["request_id", privacyRequestId]], transactionId
+      );
+      const row = existing[0];
+      if (!row || row[1] !== identityId || row[2] !== requestType) throw httpError(409, "PRIVACY_REQUEST_CONFLICT");
+      return {
+        outcome: "already_processed", privacyRequestId, identityId,
+        requestType: row[2], requestState: row[3], requestVersion: Number(row[4]), requestedAt: row[5]
+      };
+    }
+    await appendAudit(transactionId, {
+      tenantId, identityId, subjectRef: identity[0][1], clientId,
+      eventType: "identity.privacy_request_received",
+      attributes: { privacyRequestId, requestType }
+    });
+    return { outcome: "created", privacyRequestId, identityId, requestType, requestState: "received", requestVersion: 1 };
+  });
+}
+
+async function getPrivacyRequest(input, principalArn) {
+  const { tenantId, clientId, privacyRequestId } = input;
+  if (typeof tenantId !== "string" || !TENANT_ID.test(tenantId) ||
+      typeof clientId !== "string" || !CLIENT_ID.test(clientId) || !validUuid(privacyRequestId)) {
+    throw httpError(400, "INVALID_PRIVACY_REQUEST_LOOKUP");
+  }
+  return inTransaction(async transactionId => {
+    await bindCaller(transactionId, principalArn, tenantId, clientId, "getPrivacyRequest");
+    const rows = await execute(
+      "SELECT privacy_request_id::text,identity_id::text,request_type,request_state,request_version," +
+      "requested_at::text,completed_at::text,completion_ref FROM identity_state.privacy_request " +
+      "WHERE tenant_id=:tenant_id AND privacy_request_id=CAST(:request_id AS uuid)",
+      [["tenant_id", tenantId], ["request_id", privacyRequestId]], transactionId
+    );
+    if (!rows.length) throw httpError(404, "PRIVACY_REQUEST_NOT_FOUND");
+    const row = rows[0];
+    return {
+      privacyRequestId: row[0], identityId: row[1], requestType: row[2], requestState: row[3],
+      requestVersion: Number(row[4]), requestedAt: row[5], completedAt: row[6], completionRef: row[7]
+    };
+  });
+}
+
+async function setPrivacyRequestState(input, principalArn) {
+  const { tenantId, clientId, privacyRequestId, expectedVersion, requestState } = input;
+  const completionRef = input.completionRef ?? null;
+  if (typeof tenantId !== "string" || !TENANT_ID.test(tenantId) ||
+      typeof clientId !== "string" || !CLIENT_ID.test(clientId) ||
+      !validUuid(privacyRequestId) || !Number.isSafeInteger(expectedVersion) || expectedVersion < 1 ||
+      !["processing","completed","rejected","held"].includes(requestState) ||
+      (completionRef !== null && (typeof completionRef !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(completionRef))) ||
+      (requestState === "completed" && !completionRef)) {
+    throw httpError(400, "INVALID_PRIVACY_REQUEST_STATE");
+  }
+  return inTransaction(async transactionId => {
+    await bindCaller(transactionId, principalArn, tenantId, clientId, "setPrivacyRequestState");
+    const current = await execute(
+      "SELECT identity_id::text,request_type,request_state,request_version FROM identity_state.privacy_request " +
+      "WHERE tenant_id=:tenant_id AND privacy_request_id=CAST(:request_id AS uuid) FOR UPDATE",
+      [["tenant_id", tenantId], ["request_id", privacyRequestId]], transactionId
+    );
+    if (!current.length) throw httpError(404, "PRIVACY_REQUEST_NOT_FOUND");
+    const [identityId, requestType, currentState, currentVersion] = current[0];
+    if (Number(currentVersion) !== expectedVersion) throw httpError(409, "PRIVACY_REQUEST_VERSION_CONFLICT");
+    const transitions = {
+      received: ["processing","held","rejected"],
+      processing: ["completed","held","rejected"],
+      held: ["processing","rejected"],
+      completed: [],
+      rejected: []
+    };
+    if (!transitions[currentState]?.includes(requestState)) throw httpError(409, "PRIVACY_REQUEST_TRANSITION_INVALID");
+    if (requestType === "deletion" && requestState === "completed") {
+      throw httpError(409, "DELETION_REQUIRES_IDENTITY_ERASURE_OPERATION");
+    }
+    const updated = await execute(
+      "UPDATE identity_state.privacy_request SET request_state=:state,request_version=request_version+1," +
+      "completed_at=CASE WHEN :state IN ('completed','rejected') THEN now() ELSE NULL END," +
+      "completion_ref=:completion_ref WHERE tenant_id=:tenant_id AND privacy_request_id=CAST(:request_id AS uuid) " +
+      "AND request_version=:expected_version RETURNING request_version,completed_at::text",
+      [
+        ["state", requestState], ["completion_ref", completionRef], ["tenant_id", tenantId],
+        ["request_id", privacyRequestId], ["expected_version", expectedVersion]
+      ], transactionId
+    );
+    if (!updated.length) throw httpError(409, "PRIVACY_REQUEST_VERSION_CONFLICT");
+    const identity = await execute(
+      "SELECT subject_ref FROM identity_state.identity WHERE tenant_id=:tenant_id AND identity_id=CAST(:identity_id AS uuid)",
+      [["tenant_id", tenantId], ["identity_id", identityId]], transactionId
+    );
+    await appendAudit(transactionId, {
+      tenantId, identityId, subjectRef: identity[0]?.[0] ?? null, clientId,
+      eventType: "identity.privacy_request_state_changed",
+      attributes: { privacyRequestId, requestType, from: currentState, to: requestState, requestVersion: Number(updated[0][0]) }
+    });
+    return {
+      privacyRequestId, requestState, requestVersion: Number(updated[0][0]), completedAt: updated[0][1],
+      completionRef
+    };
   });
 }
 
