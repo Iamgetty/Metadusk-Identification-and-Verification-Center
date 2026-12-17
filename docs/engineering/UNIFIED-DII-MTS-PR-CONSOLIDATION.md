@@ -837,3 +837,47 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 ### Scope boundary
 
 No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM policy, secret, key/certificate, DII database, MIS, MTS or TradeMate resource was changed. No new persistence or fourth state authority was introduced.
+
+## 2026-12-17 — Prototype PRs #277 / #11 and exact-head qualification
+
+### PR inventory
+
+- DII PR #277: https://github.com/Iamgetty/Metadusk-Identification-and-Verification-Center/pull/277
+  - Branch `feat/dii-mas-http-signature-verifier-prototype`.
+  - Source code/test/docs head before this ledger update: `591ba540ad3e959f367405c130d97836cbee4c28`.
+  - Adds the DII-side verifier and response signer in `apps/identity-core/src/dii-mas/http-message-signatures.mjs`; Identity Core production routes do not import it.
+- MAS PR #11: https://github.com/Iamgetty/Metadusk-Authentication-System/pull/11
+  - Branch `feat/mas-dii-ed25519-http-signatures-prototype`.
+  - Exact head: `82f04c0765903e3aacbbf371ed9b18be4a22d89c`.
+  - Adds test-only MAS request signing and DII response verification in `packages/http-message-signatures`.
+- Both PRs remain open and unmerged. No independent review submissions have been recorded for either PR. These security-sensitive changes must receive independent review before production use; owner approval of the prior architecture PRs is not an independent security review.
+
+### Exact-head CI evidence
+
+- MAS PR #11 exact-head run `50118232448`: success.
+- DII PR #277 exact-head Verification Platform run `50118568919`: success; all 12 jobs passed, including Identity Core unit + PostgreSQL integration tests, service tests, SDK/CLI, parser seccomp x86_64/aarch64, container/Compose, secret/dependency/SBOM, MTS isolated runtime qualification and production-release-gate verification.
+- DII Identity Core test job `154534586713`: 818 tests passed, 0 failed. Prototype-specific tests passed:
+  - DII verifies MAS request with strict Ed25519, mTLS and exact raw-body digest providers.
+  - DII rejects body tampering, absent algorithm and algorithm downgrade.
+  - DII signs a response with original-request binding.
+  - DII rejects duplicate Signature header values.
+- DII production image publisher qualification `50118568532`: success; publish job skipped.
+- DII provider/VPC qualification `50118568530`: success.
+- DII signer Worker bundle validation `50118568763`: success.
+- DII staging runtime smoke `50118568815`: all three qualification jobs success. This is a CI synthetic qualification, not a production deployment or activation.
+
+### Review findings and fixes during prototype
+
+- Initial digest generation attempted to serialize the library's digest helper return value directly and failed. Replaced digest generation with SHA-256 over the exact raw body bytes using Node crypto; the RFC 9530 verifier independently recomputes and validates the digest.
+- Initial async verification callbacks compared a Promise directly with `true`, causing valid signatures to fail. Both MAS and DII wrappers now await the injected verifier result; exact-head tests pass.
+- The DII identity-core package-lock records the exact candidate package version, its transitive versions and package integrity. The dependency is development-only. MAS uses exact package versions and root npm overrides in its test-only workspace; no production MAS service imports it.
+- The first failed CI runs are superseded by the successful exact-head runs above; they are retained in workflow history and must not be represented as successful.
+
+### Remaining protocol gates
+
+- This is an isolated prototype, not a production transport adapter or endpoint. No Identity Core route or MAS public API is wired to it.
+- The tests use the same selected RFC 9421 library on both sides; they are not yet independent cross-implementation interoperability evidence or an independent security audit.
+- No production freshness numbers, mTLS certificate algorithm/issuer/trust roots, service identity names, KMS/HSM/key custody, proxy topology, endpoint path, token issuer, replay-state authority or persistence provider is selected.
+- The prototype provides no replay protection or authorization. State-changing registration remains unavailable until the selected identity authority's atomic replay/idempotency semantics are defined and qualified.
+- No DII-owned database, MIS, cache, KV, Durable Object, R2, queue or fourth state authority was added.
+- No production route, key/certificate, secret, IAM, AWS/Cloudflare resource, deployment, MTS or TradeMate system was changed.
