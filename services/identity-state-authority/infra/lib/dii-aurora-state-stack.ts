@@ -220,7 +220,8 @@ export class DiiAuroraIdentityStateStack extends Stack {
           requestTime: true,
           resourcePath: true,
           responseLength: true,
-          status: true
+          status: true,
+          user: false
         }),
         metricsEnabled: true,
         loggingLevel: apigateway.MethodLoggingLevel.ERROR,
