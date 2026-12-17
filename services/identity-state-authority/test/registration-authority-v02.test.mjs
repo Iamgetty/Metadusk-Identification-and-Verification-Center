@@ -50,7 +50,7 @@ test("DII fails closed when any retained identifier key version is unavailable",
       return { version: purpose === "registration" ? "reg-v1" : version, mac: "a".repeat(64) };
     }
   };
-  await assert.rejects(deriveRegistrationAuthorityValues({ input, provider }), /kms unavailable/);
+  await assert.rejects(deriveRegistrationAuthorityValues({ input, provider }), error => error.code === "DII_IDENTIFIER_MAC_UNAVAILABLE");
 });
 
 test("DII rejects an invalid registration MAC response", async () => {
