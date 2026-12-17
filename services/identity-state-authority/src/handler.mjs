@@ -117,8 +117,8 @@ function validateIdentityAttributes(value) {
   const keys = Object.keys(value);
   if (keys.some(key => !["email", "displayName"].includes(key))) throw httpError(400, "PROFILE_FIELD_NOT_ALLOWED");
   if (typeof value.email !== "string" || value.email.length < 3 || value.email.length > 254 ||
-      /[\\u0000-\\u001f\\u007f\\s]/.test(value.email) ||
-      !/^[^@]+@[^@]+\\.[^@]+$/.test(value.email)) throw httpError(400, "INVALID_EMAIL");
+      /[\u0000-\u001f\u007f\s]/.test(value.email) ||
+      !/^[^@]+@[^@]+\.[^@]+$/.test(value.email)) throw httpError(400, "INVALID_EMAIL");
   if (typeof value.displayName !== "string" || value.displayName.trim().length < 1 ||
       value.displayName.length > 100 || /[\u0000-\u001f\u007f]/.test(value.displayName)) {
     throw httpError(400, "INVALID_DISPLAY_NAME");
