@@ -109,11 +109,12 @@ export const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS identity_audit_subject_idx
         ON identity_state.identity_audit_event (tenant_id, identity_id, event_sequence DESC)`,
       `CREATE OR REPLACE FUNCTION identity_state.reject_audit_mutation()
-        RETURNS trigger LANGUAGE plpgsql AS $$
+        RETURNS trigger LANGUAGE plpgsql AS $
         BEGIN
           RAISE EXCEPTION 'identity audit events are append-only' USING ERRCODE = '55000';
         END;
-        $$`,
+        $`,
+      `REVOKE ALL ON FUNCTION identity_state.reject_audit_mutation() FROM PUBLIC`,
       `DROP TRIGGER IF EXISTS identity_audit_event_immutable ON identity_state.identity_audit_event`,
       `CREATE TRIGGER identity_audit_event_immutable
         BEFORE UPDATE OR DELETE ON identity_state.identity_audit_event
