@@ -139,6 +139,8 @@ export const MIGRATIONS = [
       )`,
       `CREATE INDEX IF NOT EXISTS organization_relationship_identity_idx
         ON identity_state.organization_relationship (tenant_id, identity_id, relationship_state)`,
+      `CREATE UNIQUE INDEX IF NOT EXISTS organization_relationship_unique_idx
+        ON identity_state.organization_relationship (tenant_id, identity_id, organization_ref)`,
       `CREATE TABLE IF NOT EXISTS identity_state.proofing_decision_reference (
         tenant_id text NOT NULL,
         decision_ref_id uuid NOT NULL,
@@ -160,6 +162,7 @@ export const MIGRATIONS = [
         identity_id uuid NOT NULL,
         request_type text NOT NULL CHECK (request_type IN ('export','deletion','rectification')),
         request_state text NOT NULL CHECK (request_state IN ('received','processing','completed','rejected','held')),
+        request_version bigint NOT NULL DEFAULT 1 CHECK (request_version > 0),
         requested_at timestamptz NOT NULL DEFAULT now(),
         completed_at timestamptz,
         completion_ref text,
@@ -219,6 +222,10 @@ export const MIGRATIONS = [
       `GRANT SELECT, INSERT ON identity_state.registration_request TO dii_state_runtime`,
       `GRANT UPDATE (outcome,identity_id,subject_ref,completed_at) ON identity_state.registration_request TO dii_state_runtime`,
       `GRANT SELECT, INSERT, DELETE ON identity_state.identity_identifier_index TO dii_state_runtime`,
+
+      `GRANT SELECT, INSERT, UPDATE (relationship_state,role_refs,relationship_version,updated_at) ON identity_state.organization_relationship TO dii_state_runtime`,
+      `GRANT SELECT, INSERT ON identity_state.proofing_decision_reference TO dii_state_runtime`,
+      `GRANT SELECT, INSERT, UPDATE (request_state,request_version,completed_at,completion_ref) ON identity_state.privacy_request TO dii_state_runtime`,
       `GRANT SELECT, INSERT ON identity_state.identity_audit_event TO dii_state_runtime`,
       `GRANT USAGE, SELECT ON SEQUENCE identity_state.identity_audit_event_event_sequence_seq TO dii_state_runtime`
     ]
