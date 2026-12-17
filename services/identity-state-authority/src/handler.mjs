@@ -195,6 +195,14 @@ function parseBody(event) {
   return value;
 }
 
+function stableRolePrincipalArn(userArn) {
+  if (typeof userArn !== "string") throw httpError(401, "AWS_IAM_IDENTITY_REQUIRED");
+  const assumed = /^arn:aws:sts::(\\d{12}):assumed-role\\/([^/]+)\\/[^/]+$/.exec(userArn);
+  if (assumed) return `arn:aws:iam::${assumed[1]}:role/${assumed[2]}`;
+  if (/^arn:aws:iam::\\d{12}:role\\/[A-Za-z0-9+=,.@_/-]{1,512}$/.test(userArn)) return userArn;
+  throw httpError(401, "AWS_IAM_ROLE_REQUIRED");
+}
+
 async function bindCaller(transactionId, principalArn, tenantId, clientId) {
   await execute(
     "SELECT set_config('app.principal_arn', :principal_arn, true)",
@@ -462,7 +470,8 @@ export async function handler(event) {
   try {
     assertRuntimeConfiguration();
     const input = parseBody(event);
-    const principalArn = event?.requestContext?.identity?.userArn;
+    const userArn = event?.requestContext?.identity?.userArn;
+    const principalArn = userArn ? stableRolePrincipalArn(userArn) : null;
     const result = await handleOperation(input, principalArn);
     return response(200, { ok: true, result });
   } catch (error) {
