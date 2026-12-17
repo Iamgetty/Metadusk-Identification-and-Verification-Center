@@ -203,3 +203,15 @@ The legacy password-bearing DII registration route remains out of scope for MAS.
 - All six storage/authority profiles remain unqualified; CI success is not production qualification.
 - Independent security review is mandatory before implementation acceptance and production use.
 
+## 13. Legacy first-party PostgreSQL schema boundary — 2026-12-17
+
+A direct read of the current Identity Core migration set confirms that the first-party PostgreSQL schema is not a ready-made schema for the new standalone authority:
+
+- Migration 0001 defines a global identities table with no tenant_id, globally unique email_normalized, and password_hash in the identity row.
+- The same migration stores identity sessions, applications, organizations, OAuth authorization codes/consents, signing-key references and identity audit events in the same database schema.
+- Migration 0008 adds password-reset/email-verification tokens, MFA credentials/enrollments, recovery-code hashes and MFA login challenges.
+- Migration 0003 makes identity audit events append-only, but the inspected core migration set does not establish tenant RLS for these first-party identity tables.
+- The optional customer metadata schema separately demonstrates tenant-scoped RLS patterns; that is not evidence that the legacy first-party identity schema is tenant-isolated.
+
+Therefore the new Metadusk state service requires a new tenant-aware schema and migration lineage. Do not copy the legacy first-party schema unchanged. The new service must not store password verifiers, passkeys, MFA factors/secrets, authentication sessions, refresh tokens, token-signing private keys or raw proofing evidence. A separately reviewed migration/data-flow plan is required to move the legacy DII account-security/session responsibilities to MAS; no migration or data movement is authorized by this audit.
+
