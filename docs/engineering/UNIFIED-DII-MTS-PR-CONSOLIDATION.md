@@ -771,3 +771,13 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - MAS still has no production persistence adapter, public authentication API, complete MFA/WebAuthn service, session/refresh runtime, token issuer/JWKS runtime or deployed service.
 - No AWS, Cloudflare, secrets, IAM, databases, MTS, TradeMate, provider activation, production deployment or production routing changes were made.
 - The merges above do not constitute independent security/privacy/legal review or production launch approval.
+
+
+## 2026-12-17 — MAS–DII trusted service-channel decision proposal
+
+- Re-read the repository working instructions and canonical architecture/launch records before this documentation-only change. Re-read the DII identity-core README, DII–MAS execution plan, DII credential ownership contract, MAS integration contract and MAS-owned v0.1 message schema.
+- Verified DII main at `65d1f29e0977c015678fc084b00aff0edf603261`. Verification Platform CI run `50110228752` completed with conclusion `success`; all jobs, including Identity Core tests, service tests/typecheck, SDK/CLI, security/SBOM, parser isolation and container/Compose checks passed.
+- Added `docs/architecture/DII-MAS-TRUSTED-SERVICE-CHANNEL-DECISION.md` on branch `docs/dii-mas-trusted-channel-decision` (documentation proposal only). It compares mTLS, signed HTTP messages and cloud workload signing; proposes layered mTLS plus signed messages as the candidate for review; defines the threat model, conceptual signed envelope, registration idempotency/replay constraints, fail-closed requirements and approval checklist.
+- No transport mechanism is selected or approved. The proposal does not invent endpoint paths, issuer, algorithms, key store, freshness durations, cloud topology or persistence authority. It explicitly prohibits a new mandatory replay store or hidden state authority.
+- No runtime code, MAS repository, MTS, TradeMate, AWS, Cloudflare, IAM, secrets, keys/certificates, database, provider activation, deployment or production route was changed. No independent security review is claimed.
+- Next gate: owner/security approval of one trusted service-channel profile and its key lifecycle before any MAS–DII endpoint or adapter is implemented. DII registration and authentication migration remain blocked pending this decision and the selected identity authority's atomic idempotency capability.
