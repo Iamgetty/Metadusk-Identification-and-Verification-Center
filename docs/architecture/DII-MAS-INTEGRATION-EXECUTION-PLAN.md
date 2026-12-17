@@ -89,7 +89,7 @@ MAS PR #5 now carries a transport-neutral draft at `api/contracts/dii-mas/v0.1/`
 
 This is a draft for joint review, not an approved production API. It does not define HTTP/RPC paths, service authentication, message signatures, token claims, issuer values, cryptographic algorithms or token lifetimes. DII implementation must not consume these schemas as a released contract until both repository owners approve the version and the transport/integrity profile.
 
-The schemas require DII responses to identify the tenant and subject context, and require authorization decisions to include granted scopes, policy version and a validity interval. DII remains the only authority that can produce the subject/lifecycle and authorization decisions. MAS must validate that each response matches the request before it can issue a token.
+The schemas require DII subject-resolution responses to identify the tenant and subject lifecycle status. Authorization decisions echo the tenant, subject, client, audience and resource context, and include granted scopes, policy version and a validity interval. DII remains the only authority that can produce the subject/lifecycle and authorization decisions. MAS must validate every echoed context value and enforce that granted scopes are a subset of requested scopes before it can issue a token.
 
 ### Phase B — implement MAS runtime
 
