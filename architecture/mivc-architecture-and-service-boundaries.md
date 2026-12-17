@@ -74,3 +74,11 @@ Do not share private keys, password material, session secrets or other sensitive
 - Use feature branches and pull requests. Run relevant tests before merge.
 - Do not merge or deploy without explicit approval.
 - Mark planned, partial, disabled, staging-only and production-ready capabilities accurately.
+
+## 7. Owner-directed DII first-party state-authority boundary — 2026-12-17
+
+The owner has approved in principle a separately operated Metadusk durable identity-state service for DII standalone + first-party identity only. DII Identity Core itself remains database-free and must call the service through a narrow, versioned, authenticated API; it must not embed or directly connect to the service's database.
+
+DII remains the logical identity authority and owns identity policy/lifecycle decisions. The separate service is the durable transactional state authority for that profile, not a second customer-facing IdP. It must not store MAS credentials, MFA factors, sessions, refresh tokens, private signing keys, raw proofing evidence or MTS provider payloads. MAS remains the authentication authority. MIS remains storage-only and cannot replace the identity-state service.
+
+This is a scoped owner-approved amendment to the former no-fourth-authority rule. It does not create a fourth customer storage mode, change delegated/customer-owned database modes, or weaken MTS's zero-database boundary. No cloud product, database engine, account, region, network, endpoint, schema, IAM, secret, infrastructure, implementation or deployment is selected or authorized. See [the first-party durable identity authority ADR](../docs/architecture/ADR-DII-FIRST-PARTY-DURABLE-IDENTITY-AUTHORITY.md).
