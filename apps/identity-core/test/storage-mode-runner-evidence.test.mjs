@@ -123,12 +123,16 @@ test('standalone first-party rejects the superseded external authority runner', 
   assert.equal(result.productionQualified, false);
 });
 
-test('delegated registration maps only to the delegated provider runner; proofing and lifecycle remain incomplete', () => {
+test('delegated registration rejection is not evidence of successful customer-side registration', () => {
   const result = normalizeDiiRunnerEvidence([
     report(['identity-registration-delegation']),
   ], { storageMode: 'customer-owned', identityAuthority: 'delegated' });
-  assert.equal(result.checks.find(check => check.id === 'identity.registration').passed, true);
+  const registration = result.checks.find(check => check.id === 'identity.registration');
+  assert.equal(registration.status, 'no-runner-mapping');
+  assert.equal(registration.passed, false);
   for (const id of ['identity.proofing', 'identity.lifecycle']) {
-    assert.equal(result.checks.find(check => check.id === id).passed, false);
+    const check = result.checks.find(item => item.id === id);
+    assert.equal(check.status, 'no-runner-mapping');
+    assert.equal(check.passed, false);
   }
 });
