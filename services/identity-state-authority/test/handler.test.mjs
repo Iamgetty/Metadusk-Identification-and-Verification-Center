@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateOperation, validateRegistration, stableRolePrincipalArn } from "../src/handler.mjs";
+import { validateOperation, validateRegistration, stableRolePrincipalArn, operationAllowed } from "../src/handler.mjs";
 import { MIGRATIONS } from "../src/schema.mjs";
 
 const validRegistration = () => ({
@@ -181,4 +181,13 @@ test("organization, proofing and privacy tables have tenant RLS and scoped runti
   assert.match(sql, /GRANT SELECT, INSERT, UPDATE \(request_state,request_version,completed_at,completion_ref\) ON identity_state\.privacy_request/);
   assert.match(sql, /request_version bigint NOT NULL DEFAULT 1/);
   assert.match(sql, /organization_relationship_unique_idx/);
+});
+
+test("operation-set versions never silently expand older bindings", () => {
+  assert.equal(operationAllowed("dii-state-v1", "getIdentityByIdentifier"), false);
+  assert.equal(operationAllowed("dii-state-v1", "createPrivacyRequest"), false);
+  assert.equal(operationAllowed("dii-state-v1.2", "getIdentityByIdentifier"), true);
+  assert.equal(operationAllowed("dii-state-v1.2", "createPrivacyRequest"), true);
+  assert.equal(operationAllowed("dii-state-readonly-v1.2", "getPrivacyRequest"), true);
+  assert.equal(operationAllowed("dii-state-readonly-v1.2", "setPrivacyRequestState"), false);
 });
