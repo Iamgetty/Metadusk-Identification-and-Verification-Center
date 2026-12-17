@@ -196,3 +196,10 @@ See MAS PR #13 section 12. This delta is design-only; do not alter the pinned v0
 A new companion design note, DII-MAS-REGISTRATION-CANONICALIZATION-V0.2.md, proposes a versioned typed/length-prefixed UTF-8 framing structure for shared DII/MAS request binding. It deliberately leaves email normalization, display-name normalization, identifier syntax and MAC/key lifecycle unresolved pending joint contract-owner decisions. The proposal includes a shared golden-vector test matrix and rejects implementation-derived expected values.
 
 This is not a normative v0.2 contract. The current MAS email lowercasing/trimming behavior is not promoted to a cross-service rule, and no v0.1 behavior or runtime is changed. Both repositories must agree on the field registry, normalization rules, canonical bytes and MAC test vectors before implementation.
+
+
+## 15. Candidate v0.2 enrollment-intent state machine — 2026-12-17
+
+Added companion design note DII-MAS-ENROLLMENT-INTENT-STATE-MACHINE-V0.2.md. It defines candidate MAS states RESERVED, COMPLETED, REJECTED and EXPIRED_TOMBSTONED; treats DII calls as retryable work under a bounded lease/fencing generation; requires exact DII retries after ambiguous outcomes; and requires one MAS transaction for subject binding, credential, intent completion and secret-free outbox.
+
+The note also specifies DII-side exact-retry/changed-content privacy semantics, authentication eligibility, tombstone constraints and fault-injection tests. All states and mechanisms remain proposals; no enum, endpoint, schema, lease implementation, repository port, migration or runtime has been approved.
