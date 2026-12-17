@@ -51,9 +51,9 @@ This profile does not authorize changes to AWS, Cloudflare, DNS, tunnels, Worker
 The first-party authority runs as a separate DII service instance. Its optional customer-database plug-in must point to a database supplied and controlled by the customer selecting that storage mode. DII does not provision a database for this service. It must not reuse the TradeMate delegated tenant's database, runtime credentials, or account lifecycle.
 
 - Use the separate `docker-compose.first-party-production.yml` overlay with the TradeMate/base DII Compose file. The first-party service listens only on the DII private host address, port `8789`; it is not exposed publicly until its own DII VPC Service and Worker route are qualified.
-- Copy this template to `/etc/metadusk-dii/first-party.env` with owner `root:root`, mode `0600`. Populate the first-party customer-owned PostgreSQL URL, exact certificate DNS SAN, runtime HMAC key, MFA encryption-key file and approved API issuer. Do not use the TradeMate `trademate` database or its restricted runtime credentials.
+- Copy this template to `/etc/metadusk-dii/first-party.env` with owner `root:root`, mode `0600` only when this customer selects PostgreSQL storage. Populate the customer-supplied PostgreSQL URL, exact certificate DNS SAN, runtime HMAC key, MFA encryption-key file and approved API issuer. Do not use the TradeMate `trademate` database or its restricted runtime credentials. If this storage mode is not selected, do not create or provision a database; deploy only with another separately qualified storage mode.
 - Apply the migration bundle using the separate first-party migration role through customer change control. The first-party runtime role remains non-owner and does not apply migrations.
-- After the database, credentials, CA and MFA key are provisioned and the first-party preflight passes, ensure the base DII egress proxies are healthy, then start the first-party service:
+- After the customer has supplied the selected database connection and CA, the required secrets are configured, and the first-party preflight passes, ensure the base DII egress proxies are healthy, then start the first-party service:
 
 ```sh
 docker compose --env-file /etc/metadusk-dii/identity.env \
@@ -67,4 +67,4 @@ docker compose --env-file /etc/metadusk-dii/identity.env \
 ```
 
 - The first-party API requires its own Cloudflare Worker/VPC Service route to private port `8789`. Do not change the existing MTS VPC Service or Worker binding when creating it.
-- The DII VPC first-party DB subnet group and security group are prepared, but the RDS instance was not created: AWS returned `FreeTierRestrictionError` for the required 7-day backup retention. Do not lower the backup policy just to bypass the account restriction; use a separate approved database endpoint or upgrade the AWS account before provisioning.
+- DII does not need an RDS instance, DB subnet group, or DII-owned database to launch. The customer-database mode is an optional plug-in: the customer supplies an existing database endpoint and owns its provisioning, backup policy, availability and lifecycle. Do not create AWS RDS resources for DII or treat an AWS account database-provisioning restriction as a DII launch blocker.
