@@ -140,3 +140,22 @@ Accordingly:
 
 See [the registration authority readiness audit](DII-MAS-REGISTRATION-AUTHORITY-READINESS-AUDIT.md), section 8, for the source-history and decision-precedence record.
 
+## Owner-directed standalone first-party authority update — 2026-12-17
+
+The owner has approved in principle a separately operated Metadusk durable identity-state service for standalone + first-party identity. The DII process remains database-free; the new service is a remote, authenticated state API and does not add a customer storage choice.
+
+The standalone/first-party runner remains unmapped and unqualified until a real implementation exists. Its future evidence must exercise the actual service API and prove, at minimum:
+- tenant isolation enforced at both service/API and durable storage boundaries;
+- concurrent tenant-scoped registrationRequestRef reservation with exactly one winner;
+- exact same-content retry returns the same principal/subject references after process restart and across service instances;
+- changed-content reuse returns conflict without revealing an existing identity reference;
+- duplicate-identity protection without account enumeration;
+- atomic identity + registration-reference + identity-audit commit;
+- lifecycle, immediate revocation, recovery, privacy export/deletion and retention semantics;
+- backup/restore and disaster-recovery recovery of registration and lifecycle state;
+- authority outage fails closed with no memory, MIS, customer DB or alternate-store fallback.
+
+The test runner must identify the actual authority contract version, service build, selected test environment, synthetic tenant/run ID and evidence provenance. Configuration flags or declared provider guarantees are not evidence. The MAS credential repository and cross-service enrollment recovery are separate dependencies and must be tested independently; this service cannot make the DII and MAS stores one atomic transaction.
+
+The former no-fourth-authority mapping is amended only for this approved profile. No runtime, runner mapping or six-profile result is changed by this documentation update. The six-profile gate remains closed.
+
