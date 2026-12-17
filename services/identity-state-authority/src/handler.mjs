@@ -574,7 +574,7 @@ async function createOrganizationRelationship(input, principalArn) {
     );
     if (!inserted.length) {
       const existing = await execute(
-        "SELECT relationship_id::text,identity_id::text,organization_ref,relationship_state,role_refs " +
+        "SELECT relationship_id::text,identity_id::text,organization_ref,relationship_state,role_refs,relationship_version " +
         "FROM identity_state.organization_relationship WHERE tenant_id=:tenant_id " +
         "AND (relationship_id=CAST(:relationship_id AS uuid) OR " +
         "(identity_id=CAST(:identity_id AS uuid) AND organization_ref=:organization_ref)) FOR UPDATE",
@@ -585,11 +585,11 @@ async function createOrganizationRelationship(input, principalArn) {
       );
       const row = existing[0];
       if (!row || row[0] !== relationshipId || row[1] !== identityId ||
-          row[2] !== organizationRef || row[3] !== "active" ||
+          row[2] !== organizationRef ||
           JSON.stringify(row[4]) !== JSON.stringify(roleRefs)) {
         throw httpError(409, "ORGANIZATION_RELATIONSHIP_CONFLICT");
       }
-      return { outcome: "already_processed", relationshipId, identityId, organizationRef, roleRefs, relationshipState: row[3] };
+      return { outcome: "already_processed", relationshipId, identityId, organizationRef, roleRefs, relationshipState: row[3], relationshipVersion: Number(row[5]) };
     }
     await appendAudit(transactionId, {
       tenantId, identityId, subjectRef: identity[0][1], clientId,
