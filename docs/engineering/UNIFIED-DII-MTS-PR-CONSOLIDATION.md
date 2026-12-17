@@ -884,4 +884,10 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - DII #278 exact pre-session head 907f86319dfda598db0b8685f4195aba4569ea4f passed Verification Platform CI run 50140392815. New exact-head CI must be rechecked after this documentation update. PR remains draft/open; no independent review; no merge.
 - No runtime code, schema/migration, route, endpoint, persistence adapter, runner wiring, AWS/Cloudflare/IAM/secrets, MTS, TradeMate, production infrastructure or deployment change was made.
 - Remaining gates: select/finalize service product and service ownership; prove tenant isolation, atomic registration, retry/recovery, privacy/deletion, backup/restore and DR; define DII–MAS enrollment protocol; independent security review; separate explicit approval before provisioning or implementation.
+### Session closeout — architecture refinement and validation state — 2026-12-17
 
+- ADR now includes a proposed logical data model and a crash-recoverable DII–MAS enrollment saga. The proposed pending/active transition requires a new versioned contract; it is not silently added to v0.1.
+- Documentation patches were inspected for all 11 PR #278 files. The old Durable Object/SQLite + AWS witness proposal remains excluded; the new direction does not reconnect that Worker or reuse its topology.
+- Exact head `2650d07369bd63c317fc96791a3800bdbfd67072` is the pre-closeout documentation head. Verification Platform CI run `50141315312` and DII Worker configuration validation run `50141315367` were still in progress when last inspected; final head CI must be rechecked.
+- PR #278 remains draft/open/mergeable, with no inline threads. Its only review is the owner's approval at 2026-12-17 19:20:16Z on a stale earlier head. No independent approval is present. Do not merge.
+- All work in this session is documentation-only. No runtime code, migrations, endpoint, API, persistence, runner wiring, AWS/Cloudflare/IAM/secrets, MTS, TradeMate, infrastructure or deployment changes.
