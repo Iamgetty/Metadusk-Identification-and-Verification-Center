@@ -49,6 +49,9 @@ Registration atomically commits the tenant/client/request reference, keyed reque
 
 The DII/MAS canonicalization and MAC key-lifecycle contracts are not yet final. This service therefore requires the caller to provide a versioned 32-byte keyed request digest and keyed identifier fingerprints; it does not invent a second email normalizer or store unkeyed hashes of low-entropy PII. The DII SigV4 client is available at `apps/identity-core/src/dii-identity-state-authority-client.mjs`; it is not yet wired into the production Identity Core runtime. Do not enable production registration until those versioned contracts and key provisioning are accepted.
 
+
+The current state API contract version is `1.1.0`; `healthCheck` verifies that schema migration `0001` is present before returning `ready`.
+
 ## Ownership exclusions
 
 This service must never store passwords/password verifiers, passkeys, MFA factors or secrets, authentication challenges, sessions, refresh/access tokens, signing private keys, raw proofing documents, biometrics, or raw MTS/provider payloads.
