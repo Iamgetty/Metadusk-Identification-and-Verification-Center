@@ -10,6 +10,12 @@ The API matrix below describes the current authority and state-provider boundari
 
 The no-database mode is not qualified for full parity merely because delegated identity can call a customer authority or because a local preview can register an in-memory identity. The first-party ephemeral preview explicitly lacks durable MFA and does not establish production-grade recovery, revocation or audit/history. See [DII storage-mode parity and state contract](DII-STORAGE-MODE-PARITY-AND-STATE-CONTRACT.md). TradeMate explicitly selects Choice 2 with TradeMate-owned PostgreSQL.
 
+## Owner amendment — 2026-12-17: standalone + first-party authority
+
+For standalone + first-party DII, durable identity state is owned by the separately operated Metadusk identity-state service backed by Aurora PostgreSQL 16.16 Serverless v2 in eu-north-1. Identity Core remains database-free and reaches it only through a private IAM-authenticated API Gateway + Lambda + RDS Data API boundary. The state service is not MIS, is not another customer-facing IdP, and does not store MAS credentials or authentication state.
+
+This amendment supersedes the legacy first-party PostgreSQL row below only for standalone + first-party. Customer-owned DB and delegated-provider authority remain unchanged. MIS + first-party remains unresolved and unqualified. See [the selected Aurora state-authority ADR](ADR-DII-AURORA-POSTGRESQL-IDENTITY-STATE-AUTHORITY.md).
+
 ## 1. Operating modes
 
 | Mode | Identity/session authority | Metadata/OAuth authority | Database requirement |
