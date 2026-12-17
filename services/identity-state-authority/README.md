@@ -43,14 +43,14 @@ One private IAM-authenticated POST route accepts a strict JSON operation envelop
 - `createPrivacyRequest`, `getPrivacyRequest`, `setPrivacyRequestState` (deletion cannot be marked complete until the MAS revocation/erasure saga is implemented)
 - `readAuditHistory`
 
-The caller principal is derived from API Gateway's authenticated AWS IAM context. A caller-supplied tenant/client pair is accepted only when it matches an active server-provisioned binding for that IAM principal. Tenant context is set transaction-locally before any tenant-owned query. The binding's `operation_set_version` is checked against a server-side allow-list (`dii-state-v1` or `dii-state-readonly-v1`). The privileged `scripts/provision-tenant-binding.mjs` command creates bindings using the master secret; it must be run only by an operator role and is not callable through the DII API.
+The caller principal is derived from API Gateway's authenticated AWS IAM context. A caller-supplied tenant/client pair is accepted only when it matches an active server-provisioned binding for that IAM principal. Tenant context is set transaction-locally before any tenant-owned query. The binding's `operation_set_version` is checked against an immutable server-side allow-list. `dii-state-v1` and `dii-state-readonly-v1` retain their original limited scopes; the expanded scopes are `dii-state-v1.2` and `dii-state-readonly-v1.2`. New operations never silently expand an existing binding. The privileged `scripts/provision-tenant-binding.mjs` command creates bindings using the master secret; it must be run only by an operator role and is not callable through the DII API.
 
 Registration atomically commits the tenant/client/request reference, keyed request digest, identity record, keyed identifier fingerprints and privacy-minimized audit event. The unique reservation key is `(tenant_id, client_id, registration_request_ref)`. Exact retries return the original result; changed-content reuse returns a conflict without revealing the prior subject reference.
 
 The DII/MAS canonicalization and MAC key-lifecycle contracts are not yet final. This service therefore requires the caller to provide a versioned 32-byte keyed request digest and keyed identifier fingerprints; it does not invent a second email normalizer or store unkeyed hashes of low-entropy PII. The DII SigV4 client is available at `apps/identity-core/src/dii-identity-state-authority-client.mjs`; it is not yet wired into the production Identity Core runtime. Do not enable production registration until those versioned contracts and key provisioning are accepted.
 
 
-The current state API contract version is `1.1.0`; `healthCheck` verifies that schema migration `0001` is present before returning `ready`.
+The current state API contract version is `1.2.0`; `healthCheck` verifies that schema migration `0001` is present before returning `ready`.
 
 ## Ownership exclusions
 
