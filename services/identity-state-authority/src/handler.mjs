@@ -27,6 +27,10 @@ const OPERATION_SETS = {
   "dii-state-readonly-v1.2": new Set(["getIdentity", "getIdentityByIdentifier", "listOrganizationRelationships", "listProofingDecisions", "getPrivacyRequest", "readAuditHistory"])
 };
 
+export function operationAllowed(operationSetVersion, operation) {
+  return OPERATION_SETS[operationSetVersion]?.has(operation) === true;
+}
+
 function assertRuntimeConfiguration() {
   if (!RESOURCE_ARN || !/^arn:aws:rds:[a-z0-9-]+:\d{12}:cluster:[a-z0-9-]+$/.test(RESOURCE_ARN)) {
     throw new Error("STATE_AUTHORITY_CONFIGURATION_INVALID");
