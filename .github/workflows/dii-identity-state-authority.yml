@@ -1,0 +1,40 @@
+name: DII identity-state authority CI
+
+on:
+  pull_request:
+    paths:
+      - "services/identity-state-authority/**"
+      - ".github/workflows/dii-identity-state-authority.yml"
+  push:
+    branches: [main]
+    paths:
+      - "services/identity-state-authority/**"
+      - ".github/workflows/dii-identity-state-authority.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  state-authority:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: services/identity-state-authority
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: services/identity-state-authority/package.json
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+      - name: Unit tests
+        run: npm test
+      - name: Type check infrastructure
+        run: npm run typecheck
+      - name: Synthesize infrastructure
+        env:
+          CDK_DEFAULT_ACCOUNT: "661406600284"
+          CDK_DEFAULT_REGION: "eu-north-1"
+        run: npm run cdk:synth
