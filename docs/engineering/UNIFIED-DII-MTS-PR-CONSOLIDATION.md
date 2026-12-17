@@ -810,3 +810,30 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - MAS PR #10 branch `docs/mas-http-signature-library-assessment`, exact head `9a4acbd64ad6a5a04b11cdd00818db0851cab5e2`: MAS core verification run `50113762687` completed successfully (unit-tests). PR #10 remains a documentation-only assessment and is not merged. It selects `@misskey-dev/node-http-message-signatures@1.1.3` for isolated interoperability testing only, not as a runtime dependency or production-approved library.
 - Library assessment compared the Misskey-maintained RFC 9421/RFC 9530 implementation with Cloudflare `http-message-sig` and PEAC `@peac/http-signatures`. Candidate wrapper requirements include RFC 9421-only API use, exact Ed25519 allowlisting, SHA-256 Content-Digest over raw bytes, signed request/response binding, injected trust/key providers, and no invented replay store. The package and dependencies still require source/dependency review and independent security review.
 - No runtime code, dependency, lockfile, API path, endpoint, freshness value, replay store, key provider, certificate, service identity, KMS/HSM, database, secret, IAM, AWS, Cloudflare, deployment, MTS or TradeMate change was made. DII zero-database, six-profile gate and MIS storage-only boundary remain intact.
+
+## 2026-12-17 — MAS–DII HTTP signature prototype started
+
+### Merged decision PRs and exact CI evidence
+
+- DII PR #276 was approved by the owner and merged to `main` at `650fa670f26e2f065ceb63c6236a8bba7fd32e13`. Its latest exact-head Verification Platform run `50113869881` completed successfully; all 12 jobs passed, including Identity Core, service tests, SDK/CLI, parser isolation on x86_64/aarch64, container/Compose, MTS isolated runtime qualification, security/SBOM and production-release gate.
+- MAS PR #10 merged at `d540ff2ac16b8a1361c9232c356e60d8cd9b10c6`; main workflow `50116001452` completed successfully.
+- MAS PR #9 merged at `86aabe3d32ed26f9a28c8c965a0c00782b735eab`; main workflow `50116012074` completed successfully.
+- The owner submitted APPROVED reviews on DII #276 and MAS #9/#10. DII #275 was closed as superseded by #276; it was not merged.
+- No production release, endpoint, key, certificate, secret, IAM, AWS, Cloudflare, database, MTS or TradeMate change was made.
+
+### Isolated prototype branches
+
+- DII branch: `feat/dii-mas-http-signature-verifier-prototype`; code and test source head before this ledger append: `580f16ff779c10b63045f6a7d3edf2729104ac57`.
+- MAS branch: `feat/mas-dii-ed25519-http-signatures-prototype`; code and test source head before this ledger append: `37769fe9b85d1a416a9c5191a0a19b235bf8a823`.
+- MAS adds the test-only workspace `packages/http-message-signatures`: MAS outbound request signing and MAS-side DII response verification.
+- DII adds `apps/identity-core/src/dii-mas/http-message-signatures.mjs`: DII inbound MAS request verification and DII response signing with original-request binding. The Identity Core runtime does not import this module.
+- The RFC 9421 candidate `@misskey-dev/node-http-message-signatures@1.1.3` is development/test-only. MAS pins its direct and transitive package versions via exact package versions and root npm overrides. DII pins the test dependency in the Identity Core package lockfile. This does not approve the library for production.
+- Prototype tests cover Ed25519-only policy, mandatory algorithm metadata, RFC 9530 SHA-256 digest over exact raw bytes, injected mTLS peer/key/request-target/verifier/signer/clock/freshness providers, duplicate header rejection, freshness rejection and response `;req` binding.
+- No numeric production freshness policy, mTLS PKI, service identity name, key custody/KMS/HSM, proxy topology, endpoint path, persistence authority or replay store has been selected.
+- The prototype does not implement replay protection. State-changing registration remains unavailable until the selected identity authority's atomic replay/idempotency semantics are selected and qualified.
+- PR workflows for these two prototype branches are pending; do not claim their tests passed until exact-head workflows complete.
+- Independent security review remains mandatory before production use. Owner approval of the algorithm is not independent security review.
+
+### Scope boundary
+
+No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM policy, secret, key/certificate, DII database, MIS, MTS or TradeMate resource was changed. No new persistence or fourth state authority was introduced.
