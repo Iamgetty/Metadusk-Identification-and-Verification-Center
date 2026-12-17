@@ -544,8 +544,11 @@ export async function handleOperation(input, principalArn) {
   }
   switch (operation) {
     case "healthCheck": {
-      await execute("SELECT 1");
-      return { status: "ready", contractVersion: "1.0.0" };
+      const schema = await execute(
+        "SELECT version FROM identity_state.schema_migrations WHERE version='0001'"
+      );
+      if (!schema.length) throw httpError(503, "STATE_SCHEMA_NOT_READY");
+      return { status: "ready", contractVersion: "1.1.0", schemaVersion: schema[0][0] };
     }
     case "registerIdentity": return registerIdentity(input, principalArn);
     case "getIdentity": return getIdentity(input, principalArn);
