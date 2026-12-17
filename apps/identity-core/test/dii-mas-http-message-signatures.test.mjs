@@ -13,6 +13,7 @@ import {
   DII_MAS_SIGNATURE_LABEL,
   signDiiResponse,
   verifyMasRequest,
+  processVerifiedMasRequest,
 } from '../src/dii-mas/http-message-signatures.mjs';
 
 const encoder = new TextEncoder();
@@ -263,4 +264,76 @@ test('DII accepts an independently generated Node crypto Ed25519 signature over 
   const encodedSignature = request.headers.signature.slice(signaturePrefix.length, -1);
   request.headers.signature = `${signaturePrefix}${encodedSignature[0] === 'A' ? 'B' : 'A'}${encodedSignature.slice(1)}:`;
   await assert.rejects(() => verifyMasRequest(verificationOptions), 'altered native Ed25519 signature must be rejected');
+});
+
+
+test('DII verified-request pipeline authorizes before producing a request-bound signed response', async () => {
+  const { keyId, signer, trust } = await fixture();
+  const request = requestObject();
+  const requestBody = encoder.encode('{"pipeline":"request"}');
+  await signMasFixture(request, requestBody, keyId, signer);
+
+  const responsePair = await webcrypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
+  const responseKeyId = 'test-dii-pipeline-ed25519-01';
+  const responseHeaders = {};
+  const response = {
+    req: request,
+    statusCode: 200,
+    getHeaders: () => responseHeaders,
+    setHeader: (name, value) => { responseHeaders[name.toLowerCase()] = value; },
+  };
+  const responseBody = encoder.encode('{"pipeline":"accepted"}');
+  let handlerCalled = false;
+
+  const result = await processVerifiedMasRequest({
+    request,
+    rawBody: requestBody,
+    response,
+    ...trust,
+    authorizeAndApply: async ({ verified, rawBody }) => {
+      handlerCalled = true;
+      assert.equal(verified.verified, true);
+      assert.deepEqual(rawBody, requestBody);
+      return { statusCode: 201, contentType: 'application/json', rawBody: responseBody };
+    },
+    responseKeyId,
+    responseSigner: async (bytes) => new Uint8Array(await webcrypto.subtle.sign('Ed25519', responsePair.privateKey, bytes)),
+    responseCreated: nowSeconds,
+    responseExpiresAfter: 120,
+  });
+
+  assert.equal(handlerCalled, true);
+  assert.equal(result.response, response);
+  assert.deepEqual(result.rawBody, responseBody);
+  assert.equal(await verifyResponseFixture(response, request, responseBody, responsePair.publicKey, responseKeyId), true);
+});
+
+test('DII verified-request pipeline never invokes the application handler for an invalid signed body', async () => {
+  const { keyId, signer, trust } = await fixture();
+  const request = requestObject();
+  const signedBody = encoder.encode('{"valid":true}');
+  await signMasFixture(request, signedBody, keyId, signer);
+  const response = {
+    req: request,
+    statusCode: 200,
+    headers: { 'content-type': 'application/json' },
+    setHeader(name, value) { this.headers[name.toLowerCase()] = value; },
+  };
+  let handlerCalled = false;
+
+  await assert.rejects(() => processVerifiedMasRequest({
+    request,
+    rawBody: encoder.encode('{"valid":false}'),
+    response,
+    ...trust,
+    authorizeAndApply: async () => {
+      handlerCalled = true;
+      return { statusCode: 201, contentType: 'application/json', rawBody: encoder.encode('{}') };
+    },
+    responseKeyId: 'test-dii-unused',
+    responseSigner: async () => new Uint8Array(64),
+    responseCreated: nowSeconds,
+    responseExpiresAfter: 120,
+  }));
+  assert.equal(handlerCalled, false);
 });
