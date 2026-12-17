@@ -1,5 +1,5 @@
-const EMAIL_SHAPE = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/;
-const CONTROL_CHARACTERS = /[\\u0000-\\u001f\\u007f]/u;
+const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f]/u;
 
 function invalid(field, code = "DII_REGISTRATION_V02_INVALID_INPUT") {
   return Object.assign(new TypeError(code), { code, field });
