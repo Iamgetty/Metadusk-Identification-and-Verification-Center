@@ -160,3 +160,48 @@ test('DII rejects duplicate Signature header values', async () => {
   request.headersDistinct = { signature: [request.headers.Signature, request.headers.Signature] };
   await assert.rejects(() => verifyMasRequest({ request, rawBody: body, ...trust }));
 });
+
+
+test('DII rejects tampering with every signed request component independently of target policy', async (t) => {
+  const mutations = [
+    ['method', (request) => { request.method = 'PUT'; }],
+    ['authority', (request) => { request.url = 'https://attacker.test/v1/identities'; }],
+    ['path', (request) => { request.url = 'https://dii.test/v1/other'; }],
+    ['content-type', (request) => { request.headers['content-type'] = 'text/plain'; }],
+    ['correlation-id', (request) => { request.headers[DII_MAS_CORRELATION_HEADER] = 'corr-substituted'; }],
+  ];
+  for (const [name, mutate] of mutations) {
+    await t.test(name, async () => {
+      const { keyId, signer, trust } = await fixture();
+      const request = requestObject();
+      const body = encoder.encode('{"signed":true}');
+      await signMasFixture(request, body, keyId, signer);
+      mutate(request);
+      // Isolate the cryptographic covered-component check from application target policy.
+      await assert.rejects(() => verifyMasRequest({
+        request,
+        rawBody: body,
+        ...trust,
+        validateRequestTarget: () => true,
+      }));
+    });
+  }
+});
+
+test('DII rejects malformed and additional signature envelope members', async (t) => {
+  for (const mutation of ['signature-bytes', 'extra-label']) {
+    await t.test(mutation, async () => {
+      const { keyId, signer, trust } = await fixture();
+      const request = requestObject();
+      const body = encoder.encode('{}');
+      await signMasFixture(request, body, keyId, signer);
+      if (mutation === 'signature-bytes') {
+        const value = request.headers.Signature;
+        request.headers.Signature = value.slice(0, -2) + 'AA:';
+      } else {
+        request.headers['Signature-Input'] += ', other=("@method");created=1;keyid="untrusted";alg="ed25519"';
+      }
+      await assert.rejects(() => verifyMasRequest({ request, rawBody: body, ...trust }));
+    });
+  }
+});
