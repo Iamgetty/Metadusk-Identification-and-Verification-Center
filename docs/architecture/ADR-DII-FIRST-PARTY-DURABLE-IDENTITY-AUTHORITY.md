@@ -239,3 +239,10 @@ Crash recovery:
 This proposal likely requires a new DII–MAS contract version with explicit pending/active semantics and an idempotent completion operation. It is **not** part of v0.1 and is not approved for implementation. The MAS credential repository remains a separate durable authority and separate qualification gate. Do not activate a credential or issue an authentication session while the DII identity is pending or revoked.
 
 
+
+
+## Reference architecture elaboration — 2026-12-17
+
+The companion design document [DII standalone first-party identity-state service — reference architecture](DII-FIRST-PARTY-IDENTITY-STATE-SERVICE-REFERENCE-ARCHITECTURE.md) elaborates the candidate tenant-aware logical model, PostgreSQL RLS and database-role controls, atomic registration/idempotency semantics, lifecycle and append-only audit model, DII–MAS boundary, conceptual service capabilities, privacy/key custody, backup/restore/DR, operational separation and qualification gates.
+
+It is a design proposal only. It does not select Aurora PostgreSQL or another engine, specify SQL migrations or endpoint paths, approve a service-channel trust profile, or authorize implementation/provisioning. The MIS + first-party profile remains explicitly outside its scope and unresolved.
