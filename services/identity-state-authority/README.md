@@ -12,7 +12,7 @@ DII Identity Core remains database-free. It calls this service over a private AP
 - Private DB subnets: `subnet-07c038b441fa7ae4b` (`eu-north-1a`) and `subnet-01156d5ea16f4b43c` (`eu-north-1b`).
 - Aurora storage is encrypted, private, deletion-protected, with 35-day automated backup retention.
 - RDS Data API provides HTTPS-based database access without Lambda-managed database sockets or connection pools.
-- Private API Gateway is reachable through the DII VPC's execute-api interface endpoint and requires the existing DII production runtime IAM role.
+- Private API Gateway is reachable through an execute-api interface endpoint with endpoint-specific DNS (`privateDnsEnabled=false`), avoiding a VPC-wide execute-api DNS override; requests include signed `x-apigw-api-id` and require the existing DII production runtime IAM role.
 - State API Lambda is outside the VPC and can invoke only the RDS Data API against this cluster using its dedicated least-privilege database secret.
 - A separate migration Lambda receives the RDS-managed master secret. The state API Lambda cannot read that secret.
 - Runtime DB grants are column/table scoped; tenant tables use FORCE ROW LEVEL SECURITY.
