@@ -93,9 +93,14 @@ export function createKmsMacProvider({ client, keyring } = {}) {
       return keys[purpose].activeVersion;
     },
 
-    async generate({ purpose, message }) {
+    retainedVersions(purpose) {
+      if (!PURPOSES.has(purpose)) throw configurationError();
+      return Object.freeze(Object.keys(keys[purpose].versions).sort());
+    },
+
+    async generate({ purpose, version: requestedVersion, message }) {
       const payload = bytes(message);
-      const { version, keyId } = resolveKey(purpose);
+      const { version, keyId } = resolveKey(purpose, requestedVersion);
       const result = await client.send(new GenerateMacCommand({
         KeyId: keyId,
         Message: payload,
