@@ -209,7 +209,7 @@ export class DiiAuroraIdentityStateStack extends Stack {
       },
       policy: apiPolicy,
       deployOptions: {
-        stageName: "v1",
+        stageName: "prod",
         accessLogDestination: new apigateway.LogGroupLogDestination(accessLogs),
         accessLogFormat: apigateway.AccessLogFormat.jsonWithStandardFields({
           caller: true,
