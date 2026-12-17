@@ -170,3 +170,23 @@ The customer-facing installation flow must present these choices explicitly. Do 
 The implementation and release documentation must not describe the delegated HTTP metadata API and HTTP distributed rate limiter as universal mandatory customer dependencies. Reconcile the current delegated-production template, installer allowlist, preflight, production qualification, tests and deployment guide with these three modes. Preserve secure fail-closed behavior for stateful capabilities; do not replace durable guarantees with unsafe in-memory fallbacks.
 
 MIS integration is a future selectable mode. Do not add MIS dependencies to DII runtime, CI, deployment, AWS/Cloudflare infrastructure or launch gates while MIS is under development. Qualify the versioned DII-to-MIS contract and operational boundary before enabling it.
+
+## 13. Owner-directed standalone first-party state-authority amendment — 2026-12-17
+
+The owner has approved in principle a **separately operated Metadusk durable identity-state service** for the standalone + first-party identity profile. This is an explicit, narrowly scoped amendment to the former no-fourth-mandatory-authority rule (including the restriction recorded by merged DII PR #272).
+
+This amendment preserves the distinction between the DII application and its selected state authority:
+
+- DII Identity Core remains database-free. It does not embed, provision, own or directly connect to a database.
+- The separate Metadusk service is the durable transactional state authority for standalone first-party identity records, registration idempotency, lifecycle/status/revocation, recovery state and privacy-minimised identity audit history.
+- DII remains the logical identity authority and policy/API owner. The state service is not a second customer-facing identity provider and must not independently make identity-policy decisions.
+- The customer connects no database and does not provision or operate this service. It is an explicit Metadusk-operated dependency for this one profile, not a fourth customer storage choice.
+- Delegated identity continues to use the customer's identity/provider authority. Customer-owned database mode remains customer-controlled. MIS remains storage/metadata only and is not an identity or credential authority.
+- MAS remains the authority for password verifiers, passkeys, MFA factors, authentication challenges, sessions, refresh tokens, token issuance/signing/validation/revocation and JWKS.
+- The state service must not store MAS credentials, MFA secrets, authentication sessions, refresh tokens, signing private keys, raw proofing evidence or MTS provider payloads.
+- The selected authority must be explicitly configured and health-checked. If unavailable, affected first-party stateful operations fail closed. No process-memory, MIS, customer database or alternate-provider fallback is permitted.
+
+**Approval boundary:** this records architecture direction only. No AWS product, database engine, region, account, topology, API path, schema, IAM, secret, key, infrastructure, runtime implementation or production deployment has been approved. The architecture ADR must be finalized and independently reviewed before implementation. Provisioning and implementation require separate explicit approval.
+
+This amendment does not weaken MTS's zero-database/transient boundary and does not authorize any MTS persistence.
+
