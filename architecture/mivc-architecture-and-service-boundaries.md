@@ -54,6 +54,10 @@ MTS remains database-free and processes verification requests transiently. It mu
 
 The historical first-party-versus-customer-installed wording must not be interpreted as making a Metadusk-owned database mandatory for DII. The controlling detailed contract is [DII and MTS Database Ownership and Operating Modes](../docs/architecture/DII-MTS-DATABASE-OWNERSHIP-AND-OPERATING-MODES.md).
 
+### Owner amendment — 2026-12-17: DII standalone first-party state service
+
+The owner selected a separately operated Metadusk identity-state service backed by Aurora PostgreSQL 16.16 Serverless v2 in AWS eu-north-1 for standalone + first-party DII. The service is a durable transactional state authority, not a second identity-policy authority or customer-facing IdP. DII Identity Core remains database-free and calls the state API through private IAM-authenticated API Gateway; the state Lambda uses RDS Data API. DII has no database credentials or direct database connection. MAS owns credentials and authentication state; MIS remains storage-only; MTS remains zero-database/transient. The selection does not extend to MIS + first-party. See [the selected architecture ADR](../docs/architecture/ADR-DII-AURORA-POSTGRESQL-IDENTITY-STATE-AUTHORITY.md).
+
 ## 5. Cross-service contracts
 
 Before services integrate, define and version explicit contracts for identity and subject identifiers; authentication and assurance context; credential formats and lifecycle; verification outcomes and evidence references; consent and privacy decisions; signing requests and verification results; audit event shape and correlation identifiers; and error semantics, compatibility and deprecation.
