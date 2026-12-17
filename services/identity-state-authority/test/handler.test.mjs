@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { validateOperation, validateRegistration } from "../src/handler.mjs";
+import { validateOperation, validateRegistration, stableRolePrincipalArn } from "../src/handler.mjs";
 import { MIGRATIONS } from "../src/schema.mjs";
 
 const validRegistration = () => ({
@@ -96,4 +96,16 @@ test("schema creates audit immutability before installing triggers and grants no
   assert.match(grants, /GRANT SELECT, INSERT ON identity_state\.identity_audit_event/);
   assert.doesNotMatch(grants, /UPDATE|DELETE/);
   assert.doesNotMatch(statements.join("\n"), /GRANT .*organization_relationship|GRANT .*proofing_decision_reference|GRANT .*privacy_request/);
+});
+
+test("IAM assumed-role sessions normalize to the stable IAM role ARN", () => {
+  assert.equal(
+    stableRolePrincipalArn("arn:aws:sts::661406600284:assumed-role/MetaduskDIIProductionRuntimeRole/i-0886162025ac685f4"),
+    "arn:aws:iam::661406600284:role/MetaduskDIIProductionRuntimeRole"
+  );
+  assert.equal(
+    stableRolePrincipalArn("arn:aws:iam::661406600284:role/MetaduskDIIProductionRuntimeRole"),
+    "arn:aws:iam::661406600284:role/MetaduskDIIProductionRuntimeRole"
+  );
+  assert.throws(() => stableRolePrincipalArn("arn:aws:iam::661406600284:user/some-user"), error => error.code === "AWS_IAM_ROLE_REQUIRED");
 });
