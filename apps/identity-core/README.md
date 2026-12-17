@@ -1,3 +1,9 @@
+## Owner-approved standalone first-party state authority — 2026-12-17
+
+Standalone + first-party DII will use the separately operated Metadusk identity-state service backed by Aurora PostgreSQL 16.16 Serverless v2 in AWS eu-north-1. Identity Core remains database-free and must call the service only through its private IAM-authenticated API. Identity Core must never receive the Aurora URL, password, driver, database role or direct database network access. MAS continues to own credentials, MFA factors, sessions and tokens. The service implementation is in [DII Identity-State Authority](../../services/identity-state-authority/README.md).
+
+This README's legacy first-party PostgreSQL implementation notes describe historical code and are not the approved production boundary. MIS + first-party remains unresolved. The new state service is not yet integrated into the Identity Core runtime or production-qualified; do not activate first-party production until the integration and launch gates pass.
+
 # Metadusk Identity Core
 
 First-party identity authority for Metadusk products and approved external applications.
