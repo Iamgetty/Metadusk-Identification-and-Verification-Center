@@ -966,3 +966,36 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - DII PR #277 and MAS PR #11 review submissions and inline review threads were empty at the latest check; no independent review is claimed.
 - No production route imports the prototype. No production endpoint, transport deployment, key/certificate, secret, IAM, AWS/Cloudflare resource, database, MIS, replay store, MTS or TradeMate resource was changed. No fourth state authority was introduced.
 - PRs remain open and unmerged pending independent review. Production activation remains blocked.
+
+
+## 2026-12-17 — Transport-neutral MAS–DII orchestration prototype
+
+### Implemented boundaries
+
+- MAS PR #11 adds `sendSignedDiiRequest`: preflights all DII response trust providers before sending; signs the exact outbound request body; calls an injected transport callback; requires the callback to return the response, exact raw response bytes and authenticated peer identity; verifies the DII response and original-request binding before returning. The injected transport must use the approved mTLS channel and derive peer identity from its verified TLS peer. No concrete network client, endpoint path, retry policy, replay cache or persistence is included.
+- DII PR #277 adds `processVerifiedMasRequest`: preflights response-signing configuration and response mutability; verifies the incoming MAS request and exact raw body; only then invokes the required `authorizeAndApply` application callback; validates the callback's response descriptor; signs the response with the original request's RFC 9421 `;req` components. It prepares but does not write the response to the network.
+- The DII callback is explicitly responsible for DII authorization and the selected identity authority's atomic replay/idempotency semantics before any state change. Neither adapter implements or owns replay/idempotency state.
+- Tests prove MAS will not invoke the transport when DII response trust is incomplete, DII will not invoke the application handler for invalid request content or incomplete response-signing configuration, and valid request/response orchestration retains raw-byte and request-binding verification.
+- No production route imports either adapter. They remain isolated prototype/test code.
+
+### Source commits and exact heads
+
+- DII PR #277: response-signing preflight `99754201fee182ce663b6486545da4be3273e128`; verified-request pipeline `22c75ea1ca176cd2a157d4407f65ea360878407c`; pipeline and preflight tests `d6244123fdd8b5cdb73cb50001235eaf1e6ba047` (exact code/test head).
+- MAS PR #11: signed transport orchestration `8396edd74ce2cffbdd20e3b7fe1e4a34be91ad66`; orchestration test `7d64a711199359f4d7850f3eb287d50a56292c1c`; response-trust preflight `2294df240f1a5bf2cb003db80eaee7de76c5af5e`; preflight test `98e3165e18d2386696fa9a9d59762e4233746251` (exact code/test head).
+
+### Exact-head CI
+
+- DII Verification Platform run `50124798506`: success; all 12 jobs passed, including Identity Core, service tests/typecheck, SDK/CLI, parser seccomp x86_64/aarch64, container/Compose, security/SBOM, MTS isolated runtime and production-release-gate verification.
+- DII Identity Core: **831 passed, 0 failed**.
+- DII signer Worker configuration validation `50124798321`: success; bundle validation only, no deployment.
+- DII provider/VPC qualification `50124798148`: success.
+- DII staging runtime smoke `50124798153`: all 3 jobs passed (database-free image build, synthetic provider HTTP smoke, first-party PostgreSQL account-security integration); synthetic qualification only.
+- DII production image publisher `50124798434`: qualification passed; publish job skipped.
+- MAS core verification `50124844630`: success; HTTP-signature workspace **13 passed, 0 failed**.
+
+### Review and release boundary
+
+- DII PR #277 and MAS PR #11 remain open and unmerged. Latest review checks returned zero independent review submissions and zero inline review threads for each PR.
+- This is transport-neutral orchestration only, not a production transport, route, endpoint, key/certificate or deployment. No endpoint path, mTLS PKI, freshness values, replay authority, persistence provider or production key custody was selected.
+- No production route, secret, IAM, AWS/Cloudflare resource, database, MIS, replay store, MTS or TradeMate resource was changed. No fourth state authority was introduced.
+- Independent security review remains mandatory before production use.
