@@ -1025,3 +1025,12 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - MAS PR #13 branch head advanced to `ae25899d1f6f3b14318a4e0f371361430b32150b`; MAS PR #12 branch head advanced to `3fb70724b6bc87ebeb88ebc690c223f0b1f1752d`. DII PR #278 branch head must be re-fetched after this ledger commit. These changes are documentation only.
 - No runtime code, tests, API, contract v0.1, schemas, migrations, repository ports, credential IDs, persistence adapters, database products, key management, IAM, secrets, cloud resources, MTS, TradeMate or deployment were changed.
 - Merge policy reaffirmed: user has granted standing merge approval, but no PR is due to merge until exact-head required CI, branch protection, independent review and all applicable architecture/security gates are satisfied. Owner approval alone is not independent review.
+
+
+### Joint DII–MAS v0.1/v0.2 protocol delta — 2026-12-17
+
+- Added a cross-repository v0.1 → v0.2 delta to MAS PR #13 and cross-referenced it in DII PR #278.
+- v0.1 explicitly creates the DII identity before MAS persists its verifier. Proposed v0.2 reverses only the MAS orchestration order: durable MAS intent/verifier reservation first, then credential-free DII registration, then atomic MAS credential + intent completion + outbox. The pinned v0.1 schema/semantics must not be silently reinterpreted.
+- v0.2 must align tenant + client + registration reference throughout MAS intent, credential uniqueness, DII idempotency and recovery. Current MAS source and repository port do not yet support that full scope.
+- Shared canonicalization remains unresolved: UTF-8, Unicode normalization, email case/trim rules, display-name whitespace, field ordering/inclusion, null/omitted semantics and scope encoding need one normative specification and cross-repository golden vectors. Existing MAS normalization is implementation evidence, not a standard.
+- No v0.1 schema, runtime, repository port, endpoint, migration, persistence adapter or test was changed. No v0.2 contract is approved or implemented.
