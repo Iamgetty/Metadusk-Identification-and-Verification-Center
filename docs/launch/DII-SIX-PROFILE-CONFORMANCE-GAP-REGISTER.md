@@ -22,6 +22,30 @@ The current evidence normalizer explicitly returns `no-runner-mapping` for the f
 | `privacy.export` | No runner mapping. | Export a synthetic subject's eligible identity data and evidence references; verify tenant/subject scope, completeness and exclusion of secrets or unrelated tenants. |
 | `privacy.deletion` | No runner mapping. | Exercise deletion/cancellation lifecycle, retention exceptions and downstream deletion acknowledgements; prove required audit records remain appropriately minimized. |
 
+## Newly confirmed identity-boundary blocker
+
+Source inspection on this branch found that the missing first-party registration runner is not the immediate problem: the current DII registration implementation still owns password credential material.
+
+Observed source behavior:
+
+- `apps/identity-core/src/http-server.mjs` accepts `POST /v1/identities` and passes the request body directly to `identityService.register()`.
+- `apps/identity-core/src/identity-service.mjs` requires a password, hashes it locally with `hashPassword()`, and passes `passwordHash` to the identity repository.
+- `apps/identity-core/src/identity-repository.mjs` stores `passwordHash` in the identity record.
+- The current customer identity-provider conformance runner's `identity-registration-delegation` check proves that delegated registration is rejected by DII. It is not a first-party registration test and cannot be reused to qualify first-party identity creation.
+
+This conflicts with the approved DII–MAS ownership boundary: MAS must own password verifiers and credential enrollment/authentication; DII must own identity subject creation and identity lifecycle, without receiving or storing password verifiers.
+
+### Required correction before first-party registration conformance
+
+1. Define the DII registration hand-off in the versioned DII–MAS contract: MAS authenticates/enrolls credentials and resolves or requests a DII subject; DII creates/returns only identity authority state and a stable non-secret subject reference.
+2. Remove password input, password hashing and password-verifier persistence from DII identity registration and repository contracts.
+3. Ensure DII does not accept an untrusted caller-supplied subject reference as proof of authentication. The MAS-to-DII call needs the approved authenticated service identity and integrity-bound request contract.
+4. Keep delegated registration behavior distinct: DII must not create shadow accounts for customer-owned identity providers.
+5. Add first-party runner coverage only after the new contract and implementation exist. The runner must test subject creation, tenant binding, duplicate handling, stable subject reference, idempotency/retry behavior, and rejection of unauthenticated or forged MAS requests.
+6. Add negative tests proving that no password, password hash, passkey, MFA factor, or session credential enters DII identity records, metadata storage, logs or conformance reports.
+
+Until corrected, `identity.registration` is blocked for first-party authority across the relevant storage profiles. Do not map the delegated registration rejection check to first-party evidence and do not mark registration as passed.
+
 ## Profile execution requirements
 
 Every required check must be exercised in all six profiles:
