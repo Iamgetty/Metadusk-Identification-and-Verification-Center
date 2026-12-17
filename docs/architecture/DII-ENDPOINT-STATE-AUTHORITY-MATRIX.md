@@ -73,3 +73,22 @@ A change to any endpoint or provider contract must include tests for:
 - MTS remains free of database drivers, ORMs and persistence imports.
 
 This matrix is a living document. Update it alongside API routes and provider contracts; do not infer a database requirement merely because an implementation adapter exists.
+
+## 5. Owner-directed standalone first-party state authority — 2026-12-17
+
+The owner has approved in principle a separately operated Metadusk durable identity-state service for the standalone + first-party profile. This is a state-authority exception to the former no-fourth-authority rule; it does not add a fourth customer storage choice.
+
+| Profile | Logical identity authority | Durable identity-state authority | Customer database/MIS requirement | Status |
+|---|---|---|---|---|
+| Standalone + delegated | Customer identity provider/application | Customer's configured authority for the operations it owns | None required by DII | Existing contract; customer-provider qualification remains profile-specific |
+| Standalone + first-party | DII | Separately operated Metadusk identity-state service, called through a narrow authenticated API | No customer DB or MIS | Owner-approved direction; not implemented or qualified |
+| Customer DB + first-party | DII | Customer-owned database adapter, subject to its supported contract | Customer DB explicitly selected by customer | Existing customer-owned boundary |
+| Customer DB + delegated | Customer identity provider | Customer's configured identity/provider system | Customer DB optional and customer-owned | Existing contract |
+| MIS + delegated/first-party | Depends on identity-authority model; MIS is never promoted to identity authority | MIS stores only approved metadata/protocol state; identity authority remains the delegated provider or approved first-party authority | MIS optional and separately qualified | Not production-qualified |
+
+For standalone + first-party, the new state service is the sole selected durable authority for DII identity state. It must provide tenant-scoped atomic registration, exact retry recovery, changed-content conflict, duplicate-identity protection, durable lifecycle/revocation, recovery and privacy-minimised audit history. DII must not connect directly to the underlying database.
+
+MAS owns authentication credentials and session/token state. The DII state service must not become a password/verifier, MFA, session, refresh-token or signing-key store. A cross-service MAS enrollment workflow must be separately specified and recoverable; a database transaction cannot span the DII and MAS authorities.
+
+This is an architecture direction only. No AWS product, database, endpoint, schema, account, region, key, IAM, infrastructure or runtime integration is selected or approved. Until implementation and profile-specific conformance evidence exist, standalone + first-party remains unqualified.
+
