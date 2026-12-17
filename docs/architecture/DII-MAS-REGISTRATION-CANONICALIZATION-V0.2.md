@@ -82,3 +82,41 @@ DII's identity-authority normalization is the semantic source of truth. MAS must
 ## 6. Explicit non-actions
 
 This proposal does not change v0.1, select a MAC algorithm or key-management product, define an endpoint, status, database, schema, migration, repository interface or runtime, or authorize implementation, provisioning, deployment or production use. It does not resolve the six DII storage/authority profiles. The separately operated state-service direction remains scoped to standalone + first-party; MIS + first-party remains unresolved.
+
+
+## 7. DII identity-normalization source audit — 2026-12-17
+
+The current DII main-branch implementation was inspected directly:
+
+- `apps/identity-core/src/identity-service.mjs` exports `normalizeEmail(value)`: non-string is rejected; the value is processed with ECMAScript `trim()` then `toLowerCase()`; the normalized string must be at most 254 JavaScript UTF-16 code units and match `^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$`. The entire address is lowercased, including the local part. No NFC or IDNA conversion is performed by this function.
+- The same service's registration path validates `displayName` as a string, rejects U+0000–U+001F and U+007F, trims the edges, and requires 1–100 JavaScript UTF-16 code units after trimming. Internal whitespace is preserved. No Unicode normalization is performed.
+- This describes the current implementation, not yet an approved cross-service v0.2 protocol. In particular, the email regex does not itself reject every control character (for example NUL); storage/runtime boundaries need an explicit control-character rule before adopting the legacy behavior unchanged.
+
+The current MAS main implementation was inspected directly:
+
+- `packages/authentication/src/identity-registration-service.mjs` first requires email and displayName to be already edge-trimmed, then builds the DII request with email lowercased and displayName trimmed.
+- MAS's displayName validator checks string length but does not reject the DII-rejected control characters.
+- Consequently, MAS and DII do not currently accept the same raw input domain. MAS rejects edge whitespace that DII's `IdentityService` normalizes; MAS does not independently enforce DII's displayName control-character rule.
+- MAS's normalization is not a normative standard and must not override DII identity semantics.
+
+### Candidate v0.2 normalization policy for joint approval
+
+The following candidate deliberately starts from DII's current identity semantics while closing the input-validation gaps. It is not normative until approved by both contract owners:
+
+| Field | Candidate normalization/validation |
+|---|---|
+| tenantId, clientId, registrationRequestRef | Opaque, exact validated strings; no trim, case-folding or Unicode normalization. Their syntax, maximum UTF-8 byte lengths and allowed Unicode policy must be pinned separately. |
+| email | Require a string; reject C0 controls U+0000–U+001F and DEL U+007F; apply ECMAScript-compatible Unicode edge trim; apply default Unicode lowercase to the entire address; validate the DII address shape; cap normalized value at 254 UTF-16 code units and separately enforce the canonical UTF-8 byte bound. No NFC, IDNA mapping or local-part preservation is implied. |
+| displayName | Require a string; reject U+0000–U+001F and U+007F before trimming; apply ECMAScript-compatible edge trim; preserve internal whitespace and code-point sequence; require 1–100 UTF-16 code units after trimming; no NFC/NFKC is applied. |
+
+For deterministic cross-language implementations, the contract must define the Unicode data/version or use a pinned normalization library and shared vectors; it must not rely on each runtime's unspecified Unicode database version. The candidate must also define handling of unpaired UTF-16 surrogates and reject malformed scalar sequences before UTF-8 encoding.
+
+### Required parity corrections before v0.2 implementation
+
+1. MAS must accept/reject the same raw identity strings as the approved DII normalizer, rather than requiring pre-trimmed values only.
+2. MAS and DII must share one normalization implementation/specification and golden vectors; do not duplicate ad hoc trim/lowercase logic.
+3. Both services must reject prohibited control characters consistently, including NUL, before persistence or canonical encoding.
+4. The canonicalization fixture must record raw input, normalized value, UTF-8 bytes, field length, acceptance/rejection and stable error class.
+5. The legacy v0.1 route/schema must remain unchanged. Any validation tightening or normalization change belongs to an explicitly versioned v0.2 contract and migration plan.
+
+No code or tests were changed. The policy above is a candidate for owner review only.
