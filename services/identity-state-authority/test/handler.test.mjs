@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { validateOperation, validateRegistration, stableRolePrincipalArn } from "../src/handler.mjs";
@@ -109,4 +110,12 @@ test("IAM assumed-role sessions normalize to the stable IAM role ARN", () => {
     "arn:aws:iam::661406600284:role/MetaduskDIIProductionRuntimeRole"
   );
   assert.throws(() => stableRolePrincipalArn("arn:aws:iam::661406600284:user/some-user"), error => error.code === "AWS_IAM_ROLE_REQUIRED");
+});
+
+test("migration handler isolates the runtime role from schema ownership and RLS bypass", async () => {
+  const migration = await readFile(new URL("../src/migrate.mjs", import.meta.url), "utf8");
+  assert.match(migration, /NOBYPASSRLS/);
+  assert.match(migration, /REVOKE CONNECT, TEMP ON DATABASE/);
+  assert.match(migration, /GRANT CONNECT ON DATABASE/);
+  assert.doesNotMatch(migration, /SET ROLE dii_state_runtime|GRANT .*dii_state_owner/);
 });
