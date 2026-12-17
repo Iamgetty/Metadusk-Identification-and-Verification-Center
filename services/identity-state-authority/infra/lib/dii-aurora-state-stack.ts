@@ -88,6 +88,7 @@ export class DiiAuroraIdentityStateStack extends Stack {
     const runtimeSecret = new secretsmanager.Secret(this, "DiiStateRuntimeDatabaseSecret", {
       secretName: "metadusk/dii/state-authority/runtime-db",
       description: "Least-privilege database user for the DII identity-state Lambda. Not available to DII Identity Core.",
+      removalPolicy: RemovalPolicy.RETAIN,
       generateSecretString: {
         secretStringTemplate: JSON.stringify({ username: "dii_state_runtime" }),
         generateStringKey: "password",
