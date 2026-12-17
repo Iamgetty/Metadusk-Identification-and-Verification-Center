@@ -82,3 +82,18 @@ The portable first-party runtime is not merely a test fixture or a stateless pro
 This topology may be a viable design candidate, but the current owner-approved records do not explicitly select these external services as the standalone first-party state authorities or resolve their relationship to the no-fourth-authority constraint. Treating them as already approved and wiring their runner into the six-profile launch gate would silently make an architecture decision. Therefore the runner remains unregistered pending an explicit architecture decision that names the authority owners, state scope, failure/recovery semantics, privacy/retention controls, trust roots and operational responsibilities. No new service or state authority is approved by this audit.
 
 This is separate from the MAS registration gap: even if the portable authority topology is approved, its `registerCredential` operation and `idempotencyKey` do not implement the MAS v0.1 person-registration message or `registrationRequestRef` semantics.
+
+## 8. Reconciliation with the superseded DII-operated state-authority ADR
+
+A repository-history check found an older architecture record that conflicts with the later no-fourth-authority decision:
+
+- `docs/architecture/ADR-DII-METADUSK-OPERATED-STATE-AUTHORITY.md` was added by commit `7412fd3b6b4d02b5419f1fd3bf9d1b641977f82d` on 2026-12-16. Its text says “Approved for implementation” and proposes a DII-operated Cloudflare Durable Object/SQLite primary state plane plus an AWS DynamoDB/S3 audit witness.
+- DII PR #272 was subsequently merged to `main` as `8d884c74bbcbbaf47e313f6b7d72bade30a59d2a`. Its title is “align six-cell launch gate with no-fourth-authority decision”; its standalone architecture replacement explicitly says there is no fourth mandatory external state authority and prohibits DII-managed Durable Object/SQLite, KV, R2, hidden persistence and another mandatory state-authority service.
+- The PR #272 replacement specifically identifies the `metadusk-dii-state-authority` Worker and Durable Object SQLite namespace as superseded historical artifacts that must remain disconnected from standalone identity runtime. It also states that the portable external-authority proposal is not approved for standalone implementation.
+
+**Precedence:** the later merged PR #272 decision controls. The older ADR's “approved for implementation” status is stale and must not be treated as current authorization. The ADR should be marked superseded in a follow-up documentation correction; this audit does not rewrite it or make an architecture change.
+
+The repository still contains `apps/identity-core/cloudflare/dii-state-authority-worker.mjs` (main blob `d58bc57f4013fceaf3468cb33dad848514246090`) and `apps/identity-core/wrangler.dii-state-authority.toml` (main blob `c8bcd81cfe210fd8232ee02e78490582854ee4d2`). Their presence is source history, not permission to connect, deploy, reactivate or use them as standalone conformance evidence. Do not wire the portable runner or this Worker into the six-profile matrix. Do not create a replacement fourth authority.
+
+This reconciliation does not change the six-profile product requirement. It confirms that `standalone:first-party` remains blocked until a design satisfies the full identity capability contract without violating the later no-fourth-authority boundary. If those constraints cannot be reconciled, the conflict must return to the owner for an explicit decision; implementation must not choose a side silently.
+
