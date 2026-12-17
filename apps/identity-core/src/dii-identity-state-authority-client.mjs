@@ -139,7 +139,7 @@ function isApprovedPrivateEndpoint(url) {
   return url instanceof URL &&
     url.protocol === "https:" &&
     !url.port &&
-    /^vpce-[a-z0-9-]+\\.execute-api\\.eu-north-1\\.vpce\\.amazonaws\\.com$/.test(url.hostname) &&
+    /^vpce-[a-z0-9-]+\.execute-api\.eu-north-1\.vpce\.amazonaws\.com$/.test(url.hostname) &&
     url.pathname === "/prod/v1/identity-state" &&
     !url.search && !url.hash && !url.username && !url.password;
 }
