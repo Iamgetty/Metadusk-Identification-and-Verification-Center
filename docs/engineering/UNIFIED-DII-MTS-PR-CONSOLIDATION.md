@@ -930,3 +930,12 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - At the start of this session, exact PR head `2d1e6220ff853150632c384cc14ad21ae9a3342c` had five associated workflows successful: Verification Platform CI `50147367155`, identity staging runtime smoke `50147367164`, DII provider/VPC qualification `50147367185`, signer Worker configuration validation `50147367050`, and production image publisher `50147368265`. These results predate the new documentation commits and must not be represented as checks for the final head.
 - At session start, PR #278 was open/draft/unmerged/mergeable. Only recorded review was owner approval at `2026-12-17T19:20:16Z` on an earlier head; no independent review and no inline review threads. Recheck exact final head and workflows after ledger update; fresh owner approval and independent review remain outstanding.
 - No independent security review is claimed. All six storage/authority profiles remain unqualified.
+
+
+### Exact-head revalidation after logical schema specification — 2026-12-17
+
+- PR #278 head after schema specification and ADR link: `2ab642a47988d4f98c1f345658d40f25075718c3`; base remains `main` at `650fa670f26e2f065ceb63c6236a8bba7fd32e13`.
+- The PR file list now contains 13 documentation files, including the new 454-line logical schema specification and the 310-line service reference architecture. No runtime source, tests, route, endpoint, schema migration, deployment or infrastructure file is changed.
+- Exact-head GitHub check-runs query at this SHA returned five checks: three queued (first-party PostgreSQL account-security integration, synthetic provider runtime/HTTP smoke, database-free production image build), one `qualify` queued, and DII Worker bundle validation in progress. None had concluded at the time of this entry. Do not reuse the previous head's successful workflow results as evidence for this SHA.
+- PR remains open, draft, unmerged and mergeable. The only submitted review remains owner approval by `deukleinz` at `2026-12-17T19:20:16Z`, which predates the current changes. No independent review or inline review threads are recorded.
+- Keep PR #278 draft/unmerged. Recheck exact-head CI after this ledger commit, obtain fresh owner approval on the final head and independent review before any merge. Independent security review remains a production gate.
