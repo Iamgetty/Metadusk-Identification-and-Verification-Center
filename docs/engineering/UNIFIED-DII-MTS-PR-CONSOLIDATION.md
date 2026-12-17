@@ -831,3 +831,12 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - Expanded the registration readiness audit to record this as a separate ownership/architecture gate. The portable runner must remain unregistered until the owner explicitly approves authority owners, state scope, failure/recovery, privacy/retention, trust roots and operations.
 - Even if the portable topology is approved, its `registerCredential` / `idempotencyKey` interface remains distinct from MAS v0.1 person registration and `registrationRequestRef` semantics.
 - This is a documentation-only clarification. No runtime, persistence, provider, infrastructure or deployment change was made. PR #278 remains draft/open and requires independent review.
+
+### Architecture precedence correction — superseded DII-operated state authority — 2026-12-17
+
+- Rechecked the repository history rather than relying on the older ADR's status line. `docs/architecture/ADR-DII-METADUSK-OPERATED-STATE-AUTHORITY.md` was added by commit `7412fd3b6b4d02b5419f1fd3bf9d1b641977f82d` (2026-12-16) and proposed a DII-operated Cloudflare Durable Object/SQLite state plane plus AWS DynamoDB/S3 audit witness.
+- The later merged PR #272, merge commit `8d884c74bbcbbaf47e313f6b7d72bade30a59d2a`, explicitly supersedes that standalone proposal. It establishes the no-fourth-mandatory-authority boundary and excludes DII-managed Durable Object/SQLite, KV, R2 and equivalent hidden persistence from standalone.
+- The older ADR's “Approved for implementation” status is therefore stale and must not be treated as current authorization. Its Worker source and Wrangler configuration remain in the repository but are not approved standalone dependencies or conformance evidence; do not connect, deploy, reactivate or wire them into the six-profile matrix.
+- Updated the registration authority readiness audit and runner inventory on PR #278 to make this precedence explicit. No runtime, state, endpoint, infrastructure, AWS/Cloudflare, IAM, secret, MTS, TradeMate or deployment change was made.
+- `standalone:first-party` remains unqualified. No fourth authority is selected. If full parity cannot be achieved inside the controlling boundary, return the contradiction for an explicit owner decision rather than implementing the superseded ADR.
+
