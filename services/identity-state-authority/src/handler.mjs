@@ -251,7 +251,7 @@ async function appendAudit(transactionId, {
     [
       ["tenant_id", tenantId], ["event_id", randomUUID()],
       ["identity_id", identityId], ["subject_ref", subjectRef],
-      ["client_id", clientId], ["correlation_ref", correlationRef],
+      ["client_id", clientId], ["correlation_ref", correlationRef ?? null],
       ["event_type", eventType], ["attributes", JSON.stringify(attributes ?? {})]
     ],
     transactionId
