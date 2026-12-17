@@ -92,6 +92,23 @@ This is a draft for joint review, not an approved production API. It does not de
 The schemas require DII subject-resolution responses to identify the tenant and subject lifecycle status. Authorization decisions echo the tenant, subject, client, audience and resource context, and include granted scopes, policy version and a validity interval. DII remains the only authority that can produce the subject/lifecycle and authorization decisions. MAS must validate every echoed context value and enforce that granted scopes are a subset of requested scopes before it can issue a token.
 
 
+### Additional DII registration hand-off — draft v0.1
+
+MAS PR #5 has been extended with `IdentityRegistrationRequest` and `IdentityRegistrationResponse` in the DII–MAS logical message schema.
+
+The intended sequence is:
+
+1. The client submits credentials to MAS through a future MAS-owned enrollment flow. Passwords, passkeys and other authenticators remain inside MAS.
+2. After MAS accepts the credential-enrollment step, MAS sends DII a credential-free identity registration request containing tenant, client, person type, opaque registration idempotency reference, email and display name.
+3. DII creates the identity subject and returns DII-issued non-secret principal and immutable subject references.
+4. MAS binds the newly enrolled authenticator to the returned DII subject reference.
+
+The contract requires same-request idempotency, rejects reuse of an idempotency reference with changed content, and returns a privacy-safe conflict for a duplicate normalized email submitted under a different request reference. Conflict/rejection responses must not disclose an existing subject or principal reference. The first version is limited to person identities; organisation and service-principal registration require separate contracts.
+
+This is still a transport-neutral draft. It does not establish who authenticates the MAS service call, message integrity, endpoint paths, or durable idempotency storage. Those are blockers before runtime implementation.
+
+**Important current-code finding:** DII's inspected `POST /v1/identities` route currently passes a password to `IdentityService.register()`; that service hashes it locally and the identity repository stores the resulting password hash. This violates the target ownership boundary. The route and service must be refactored so DII accepts only an authenticated MAS registration request and never receives or stores password verifier material. Do not qualify the current first-party registration path or map it to a passing runner until that refactor and its negative credential-leakage tests are complete.
+
 ### Additional MAS contract artifact — password credential lifecycle v0.1
 
 MAS PR #6 now includes a separate draft at `api/contracts/mas-credentials/v0.1/`:
