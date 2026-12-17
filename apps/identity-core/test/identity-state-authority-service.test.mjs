@@ -20,18 +20,14 @@ function fakeClient() {
 }
 
 const identityId = "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e77";
-const fingerprints = [{ type: "email", keyVersion: "hmac-v1", fingerprint: "a".repeat(64) }];
 
 test("credential-free registration binds tenant/client and forwards only identity attributes", async () => {
   const { client, calls } = fakeClient();
   const service = new IdentityStateAuthorityService({ client, tenantId: "tenant-1", clientId: "client-1" });
   const result = await service.register({
     registrationRequestRef: "registration-123",
-    requestDigest: "b".repeat(64),
-    digestKeyVersion: "mac-v1",
     profileSchemaVersion: "profile-v1",
-    profileAttributes: { email: "person@example.test", displayName: "Person" },
-    identifierFingerprints: fingerprints
+    profileAttributes: { email: "person@example.test", displayName: "Person" }
   });
   assert.equal(result.name, "registerIdentity");
   assert.equal(calls[0].input.tenantId, "tenant-1");
@@ -45,11 +41,8 @@ test("registration rejects credential fields and unapproved profile attributes",
   const service = new IdentityStateAuthorityService({ client, tenantId: "tenant-1", clientId: "client-1" });
   const input = {
     registrationRequestRef: "registration-123",
-    requestDigest: "b".repeat(64),
-    digestKeyVersion: "mac-v1",
     profileSchemaVersion: "profile-v1",
-    profileAttributes: { email: "person@example.test", displayName: "Person" },
-    identifierFingerprints: fingerprints
+    profileAttributes: { email: "person@example.test", displayName: "Person" }
   };
   await assert.rejects(service.register({ ...input, password: "not-accepted" }), error => error.code === "INVALID_IDENTITY_REGISTRATION_INPUT");
   await assert.rejects(service.register({
@@ -57,26 +50,25 @@ test("registration rejects credential fields and unapproved profile attributes",
   }), error => error.code === "INVALID_IDENTITY_PROFILE_ATTRIBUTES");
 });
 
-test("profile update atomically forwards the replacement identifier fingerprint set", async () => {
+test("profile update delegates fingerprint derivation to the DII authority", async () => {
   const { client, calls } = fakeClient();
   const service = new IdentityStateAuthorityService({ client, tenantId: "tenant-1", clientId: "client-1" });
   await service.updateProfile({
     identityId, expectedVersion: 2, profileSchemaVersion: "profile-v1",
-    profileAttributes: { email: "new@example.test", displayName: "Person" },
-    identifierFingerprints: [{ type: "email", keyVersion: "hmac-v1", fingerprint: "c".repeat(64) }]
+    profileAttributes: { email: "new@example.test", displayName: "Person" }
   });
   assert.equal(calls[0].name, "updateIdentityProfile");
   assert.equal(calls[0].input.expectedVersion, 2);
-  assert.equal(calls[0].input.identifierFingerprints[0].fingerprint, "c".repeat(64));
+  assert.equal(Object.hasOwn(calls[0].input, "identifierFingerprints"), false);
 });
 
-test("identifier lookup is fingerprint-only and never accepts raw email", async () => {
+test("identifier lookup sends raw email to DII for trusted fingerprint derivation", async () => {
   const { client, calls } = fakeClient();
   const service = new IdentityStateAuthorityService({ client, tenantId: "tenant-1", clientId: "client-1" });
-  await service.getByIdentifier({ identifierType: "email", keyVersion: "hmac-v1", fingerprint: "d".repeat(64) });
+  await service.getByIdentifier({ identifierType: "email", identifierValue: "Person@Example.test" });
   assert.equal(calls[0].name, "getIdentityByIdentifier");
   await assert.rejects(
-    service.getByIdentifier({ identifierType: "email", keyVersion: "hmac-v1", fingerprint: "d".repeat(64), email: "person@example.test" }),
+    service.getByIdentifier({ identifierType: "email", identifierValue: "person@example.test", fingerprint: "d".repeat(64) }),
     error => error.code === "INVALID_IDENTITY_IDENTIFIER"
   );
 });
