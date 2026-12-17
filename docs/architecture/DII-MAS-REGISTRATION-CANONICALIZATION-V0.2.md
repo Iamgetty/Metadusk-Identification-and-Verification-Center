@@ -127,3 +127,15 @@ No code or tests were changed. The policy above is a candidate for owner review 
 The project owner has selected Amazon Aurora PostgreSQL 16.16 Serverless v2 in AWS eu-north-1 for the separately operated identity-state service serving standalone + first-party DII only. DII Identity Core remains database-free and accesses the state service only through a private IAM-authenticated API Gateway + Lambda + RDS Data API boundary. See [the selected Aurora state-authority ADR](ADR-DII-AURORA-POSTGRESQL-IDENTITY-STATE-AUTHORITY.md).
 
 This product/region selection does not finalize DII/MAS v0.2 canonicalization, MAC key lifecycle, registration activation, enrollment-intent persistence or privacy/recovery contracts. It does not qualify production use or extend the service to MIS + first-party.
+
+## 2026-12-18 owner-approved DII KMS HMAC amendment
+
+The project owner approved AWS KMS HMAC_256 for DII registration request digests and identity-identifier fingerprints. The implementation contract is recorded in [DII KMS HMAC keyring and fingerprint design](DII-KMS-HMAC-KEYRING-AND-FINGERPRINT-DESIGN.md).
+
+- Registration request binding uses a dedicated KMS HMAC key and stores the 32-byte HMAC as lowercase hexadecimal plus a logical key-version label.
+- Identifier fingerprints use a separate KMS HMAC key and a separate logical key-version namespace.
+- KMS algorithm: `HMAC_SHA_256`; KMS key spec: `HMAC_256`; key usage: `GENERATE_VERIFY_MAC`.
+- The state-authority Lambda, not MAS or a caller-supplied API client, is the intended KMS MAC boundary. The runtime role will receive only GenerateMac/VerifyMac on exact key ARNs.
+- Historical key versions remain available for verification and lookup during rotation. Missing versions fail closed; no unkeyed fallback is allowed.
+
+This approval does **not** approve the canonical field normalization or framing proposal. Registration canonical bytes, Unicode behavior and shared golden vectors remain unresolved. Therefore the KMS provider is implemented as a branch-only primitive, but registration and identifier MAC generation are not yet wired into the API contract. No AWS KMS key, alias, policy, IAM permission or runtime configuration has been created or changed.
