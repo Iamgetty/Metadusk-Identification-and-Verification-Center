@@ -220,3 +220,37 @@ The section 18 policy is a cleaner long-term semantic model but changes existing
 This recommendation reduces avoidable v0.1→v0.2 semantic drift while still making the byte protocol deterministic. It does not claim the existing email policy is ideal; it treats identity normalization changes and cryptographic key migration as separate changes with separate risk reviews.
 
 **Owner decision required:** approve the compatibility-first profile as the v0.2 baseline, or explicitly choose the section 18 semantic changes and accept the need for a read-only collision assessment before implementation. Until then, neither profile is normative and no handler integration is safe.
+
+
+## 21. Owner-approved compatibility-first v0.2 baseline — 2026-12-18
+
+**Status: APPROVED BASELINE.** The project owner explicitly approved the compatibility-first normalization profile as the shared DII/MAS registration v0.2 baseline. This supersedes the pending-decision wording in section 20. It does not approve production activation or deployment.
+
+### Normative v0.2 registration normalization
+
+1. **Input validity and Unicode:** all string fields must be valid Unicode scalar sequences. Reject unpaired UTF-16 surrogates before normalization or UTF-8 encoding. Reject C0 controls (U+0000–U+001F) and DEL (U+007F) in email and displayName before trimming. Do not silently repair malformed strings.
+2. **Email:** apply ECMAScript-compatible edge trimming, then ECMAScript default Unicode toLowerCase() to the entire address (local part and domain), preserving the established DII behavior. After normalization, require 1–254 UTF-16 code units and the existing DII address-shape predicate ^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$. Also enforce the overall 4096-byte canonical-frame ceiling. v0.2 does not add IDNA conversion, EAI, local-part case preservation, NFC or NFKC.
+3. **Display name:** reject C0 controls and DEL before trimming; apply ECMAScript-compatible edge trimming; preserve internal whitespace, case and the original Unicode scalar sequence; do not apply NFC/NFKC. Require 1–100 UTF-16 code units after trimming. UTF-8 byte length is measured after this normalization and bounded by the canonical-frame ceiling.
+4. **tenantId, clientId and registrationRequestRef:** use authenticated tenant/client scope and the validated request reference; preserve exact string value and case. Do not add a new ASCII-only grammar or silently trim/case-fold existing identifiers in v0.2. Reject malformed Unicode scalar sequences. Existing authority-specific validators remain applicable.
+5. **Canonical framing:** retain the implemented DII-MAS-REGISTRATION NUL v0.2 NUL domain/version prefix and ordered field IDs 1–5 with uint16-big-endian field ID, uint32-big-endian UTF-8 byte length and exact normalized UTF-8 bytes. Unknown fields are rejected. Total frame size must not exceed 4096 bytes.
+6. **Determinism:** the shared contract defines ECMAScript trim/lowercase semantics, not locale-sensitive transformations. Both implementations must pass the same raw-input → normalized-value → canonical-byte fixtures. Runtime/Unicode upgrades must run the full conformance suite; any changed output requires a new protocol decision and version rather than silently updating vectors.
+7. **Secrets and logging:** passwords, password verifiers, MFA secrets, bearer tokens, signatures, MAC keys and other authentication secrets are excluded. Never log raw identifiers, canonical frames, request secrets or MAC inputs.
+
+### Explicitly deferred identity identifier profiles
+
+This registration baseline does not define a generic normalizer for phone, government ID or provider subject. Those identifier types require separately versioned typed components and issuer/jurisdiction semantics. Do not use the current candidate three-field identifier fingerprint frame for government IDs or provider subjects until its schema is extended and approved. Phone normalization must never infer a country from server location.
+
+### Compatibility and migration boundary
+
+The compatibility-first profile intentionally retains DII's current email and display-name semantics while closing malformed-Unicode and prohibited-control gaps. It does not retroactively reinterpret v0.1 records, alter existing identity values, or authorize data backfill, re-indexing, dual-read activation or identity merging. Before runtime activation, add shared acceptance/rejection vectors, assess tightened validation against existing clients, and define versioned request handling and rollback. Any collision or ambiguous identity match must be quarantined for review, never auto-merged.
+
+### Implementation sequence
+
+- Publish the same normative profile and fixtures in DII and MAS.
+- Add cross-language raw-input, normalized-value, rejection and canonical-byte vectors; run DII and MAS conformance tests.
+- Correct the DII normalizer's malformed-Unicode/control-character gaps only behind the explicit v0.2 contract; preserve v0.1 behavior.
+- Make the DII state-authority boundary derive canonical bytes and KMS MACs itself. Reject caller-authored digest/fingerprint authority fields.
+- Integrate MAS only as a consumer of the shared protocol; MAS does not receive DII KMS material or permissions.
+- Add exact-retry, changed-content conflict, tenant/client isolation, historical-key lookup and KMS-failure tests before any runtime activation.
+
+This owner approval authorizes branch-only documentation, fixtures, tests and implementation consistent with this profile. It does not authorize merges, production deployment/cutover, AWS provisioning, KMS key creation, IAM changes or production data modification.
