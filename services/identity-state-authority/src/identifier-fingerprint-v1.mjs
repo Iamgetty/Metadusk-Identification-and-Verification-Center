@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 
-const PREFIX = Buffer.from("DII-IDENTIFIER-FINGERPRINT\\0v1\\0", "ascii");
+const PREFIX = Buffer.from("DII-IDENTIFIER-FINGERPRINT\0v1\0", "ascii");
 const IDENTIFIER_TYPES = new Set(["email", "phone", "government_id", "provider_subject"]);
 const FIELDS = Object.freeze([["tenantId", 1], ["identifierType", 2], ["identifierValue", 3]]);
 const MAX_CANONICAL_BYTES = 4096;
