@@ -246,3 +246,10 @@ This proposal likely requires a new DII–MAS contract version with explicit pen
 The companion design document [DII standalone first-party identity-state service — reference architecture](DII-FIRST-PARTY-IDENTITY-STATE-SERVICE-REFERENCE-ARCHITECTURE.md) elaborates the candidate tenant-aware logical model, PostgreSQL RLS and database-role controls, atomic registration/idempotency semantics, lifecycle and append-only audit model, DII–MAS boundary, conceptual service capabilities, privacy/key custody, backup/restore/DR, operational separation and qualification gates.
 
 It is a design proposal only. It does not select Aurora PostgreSQL or another engine, specify SQL migrations or endpoint paths, approve a service-channel trust profile, or authorize implementation/provisioning. The MIS + first-party profile remains explicitly outside its scope and unresolved.
+
+
+## Logical schema specification — 2026-12-17
+
+The companion [DII first-party identity-state logical schema specification](DII-FIRST-PARTY-IDENTITY-STATE-LOGICAL-SCHEMA-SPECIFICATION.md) defines the proposed tenant-aware logical relations, attribute dictionary, key/foreign-key/index inventory, tenant isolation and DB privilege contract, atomic registration and lifecycle transaction semantics, and privacy/key-rotation qualification gates.
+
+It remains engine-neutral and is not physical DDL, a migration or implementation approval. Exact identity attributes, identifier uniqueness scope, lifecycle enums, organization authority, audit integrity, privacy retention, service binding authority and physical engine remain open.
