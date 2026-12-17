@@ -232,7 +232,7 @@ test('DII accepts an independently generated Node crypto Ed25519 signature over 
   const signature = cryptoSign(null, Buffer.from(expectedSigningBase, 'utf8'), privateKey);
   request.headers['content-digest'] = digest;
   request.headers['signature-input'] = `${DII_MAS_SIGNATURE_LABEL}=${signatureParams}`;
-  request.headers.signature = `${DII_MAS_SIGNATURE_LABEL}=: ${signature.toString('base64')} :`.replace(': ', ':').replace(' :', ':');
+  request.headers.signature = `${DII_MAS_SIGNATURE_LABEL}=:${signature.toString('base64')}:`;
 
   const result = await verifyMasRequest({
     request,
