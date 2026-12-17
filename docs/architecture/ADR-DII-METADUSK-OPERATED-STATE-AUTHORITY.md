@@ -1,6 +1,11 @@
 # ADR: Metadusk-operated DII State Authority
 
-**Status:** Approved for implementation by the DII owner on 2026-12-15. Implementation and production qualification pending.  
+**Status: SUPERSEDED — NOT AUTHORIZED FOR IMPLEMENTATION.**  
+**Superseded by:** owner-approved DII PR #272, merged as `8d884c74bbcbbaf47e313f6b7d72bade30a59d2a` on 2026-12-17.  
+**Historical proposal date:** 2026-12-15.  
+
+> This ADR is retained as a historical design proposal only. Its Cloudflare Durable Object/SQLite state authority and AWS DynamoDB/S3 audit witness conflict with the later no-fourth-mandatory-authority decision. Do not deploy, connect, reactivate, or use the Worker, Durable Object namespace, AWS witness, or portable-authority runner described below for standalone DII or six-profile qualification. The later PR #272 decision controls. This file does not authorize infrastructure or runtime changes.
+
 **Scope:** DII only. This decision does not authorize changes to MTS, shared Workers, shared tunnels, shared routing, or live production traffic.
 
 ## Context
