@@ -347,7 +347,7 @@ async function getIdentity(input, principalArn) {
   const { tenantId, clientId, identityId } = input;
   if (typeof tenantId !== "string" || !TENANT_ID.test(tenantId) ||
       typeof clientId !== "string" || !CLIENT_ID.test(clientId) ||
-      typeof identityId !== "string" || !/^[0-9a-f-]{36}$/i.test(identityId)) {
+      typeof identityId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identityId)) {
     throw httpError(400, "INVALID_IDENTITY_LOOKUP");
   }
   return inTransaction(async transactionId => {
@@ -373,7 +373,7 @@ async function setIdentityStatus(input, principalArn) {
   const { tenantId, clientId, identityId, expectedVersion, lifecycleState, reasonCode } = input;
   if (typeof tenantId !== "string" || !TENANT_ID.test(tenantId) ||
       typeof clientId !== "string" || !CLIENT_ID.test(clientId) ||
-      typeof identityId !== "string" || !/^[0-9a-f-]{36}$/i.test(identityId) ||
+      typeof identityId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identityId) ||
       !Number.isSafeInteger(expectedVersion) || expectedVersion < 1 ||
       !IDENTITY_STATES.has(lifecycleState) ||
       typeof reasonCode !== "string" || !/^[A-Z0-9_]{2,64}$/.test(reasonCode)) {
