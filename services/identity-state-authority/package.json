@@ -15,7 +15,8 @@
   },
   "dependencies": {
     "@aws-sdk/client-rds-data": "^3.900.0",
-    "@aws-sdk/client-secrets-manager": "^3.900.0"
+    "@aws-sdk/client-secrets-manager": "^3.900.0",
+    "@aws-sdk/client-kms": "^3.900.0"
   },
   "devDependencies": {
     "aws-cdk": "2.1151.0",
