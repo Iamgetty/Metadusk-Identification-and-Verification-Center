@@ -200,7 +200,7 @@ function parseBody(event) {
   return value;
 }
 
-function stableRolePrincipalArn(userArn) {
+export function stableRolePrincipalArn(userArn) {
   if (typeof userArn !== "string") throw httpError(401, "AWS_IAM_IDENTITY_REQUIRED");
   const assumed = /^arn:aws:sts::(\d{12}):assumed-role\/([^/]+)\/[^/]+$/.exec(userArn);
   if (assumed) return "arn:aws:iam::" + assumed[1] + ":role/" + assumed[2];
