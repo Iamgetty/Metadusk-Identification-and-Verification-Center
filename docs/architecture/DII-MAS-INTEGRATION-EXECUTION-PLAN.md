@@ -111,6 +111,11 @@ MAS PR #6 also carries a separate draft at `api/contracts/mas-authentication/v0.
 
 The sequence requires MAS to resolve the principal through DII first, bind tenant/client/subject context, verify the password, complete any required step-up, obtain a current DII authorization decision, durably create MAS session/refresh state and then use a separately approved token contract. This draft does not define the remaining MFA, session, refresh, token, transport or service-authentication APIs. It is not approved for production use.
 
+
+### Additional MAS contract artifact — session and refresh lifecycle v0.1
+
+MAS PR #6 now includes `api/contracts/mas-authentication/v0.1/session-refresh-messages.schema.json` and its README. The draft covers session persistence after completed authentication and DII authorization, refresh-token rotation, session revocation and refresh-family revocation. It requires digest-only refresh-token persistence, atomic consume-and-successor creation, replay detection, and durable cross-instance revocation. It does not define access-token issuance, issuer/JWKS, public routes, transport, or idempotent recovery after a committed rotation with a lost response. The contract is not approved for production use and must not be treated as an operational API.
+
 ### Phase B — implement MAS runtime
 
 MAS must provide, behind its own trust boundary:
