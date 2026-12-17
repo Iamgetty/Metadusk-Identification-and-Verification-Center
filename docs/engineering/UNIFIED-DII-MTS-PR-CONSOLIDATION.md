@@ -863,3 +863,13 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - Current implementation is a first vertical slice, not a complete DII launch. DII Identity Core has not yet been switched from legacy first-party PostgreSQL/password/MFA/session flows to the state API + MAS. The state API's organization/proofing/privacy tables exist but corresponding service operations and conformance are not yet implemented. No live Aurora cluster, API Gateway, VPC endpoint, Lambda, IAM policy, secret or Cloudflare/AWS runtime resource has been provisioned by this branch.
 - Before deployment: exact-head CI, CDK synth/diff review, regional cost approval, independent security/privacy review, Aurora integration/concurrency/RLS tests, tenant-binding bootstrap, DII state client and registrar integration, MAS v0.2 durable enrollment integration, backup/restore, operational acceptance and controlled launch.
 - No MTS, MIS, TradeMate or existing DII host/security group was changed. No production resource or customer data was changed.
+
+
+
+### 2026-12-17 — DII-to-state API client and deployment boundary refinement
+
+- Added `apps/identity-core/src/dii-identity-state-authority-client.mjs`: a transport client that signs requests for the private API Gateway using SigV4, the existing DII EC2 instance profile, IMDSv2-only credential retrieval and the endpoint-specific DNS + signed `x-apigw-api-id` header. The module is not wired into the production Identity Core runtime yet; it requires independent security review and integration into the registrar/repository boundaries.
+- Added focused client tests covering assumed role credential retrieval/caching, SigV4 headers, private API routing header, conflict handling and invalid endpoint rejection.
+- Refined the CDK endpoint to `privateDnsEnabled=false` and endpoint-specific DNS so the new execute-api VPC endpoint does not globally override API Gateway DNS resolution for other DII/MTS workloads in the shared VPC. The VPC endpoint policy is scoped to this API ARN; the private API resource policy requires the DII runtime role and existing DII VPC.
+- Reworked schema migration to keep DDL under the migration-only RDS master secret, with no runtime schema-owner role switch. The runtime DB role remains non-owner and table/column-scoped.
+- CI previously confirmed the state service unit tests and TypeScript check passed; CDK synthesis initially exposed an invalid custom-resource Provider timeout configuration. That was removed, and the exact-head synthesis must pass again after the latest infrastructure changes. No deployment has been performed.
