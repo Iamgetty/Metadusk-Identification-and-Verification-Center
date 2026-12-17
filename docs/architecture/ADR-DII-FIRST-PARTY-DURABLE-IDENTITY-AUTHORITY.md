@@ -106,4 +106,93 @@ Official starting references:
 - RDS for PostgreSQL: https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/CHAP_PostgreSQL.html
 - DynamoDB: https://docs.aws.amazon.com/amazondynamodb/
 
+## 2026-12-17 architecture refinement — preserve DII's database-free runtime boundary
+
+The owner-approved direction is a **separately operated Metadusk durable identity-state service**, not a database embedded in or directly owned/managed by the DII application runtime.
+
+- DII remains the logical identity authority: it owns identity policy, lifecycle decisions, proofing/verification decisions and the API contract.
+- The separate service is the durable transactional state authority for the standalone first-party profile. It is not another customer-facing IdP and must not independently make identity-policy decisions.
+- The DII application remains database-free and calls the service through a narrow, versioned, authenticated service API. It must not receive database credentials or open a direct database connection.
+- This service is required only for standalone + first-party identity. The customer still connects no database and does not operate the service. This does not create a fourth customer storage choice.
+- Delegated identity continues to use the customer's identity authority. Customer-owned database mode remains customer-controlled. MIS remains metadata/protocol storage only and is not promoted to identity authority.
+- If the selected Metadusk state service is unavailable, the affected first-party stateful operations fail closed. No process-memory, MIS, customer database or alternate provider fallback is allowed.
+- The service is not implemented or production-qualified. This ADR authorizes architecture evaluation only; it does not authorize provisioning, code, routes, IAM, secrets, key creation or deployment.
+
+### Proposed responsibility split
+
+| Concern | DII | Metadusk identity-state service | MAS | MIS |
+|---|---|---|---|---|
+| Identity policy and lifecycle decisions | Owns | Executes durable state transitions requested under DII policy | Consumes status/assurance as needed | No authority |
+| Identity record and registration idempotency | Owns domain semantics and API | Stores and atomically enforces durable records/references | Calls DII registrar | No authority |
+| Proofing/verification decisions and evidence references | Owns decisions and references | Stores approved decision/status metadata only; no raw evidence payloads by default | No authority | No authority |
+| Password verifiers, passkeys, MFA factors | No | No | Owns | No |
+| Authentication challenges, sessions, refresh tokens, token issuance/JWKS | No; consumes authentication context | No | Owns | No |
+| Identity audit history | Defines events and authorization | Durable, tenant-isolated identity event history | MAS owns its authentication audit events | No identity audit authority |
+| Metadata/protocol storage | Uses approved interfaces | Not a general metadata API | Owns MAS authentication state | Stores only approved non-secret metadata/protocol state |
+
+The service must not become a password store, credential vault, session store, MFA store, token issuer, generic customer metadata API, or MTS evidence store.
+
+### Candidate database assessment — official AWS documentation checked 2026-12-17
+
+**Leading candidate for detailed qualification: Amazon Aurora PostgreSQL.** The current DII repository already has PostgreSQL migration/integration-test assets and tenant-scoped Row-Level Security (RLS) patterns in its customer metadata schema. Aurora PostgreSQL retains the full PostgreSQL feature surface, including native RLS and transactional relational constraints. This is the lowest-risk fit for the current data model and security design. It is single-writer across Regions; Global Database is a disaster-recovery/read-scaling feature, not active-active multi-region identity writes. Validate failover, connection recovery, backups/PITR, RLS enforcement and cost before selection.
+
+**Credible alternative: Amazon RDS for PostgreSQL.** It offers standard community PostgreSQL compatibility and portability with the same relational constraints/RLS model. It may be preferable if lower initial operating cost and portability outweigh Aurora's managed storage/availability characteristics. Compare Multi-AZ failover, instance sizing, connection management, backup/restore and operational burden using a workload model.
+
+**Aurora DSQL — not the current leading choice.** It offers distributed PostgreSQL-compatible ACID transactions and strongly consistent multi-region capability, but AWS documents that RLS is not currently supported. DII's existing tenant isolation design relies on PostgreSQL RLS patterns. DSQL also uses optimistic concurrency control, fixed Repeatable Read isolation, a 3,000-row-per-transaction DML limit, and separate DDL/DML transactions. Reconsider only if DII proves equivalent tenant isolation without RLS and implements/test-retries serialization conflicts. Its multi-region write capability does not outweigh this present security/compatibility gap.
+
+**DynamoDB — challenger, not preferred.** DynamoDB transactions provide atomic all-or-nothing multi-item writes, but have limits (100 unique items and 4 MB per transaction) and do not provide cross-Region transactions for Global Tables. The DII model is relational and already uses PostgreSQL migrations, constraints and RLS. A DynamoDB design would require explicit access-pattern modelling and a new tenant-isolation proof; do not choose it solely for scale assumptions.
+
+No cost, region, capacity, availability target or service tier is selected. Do not estimate production cost until request volume, identity count, retention, read/write mix, backup window and recovery objectives are defined.
+
+Official references:
+- Aurora PostgreSQL: https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/Aurora.AuroraPostgreSQL.html
+- Aurora PostgreSQL availability and backup recovery: https://docs.aws.amazon.com/rds/latest/auroraextendedcontent/aurora-features-availability.html
+- Aurora DSQL PostgreSQL compatibility and transaction limits: https://docs.aws.amazon.com/aurora-dsql/latest/userguide/working-with-postgresql-compatibility-migration-guide.html
+- Aurora DSQL view/RLS limitation: https://docs.aws.amazon.com/aurora-dsql/latest/userguide/create-view.html
+- DynamoDB transactions and constraints: https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/transactions.html and https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/Constraints.html
+
+### Required service boundary and transaction semantics
+
+The preferred shape for evaluation is:
+
+`DII Identity Core (stateless API / policy)` → `authenticated Metadusk identity-state API` → `one selected durable relational authority`
+
+The exact hosting account, network, region, API path, mTLS certificate issuer, service identity, key custody and database product remain unselected. Reuse of the approved DII–MAS Ed25519 message-signature profile is a candidate pattern only; it does not automatically authorize trust roots, certificates, endpoints or key provisioning for this new service.
+
+The state API must expose narrowly scoped operations rather than a generic SQL or key/value proxy. It must provide:
+- tenant-scoped identity creation/read/update/status/revocation and recovery operations;
+- unique reservation of `(tenantId, clientId, registrationRequestRef)`;
+- canonical request-content binding, exact retry returning the same canonical references, and changed-content conflict without disclosing existing references;
+- duplicate-identity detection without account enumeration;
+- atomic commit of identity record + registration reference + corresponding identity audit event;
+- cross-instance concurrency and restart recovery;
+- privacy export/deletion, retention and deletion-exception semantics;
+- health/readiness that proves the selected authority is reachable and correctly bound to the active profile.
+
+The initial implementation should prefer one transactional database authority. Do not add a separate DynamoDB/S3 audit witness by default. Evaluate append-only audit permissions, hash-linked event records, independently protected backups, control-plane audit and key custody in the threat model. Add a separate witness only if an independent reviewer demonstrates that the threat cannot be met within the selected authority and backup/control-plane separation.
+
+### DII–MAS registration is a cross-service workflow, not one database transaction
+
+The DII state authority can atomically commit DII identity state, but it cannot atomically commit MAS's credential repository. There is no distributed transaction between the services. MAS still has no approved durable production credential adapter.
+
+Before wiring registration, define and test a recoverable idempotent workflow. At minimum:
+1. MAS durably records an enrollment intent and canonical request digest under its tenant/enrollment reference before calling DII.
+2. MAS calls the credential-free DII registrar using the same `registrationRequestRef` on every retry.
+3. DII atomically creates or recovers the same identity references and detects changed-content reuse.
+4. MAS commits its password verifier/credential record and enrollment completion atomically in MAS-owned persistence.
+5. A crash at every boundary is recoverable by retrying the same enrollment reference; duplicate credentials and duplicate identities are impossible.
+6. Authentication remains unavailable until the MAS credential commit is complete. The contract must define whether DII has an explicit pending/active lifecycle transition or whether MAS gates activation independently. The current v0.1 response statuses do not by themselves define this cross-service completion state.
+
+This sequence is a design requirement, not an approved API or implementation. Do not route MAS into the legacy password-bearing `POST /v1/identities` endpoint. Do not implement delegated MAS registration until a separate customer-authoritative protocol is approved.
+
+### Remaining decisions and exit gates
+
+- Confirm the external service's product name, operator, data controller/processor responsibilities and customer-facing availability contract.
+- Select the single database product only after a migration/schema compatibility spike and concurrency/failure tests.
+- Define tenant partitioning, encryption, key custody, access control, RLS/least privilege, backup/restore, DR, data residency, retention/deletion, RPO/RTO, availability and operational ownership.
+- Define the versioned state API and DII–MAS enrollment state machine; prove atomic registration and crash recovery.
+- Define audit integrity and recovery without assuming a second state authority.
+- Adapt the standalone/first-party runner to execute against the real service and emit the shared 18-check evidence. The six-profile gate remains closed until all required cells pass.
+- Obtain independent security review and address findings before implementation approval or production use.
+- Obtain separate explicit approval before provisioning infrastructure, changing IAM/secrets, implementing runtime code, enabling routes or deploying.
 
