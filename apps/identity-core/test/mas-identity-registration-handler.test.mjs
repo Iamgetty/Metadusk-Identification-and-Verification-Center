@@ -12,7 +12,7 @@ function client() {
     "createPrivacyRequest", "getPrivacyRequest", "setPrivacyRequestState", "readAuditHistory"
   ]) value[name] = async input => {
     calls.push({ name, input });
-    return { outcome: "created", identityId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e77" };
+    return { outcome: "created", identityId: "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e77", subjectRef: "mdi_sub_1234567890" };
   };
   return { value, calls };
 }
@@ -39,7 +39,7 @@ test("MAS registration is processed only after a trusted verifier returns tenant
   const result = await handler({ raw: "signed-request" });
   assert.equal(result.status, "created");
   assert.equal(result.principalRef, "8a0d9b37-59d4-4c5b-90c1-6b9d7c9b3e77");
-  assert.equal(result.subjectRef, undefined);
+  assert.equal(result.subjectRef, "mdi_sub_1234567890");
   assert.equal(verified, true);
   assert.equal(calls[0].input.tenantId, "tenant-1");
   assert.equal(calls[0].input.clientId, "client-1");
