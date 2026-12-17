@@ -176,7 +176,7 @@ test("organization, proofing and privacy operations have strict request envelope
 test("organization, proofing and privacy tables have tenant RLS and scoped runtime grants", () => {
   const sql = MIGRATIONS[0].statements.join("\n");
   assert.match(sql, /FORCE ROW LEVEL SECURITY/);
-  assert.match(sql, /GRANT SELECT, INSERT, UPDATE \(relationship_state,role_refs,relationship_version,updated_at\) ON identity_state\.organization_relationship/);
+  assert.match(sql, /GRANT SELECT, INSERT, UPDATE \(relationship_state,relationship_version,updated_at\) ON identity_state\.organization_relationship/);
   assert.match(sql, /GRANT SELECT, INSERT ON identity_state\.proofing_decision_reference/);
   assert.match(sql, /GRANT SELECT, INSERT, UPDATE \(request_state,request_version,completed_at,completion_ref\) ON identity_state\.privacy_request/);
   assert.match(sql, /request_version bigint NOT NULL DEFAULT 1/);
