@@ -1,0 +1,65 @@
+# Metadusk DII Identity-State Authority
+
+A separately operated, tenant-scoped durable state service for **DII standalone + first-party identity authority only**.
+
+DII Identity Core remains database-free. It calls this service over a private API Gateway REST API authenticated with AWS IAM/SigV4. The state Lambda accesses Aurora only through the RDS Data API. DII receives no database URL, database password, Secrets Manager permission or database network path.
+
+## Selected AWS architecture
+
+- Region: `eu-north-1`.
+- Database: Aurora PostgreSQL-Compatible Edition 16.16, Serverless v2.
+- Existing VPC: `vpc-0f70c1ea3d369e288`.
+- Private DB subnets: `subnet-07c038b441fa7ae4b` (`eu-north-1a`) and `subnet-01156d5ea16f4b43c` (`eu-north-1b`).
+- Aurora storage is encrypted, private, deletion-protected, with 35-day automated backup retention.
+- RDS Data API provides HTTPS-based database access without Lambda-managed database sockets or connection pools.
+- Private API Gateway is reachable through the DII VPC's execute-api interface endpoint and requires the existing DII production runtime IAM role.
+- State API Lambda is outside the VPC and can invoke only the RDS Data API against this cluster using its dedicated least-privilege database secret.
+- A separate migration Lambda receives the RDS-managed master secret. The state API Lambda cannot read that secret.
+- Runtime DB grants are column/table scoped; tenant tables use FORCE ROW LEVEL SECURITY.
+
+## Local checks
+
+~~~sh
+npm install
+npm test
+npm run typecheck
+CDK_DEFAULT_ACCOUNT=661406600284 CDK_DEFAULT_REGION=eu-north-1 npm run cdk:synth
+~~~
+
+No command in this README deploys infrastructure. Review the synthesized template and `cdk diff` before any deployment.
+
+## API contract (initial implementation)
+
+One private IAM-authenticated POST route accepts a strict JSON operation envelope:
+
+- `healthCheck`
+- `registerIdentity`
+- `getIdentity`
+- `setIdentityStatus`
+- `readAuditHistory`
+
+The caller principal is derived from API Gateway's authenticated AWS IAM context. A caller-supplied tenant/client pair is accepted only when it matches an active server-provisioned binding for that IAM principal. Tenant context is set transaction-locally before any tenant-owned query.
+
+Registration atomically commits the tenant/client/request reference, keyed request digest, identity record, keyed identifier fingerprints and privacy-minimized audit event. The unique reservation key is `(tenant_id, client_id, registration_request_ref)`. Exact retries return the original result; changed-content reuse returns a conflict without revealing the prior subject reference.
+
+The DII/MAS canonicalization and MAC key-lifecycle contracts are not yet final. This service therefore requires the caller to provide a versioned 32-byte keyed request digest and keyed identifier fingerprints; it does not invent a second email normalizer or store unkeyed hashes of low-entropy PII. Do not enable production registration until those versioned contracts and key provisioning are accepted.
+
+## Ownership exclusions
+
+This service must never store passwords/password verifiers, passkeys, MFA factors or secrets, authentication challenges, sessions, refresh/access tokens, signing private keys, raw proofing documents, biometrics, or raw MTS/provider payloads.
+
+- MAS remains the authentication and credential authority.
+- MIS remains storage-only and is not a fallback or identity authority.
+- Delegated identity remains customer-authoritative.
+- Customer-owned DB mode remains customer-owned.
+- MIS + first-party remains unresolved and excluded.
+- MTS remains zero-database/transient.
+- TradeMate is not a DII launch dependency.
+
+## Provisioning and launch gates
+
+The CDK stack imports existing VPC/subnet/security-group resources and must not replace or mutate the DII host, existing SGs, existing VPC endpoints or TradeMate resources. The stack adds a dedicated execute-api VPC endpoint and an Aurora cluster; its exact synthesized diff must be reviewed.
+
+The stack is not yet approved for deployment. Before provisioning, complete a regional cost estimate and review Serverless v2 capacity, reader count, API endpoint cost, Secrets Manager, Lambda, backup/storage and data transfer. After deployment, provision tenant/client bindings through a separate privileged control-plane workflow; never let a DII request self-register its own tenant binding.
+
+Production qualification also requires real Aurora integration tests, tenant-isolation/concurrency/retry tests, backup/restore exercise, operational runbooks, independent security/privacy review, canonicalization/key-lifecycle approval, and DII/MAS v0.2 integration.
