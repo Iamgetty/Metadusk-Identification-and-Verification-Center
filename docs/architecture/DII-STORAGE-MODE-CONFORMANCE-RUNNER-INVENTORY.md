@@ -115,3 +115,63 @@ The runner exercises real external authority calls for portable credential issua
 The normalizer now receives the cell's storage mode and authority profile. It maps the portable runner's observations only to standalone/first-party capabilities. Delegated registration maps only to the delegated identity-provider runner. Portable evidence is not reused to make customer-owned or MIS cells pass.
 
 Still unmapped and therefore always incomplete: audit history/append-only verification, delegated proofing, sessions expiry outside standalone first-party, and first-party registration/proofing/lifecycle for customer-owned and MIS cells. The runner does not claim independent evidence authentication or production qualification.
+
+## Correction after source-to-runner wiring audit — 2026-12-17
+
+The earlier “Portable first-party runner extension” note describes intended coverage, but it overstates the executable integration on the audited `main` revision (`650fa670f26e2f065ceb63c6236a8bba7fd32e13`):
+
+- `run-portable-identity-authority-conformance.mjs` exists and executes a standalone first-party portable-credential workflow.
+- It is not registered in `storage-mode-process-runners.mjs`, `storage-mode-cell-runner.mjs`, or the shared evidence normalizer. The six-cell matrix CLI therefore does not execute or consume its report.
+- Its current checks do not establish MAS v0.1 `registrationRequestRef` exact-retry recovery, changed-content conflict, concurrent reservation, restart recovery or cross-instance atomicity.
+- The delegated `identity-registration-delegation` observation proves DII rejects shadow registration. It does not prove the customer-side registration API creates and reads back a synthetic identity. It must not be treated as full end-to-end registration parity.
+- The shared `identity.registration` check remains incomplete for first-party authority, and delegated coverage remains only a negative ownership-boundary check until the customer's registration path is exercised.
+
+See [DII–MAS registration authority readiness audit](DII-MAS-REGISTRATION-AUTHORITY-READINESS-AUDIT.md) for the six-profile disposition and closure sequence. No storage mode is qualified by this correction.
+
+## Architecture correction — portable authority and state-authority Worker remain excluded
+
+The later merged DII PR #272 (`8d884c74bbcbbaf47e313f6b7d72bade30a59d2a`) supersedes the older Metadusk-operated state-authority ADR (`7412fd3b6b4d02b5419f1fd3bf9d1b641977f82d`). The controlling decision prohibits a fourth mandatory state authority and specifically excludes DII-managed Durable Object/SQLite, KV, R2 and equivalent hidden persistence from standalone.
+
+Accordingly:
+- The portable identity-authority runner remains unregistered and must not be treated as standalone/first-party evidence.
+- The `metadusk-dii-state-authority` Worker source/configuration is a retained historical artifact, not an approved standalone runtime dependency.
+- No Worker, Durable Object namespace, AWS witness, or alternate state service may be wired into the six-cell runner under the superseded ADR.
+- The standalone first-party cell remains incomplete until the owner-approved separately operated Metadusk identity-state service is implemented and qualified. The 2026-12-17 owner decision is the scoped exception to the former no-fourth-authority boundary; the historical Worker/DO/AWS-witness proposal remains excluded.
+
+See [the registration authority readiness audit](DII-MAS-REGISTRATION-AUTHORITY-READINESS-AUDIT.md), section 8, for the source-history and decision-precedence record.
+
+## Owner-directed standalone first-party authority update — 2026-12-17
+
+The owner has approved in principle a separately operated Metadusk durable identity-state service for standalone + first-party identity. The DII process remains database-free; the new service is a remote, authenticated state API and does not add a customer storage choice.
+
+The standalone/first-party runner remains unmapped and unqualified until a real implementation exists. Its future evidence must exercise the actual service API and prove, at minimum:
+- tenant isolation enforced at both service/API and durable storage boundaries;
+- concurrent tenant-scoped registrationRequestRef reservation with exactly one winner;
+- exact same-content retry returns the same principal/subject references after process restart and across service instances;
+- changed-content reuse returns conflict without revealing an existing identity reference;
+- duplicate-identity protection without account enumeration;
+- atomic identity + registration-reference + identity-audit commit;
+- lifecycle, immediate revocation, recovery, privacy export/deletion and retention semantics;
+- backup/restore and disaster-recovery recovery of registration and lifecycle state;
+- authority outage fails closed with no memory, MIS, customer DB or alternate-store fallback.
+
+The test runner must identify the actual authority contract version, service build, selected test environment, synthetic tenant/run ID and evidence provenance. Configuration flags or declared provider guarantees are not evidence. The MAS credential repository and cross-service enrollment recovery are separate dependencies and must be tested independently; this service cannot make the DII and MAS stores one atomic transaction.
+
+The former no-fourth-authority mapping is amended only for this approved profile. No runtime, runner mapping or six-profile result is changed by this documentation update. The six-profile gate remains closed.
+
+
+
+## First-party state-service conformance criteria — 2026-12-17
+
+See [DII standalone first-party identity-state service conformance specification](DII-FIRST-PARTY-IDENTITY-STATE-SERVICE-CONFORMANCE-SPECIFICATION.md) for the proposed acceptance criteria that a future standalone/first-party runner must execute against the real state service and selected database.
+
+This is a specification only. No runner, adapter, process registry, shared-matrix mapping or executable test was added. The standalone/first-party cell remains unmapped and unqualified. In particular, the runner must prove tenant isolation, real database atomicity, concurrent exact retries, changed-content conflict, cross-instance/restart recovery, lifecycle/revocation, audit integrity, privacy workflows, outage fail-closed behavior and backup/restore. A green CI workflow, mock, memory adapter, or the presence of a test file cannot substitute for that evidence.
+
+The conformance specification does not change the six-profile gate and does not extend the owner-approved state-service scope to MIS + first-party. The proposed DII–MAS pending/active saga remains outside v0.1 and requires a separate versioned protocol decision.
+
+
+## 2026-12-17 owner selection and implementation amendment
+
+The project owner has selected Amazon Aurora PostgreSQL 16.16 Serverless v2 in AWS eu-north-1 for the separately operated identity-state service serving standalone + first-party DII only. DII Identity Core remains database-free and accesses the state service only through a private IAM-authenticated API Gateway + Lambda + RDS Data API boundary. See [the selected Aurora state-authority ADR](ADR-DII-AURORA-POSTGRESQL-IDENTITY-STATE-AUTHORITY.md).
+
+This product/region selection does not finalize DII/MAS v0.2 canonicalization, MAC key lifecycle, registration activation, enrollment-intent persistence or privacy/recovery contracts. It does not qualify production use or extend the service to MIS + first-party.
