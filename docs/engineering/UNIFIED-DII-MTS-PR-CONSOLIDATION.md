@@ -892,3 +892,14 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - DII provider/VPC qualification `50119162533`: success. DII signer Worker bundle validation `50119162607`: success. Identity staging smoke `50119162724`: synthetic provider smoke and database-free image jobs passed; first-party PostgreSQL account-security integration was still running. Production image publisher qualification `50119162637` was still running.
 - PR #277 and PR #11 remain open and unmerged; no independent review submissions or inline review threads have been recorded.
 - No production route imports the prototype. No deployment, key/certificate, secret, IAM, AWS/Cloudflare, database, MTS or TradeMate changes were made. No replay cache or new state authority was introduced.
+
+
+## 2026-12-17 — DII/MAS signature component-tampering follow-up
+
+- DII PR #277 added table-driven rejection tests for independent mutation of each signed request component: method, authority, path, content type and MAS–DII correlation identifier. The tests deliberately make the application request-target validator permissive so rejection demonstrates the signed-component integrity check rather than only target allow-list rejection.
+- Added malformed signature-byte and additional signature-label/envelope ambiguity rejection tests.
+- Test commit: `d4e47bf4cee98431eb94b0a88cf513f63a29ab9e`.
+- Immediately preceding DII exact-head qualification for ledger head `971a52e222579f8ecde960f8b26e6951d6fb6940): Verification Platform run `50119422795` passed all 11 jobs; production image qualification `50119422836` passed with publish skipped; signer Worker validation `50119422781`, provider/VPC qualification `50119422886`, and staging runtime qualification `50119422942` all passed. The new tampering tests were added after those runs and require fresh exact-head CI.
+- These tests remain within the isolated prototype. They do not provide independent cross-implementation interoperability evidence: MAS and DII still use the same RFC 9421 candidate library for parsing/canonicalization. WebCrypto provides the injected Ed25519 signer/verifier in fixtures, but does not independently validate the HTTP signature-base implementation.
+- PR #277 remains open and unmerged. No independent review submissions or inline review threads were present at the last review check.
+- No production route, API, deployment, key/certificate, secret, IAM, AWS/Cloudflare resource, DII database, MIS, replay store, MTS or TradeMate resource was changed. No fourth state authority was introduced.
