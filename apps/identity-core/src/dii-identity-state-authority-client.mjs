@@ -276,6 +276,8 @@ export function createDiiIdentityStateAuthorityClient({
     healthCheck: () => request({ operation: "healthCheck" }),
     registerIdentity: input => request({ ...input, operation: "registerIdentity" }),
     getIdentity: input => request({ ...input, operation: "getIdentity" }),
+    getIdentityByIdentifier: input => request({ ...input, operation: "getIdentityByIdentifier" }),
+    updateIdentityProfile: input => request({ ...input, operation: "updateIdentityProfile" }),
     setIdentityStatus: input => request({ ...input, operation: "setIdentityStatus" }),
     readAuditHistory: input => request({ ...input, operation: "readAuditHistory" })
   });
