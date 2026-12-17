@@ -9,18 +9,11 @@ const validRegistration = () => ({
   tenantId: "tenant-alpha",
   clientId: "dii-first-party",
   registrationRequestRef: "registration-0000001",
-  requestDigest: "a".repeat(64),
-  digestKeyVersion: "registration-mac-v1",
   profileSchemaVersion: "1",
   profileAttributes: {
     email: "person@example.test",
     displayName: "Example Person"
-  },
-  identifierFingerprints: [{
-    type: "email",
-    keyVersion: "identity-index-v1",
-    fingerprint: "b".repeat(64)
-  }]
+  }
 });
 
 test("state API exposes only the versioned operation allow-list", () => {
@@ -31,22 +24,19 @@ test("state API exposes only the versioned operation allow-list", () => {
   assert.throws(() => validateOperation({ operation: "registerIdentity", sql: "DROP TABLE identity" }), error => error.code === "REQUEST_FIELD_NOT_ALLOWED");
 });
 
-test("registration validates opaque tenant/client/reference and keyed digest", () => {
+test("registration accepts profile and scope only; digest and fingerprints are DII-owned", () => {
   const result = validateRegistration(validRegistration());
   assert.equal(result.tenantId, "tenant-alpha");
   assert.equal(result.clientId, "dii-first-party");
-  assert.equal(result.requestDigest, "a".repeat(64));
-  assert.equal(result.identifierFingerprints.length, 1);
   assert.equal(result.profileAttributes.email, "person@example.test");
+  assert.equal(result.profileAttributes.displayName, "Example Person");
 });
 
-test("registration rejects malformed digest and missing digest key version", () => {
-  const malformed = validRegistration();
-  malformed.requestDigest = "plain-email@example.test";
-  assert.throws(() => validateRegistration(malformed), error => error.code === "INVALID_REQUEST_BINDING");
-  const missingVersion = validRegistration();
-  delete missingVersion.digestKeyVersion;
-  assert.throws(() => validateRegistration(missingVersion), error => error.code === "INVALID_REQUEST_BINDING");
+test("registration rejects caller-supplied digest and fingerprint authority fields", () => {
+  const digest = { ...validRegistration(), requestDigest: "a".repeat(64), digestKeyVersion: "registration-v1" };
+  assert.throws(() => validateRegistration(digest), error => error.code === "REQUEST_FIELD_NOT_ALLOWED");
+  const fingerprints = { ...validRegistration(), identifierFingerprints: [{ type: "email", keyVersion: "id-v1", fingerprint: "b".repeat(64) }] };
+  assert.throws(() => validateRegistration(fingerprints), error => error.code === "REQUEST_FIELD_NOT_ALLOWED");
 });
 
 test("profile attributes are strictly allow-listed and never accept credential material", () => {
