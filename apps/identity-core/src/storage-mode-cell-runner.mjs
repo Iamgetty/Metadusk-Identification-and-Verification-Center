@@ -26,10 +26,9 @@ const isRecord = value => value !== null && typeof value === 'object' && !Array.
 // and is intentionally not represented as durable/portable provenance.
 const executedCellReports = new WeakSet();
 
-const INITIAL_LAUNCH_PROFILES = Object.freeze([
-  Object.freeze({ storageMode: 'standalone', identityAuthority: 'first-party' }),
-  Object.freeze({ storageMode: 'customer-owned', identityAuthority: 'delegated' }),
-]);
+const INITIAL_LAUNCH_PROFILES = Object.freeze(DII_STORAGE_MODES.flatMap(storageMode =>
+  DII_IDENTITY_AUTHORITIES.map(identityAuthority => Object.freeze({ storageMode, identityAuthority })),
+));
 const cellKey = run => run.storageMode + ':' + run.identityAuthority;
 
 /**
@@ -50,15 +49,11 @@ export async function runDiiStorageModeCell({
       !DII_IDENTITY_AUTHORITIES.includes(identityAuthority)) {
     throw new TypeError('A supported storage mode and identity authority are required.');
   }
-  const effectiveRunnerIds = requiredRunnerIds ?? [
-    ...DII_STORAGE_MODE_RUNNER_IDS,
-    ...(storageMode === 'standalone' && identityAuthority === 'first-party'
-      ? ['portable-identity'] : []),
-  ];
+  const effectiveRunnerIds = requiredRunnerIds ?? DII_STORAGE_MODE_RUNNER_IDS;
   if (!isRecord(runners) || !Array.isArray(effectiveRunnerIds) ||
       effectiveRunnerIds.length === 0 ||
       new Set(effectiveRunnerIds).size !== effectiveRunnerIds.length ||
-      effectiveRunnerIds.some(id => ![...DII_STORAGE_MODE_RUNNER_IDS, 'portable-identity'].includes(id))) {
+      effectiveRunnerIds.some(id => !DII_STORAGE_MODE_RUNNER_IDS.includes(id))) {
     throw new TypeError('A valid runner registry and unique required runner IDs are required.');
   }
 
@@ -126,8 +121,8 @@ export async function runDiiStorageModeCell({
 }
 
 /**
- * Evaluates the six-mode parity matrix. This is the later all-storage-modes
- * gate; it is deliberately separate from initial launch profile readiness.
+ * Evaluates the six storage-mode/identity-authority combinations. This reports
+ * synthetic parity coverage only; it never qualifies production.
  */
 export function evaluateDiiStorageModeCellRuns(cellRuns) {
   if (!Array.isArray(cellRuns)) {
@@ -172,10 +167,10 @@ export function evaluateDiiStorageModeCellRuns(cellRuns) {
 }
 
 /**
- * Evaluates only the two owner-approved initial launch profiles:
- * standalone + first-party, and customer-owned + delegated.
+ * Evaluates all six owner-approved launch profiles. Storage choice is
+ * independent of identity authority: standalone, customer-owned and MIS are
+ * each evaluated with first-party and delegated authority.
  *
- * MIS and the other unselected combinations remain outside this initial gate.
  * The result is synthetic coverage evidence only; it never qualifies production.
  */
 export function evaluateDiiInitialLaunchProfileRuns(cellRuns) {
@@ -232,9 +227,8 @@ export function evaluateDiiInitialLaunchProfileRuns(cellRuns) {
     });
   });
 
-  const exactProfileSet = cellRuns.length === INITIAL_LAUNCH_PROFILES.length &&
-    byKey.size === INITIAL_LAUNCH_PROFILES.length;
-  if (!exactProfileSet) errors.push('exactly-two-initial-launch-profiles-required');
+  const exactProfileSet = cellRuns.length === 6 && byKey.size === 6;
+  if (!exactProfileSet) errors.push('exactly-six-initial-launch-profiles-required');
   const initialLaunchProfilesPassed = errors.length === 0 &&
     profiles.every(profile => profile.status === 'coverage-complete-unverified');
 
@@ -246,7 +240,7 @@ export function evaluateDiiInitialLaunchProfileRuns(cellRuns) {
     errors: Object.freeze(errors),
     evidenceAuthenticated: false,
     productionQualified: false,
-    // Full six-combination parity remains a separate, later qualification.
+    // Passing synthetic coverage is not production qualification.
     allModesParityQualified: false,
   });
 }

@@ -1,76 +1,81 @@
 # DII customer deployment and storage modes
 
-**Owner-approved architecture decision — 2026-12-14**
+**Owner-approved architecture decision — 2026-12-14; owner clarification — 2026-12-16**
 
-DII is a complete identity infrastructure product and is deliberately **zero-database itself**. DII does not own, operate, bundle, or require its own database as a product dependency. Database and storage are customer-selected integrations, not a database belonging to DII.
+DII is a complete identity infrastructure product and remains zero-database itself. Storage is a customer-selected integration, not a DII-owned database. Storage selection is independent of identity-authority selection.
 
-## The three customer choices
+## The three customer storage choices
 
-### 1. DII standalone — no database
+### 1. DII standalone — no database and no MIS
 
-A customer may use DII without connecting any database: no customer-owned DB and no MIS. DII remains a fully usable identity infrastructure product in this mode. This is a first-class supported customer choice, not a trial, temporary fallback, or incomplete setup.
+A customer may use DII without connecting a customer-owned database or MIS. This is a first-class launch choice, not a trial or a temporary fallback. DII must not add a hidden DII-managed database, Durable Object/SQLite store, KV, R2/object store, cache, process-local durable substitute, or another mandatory external state authority.
 
-DII must not quietly introduce an internal database or make this mode depend on one.
+Standalone must deliver the agreed identity capabilities and assurance semantics. It remains unqualified until a design and implementation prove those semantics without violating the no-storage boundary. Do not use the superseded portable-credential/external-state-authority proposal as a workaround.
 
 ### 2. DII + customer-owned database
 
-A customer may connect a database that the customer owns and controls. DII integrates with that database through supported adapters and versioned contracts. The customer retains responsibility for the database, its credentials, access policies, schema/migrations, backups, retention and availability, subject to the agreed integration contract.
+A customer may connect a database that the customer owns and controls. DII integrates through supported adapters and versioned contracts. The customer retains responsibility for database credentials, access policies, schema/migrations, backups, retention and availability, subject to the agreed integration contract.
 
-### 3. DII + Metadusk storage facility (MIS)
+TradeMate has selected this choice for its integration. Its provider integration and qualification have been confirmed by the owner; do not reopen that work absent concrete regression evidence.
 
-A customer may choose DII together with Metadusk's MIS storage facility. This is the Metadusk-managed storage option. **MIS integration is under development and is not currently an available production customer option.** Do not present it as implemented, qualified, or required for DII operation.
+### 3. DII + Metadusk Identity Storage (MIS)
+
+A customer may select MIS as the Metadusk-managed storage option. MIS remains a separate MCS-operated storage product, not a database owned or operated by DII.
+
+**MIS is a required selectable and qualified option in the DII launch release.** It is not a universal runtime dependency: customers using standalone or their own database must not be forced to use MIS. MIS is currently in development and must not be presented as production-ready until its real service, complete DII storage adapter, machine identity, tenant isolation, security, recovery and live conformance are qualified.
+
+## Identity authority is independent of storage
+
+Each storage choice must work with both supported identity-authority choices:
+
+- **First-party authority:** the Metadusk identity authority controls its own identity namespace and lifecycle.
+- **Delegated authority:** the customer retains authority over its identities and credentials; DII must not create shadow accounts or assume ownership of customer credentials.
+
+This creates six required launch profiles:
+
+1. standalone + first-party;
+2. standalone + delegated;
+3. customer-owned database + first-party;
+4. customer-owned database + delegated;
+5. MIS + first-party;
+6. MIS + delegated.
+
+All six profiles must execute the same 18-check identity conformance suite. A passing synthetic matrix is not production qualification. Every profile requires real integration evidence, authenticated test provenance, security/privacy review and operational acceptance.
 
 ## Zero-database DII boundary
 
-- DII itself remains database-free in all three modes.
+- DII itself remains database-free in all three storage modes.
 - DII does not provision or operate a default DII-owned database for customer identity data.
-- In Choice 1, no customer database or MIS is connected.
-- In Choice 2, the connected database belongs to the customer.
-- In Choice 3, storage is provided by MIS, a separate Metadusk facility integrated with DII; MIS is not a database owned by DII.
-- Database adapters and storage integrations must not turn DII into the owner/operator of the connected storage facility.
-- Product documentation and deployment configuration must state clearly which customer-selected mode is active.
+- Standalone uses neither a customer database nor MIS and must not rely on a fourth mandatory state authority.
+- Customer-owned mode connects only to the customer's selected store.
+- MIS mode uses the separately operated MIS API and its published versioned contract.
+- No mode may silently change storage providers or fall back to memory or another database.
+- Every deployment and customer runbook must identify the selected storage mode and identity authority.
 
-## DII identity-provider and IAM capabilities
+## Identity and authentication service boundary
 
-DII is an identity-provider and IAM platform in its own right. Its first-party mode provides DII-native identity authority, registration and lifecycle, authentication, MFA/recovery, sessions/revocation, authorization, OAuth 2.0 and OpenID Connect provider capabilities, token issuance/validation, JWKS, application/client management, SSO and federation.
+DII owns identity authority, identity records and lifecycle, identity policy and authorization. The Metadusk Authentication System (MAS) owns authentication mechanisms, authenticators, authentication sessions and token services. DII and MIS integrations must use the approved versioned MAS/DII machine-identity contract; do not invent a token issuer, issuer URL, audience or shared static credential. The implementation and deployment must preserve this ownership boundary.
 
-Google, Microsoft Entra ID, Okta, Auth0 and other external identity systems are optional federation connectors. They are not required to run DII, are not a prerequisite for first-party identity, and are configured only when a customer explicitly wants an external identity source or federation relationship.
+## Capability parity and fail-closed behavior
 
-In delegated mode, the customer retains authority over its identities. That authority can be the customer's own application/database integration or an identity system the customer already operates. The customer is not forced to adopt a third-party IdP. DII must preserve the delegated boundary and must not create shadow accounts or assume ownership of customer credentials.
+All three storage choices must provide the same agreed identification capabilities and assurance quality. Storage selection may change state custody, persistence, retention, backup and recovery responsibilities; it must not silently reduce registration/proofing, authentication, MFA/recovery, identity lifecycle, session validation/revocation, applicable OAuth/OIDC, audit/history, tenant isolation, abuse controls, privacy export/deletion or signing.
 
-The currently incomplete standalone runtime's disabled OAuth/OIDC issuance is an implementation gap against the approved product capability contract, not a product limitation or an acceptable final launch state. The runtime must be completed and conformance-tested before that mode is represented as production-ready.
+Where a mode cannot currently provide a required guarantee, it must fail closed and remain unqualified. Do not mark a capability passed based on a provider declaration, a synthetic response, a process-local cache, a Durable Object, or a test-only mock. The conformance suite and live provider tests must prove actual behavior.
 
-## Identification capability parity
+The no-database standalone design is not yet proven. In particular, atomic single-use challenges and OAuth state, immediate revocation across instances, recovery/key rotation, durable audit history, and privacy export/deletion ordinarily require state. The engineering task is to define and prove complete semantics without violating the standalone boundary. If that cannot be achieved, surface the contradiction for an owner decision; do not add a fourth authority or silently weaken the product contract.
 
-All three customer choices must provide the same identification and verification capabilities and assurance quality. Storage selection may change state custody, persistence, retention, backup and recovery responsibilities; it must not reduce registration/proofing, authentication, MFA/recovery, identity lifecycle, sessions/revocation, applicable OAuth/OIDC, audit/history, tenant isolation, abuse controls or signing capabilities.
+## MIS integration status
 
-Choice 1's complete no-database design and the shared conformance suite are specified in [DII storage-mode parity and state contract](DII-STORAGE-MODE-PARITY-AND-STATE-CONTRACT.md). The current database-free runtime tests and first-party ephemeral preview do not yet prove full parity. Do not call any mode production-qualified until the same synthetic conformance suite passes against it.
-
-## Customer selection is independent
-
-These are customer-selectable deployment/storage choices. They are not DII identity-authority pillars, and they must not be conflated with delegated identity or first-party identity. DII provides identity infrastructure; customers decide whether to connect no database, their own database, or (when available) Metadusk MIS.
-
-## TradeMate — first customer integration
-
-TradeMate has selected **Choice 2: DII + TradeMate-owned PostgreSQL database**.
-
-- DII integrates with TradeMate's existing PostgreSQL through the supported customer DB adapter and versioned schema contract.
-- TradeMate retains ownership and control of its database and its customer identity/account lifecycle.
-- DII must not create shadow Metadusk accounts or take over TradeMate's password, MFA, recovery or deletion authority.
-- TradeMate does not use Choice 1 for this integration.
-- TradeMate does not use Choice 3; MIS is still under development and is not available for this production integration.
+The DII-side metadata adapter is being aligned with the MIS v1 route. That adapter alone is not the complete MIS storage mode. MIS still needs concrete operation handlers, approved machine-identity issuer/JWKS configuration, tenant-scoped persistence, credential-secret separation, audit/lifecycle/retention/export/deletion contracts, backup/restore, live conformance and operational qualification.
 
 ## Non-negotiable implementation rules
 
-- DII must remain zero-database itself.
-- DII must not require MIS in order to run.
-- DII must not require every customer to bring a database.
-- No-database mode must not use process-local memory or an unapproved hidden store as a substitute for durable state.
-- All three choices must pass the same identification capability and assurance conformance suite.
-- Customer-owned database integration is optional, not universal.
-- MIS is an optional future storage choice, not a current launch dependency for Choices 1 or 2.
-- Do not silently change a customer's selected mode or switch storage providers.
-- Document each customer's selected mode in its deployment configuration and customer runbook.
-- Keep identity authority, customer deployment mode and storage ownership as distinct concepts.
-
-This decision supersedes any earlier repository wording that describes the three choices as DII architecture pillars, makes a customer database universally mandatory, makes MIS a prerequisite for DII, or assumes DII itself owns or requires a database.
+- Exactly three customer storage choices: standalone, customer-owned database, and MIS.
+- Storage choice and identity authority are independent.
+- All six combinations are launch profiles and must pass the same conformance requirements.
+- No fourth mandatory external state authority.
+- No DII-owned durable identity store or hidden persistence substitute.
+- MIS is optional per customer but required as a supported, qualified choice in the DII launch release.
+- Customer-owned provider qualification remains closed unless concrete regression evidence appears.
+- No silent provider fallback or customer data migration between storage choices.
+- No production-ready or commercial-availability claim without exact-head, live integration and operational evidence.

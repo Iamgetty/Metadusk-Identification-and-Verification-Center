@@ -101,30 +101,26 @@ test('normalizes the standardized OIDC runner envelope without tenant data', () 
 });
 
 
-test('maps standalone first-party registration, proofing, lifecycle, expiry and privacy only to executed portable authority checks', () => {
+test('standalone first-party rejects the superseded external authority runner', () => {
   const result = normalizeDiiRunnerEvidence([{
     runnerId: 'portable-identity',
     report: {
       runId: randomUUID(),
       passed: true,
-      checks: [
-        'portable-credential-issued',
-        'portable-proofing-result-bound',
-        'portable-credential-revocation-and-session-invalidation',
-        'portable-credential-recovery-and-key-rotation',
-        'portable-oidc-session-expiry',
-        'portable-privacy-export',
-        'portable-privacy-deletion',
-      ].map(id => ({ id, passed: true })),
+      checks: [{ id: 'portable-credential-issued', passed: true }],
     },
   }], { storageMode: 'standalone', identityAuthority: 'first-party' });
+
+  assert.ok(result.errors.includes('invalid-runner-report'));
   for (const id of [
     'identity.registration', 'identity.proofing', 'identity.lifecycle',
-    'sessions.expiry', 'privacy.export', 'privacy.deletion',
+    'sessions.expiry', 'audit.history', 'privacy.export', 'privacy.deletion',
   ]) {
-    assert.equal(result.checks.find(check => check.id === id).passed, true, id);
+    const check = result.checks.find(item => item.id === id);
+    assert.equal(check.status, 'no-runner-mapping', id);
+    assert.equal(check.passed, false, id);
   }
-  assert.equal(result.checks.find(check => check.id === 'audit.history').passed, false);
+  assert.equal(result.productionQualified, false);
 });
 
 test('delegated registration maps only to the delegated provider runner; proofing and lifecycle remain incomplete', () => {
@@ -134,49 +130,5 @@ test('delegated registration maps only to the delegated provider runner; proofin
   assert.equal(result.checks.find(check => check.id === 'identity.registration').passed, true);
   for (const id of ['identity.proofing', 'identity.lifecycle']) {
     assert.equal(result.checks.find(check => check.id === id).passed, false);
-  }
-});
-
-test('maps portable audit history only when receipt, readback, signature, inclusion and append-only checks pass', () => {
-  const ids = [
-    'portable-audit-receipt',
-    'portable-audit-history-readback',
-    'portable-audit-history-signature-verification',
-    'portable-audit-history-merkle-inclusion',
-    'portable-audit-history-append-only-integrity',
-  ];
-  const passing = normalizeDiiRunnerEvidence([{
-    runnerId: 'portable-identity',
-    report: { runId: randomUUID(), passed: true, checks: ids.map(id => ({ id, passed: true })) },
-  }], { storageMode: 'standalone', identityAuthority: 'first-party' });
-  assert.equal(passing.checks.find(check => check.id === 'audit.history').status, 'observed-pass-unverified');
-  assert.equal(passing.checks.find(check => check.id === 'audit.history').passed, true);
-  assert.deepEqual(passing.errors, []);
-
-  const witnessPending = normalizeDiiRunnerEvidence([{
-    runnerId: 'portable-identity',
-    report: {
-      runId: randomUUID(),
-      passed: false,
-      checks: ids.map(id => ({ id, passed: id !== 'portable-audit-history-append-only-integrity' })),
-    },
-  }], { storageMode: 'standalone', identityAuthority: 'first-party' });
-  const audit = witnessPending.checks.find(check => check.id === 'audit.history');
-  assert.equal(audit.status, 'failed');
-  assert.equal(audit.passed, false);
-  assert.deepEqual(witnessPending.errors, []);
-});
-
-test('portable first-party evidence does not qualify customer-owned or MIS cells', () => {
-  const entry = {
-    runnerId: 'portable-identity',
-    report: {
-      runId: randomUUID(), passed: true,
-      checks: ['portable-credential-issued'].map(id => ({ id, passed: true })),
-    },
-  };
-  for (const storageMode of ['customer-owned', 'metadusk-mis']) {
-    const result = normalizeDiiRunnerEvidence([entry], { storageMode, identityAuthority: 'first-party' });
-    assert.equal(result.checks.find(check => check.id === 'identity.registration').passed, false);
   }
 });

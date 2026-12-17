@@ -1,4 +1,4 @@
-# DII first-party authority service; requires its own customer-owned PostgreSQL and approved secrets.
+# DII first-party authority service; customer PostgreSQL is an external customer-supplied storage plug-in. DII does not provision or own it.
 services:
   identity-first-party:
     image: ${DII_IMAGE:?Set DII_IMAGE to an immutable production image digest}
@@ -34,7 +34,7 @@ services:
     ports:
       - "${DII_BIND_ADDRESS:-10.82.7.98}:8789:8788"
     volumes:
-      - /etc/metadusk-dii/certs/rds-global-bundle.pem:/run/secrets/customer-postgres-ca.pem:ro
+      - /etc/metadusk-dii/certs/customer-postgres-ca.pem:/run/secrets/customer-postgres-ca.pem:ro
       - /etc/metadusk-dii/secrets/dii-mfa-encryption-key:/run/secrets/dii-mfa-encryption-key:ro
     networks:
       - dii

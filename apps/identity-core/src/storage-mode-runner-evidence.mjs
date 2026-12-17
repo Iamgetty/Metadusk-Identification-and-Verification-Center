@@ -69,18 +69,6 @@ const RUNNER_CHECKS = Object.freeze({
     'authorization-code', 'pkce-s256', 'state-single-use', 'nonce',
     'id-token-signature', 'userinfo-subject', 'durable-session', 'session-revocation',
   ]),
-  'portable-identity': Object.freeze([
-    'portable-credential-issued', 'portable-proofing-result-bound',
-    'portable-holder-proof-presentation',
-    'portable-credential-revocation-and-session-invalidation',
-    'portable-credential-recovery-and-key-rotation',
-    'portable-privacy-export', 'portable-privacy-deletion',
-    'portable-oidc-session-expiry', 'portable-audit-receipt',
-    'portable-audit-history-readback',
-    'portable-audit-history-signature-verification',
-    'portable-audit-history-merkle-inclusion',
-    'portable-audit-history-append-only-integrity',
-  ]),
   'webauthn': Object.freeze([
     'synthetic-webauthn-fixtures', 'provider-contract', 'registration-challenge-expiry',
     'registration-options', 'registration-tenant-subject-binding',
@@ -152,28 +140,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
  * No storage mode or authority is inferred here.
  */
 function sharedSourcesFor(checkId, context = {}) {
-  const { storageMode, identityAuthority } = context;
-  if (storageMode === 'standalone' && identityAuthority === 'first-party') {
-    const firstPartySources = {
-      'identity.registration': [['portable-identity', ['portable-credential-issued']]],
-      'identity.proofing': [['portable-identity', ['portable-proofing-result-bound']]],
-      'identity.lifecycle': [['portable-identity', [
-        'portable-credential-revocation-and-session-invalidation',
-        'portable-credential-recovery-and-key-rotation',
-      ]]],
-      'audit.history': [['portable-identity', [
-        'portable-audit-receipt',
-        'portable-audit-history-readback',
-        'portable-audit-history-signature-verification',
-        'portable-audit-history-merkle-inclusion',
-        'portable-audit-history-append-only-integrity',
-      ]]],
-      'sessions.expiry': [['portable-identity', ['portable-oidc-session-expiry']]],
-      'privacy.export': [['portable-identity', ['portable-privacy-export']]],
-      'privacy.deletion': [['portable-identity', ['portable-privacy-deletion']]],
-    };
-    if (firstPartySources[checkId]) return firstPartySources[checkId];
-  }
+  const { identityAuthority } = context;
   if (identityAuthority === 'delegated' && checkId === 'identity.registration') {
     return [['identity-provider', ['identity-registration-delegation']]];
   }

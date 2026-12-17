@@ -2,7 +2,9 @@
 
 **Status:** Qualification tooling implemented; live customer/provider evidence is pending. This procedure is read-only with respect to customer schema and AWS key lifecycle. It does not publish an image, change Cloudflare, change IAM, deploy a Worker, or approve production release.
 
-## 1. Customer PostgreSQL CA, hostname and schema
+## 1. Optional customer-database storage plug-in
+
+This section applies only when a customer selects the customer-owned database storage mode for a first-party DII deployment. It is not a prerequisite for DII as a product, and it does not authorize Metadusk or DII to create, provision, host, or own a database. The customer supplies an existing database endpoint and controls its lifecycle. If this storage mode is not selected, do not run these PostgreSQL checks; qualify the customer's selected storage provider instead.
 
 Provide the customer-owned database endpoint using the restricted DII runtime role. Mount the issuing CA chain at an absolute, non-writable path and set:
 
@@ -10,7 +12,7 @@ Provide the customer-owned database endpoint using the restricted DII runtime ro
 - `IDENTITY_POSTGRES_SSL_CA_FILE`: mounted, non-writable customer-approved CA PEM path (mandatory in first-party production).
 - `IDENTITY_POSTGRES_SSL_SERVERNAME`: exact DNS SAN hostname expected in the server certificate (mandatory; do not rely on an implicit hostname).
 
-The live qualification command establishes a TLS-verified PostgreSQL connection, checks PostgreSQL 14+, confirms the connected database/runtime role, calls the least-privilege role verifier, checks the complete ordered migration ledger and SHA-256 checksums without applying SQL, and checks RLS coverage for tenant-scoped tables. A successful TLS connection verifies the chain and hostname; it does not establish the customer's broader network or backup posture.
+The live qualification command for this selected plug-in establishes a TLS-verified PostgreSQL connection, checks PostgreSQL 14+, confirms the connected database/runtime role, calls the least-privilege role verifier, checks the complete ordered migration ledger and SHA-256 checksums without applying SQL, and checks RLS coverage for tenant-scoped tables. These checks qualify the customer's database integration; they do not provision a database for DII. A successful TLS connection verifies the chain and hostname; it does not establish the customer's broader network or backup posture.
 
 Before running, customer DBA must confirm the migration bundle has already been applied through customer change control using a separate migration role. The DII runtime does not apply migrations. No credentials or CA material should be committed.
 
@@ -47,7 +49,7 @@ npm run qualify:first-party-production
 
 The command prints only check IDs, pass/fail and safe descriptions. Provider errors and secrets are suppressed. A failed check exits non-zero. Preserve the JSON output as a restricted evidence artifact and record the exact commit, runtime version, host identity, timestamp and change ticket alongside it.
 
-Expected checks:
+Expected checks when the customer-database plug-in is selected:
 - `customer-postgres-connectivity`
 - `customer-postgres-runtime-role`
 - `customer-postgres-schema-checksums`
