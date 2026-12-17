@@ -116,6 +116,7 @@ test("migration handler isolates the runtime role from schema ownership and RLS 
   const migration = await readFile(new URL("../src/migrate.mjs", import.meta.url), "utf8");
   assert.match(migration, /NOBYPASSRLS/);
   assert.match(migration, /REVOKE CONNECT, TEMP ON DATABASE/);
+  assert.match(migration, /REVOKE ALL ON SCHEMA public FROM PUBLIC/);
   assert.match(migration, /GRANT CONNECT ON DATABASE/);
   assert.doesNotMatch(migration, /SET ROLE dii_state_runtime|GRANT .*dii_state_owner/);
 });
