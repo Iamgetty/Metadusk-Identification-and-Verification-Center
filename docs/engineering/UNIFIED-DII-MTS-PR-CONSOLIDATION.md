@@ -842,3 +842,24 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
   - DII signer Worker configuration validation `50135141959` — success; bundle validation only, no deployment.
 - The ledger update following these runs is documentation-only and does not change the code/test patch. No new CI result is inferred for that ledger-only commit.
 - PR #279 remains draft/open/unmerged and has no independent review submissions or inline review threads at this check. CI is not independent security review or production qualification. The six-profile matrix remains unqualified and `productionQualified: false`.
+
+
+
+## 2026-12-17 — owner-authorized Aurora state authority implementation
+
+- Owner explicitly authorized Amazon Aurora PostgreSQL in AWS `eu-north-1` for standalone + first-party DII. The selected engine is Aurora PostgreSQL 16.16 Serverless v2. AWS inventory confirmed `db.serverless` 16.16 orderability in eu-north-1; AWS documentation confirms RDS Data API supports Aurora PostgreSQL 16.1+ in Europe (Stockholm), and the HTTP endpoint applies to Serverless v2/provisioned clusters.
+- Existing network facts revalidated: DII VPC `vpc-0f70c1ea3d369e288`; private subnets `subnet-07c038b441fa7ae4b` (eu-north-1a) and `subnet-01156d5ea16f4b43c` (eu-north-1b); existing endpoint SG `sg-0a41562aa777c85b6` accepts HTTPS from DII egress SG `sg-0907fa2bd5ea355f2`. No Aurora cluster existed at check time.
+- Created implementation branch `feat/dii-aurora-identity-state-authority` from main commit `48c49dcc202fd8dd1ef1006f6181eec34bae747a`.
+- Added selected architecture ADR `docs/architecture/ADR-DII-AURORA-POSTGRESQL-IDENTITY-STATE-AUTHORITY.md` and owner amendments to the five canonical DII/MTS documents. Reconciled and carried forward the prior state-service logical schema, reference architecture, conformance and DII/MAS registration decision records.
+- Added initial state authority service under `services/identity-state-authority`:
+  - Aurora PostgreSQL schema for tenant registry/bindings, identities, registration idempotency, keyed identifier fingerprints, append-only identity audit, tenant control-plane audit, organization relationships, proofing-decision references and privacy requests.
+  - FORCE RLS on tenant-owned tables; separate principal-bound RLS on tenant/client bindings; explicit runtime grants with no DDL, owner, role-management, update/delete audit privileges.
+  - Lambda state API with AWS IAM principal normalization, tenant/client binding checks, versioned operation-set authorization, transaction-local tenant context, atomic registration/idempotency/audit, identity lookup/status changes and bounded audit reads.
+  - Separate migration Lambda with RDS-managed master secret; separate runtime DB secret; state Lambda cannot read master secret. The state Lambda accesses Aurora through RDS Data API and has no VPC attachment or direct DB socket.
+  - CDK stack for private Aurora PostgreSQL 16.16 Serverless v2 across existing private subnets, private API Gateway, execute-api VPC endpoint, IAM resource policy and scoped DII runtime role invocation.
+  - Privileged tenant-binding provisioner; runtime DII API cannot self-provision tenant/client bindings.
+  - Unit tests and a dedicated GitHub Actions workflow for tests, TypeScript checks and CDK synthesis.
+- Important contract boundary: state API requires a caller-supplied versioned keyed request digest and keyed identifier fingerprints. Canonicalization/MAC key lifecycle and MAS v0.2 enrollment recovery remain unresolved; do not enable production registration until those are approved and integrated.
+- Current implementation is a first vertical slice, not a complete DII launch. DII Identity Core has not yet been switched from legacy first-party PostgreSQL/password/MFA/session flows to the state API + MAS. The state API's organization/proofing/privacy tables exist but corresponding service operations and conformance are not yet implemented. No live Aurora cluster, API Gateway, VPC endpoint, Lambda, IAM policy, secret or Cloudflare/AWS runtime resource has been provisioned by this branch.
+- Before deployment: exact-head CI, CDK synth/diff review, regional cost approval, independent security/privacy review, Aurora integration/concurrency/RLS tests, tenant-binding bootstrap, DII state client and registrar integration, MAS v0.2 durable enrollment integration, backup/restore, operational acceptance and controlled launch.
+- No MTS, MIS, TradeMate or existing DII host/security group was changed. No production resource or customer data was changed.
