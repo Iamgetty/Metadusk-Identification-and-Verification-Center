@@ -27,7 +27,7 @@ test("state API exposes only the versioned operation allow-list", () => {
     assert.equal(validateOperation({ operation }), operation);
   }
   assert.throws(() => validateOperation({ operation: "executeSql" }), error => error.statusCode === 404);
-  assert.throws(() => validateOperation({ operation: "registerIdentity", sql: "DROP TABLE identity" }), error => error.statusCode === undefined);
+  assert.throws(() => validateOperation({ operation: "registerIdentity", sql: "DROP TABLE identity" }), error => error.code === "REQUEST_FIELD_NOT_ALLOWED");
 });
 
 test("registration validates opaque tenant/client/reference and keyed digest", () => {
