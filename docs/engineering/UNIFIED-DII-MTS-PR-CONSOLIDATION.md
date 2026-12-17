@@ -1034,3 +1034,17 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - v0.2 must align tenant + client + registration reference throughout MAS intent, credential uniqueness, DII idempotency and recovery. Current MAS source and repository port do not yet support that full scope.
 - Shared canonicalization remains unresolved: UTF-8, Unicode normalization, email case/trim rules, display-name whitespace, field ordering/inclusion, null/omitted semantics and scope encoding need one normative specification and cross-repository golden vectors. Existing MAS normalization is implementation evidence, not a standard.
 - No v0.1 schema, runtime, repository port, endpoint, migration, persistence adapter or test was changed. No v0.2 contract is approved or implemented.
+
+
+### 2026-12-17 — DII/MAS v0.2 canonicalization design work
+
+- Re-read the five canonical DII/MTS architecture and roadmap documents in the required order before continuing.
+- Rechecked exact heads, PR metadata, reviews, inline threads, pull-request and push workflows, and combined statuses for DII #277/#278 and MAS #11/#12/#13.
+- DII #278 latest head at recheck: 4d68ec3763ddbc99825c5a73607426c3a74bf195; PR is open, draft, and currently reported mergeable. Exact-head pull-request workflows completed successfully (five workflows). The only recorded review is owner approval on an earlier head; no independent review or inline threads. Keep draft/unmerged.
+- DII #277 latest head: 06e878be381dcfc3363ca705b6624b93c8f5e0a3; five exact-head pull-request workflows completed successfully. Only owner approval is recorded; no independent review or inline threads. Prototype remains non-production.
+- MAS #11 latest head: 388398a8d13f97ace60a4b2cca0e037a51a3f81d; exact-head pull-request and push MAS core verification passed. No review or inline threads. Prototype remains non-production.
+- MAS #12 latest head: 3fb70724b6bc87ebeb88ebc690c223f0b1f1752d; exact-head pull-request and push MAS core verification passed. No review or inline threads.
+- MAS #13 latest head: 85e19a1b557856eb5b27ed8f5dfe2e81169135f2; exact-head pull-request and push MAS core verification passed. No review or inline threads.
+- Added a candidate shared canonicalization note in the DII design branch and cross-referenced it from DII registration applicability and MAS enrollment-intent design. It proposes deterministic field-ID/length-prefixed UTF-8 framing, but deliberately leaves email/display-name normalization, identifier syntax, MAC algorithm and key lifecycle unresolved. A shared golden-vector matrix is specified; no vectors are declared normative yet.
+- No runtime code, tests, API contract, endpoints, schemas, migrations, persistence adapters, database product, key-management system, IAM, secrets, cloud resources, MTS, TradeMate or deployments changed.
+- No PR merged. Standing merge approval does not waive independent security review, exact-head required checks, branch protection or architecture gates.
