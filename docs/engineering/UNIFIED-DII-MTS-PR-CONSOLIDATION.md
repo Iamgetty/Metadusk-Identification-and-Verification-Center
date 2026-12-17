@@ -913,3 +913,12 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - Test commit: `f2857245d6934bb98705084dbd96a8138bf675c6`. Current PR #277 head at ledger update: `f2857245d6934bb98705084dbd96a8138bf675c6`.
 - Exact-head CI is pending and must be checked before claiming this test passes.
 - No production route, runtime import, endpoint, deployment, key/certificate, secret, IAM, AWS/Cloudflare resource, DII database, MIS, replay store, MTS or TradeMate resource was changed. No fourth state authority was introduced.
+
+
+## 2026-12-17 — Independent signature test diagnostic follow-up
+
+- The first exact-head run for the new Node-native Ed25519 test exposed a failure in the new independent DII profile fixture. The Verification Platform run reported 819 passed, 1 failed, 8 skipped in Identity Core tests; the failed case is the new independent-signature test. This is a test failure, not a production or infrastructure failure.
+- The provider/VPC qualification workflow also failed because its qualification job executes the same Identity Core test suite; its log contains the same single test failure. Do not classify this as a Cloudflare/VPC fault.
+- Diagnostic commit: `888adc6b30765dd83dd2bf732026fe3c8a2475a3`; it logs the candidate parser's actual signature base so the independent fixture can be corrected. The diagnostic is temporary and must be removed before the PR is considered ready.
+- Other workflows on the same DII head were still in progress at the time of this note. The preceding code/test commit `f2857245d6934bb98705084dbd96a8138bf675c6` added the native Node crypto fixture; the latest branch head is re-fetched from GitHub rather than inferred from local state.
+- No production route, runtime import, endpoint, deployment, key/certificate, secret, IAM, AWS/Cloudflare resource, DII database, MIS, replay store, MTS or TradeMate resource was changed.
