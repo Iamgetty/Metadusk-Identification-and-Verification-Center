@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { KMSClient } from "@aws-sdk/client-kms";
 import { createKmsMacProvider, parseKmsMacKeyring } from "./kms-mac.mjs";
-import { deriveRegistrationAuthorityValues, deriveEmailFingerprintsV02, normalizeProfileForAuthorityV02 } from "./registration-authority-v02.mjs";
+import { deriveRegistrationAuthorityValues, deriveRegistrationRequestMacV02, deriveEmailFingerprintsV02, normalizeProfileForAuthorityV02 } from "./registration-authority-v02.mjs";
 import {
   RDSDataClient,
   BeginTransactionCommand,
@@ -317,9 +317,27 @@ async function registerIdentity(input, principalArn) {
         transactionId
       );
       const row = existing[0];
-      if (!row || row[0] !== request.requestDigest || row[1] !== request.digestKeyVersion) {
-        throw httpError(409, "REGISTRATION_REFERENCE_CONFLICT");
+      if (!row) throw httpError(409, "REGISTRATION_REFERENCE_CONFLICT");
+      let expectedDigest = request.requestDigest;
+      if (row[1] !== request.digestKeyVersion) {
+        try {
+          const historical = await deriveRegistrationRequestMacV02({
+            input: {
+              tenantId: request.tenantId,
+              clientId: request.clientId,
+              registrationRequestRef: request.registrationRequestRef,
+              email: request.profileAttributes.email,
+              displayName: request.profileAttributes.displayName
+            },
+            provider: getKmsMacProvider(),
+            version: row[1]
+          });
+          expectedDigest = historical.mac;
+        } catch {
+          throw httpError(503, "REGISTRATION_KEY_VERSION_UNAVAILABLE");
+        }
       }
+      if (row[0] !== expectedDigest) throw httpError(409, "REGISTRATION_REFERENCE_CONFLICT");
       if (row[2] !== "created" || !row[3] || !row[4]) throw httpError(503, "REGISTRATION_RECOVERY_REQUIRED");
       return { outcome: "already_processed", identityId: row[3], subjectRef: row[4] };
     }
