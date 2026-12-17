@@ -1073,3 +1073,12 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - The only review is owner approval dated 2026-12-17 19:20 UTC on an earlier head; it is stale. Review threads: 0. No independent security review is recorded. Keep PR draft/unmerged.
 - MAS PR #13 latest head 731b876141048d5b15241147f58835459c9306b2 passed exact-head MAS core verification on pull_request run 50160404384 and push run 50160396421; no reviews or inline threads.
 - The DII state-machine proposal is documentation-only. No implementation, executable tests, schema, endpoint, migration, provider, infrastructure or production change was made.
+
+
+### 2026-12-17 — DII identity normalization source audit
+
+- Inspected DII main `apps/identity-core/src/identity-service.mjs`: email uses `trim().toLowerCase()`, a 254 UTF-16-code-unit cap and the current regex; displayName rejects U+0000–U+001F/U+007F, trims edges and requires 1–100 UTF-16 code units. No NFC/NFKC or IDNA conversion occurs in this code.
+- Inspected MAS main `packages/authentication/src/identity-registration-service.mjs`: it requires pre-trimmed raw values, lowercases email, trims displayName, and does not enforce DII's displayName control-character rule. Raw-input acceptance therefore differs between services.
+- DII's current email regex does not reject every control character (notably NUL); do not promote it unchanged without a versioned control-character policy.
+- Added a non-normative candidate v0.2 normalization/parity policy to the canonicalization proposal and cross-referenced it from DII applicability and MAS enrollment-intent design.
+- No runtime code, tests, contract schema, endpoint, migration or provider implementation was changed. v0.1 remains unchanged; normalization policy and Unicode determinism require joint owner approval.
