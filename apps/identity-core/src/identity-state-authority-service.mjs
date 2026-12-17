@@ -55,27 +55,17 @@ export class IdentityStateAuthorityService {
   }
 
   async register(input) {
-    exactKeys(input, [
-      "registrationRequestRef", "requestDigest", "digestKeyVersion",
-      "profileSchemaVersion", "profileAttributes", "identifierFingerprints"
-    ], undefined, "INVALID_IDENTITY_REGISTRATION_INPUT");
+    exactKeys(input, ["registrationRequestRef", "profileSchemaVersion", "profileAttributes"],
+      ["registrationRequestRef", "profileSchemaVersion", "profileAttributes"], "INVALID_IDENTITY_REGISTRATION_INPUT");
     requiredString(input.registrationRequestRef, REQUEST_REF, "INVALID_REGISTRATION_REQUEST_REF");
-    if (typeof input.requestDigest !== "string" || !/^[a-f0-9]{64}$/.test(input.requestDigest) ||
-        typeof input.digestKeyVersion !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(input.digestKeyVersion) ||
-        typeof input.profileSchemaVersion !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(input.profileSchemaVersion) ||
-        !Array.isArray(input.identifierFingerprints)) {
+    if (typeof input.profileSchemaVersion !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(input.profileSchemaVersion)) {
       throw fail("INVALID_IDENTITY_REGISTRATION_INPUT");
     }
     const profileAttributes = validateProfileAttributes(input.profileAttributes);
     return this.client.registerIdentity({
-      tenantId: this.tenantId,
-      clientId: this.clientId,
+      tenantId: this.tenantId, clientId: this.clientId,
       registrationRequestRef: input.registrationRequestRef,
-      requestDigest: input.requestDigest,
-      digestKeyVersion: input.digestKeyVersion,
-      profileSchemaVersion: input.profileSchemaVersion,
-      profileAttributes,
-      identifierFingerprints: input.identifierFingerprints
+      profileSchemaVersion: input.profileSchemaVersion, profileAttributes
     });
   }
 
@@ -85,10 +75,8 @@ export class IdentityStateAuthorityService {
   }
 
   async getByIdentifier(input) {
-    exactKeys(input, ["identifierType", "keyVersion", "fingerprint"], undefined, "INVALID_IDENTITY_IDENTIFIER");
-    if (!["email", "phone", "government_id", "provider_subject"].includes(input.identifierType) ||
-        typeof input.keyVersion !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(input.keyVersion) ||
-        typeof input.fingerprint !== "string" || !/^[a-f0-9]{64}$/.test(input.fingerprint)) {
+    exactKeys(input, ["identifierType", "identifierValue"], undefined, "INVALID_IDENTITY_IDENTIFIER");
+    if (input.identifierType !== "email" || typeof input.identifierValue !== "string") {
       throw fail("INVALID_IDENTITY_IDENTIFIER");
     }
     return this.client.getIdentityByIdentifier({
@@ -99,13 +87,12 @@ export class IdentityStateAuthorityService {
   async updateProfile(input) {
     exactKeys(input, [
       "identityId", "expectedVersion", "profileSchemaVersion",
-      "profileAttributes", "identifierFingerprints", "correlationRef"
-    ], ["identityId", "expectedVersion", "profileSchemaVersion", "profileAttributes", "identifierFingerprints"], "INVALID_IDENTITY_PROFILE_UPDATE");
+      "profileAttributes", "correlationRef"
+    ], ["identityId", "expectedVersion", "profileSchemaVersion", "profileAttributes"], "INVALID_IDENTITY_PROFILE_UPDATE");
     requiredString(input.identityId, UUID, "INVALID_IDENTITY_ID");
     if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1 ||
         typeof input.profileSchemaVersion !== "string" ||
-        !/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/.test(input.profileSchemaVersion) ||
-        !Array.isArray(input.identifierFingerprints) ||
+        !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(input.profileSchemaVersion) ||
         (input.correlationRef !== undefined && (typeof input.correlationRef !== "string" || !REQUEST_REF.test(input.correlationRef)))) {
       throw fail("INVALID_IDENTITY_PROFILE_UPDATE");
     }
