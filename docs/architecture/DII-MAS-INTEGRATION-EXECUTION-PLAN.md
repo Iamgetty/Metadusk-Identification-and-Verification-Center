@@ -2,7 +2,7 @@
 
 **Status:** Engineering execution plan; not an API specification or deployment authorization.  
 **Baseline reviewed:** DII `main` at `5d45bea1da7fc765ed868a732208417ab1af99b7`.  
-**Related work:** DII PRs #271, #272 and #273; MAS PRs #2–#5 (all review status must be checked independently).
+**Related work:** DII PRs #271, #272 and #273; MAS PRs #2–#6 (all review status must be checked independently).
 
 ## 1. Objective
 
@@ -90,6 +90,16 @@ MAS PR #5 now carries a transport-neutral draft at `api/contracts/dii-mas/v0.1/`
 This is a draft for joint review, not an approved production API. It does not define HTTP/RPC paths, service authentication, message signatures, token claims, issuer values, cryptographic algorithms or token lifetimes. DII implementation must not consume these schemas as a released contract until both repository owners approve the version and the transport/integrity profile.
 
 The schemas require DII subject-resolution responses to identify the tenant and subject lifecycle status. Authorization decisions echo the tenant, subject, client, audience and resource context, and include granted scopes, policy version and a validity interval. DII remains the only authority that can produce the subject/lifecycle and authorization decisions. MAS must validate every echoed context value and enforce that granted scopes are a subset of requested scopes before it can issue a token.
+
+
+### Additional MAS contract artifact — password credential lifecycle v0.1
+
+MAS PR #6 now includes a separate draft at `api/contracts/mas-credentials/v0.1/`:
+
+- `messages.schema.json` defines password credential enrollment, password change, credential disablement and non-secret mutation receipts.
+- `README.md` documents transient password handling, tenant/subject binding, expected-version mutation and unresolved transport/security requirements.
+
+This is a MAS-owned credential lifecycle slice, not a complete login/authentication API. It does not define password authentication initiation, MFA/passkey challenges, sessions, refresh tokens, access-token issuance, issuer/JWKS or transport paths. It is not yet approved for production use. DII must not call these draft schemas as a runtime API; the MAS and DII owners must approve the subject-binding and service-authentication model first. The DII–MAS subject-resolution/authorization messages remain separately defined in MAS PR #5.
 
 ### Phase B — implement MAS runtime
 
