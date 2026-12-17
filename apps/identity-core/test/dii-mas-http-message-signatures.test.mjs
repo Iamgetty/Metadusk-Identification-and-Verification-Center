@@ -1,9 +1,9 @@
 import test from 'node:test';
+import { createHash } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
 import * as sh from 'structured-headers';
 import {
-  genSingleRFC9530DigestHeader,
   signAsRFC9421ToRequestOrResponse,
   verifyRFC9421Signature,
   verifyRFC9530DigestHeader,
@@ -58,8 +58,7 @@ function requestObject() {
 }
 
 async function signMasFixture(request, rawBody, keyId, signer) {
-  const digest = await genSingleRFC9530DigestHeader(rawBody, 'sha-256');
-  request.headers['Content-Digest'] = sh.serializeDictionary(new Map(digest));
+  request.headers['Content-Digest'] = `sha-256=:${createHash('sha256').update(rawBody).digest('base64')}:`;
   const key = { keyId, algorithm: { name: 'Ed25519' }, signatureAlgorithm: 'ed25519', signer: async ({ signingString }) => signer(encoder.encode(signingString)) };
   await signAsRFC9421ToRequestOrResponse(request, {
     [DII_MAS_SIGNATURE_LABEL]: {
