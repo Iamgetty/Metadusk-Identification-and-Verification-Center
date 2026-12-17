@@ -61,7 +61,7 @@ The MAS registration orchestration remains an injected DII registrar port. MAS's
 2. For delegated profiles, qualify the customer's actual registration API/adapter and readback; keep DII from creating shadow identities. Define how MAS is permitted to invoke that customer-owned registration authority, if the DII–MAS protocol applies to that profile.
 3. For first-party profiles, define one credential-free DII registrar port matching the pinned v0.1 schema. Do not route MAS requests into the existing password-bearing registration route.
 4. Implement `registrationRequestRef` reserve/commit/recovery inside the same selected identity authority that owns the identity record. Require tenant + client + request-reference uniqueness, canonical request-content binding, same-content replay recovery, changed-content conflict, concurrent single-winner behaviour, restart recovery and cross-instance consistency.
-5. Build real profile-specific synthetic runners. Wire the portable runner explicitly if it is intended to contribute to the standalone/first-party cell; add a dedicated test for exact retry, changed-content conflict and concurrent duplicate requests. Do not map a negative DII-delegation check as a complete registration pass.
+5. Build real profile-specific synthetic runners. Do not wire the portable runner into standalone/first-party until the owner explicitly approves its external authority topology and state ownership; add dedicated MAS registrar tests for exact retry, changed-content conflict and concurrent duplicate requests. Do not map a negative DII-delegation check as a complete registration pass.
 6. Add customer-owned first-party and MIS-backed first-party/delegated registrar coverage only after their real adapters and ownership semantics exist. Do not use MIS metadata as a substitute for identity authority.
 7. Add a MAS durable credential adapter with atomic tenant/enrollment-reference uniqueness and test its recovery ordering against the DII registrar. No persistence authority is selected by this audit.
 8. Re-run the full six-cell matrix using actual protected synthetic environments and exact runner outputs. The evaluator must continue to report `productionQualified: false`; independent security review and operational qualification remain separate gates.
@@ -69,3 +69,16 @@ The MAS registration orchestration remains an injected DII registrar port. MAS's
 ## 6. Explicit non-actions
 
 This audit does not add an endpoint, route, transport, persistence adapter, replay store, database, cache, KV/Durable Object/R2 state, or new state authority. It does not alter DII/MAS runtime ownership, MIS, MTS, TradeMate, AWS, Cloudflare, IAM, secrets, or deployments. No PR is merged. The HTTP-signature prototype PRs remain separate and require independent review.
+
+## 7. Portable standalone authority topology — additional ownership gate
+
+The portable first-party runtime is not merely a test fixture or a stateless proof verifier:
+
+- `createPortableIdentityRuntime()` connects to an external durable portable-identity authority. Its contract assigns that authority durable credential status, atomic challenge consumption, recovery, revocation, audit receipts, privacy operations and OAuth/OIDC state.
+- The same runtime separately connects to an external audit-checkpoint witness and requires its readiness before starting. The witness participates in checkpoint consistency and rollback-resistant audit progression.
+- DII retains signing and verification responsibilities, but standalone first-party runtime therefore depends on two external stateful services in addition to DII's own signing/proofing/holder-verification dependencies.
+- The portable authority's declared guarantees are not proof of those guarantees; the existing conformance runner is intended to exercise live external endpoints. Its environment requires protected authority and witness configuration.
+
+This topology may be a viable design candidate, but the current owner-approved records do not explicitly select these external services as the standalone first-party state authorities or resolve their relationship to the no-fourth-authority constraint. Treating them as already approved and wiring their runner into the six-profile launch gate would silently make an architecture decision. Therefore the runner remains unregistered pending an explicit architecture decision that names the authority owners, state scope, failure/recovery semantics, privacy/retention controls, trust roots and operational responsibilities. No new service or state authority is approved by this audit.
+
+This is separate from the MAS registration gap: even if the portable authority topology is approved, its `registerCredential` operation and `idempotencyKey` do not implement the MAS v0.1 person-registration message or `registrationRequestRef` semantics.
