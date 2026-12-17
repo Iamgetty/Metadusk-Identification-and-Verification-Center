@@ -31,6 +31,24 @@ export async function deriveEmailFingerprintsV02({ tenantId, email, provider } =
   })));
 }
 
+export async function deriveRegistrationRequestMacV02({ input, provider, version } = {}) {
+  if (!provider || typeof provider.generate !== "function") throw unavailable("DII_REGISTRATION_CRYPTO_UNAVAILABLE");
+  const normalized = normalizeRegistrationRequestV02(input);
+  const message = encodeRegistrationRequestV02(normalized);
+  let generated;
+  try {
+    generated = await provider.generate({ purpose: "registration", version, message });
+  } catch {
+    throw unavailable("DII_REGISTRATION_MAC_UNAVAILABLE");
+  }
+  if (!generated || (version && generated.version !== version) ||
+      typeof generated.version !== "string" || typeof generated.mac !== "string" ||
+      !/^[a-f0-9]{64}$/.test(generated.mac)) {
+    throw unavailable("DII_REGISTRATION_MAC_INVALID");
+  }
+  return Object.freeze({ normalized, version: generated.version, mac: generated.mac });
+}
+
 /**
  * Derive all registration authority values inside the trusted DII boundary.
  * Only the v0.2 email identifier profile is enabled here; other identifier
@@ -41,18 +59,8 @@ export async function deriveRegistrationAuthorityValues({ input, provider } = {}
     throw unavailable("DII_REGISTRATION_CRYPTO_UNAVAILABLE");
   }
   const normalized = normalizeRegistrationRequestV02(input);
-  const registrationFrame = encodeRegistrationRequestV02(normalized);
-  let registrationMac;
-  try {
-    registrationMac = await provider.generate({
-      purpose: "registration",
-      message: registrationFrame
-    });
-  } catch {
-    throw unavailable("DII_REGISTRATION_MAC_UNAVAILABLE");
-  }
-  if (!registrationMac || registrationMac.version !== provider.activeVersion("registration") ||
-      typeof registrationMac.mac !== "string" || !/^[a-f0-9]{64}$/.test(registrationMac.mac)) {
+  const registrationMac = await deriveRegistrationRequestMacV02({ input, provider });
+  if (registrationMac.version !== provider.activeVersion("registration")) {
     throw unavailable("DII_REGISTRATION_MAC_INVALID");
   }
   const identifierFingerprints = await deriveEmailFingerprintsV02({
