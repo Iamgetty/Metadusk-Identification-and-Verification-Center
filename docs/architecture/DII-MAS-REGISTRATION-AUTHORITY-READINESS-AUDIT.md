@@ -113,3 +113,18 @@ A follow-up source audit of `main` confirms that the existing portable implement
 
 This source audit changes no runtime behavior and does not select a provider, signing-key product, endpoint, region, key custody model or production topology.
 
+## 10. DII–MAS registration authority applicability is not yet explicit
+
+A cross-repository contract review exposes an additional integration boundary that must be settled before implementing the registrar:
+
+- The pinned DII–MAS v0.1 `IdentityRegistrationRequest` requires `principalType: "person"` and contains tenant/client context, `registrationRequestRef`, email and display name. It has no field identifying the selected DII identity-authority model or an explicitly delegated customer registrar.
+- MAS `IdentityRegistrationService.register()` creates a password verifier and persists it in the MAS credential repository after the injected DII registrar returns a successful immutable subject reference. It therefore assumes MAS is the password-credential authority for the enrolled principal.
+- DII's customer identity-provider contract v2.0.0 requires authentication/session/identity lookup/profile update but has no create-registration method. `createCustomerIdentityServices().identityService.register()` explicitly rejects registration with `IDENTITY_REGISTRATION_DELEGATED` / HTTP 409; its contract comment assigns password verification, account records and session persistence to the customer integrator.
+- DII's native `IdentityService.register()` instead accepts a password and hashes it locally before repository creation. The current `/v1/identities` route forwards the request body to its injected identity service and does not invoke the DII–MAS v0.1 validator, MAS adapter or HTTP-signature prototype.
+
+These source contracts do not currently define how MAS can enroll a password while the delegated customer remains the authority for password verification and account/session lifecycle. Calling the existing MAS registrar for delegated identities would risk creating a second credential authority; adding a `register` method to the customer provider without a versioned contract and authority/consent semantics would also be an unreviewed API change.
+
+**Required resolution before implementation:** explicitly state whether DII–MAS v0.1 identity registration is first-party-authority-only. That is the least ambiguous interpretation of the current MAS password-verifier sequence and delegated-provider ownership contract, but it is not yet written as a binding cross-repository decision. Until approved, do not invoke MAS registration for delegated principals. If delegated registration must be brokered through MAS, define a separate versioned contract in which the customer registrar remains authoritative and MAS does not store or verify a duplicate customer password; specify authentication, idempotency, conflict and recovery semantics for that authority.
+
+This is a contract-applicability finding, not a selected implementation. It does not change provider contract v2.0.0, DII–MAS schema v0.1, MAS code, routes or credential ownership.
+
