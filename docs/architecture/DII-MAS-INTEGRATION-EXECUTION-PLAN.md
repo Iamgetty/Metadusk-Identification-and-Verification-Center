@@ -98,14 +98,14 @@ MAS PR #5 has been extended with `IdentityRegistrationRequest` and `IdentityRegi
 
 The intended sequence is:
 
-1. The client submits credentials to MAS through a future MAS-owned enrollment flow. Passwords, passkeys and other authenticators remain inside MAS.
-2. After MAS accepts the credential-enrollment step, MAS sends DII a credential-free identity registration request containing tenant, client, person type, opaque registration idempotency reference, email and display name.
+1. The client submits identity attributes and a proposed credential to a future MAS-owned enrollment flow. MAS validates the credential and holds its raw value only transiently.
+2. Before hashing or persisting the credential, MAS sends DII a credential-free identity registration request containing tenant, client, person type, opaque registration idempotency reference, email and display name.
 3. DII creates the identity subject and returns DII-issued non-secret principal and immutable subject references.
-4. MAS binds the newly enrolled authenticator to the returned DII subject reference.
+4. MAS hashes and persists the credential against the returned DII subject reference using the separate MAS credential-enrollment contract.
 
 The contract requires same-request idempotency, rejects reuse of an idempotency reference with changed content, and returns a privacy-safe conflict for a duplicate normalized email submitted under a different request reference. Conflict/rejection responses must not disclose an existing subject or principal reference. The first version is limited to person identities; organisation and service-principal registration require separate contracts.
 
-This is still a transport-neutral draft. It does not establish who authenticates the MAS service call, message integrity, endpoint paths, or durable idempotency storage. Those are blockers before runtime implementation.
+This is still a transport-neutral draft. It does not establish who authenticates the MAS service call, message integrity, endpoint paths, or durable idempotency storage. The separate MAS credential-enrollment contract currently requires an established DII subject but does not yet define durable idempotency for credential-enrollment retries. If DII creates an identity and MAS credential persistence then fails, the same registration reference must recover the same DII subject and MAS must safely retry credential creation. Close that contract gap before runtime implementation.
 
 **Important current-code finding:** DII's inspected `POST /v1/identities` route currently passes a password to `IdentityService.register()`; that service hashes it locally and the identity repository stores the resulting password hash. This violates the target ownership boundary. The route and service must be refactored so DII accepts only an authenticated MAS registration request and never receives or stores password verifier material. Do not qualify the current first-party registration path or map it to a passing runner until that refactor and its negative credential-leakage tests are complete.
 
