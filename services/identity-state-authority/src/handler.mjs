@@ -423,8 +423,16 @@ export function validateOperation(input) {
   if (!input || typeof input !== "object" || Array.isArray(input) || typeof input.operation !== "string") {
     throw httpError(400, "INVALID_OPERATION");
   }
-  if (!["healthCheck", "registerIdentity", "getIdentity", "setIdentityStatus", "readAuditHistory"].includes(input.operation)) {
-    throw httpError(404, "OPERATION_NOT_FOUND");
+  const allowed = {
+    healthCheck: ["operation"],
+    registerIdentity: ["operation","tenantId","clientId","registrationRequestRef","requestDigest","digestKeyVersion","profileSchemaVersion","profileAttributes","identifierFingerprints"],
+    getIdentity: ["operation","tenantId","clientId","identityId"],
+    setIdentityStatus: ["operation","tenantId","clientId","identityId","expectedVersion","lifecycleState","reasonCode"],
+    readAuditHistory: ["operation","tenantId","clientId","afterSequence","limit"]
+  };
+  if (!Object.hasOwn(allowed, input.operation)) throw httpError(404, "OPERATION_NOT_FOUND");
+  if (Object.keys(input).some(key => !allowed[input.operation].includes(key))) {
+    throw httpError(400, "REQUEST_FIELD_NOT_ALLOWED");
   }
   return input.operation;
 }
