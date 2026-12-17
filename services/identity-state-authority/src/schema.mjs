@@ -33,7 +33,7 @@ export const MIGRATIONS = [
       `CREATE INDEX IF NOT EXISTS tenant_client_binding_principal_idx
         ON identity_state.tenant_client_binding (principal_arn, binding_state)`,
       `CREATE TABLE IF NOT EXISTS identity_state.tenant_control_audit (
-        tenant_id text NOT NULL,
+        tenant_id text NOT NULL REFERENCES identity_state.tenant_registry(tenant_id),
         control_event_id uuid NOT NULL,
         client_id text NOT NULL,
         principal_arn text NOT NULL,
