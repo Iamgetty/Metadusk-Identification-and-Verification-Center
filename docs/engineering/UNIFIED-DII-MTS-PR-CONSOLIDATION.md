@@ -831,3 +831,14 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - The final PR ledger commit is documentation-only and changes the PR head to `fb2e579a356364e21de6cef0c47568793d00d266`; exact-head workflows must be re-run for that final head before declaring validation current.
 - PR #279 remains draft/open/unmerged. Review submissions and inline review threads were empty at the last check; independent review is outstanding. The six-profile matrix remains unqualified and `productionQualified: false`.
 - Portable runner wiring remains deferred: its provider is an external durable state authority (it owns credential status, challenge consumption, recovery, revocation, audit and OIDC state), not a passive test fixture. It cannot be wired into standalone/first-party until its authority relationship is explicitly reconciled with the no-fourth-authority and first-party ownership rules. Its portable credential issuance check is not MAS v0.1 person registration.
+
+### Final-head validation result — code/test head `d0f892d1984f0851ec54a8b9a068cb6226f6adf5`
+
+- Exact code/test head `d0f892d1984f0851ec54a8b9a068cb6226f6adf5` completed all relevant workflows successfully:
+  - Verification Platform CI `50135141906` — success; all 12 jobs completed, including Identity Core unit/PostgreSQL integration tests, service typecheck/tests, SDKs, CLI, parser isolation x86_64/aarch64, MTS isolated runtime, container/Compose, security/SBOM and release-gate verification.
+  - Identity GitHub-hosted staging runtime smoke `50135141912` — success; synthetic provider HTTP smoke, database-free image build/inspection and first-party PostgreSQL account-security integration passed.
+  - DII provider and VPC qualification `50135141947` — success.
+  - DII production image publisher `50135141938` — success; qualification/build inspection only, no publish or deployment.
+  - DII signer Worker configuration validation `50135141959` — success; bundle validation only, no deployment.
+- The ledger update following these runs is documentation-only and does not change the code/test patch. No new CI result is inferred for that ledger-only commit.
+- PR #279 remains draft/open/unmerged and has no independent review submissions or inline review threads at this check. CI is not independent security review or production qualification. The six-profile matrix remains unqualified and `productionQualified: false`.
