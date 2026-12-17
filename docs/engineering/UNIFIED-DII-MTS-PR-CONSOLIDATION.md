@@ -1065,3 +1065,11 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - It specifies first-writer verifier/request-binding semantics, exact DII retry after ambiguous outcomes, stale-worker fencing, atomic MAS credential + intent + outbox completion, DII-side privacy-safe idempotency, authentication eligibility, tombstone safeguards and fault-injection requirements.
 - All states and operational parameters remain proposals. No state enum, schema, endpoint, lease implementation, repository interface, migration, test or runtime was added.
 - No production implementation, infrastructure, provider activation, secret/IAM, MTS or TradeMate change was made.
+
+
+### 2026-12-17 — enrollment state-machine exact-head status
+
+- DII PR #278 latest head: d874f01b3d470c7a9cbad3d6b1efa432726b1730; GitHub mergeable=true; exact-head pull-request workflows at recheck: DII signer Worker configuration validation: in_progress; DII production image publisher: pending; DII provider and VPC qualification: in_progress; Identity GitHub-hosted staging runtime smoke: in_progress; Verification platform CI: queued. No push workflows were returned.
+- The only review is owner approval dated 2026-12-17 19:20 UTC on an earlier head; it is stale. Review threads: 0. No independent security review is recorded. Keep PR draft/unmerged.
+- MAS PR #13 latest head 731b876141048d5b15241147f58835459c9306b2 passed exact-head MAS core verification on pull_request run 50160404384 and push run 50160396421; no reviews or inline threads.
+- The DII state-machine proposal is documentation-only. No implementation, executable tests, schema, endpoint, migration, provider, infrastructure or production change was made.
