@@ -16,7 +16,7 @@ import {
 } from '../src/dii-mas/http-message-signatures.mjs';
 
 const encoder = new TextEncoder();
-const nowSeconds = 1_800_000_000;
+const nowSeconds = Math.floor(Date.now() / 1000);
 const now = () => new Date(nowSeconds * 1000);
 const clockSkew = { forward: 2_000, delay: 300_000 };
 const validateFreshness = ({ created, expires, now: current }) =>
@@ -74,6 +74,7 @@ async function signMasFixture(request, rawBody, keyId, signer) {
 async function verifyResponseFixture(response, request, body, publicKey, keyId) {
   assert.equal(await verifyRFC9530DigestHeader(response, body, { failOnNoDigest: true, verifyAll: true, algorithms: ['sha-256'] }), true);
   const parsed = (await import('@misskey-dev/node-http-message-signatures')).parseRFC9421RequestOrResponse(response, {
+    clockSkew: { now: now(), forward: clockSkew.forward, delay: clockSkew.delay },
     requiredComponents: { rfc9421: [
       '@status', '"@method";req', '"@authority";req', '"@path";req',
       'content-type', 'content-digest', '"content-type";req', '"content-digest";req',
