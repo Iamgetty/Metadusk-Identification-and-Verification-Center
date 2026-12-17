@@ -21,8 +21,8 @@ const KEY_VERSION = /^[A-Za-z0-9._:-]{1,64}$/;
 const IDENTIFIER_TYPES = new Set(["email", "phone", "government_id", "provider_subject"]);
 const IDENTITY_STATES = new Set(["active", "suspended", "closed"]);
 const OPERATION_SETS = {
-  "dii-state-v1": new Set(["registerIdentity", "getIdentity", "setIdentityStatus", "readAuditHistory"]),
-  "dii-state-readonly-v1": new Set(["getIdentity", "readAuditHistory"])
+  "dii-state-v1": new Set(["registerIdentity", "getIdentity", "getIdentityByIdentifier", "updateIdentityProfile", "setIdentityStatus", "readAuditHistory"]),
+  "dii-state-readonly-v1": new Set(["getIdentity", "getIdentityByIdentifier", "readAuditHistory"])
 };
 
 function assertRuntimeConfiguration() {
@@ -369,6 +369,87 @@ async function getIdentity(input, principalArn) {
   });
 }
 
+async function getIdentityByIdentifier(input, principalArn) {
+  const { tenantId, clientId, identifierType, keyVersion, fingerprint } = input;
+  if (typeof tenantId !== "string" || !TENANT_ID.test(tenantId) ||
+      typeof clientId !== "string" || !CLIENT_ID.test(clientId) ||
+      !IDENTIFIER_TYPES.has(identifierType) ||
+      typeof keyVersion !== "string" || !KEY_VERSION.test(keyVersion) ||
+      typeof fingerprint !== "string" || !HEX_256.test(fingerprint)) {
+    throw httpError(400, "INVALID_IDENTIFIER_LOOKUP");
+  }
+  return inTransaction(async transactionId => {
+    await bindCaller(transactionId, principalArn, tenantId, clientId, "getIdentityByIdentifier");
+    const rows = await execute(
+      "SELECT i.identity_id::text,i.subject_ref,i.lifecycle_state,i.identity_version," +
+      "i.profile_schema_version,i.profile_attributes::text,i.created_at::text,i.updated_at::text " +
+      "FROM identity_state.identity_identifier_index x " +
+      "JOIN identity_state.identity i ON i.tenant_id=x.tenant_id AND i.identity_id=x.identity_id " +
+      "WHERE x.tenant_id=:tenant_id AND x.identifier_type=:identifier_type " +
+      "AND x.fingerprint_key_version=:key_version AND x.identifier_fingerprint=:fingerprint",
+      [
+        ["tenant_id", tenantId], ["identifier_type", identifierType],
+        ["key_version", keyVersion], ["fingerprint", fingerprint]
+      ],
+      transactionId
+    );
+    if (!rows.length) throw httpError(404, "IDENTITY_NOT_FOUND");
+    const row = rows[0];
+    return {
+      identityId: row[0], subjectRef: row[1], lifecycleState: row[2],
+      identityVersion: Number(row[3]), profileSchemaVersion: row[4],
+      profileAttributes: JSON.parse(row[5]), createdAt: row[6], updatedAt: row[7]
+    };
+  });
+}
+
+async function updateIdentityProfile(input, principalArn) {
+  const { tenantId, clientId, identityId, expectedVersion, profileSchemaVersion, correlationRef } = input;
+  if (typeof tenantId !== "string" || !TENANT_ID.test(tenantId) ||
+      typeof clientId !== "string" || !CLIENT_ID.test(clientId) ||
+      typeof identityId !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(identityId) ||
+      !Number.isSafeInteger(expectedVersion) || expectedVersion < 1 ||
+      typeof profileSchemaVersion !== "string" || !KEY_VERSION.test(profileSchemaVersion) ||
+      (correlationRef !== undefined && (typeof correlationRef !== "string" || !REQUEST_REF.test(correlationRef)))) {
+    throw httpError(400, "INVALID_PROFILE_UPDATE");
+  }
+  const profileAttributes = validateIdentityAttributes(input.profileAttributes);
+  return inTransaction(async transactionId => {
+    await bindCaller(transactionId, principalArn, tenantId, clientId, "updateIdentityProfile");
+    const current = await execute(
+      "SELECT lifecycle_state,identity_version,subject_ref FROM identity_state.identity " +
+      "WHERE tenant_id=:tenant_id AND identity_id=CAST(:identity_id AS uuid) FOR UPDATE",
+      [["tenant_id", tenantId], ["identity_id", identityId]],
+      transactionId
+    );
+    if (!current.length) throw httpError(404, "IDENTITY_NOT_FOUND");
+    if (current[0][0] === "closed") throw httpError(409, "IDENTITY_CLOSED");
+    if (Number(current[0][1]) !== expectedVersion) throw httpError(409, "IDENTITY_VERSION_CONFLICT");
+    const updated = await execute(
+      "UPDATE identity_state.identity SET profile_schema_version=:schema_version," +
+      "profile_attributes=CAST(:profile_attributes AS jsonb),identity_version=identity_version+1," +
+      "updated_at=now() WHERE tenant_id=:tenant_id AND identity_id=CAST(:identity_id AS uuid) " +
+      "AND identity_version=:expected_version RETURNING identity_version,updated_at::text",
+      [
+        ["schema_version", profileSchemaVersion],
+        ["profile_attributes", JSON.stringify(profileAttributes)],
+        ["tenant_id", tenantId], ["identity_id", identityId], ["expected_version", expectedVersion]
+      ],
+      transactionId
+    );
+    if (!updated.length) throw httpError(409, "IDENTITY_VERSION_CONFLICT");
+    await appendAudit(transactionId, {
+      tenantId, identityId, subjectRef: current[0][2], clientId, correlationRef,
+      eventType: "identity.profile_updated",
+      attributes: { profileSchemaVersion, identityVersion: Number(updated[0][0]) }
+    });
+    return {
+      identityId, identityVersion: Number(updated[0][0]),
+      profileSchemaVersion, profileAttributes, updatedAt: updated[0][1]
+    };
+  });
+}
+
 async function setIdentityStatus(input, principalArn) {
   const { tenantId, clientId, identityId, expectedVersion, lifecycleState, reasonCode } = input;
   if (typeof tenantId !== "string" || !TENANT_ID.test(tenantId) ||
@@ -444,6 +525,8 @@ export function validateOperation(input) {
     healthCheck: ["operation"],
     registerIdentity: ["operation","tenantId","clientId","registrationRequestRef","requestDigest","digestKeyVersion","profileSchemaVersion","profileAttributes","identifierFingerprints"],
     getIdentity: ["operation","tenantId","clientId","identityId"],
+    getIdentityByIdentifier: ["operation","tenantId","clientId","identifierType","keyVersion","fingerprint"],
+    updateIdentityProfile: ["operation","tenantId","clientId","identityId","expectedVersion","profileSchemaVersion","profileAttributes","correlationRef"],
     setIdentityStatus: ["operation","tenantId","clientId","identityId","expectedVersion","lifecycleState","reasonCode"],
     readAuditHistory: ["operation","tenantId","clientId","afterSequence","limit"]
   };
@@ -466,6 +549,8 @@ export async function handleOperation(input, principalArn) {
     }
     case "registerIdentity": return registerIdentity(input, principalArn);
     case "getIdentity": return getIdentity(input, principalArn);
+    case "getIdentityByIdentifier": return getIdentityByIdentifier(input, principalArn);
+    case "updateIdentityProfile": return updateIdentityProfile(input, principalArn);
     case "setIdentityStatus": return setIdentityStatus(input, principalArn);
     case "readAuditHistory": return readAuditHistory(input, principalArn);
     default: throw httpError(404, "OPERATION_NOT_FOUND");
