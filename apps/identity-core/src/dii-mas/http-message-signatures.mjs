@@ -246,3 +246,81 @@ export async function signDiiResponse({ response, request, rawBody, keyId, signe
   });
   return response;
 }
+
+
+/**
+ * Transport-neutral DII request pipeline for a verified MAS message.
+ *
+ * The callback is the application boundary: it must enforce DII authorization
+ * and the selected identity authority's atomic replay/idempotency semantics
+ * before any state change. This function owns no route, transport, persistence
+ * or replay state and does not write the response to the network.
+ */
+export async function processVerifiedMasRequest({
+  request,
+  rawBody,
+  response,
+  tenantContext,
+  peerIdentity,
+  validatePeerIdentity,
+  validateRequestTarget,
+  resolveTrustedKey,
+  verifySignature,
+  now,
+  clockSkew,
+  validateFreshness,
+  authorizeAndApply,
+  responseKeyId,
+  responseSigner,
+  responseCreated,
+  responseExpiresAfter,
+}) {
+  if (typeof authorizeAndApply !== 'function') {
+    reject('An explicit DII authorization and idempotency handler is required.', 'DII_MAS_HANDLER_REQUIRED');
+  }
+  if (!response || response.req !== request) {
+    reject('The HTTP response must retain the exact verified request object.', 'DII_MAS_RESPONSE_REQUEST_REQUIRED');
+  }
+  const verified = await verifyMasRequest({
+    request,
+    rawBody,
+    tenantContext,
+    peerIdentity,
+    validatePeerIdentity,
+    validateRequestTarget,
+    resolveTrustedKey,
+    verifySignature,
+    now,
+    clockSkew,
+    validateFreshness,
+  });
+  const outcome = await authorizeAndApply({
+    request,
+    rawBody: new Uint8Array(rawBody),
+    tenantContext,
+    peerIdentity,
+    verified,
+  });
+  if (!outcome || !Number.isInteger(outcome.statusCode) || outcome.statusCode < 100 ||
+      outcome.statusCode > 599 || typeof outcome.contentType !== 'string' ||
+      outcome.contentType.length === 0 || outcome.contentType.length > 256 ||
+      /[\r\n]/.test(outcome.contentType) || !(outcome.rawBody instanceof Uint8Array)) {
+    reject('DII handler must return a valid status, content type and exact raw response bytes.', 'DII_MAS_HANDLER_RESPONSE_INVALID');
+  }
+  response.statusCode = outcome.statusCode;
+  if (typeof response.setHeader === 'function') response.setHeader('Content-Type', outcome.contentType);
+  else if (response.headers && typeof response.headers === 'object') response.headers['Content-Type'] = outcome.contentType;
+  else reject('Mutable HTTP response headers are required.', 'DII_MAS_RESPONSE_HEADERS_UNAVAILABLE');
+
+  const responseBody = new Uint8Array(outcome.rawBody);
+  await signDiiResponse({
+    response,
+    request,
+    rawBody: responseBody,
+    keyId: responseKeyId,
+    signer: responseSigner,
+    created: responseCreated,
+    expiresAfter: responseExpiresAfter,
+  });
+  return Object.freeze({ response, rawBody: responseBody, verification: verified });
+}
