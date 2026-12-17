@@ -505,6 +505,14 @@ async function setIdentityStatus(input, principalArn) {
     );
     if (!current.length) throw httpError(404, "IDENTITY_NOT_FOUND");
     if (Number(current[0][1]) !== expectedVersion) throw httpError(409, "IDENTITY_VERSION_CONFLICT");
+    const lifecycleTransitions = {
+      active: ["suspended", "closed"],
+      suspended: ["active", "closed"],
+      closed: []
+    };
+    if (!lifecycleTransitions[current[0][0]]?.includes(lifecycleState)) {
+      throw httpError(409, "IDENTITY_LIFECYCLE_TRANSITION_INVALID");
+    }
     const updated = await execute(
       "UPDATE identity_state.identity SET lifecycle_state=:lifecycle_state,identity_version=identity_version+1," +
       "updated_at=now() WHERE tenant_id=:tenant_id AND identity_id=CAST(:identity_id AS uuid) " +
@@ -642,6 +650,14 @@ async function setOrganizationRelationshipState(input, principalArn) {
     );
     if (!current.length) throw httpError(404, "ORGANIZATION_RELATIONSHIP_NOT_FOUND");
     if (Number(current[0][1]) !== expectedVersion) throw httpError(409, "ORGANIZATION_RELATIONSHIP_VERSION_CONFLICT");
+    const relationshipTransitions = {
+      active: ["suspended", "ended"],
+      suspended: ["active", "ended"],
+      ended: []
+    };
+    if (!relationshipTransitions[current[0][0]]?.includes(relationshipState)) {
+      throw httpError(409, "ORGANIZATION_RELATIONSHIP_TRANSITION_INVALID");
+    }
     const updated = await execute(
       "UPDATE identity_state.organization_relationship SET relationship_state=:state," +
       "relationship_version=relationship_version+1,updated_at=now() WHERE tenant_id=:tenant_id " +
