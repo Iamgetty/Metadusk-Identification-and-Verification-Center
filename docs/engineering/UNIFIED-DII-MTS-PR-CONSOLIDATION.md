@@ -781,3 +781,12 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - No transport mechanism is selected or approved. The proposal does not invent endpoint paths, issuer, algorithms, key store, freshness durations, cloud topology or persistence authority. It explicitly prohibits a new mandatory replay store or hidden state authority.
 - No runtime code, MAS repository, MTS, TradeMate, AWS, Cloudflare, IAM, secrets, keys/certificates, database, provider activation, deployment or production route was changed. No independent security review is claimed.
 - Next gate: owner/security approval of one trusted service-channel profile and its key lifecycle before any MAS–DII endpoint or adapter is implemented. DII registration and authentication migration remain blocked pending this decision and the selected identity authority's atomic idempotency capability.
+
+
+## 2026-12-17 — Owner approval of layered MAS–DII service channel
+
+- Owner approved layered mTLS plus HTTP Message Signatures for implementation, subject to mandatory independent security review before production use.
+- Updated `docs/architecture/DII-MAS-TRUSTED-SERVICE-CHANNEL-DECISION.md` to record the approval and standards baseline: RFC 9421 HTTP Message Signatures plus RFC 9530 `Content-Digest`, over mandatory TLS. RFC 9421 requires application-specific coverage, correct key/algorithm context, freshness checks and replay controls; RFC 9530 digest must be recomputed against received content.
+- The approval does not select the cryptographic algorithm, service identity naming, certificate authority, KMS/HSM, key custody, clock-skew/freshness values, endpoint paths, cloud topology or persistence provider. Those remain gates; implementation must use injected interfaces and fail closed until configured.
+- PR #275 workflow `50111351506` completed successfully on head `98d673bb2a8e1031de4576770cc3d0732458747b`; all jobs passed, including Identity Core, service tests, SDKs, parser isolation, container/Compose and production-release gate. PR remains a draft pending follow-on implementation/review sequencing.
+- No keys/certificates, secrets, IAM, AWS, Cloudflare, databases, deployment, MTS or TradeMate changes were made. No independent security review is claimed.
