@@ -192,7 +192,7 @@ export class DiiAuroraIdentityStateStack extends Stack {
           actions: ["execute-api:Invoke"],
           resources: ["execute-api:/*"],
           conditions: {
-            StringNotEquals: { "aws:SourceVpce": executeApiEndpoint.vpcEndpointId }
+            StringNotEquals: { "aws:SourceVpc": "vpc-0f70c1ea3d369e288" }
           }
         }),
         new iam.PolicyStatement({
@@ -206,8 +206,7 @@ export class DiiAuroraIdentityStateStack extends Stack {
       restApiName: "metadusk-dii-identity-state",
       description: "Private IAM-authenticated state API for standalone first-party DII.",
       endpointConfiguration: {
-        types: [apigateway.EndpointType.PRIVATE],
-        vpcEndpoints: [executeApiEndpoint]
+        types: [apigateway.EndpointType.PRIVATE]
       },
       policy: apiPolicy,
       deployOptions: {
@@ -228,6 +227,17 @@ export class DiiAuroraIdentityStateStack extends Stack {
         dataTraceEnabled: false
       }
     });
+    const cfnExecuteApiEndpoint = executeApiEndpoint.node.defaultChild as ec2.CfnVPCEndpoint;
+    cfnExecuteApiEndpoint.policyDocument = new iam.PolicyDocument({
+      statements: [
+        new iam.PolicyStatement({
+          principals: [new iam.AnyPrincipal()],
+          actions: ["execute-api:Invoke"],
+          resources: [api.arnForExecuteApi("*", "/*")]
+        })
+      ]
+    }).toJSON();
+
     const stateResource = api.root.addResource("v1").addResource("identity-state");
     stateResource.addMethod("POST", new apigateway.LambdaIntegration(stateHandler), {
       authorizationType: apigateway.AuthorizationType.IAM
