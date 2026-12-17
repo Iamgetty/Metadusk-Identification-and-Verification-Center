@@ -182,7 +182,7 @@ export async function verifyMasRequest({
       }),
       verifier: async (context) => {
         if (!context.key || context.signatureAlgorithm !== DII_MAS_SIGNATURE_ALGORITHM) return false;
-        return verifySignature({
+        return await verifySignature({
           key: context.key,
           signature: context.signature,
           signingString: context.signingString,
