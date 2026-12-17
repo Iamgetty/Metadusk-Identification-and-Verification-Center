@@ -14,13 +14,6 @@ function quoteLiteral(value) {
   return "'" + value.replaceAll("'", "''") + "'";
 }
 
-function quoteIdentifier(value) {
-  if (typeof value !== "string" || !/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(value)) {
-    throw new Error("MASTER_DATABASE_USERNAME_INVALID");
-  }
-  return '"' + value.replaceAll('"', '""') + '"';
-}
-
 async function getSecret(arn) {
   const result = await secrets.send(new GetSecretValueCommand({ SecretId: arn }));
   if (typeof result.SecretString !== "string") throw new Error("DATABASE_SECRET_INVALID");
@@ -31,9 +24,9 @@ async function getSecret(arn) {
   return value;
 }
 
-async function execute(sql, secretArn, resourceArn, database, transactionId) {
+async function execute(sql, secretArn, resourceArn, database, transactionId, parameters = []) {
   return data.send(new ExecuteStatementCommand({
-    resourceArn, secretArn, database, sql, transactionId
+    resourceArn, secretArn, database, sql, transactionId, parameters
   }));
 }
 
@@ -51,10 +44,6 @@ export async function handler(event) {
     return { PhysicalResourceId: "dii-identity-state-schema-v1" };
   }
 
-  const master = await getSecret(masterSecretArn);
-  if (!/^[A-Za-z_][A-Za-z0-9_]{0,62}$/.test(master.username)) {
-    throw new Error("MASTER_DATABASE_USERNAME_INVALID");
-  }
   const runtime = await getSecret(runtimeSecretArn);
   if (runtime.username !== "dii_state_runtime" || !/^[A-Za-z0-9]{32,128}$/.test(runtime.password)) {
     throw new Error("RUNTIME_SECRET_INVALID");
@@ -67,20 +56,16 @@ export async function handler(event) {
   const transactionId = transaction.transactionId;
 
   try {
-    await execute(
-      "DO $$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='dii_state_owner') " +
-      "THEN CREATE ROLE dii_state_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT; END IF; END $$",
+    const role = await execute(
+      "SELECT rolname FROM pg_roles WHERE rolname = 'dii_state_runtime'",
       masterSecretArn, resourceArn, database, transactionId
     );
-    await execute(
-      "ALTER ROLE dii_state_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT",
-      masterSecretArn, resourceArn, database, transactionId
-    );
-    await execute(
-      "DO $ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='dii_state_runtime') " +
-      "THEN CREATE ROLE dii_state_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT; END IF; END $",
-      masterSecretArn, resourceArn, database, transactionId
-    );
+    if (!role.records?.length) {
+      await execute(
+        "CREATE ROLE dii_state_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT",
+        masterSecretArn, resourceArn, database, transactionId
+      );
+    }
     await execute(
       "ALTER ROLE dii_state_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD " +
       quoteLiteral(runtime.password),
@@ -91,24 +76,19 @@ export async function handler(event) {
       masterSecretArn, resourceArn, database, transactionId
     );
     await execute(
-      "GRANT dii_state_owner TO " + quoteIdentifier(master.username),
+      "CREATE SCHEMA IF NOT EXISTS identity_state",
       masterSecretArn, resourceArn, database, transactionId
     );
-    await execute(
-      "CREATE SCHEMA IF NOT EXISTS identity_state AUTHORIZATION dii_state_owner",
-      masterSecretArn, resourceArn, database, transactionId
-    );
-    await execute("SET ROLE dii_state_owner", masterSecretArn, resourceArn, database, transactionId);
     await execute(
       "CREATE TABLE IF NOT EXISTS identity_state.schema_migrations " +
       "(version text PRIMARY KEY, name text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())",
       masterSecretArn, resourceArn, database, transactionId
     );
 
-    const applied = await data.send(new ExecuteStatementCommand({
-      resourceArn, secretArn: masterSecretArn, database, transactionId,
-      sql: "SELECT version FROM identity_state.schema_migrations"
-    }));
+    const applied = await execute(
+      "SELECT version FROM identity_state.schema_migrations",
+      masterSecretArn, resourceArn, database, transactionId
+    );
     const versions = new Set((applied.records ?? []).map(row => row[0]?.stringValue).filter(Boolean));
 
     for (const migration of MIGRATIONS) {
@@ -122,7 +102,7 @@ export async function handler(event) {
         masterSecretArn, resourceArn, database, transactionId
       );
     }
-    await execute("RESET ROLE", masterSecretArn, resourceArn, database, transactionId);
+
     await data.send(new CommitTransactionCommand({
       resourceArn, secretArn: masterSecretArn, transactionId
     }));
