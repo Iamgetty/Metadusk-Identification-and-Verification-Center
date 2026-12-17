@@ -65,9 +65,9 @@ export class DiiAuroraIdentityStateStack extends Stack {
       }),
       credentials: rds.Credentials.fromGeneratedSecret("dii_state_admin"),
       defaultDatabaseName: "dii_identity_state",
-      writer: rds.ClusterInstance.serverlessV2("writer"),
+      writer: rds.ClusterInstance.serverlessV2("writer", { availabilityZone: "eu-north-1a" }),
       readers: [
-        rds.ClusterInstance.serverlessV2("reader", { scaleWithWriter: true })
+        rds.ClusterInstance.serverlessV2("reader", { availabilityZone: "eu-north-1b", scaleWithWriter: true })
       ],
       serverlessV2MinCapacity: 0.5,
       serverlessV2MaxCapacity: 4,
@@ -232,6 +232,7 @@ export class DiiAuroraIdentityStateStack extends Stack {
       authorizationType: apigateway.AuthorizationType.IAM
     });
     api.node.addDependency(schemaMigration);
+    api.deploymentStage.node.addDependency(schemaMigration);
 
     diiRuntimeRole.addToPrincipalPolicy(new iam.PolicyStatement({
       actions: ["execute-api:Invoke"],
