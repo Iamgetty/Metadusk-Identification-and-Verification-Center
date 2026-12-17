@@ -14,7 +14,7 @@ Before making any change in this repository, read these canonical records in thi
 - DII operates without requiring a database.
 - A customer's own database is an optional integration. The customer owns the database, schema, credentials, data, backup, retention and availability.
 - DII's database-free/delegated mode must remain supported.
-- Do not make a Metadusk-owned database mandatory or silently fall back to one.
+- Do not add a database to the DII application runtime. Owner direction dated 2026-12-17 approves in principle a separately operated Metadusk durable identity-state service for standalone + first-party only; DII remains database-free and uses a narrow authenticated service API. This is an explicit exception to the former no-fourth-authority rule, not approval to provision infrastructure, select an AWS service, implement code or deploy. Delegated/customer-owned DB modes remain unchanged; MIS remains storage-only. Never silently fall back to another authority.
 - Do not silently fall back to process-local memory when a selected customer authority is unavailable and durable state is required.
 - PostgreSQL adapters may exist for optional customer integrations or explicit development/test profiles; their existence does not make a database mandatory for DII.
 - MTS is database-free and transient. Do not add databases, caches, queues, object storage, result stores, evidence stores or other persistence to MTS.
