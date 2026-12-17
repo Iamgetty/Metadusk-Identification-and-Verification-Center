@@ -849,3 +849,10 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - This topology has not been reconciled with the later merged PR #272 no-fourth-mandatory-authority boundary. Keep it disconnected and do not count it as standalone first-party conformance evidence. Do not collapse the independent witness, weaken rollback protection, or add hidden persistence without an explicit architecture decision.
 - Added source-level qualification and the explicit decision boundary to section 9 of the registration readiness audit. Documentation-only; no runtime, infrastructure, secret, endpoint or deployment change.
 
+### DII–MAS delegated registration applicability finding — 2026-12-17
+
+- Cross-repository source review compared the pinned DII–MAS v0.1 identity registration schema, MAS `IdentityRegistrationService`, DII customer identity-provider contract v2.0.0 and native DII registration route.
+- MAS registration creates a MAS password verifier after the injected DII registrar returns a subject. Delegated DII provider contract explicitly keeps password verification, account records and sessions with the customer and rejects DII-side `identityService.register()`; it exposes no create-registration method. The v0.1 message has no authority-model discriminator. The current DII `/v1/identities` route forwards to an injected service and does not invoke the MAS schema validator or signature pipeline.
+- This creates an unresolved applicability boundary: invoking MAS registration for delegated principals could create a second password authority. The audit now records first-party-only as the least ambiguous interpretation, but not a binding approved decision; no delegated MAS registration may be implemented until owner approval or a separate customer-authoritative protocol is defined.
+- No runtime code, provider contract, schema, endpoint, credential repository, persistence, infra or deployment changed.
+
