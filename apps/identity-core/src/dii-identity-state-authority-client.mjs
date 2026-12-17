@@ -42,10 +42,14 @@ async function boundedText(response, limit = 8192) {
   }
   const chunks = [];
   let size = 0;
+  let complete = false;
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) {
+        complete = true;
+        break;
+      }
       size += value.byteLength;
       if (size > limit) {
         value.fill(0);
@@ -65,6 +69,7 @@ async function boundedText(response, limit = 8192) {
       bytes.fill(0);
     }
   } finally {
+    if (!complete) try { await reader.cancel(); } catch {}
     for (const chunk of chunks) chunk.fill(0);
     try { reader.releaseLock(); } catch {}
   }
