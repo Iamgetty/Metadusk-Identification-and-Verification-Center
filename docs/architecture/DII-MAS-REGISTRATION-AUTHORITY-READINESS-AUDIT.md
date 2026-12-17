@@ -1,0 +1,71 @@
+# DII identity-registration authority and MAS idempotency audit
+
+**Audit date:** 2026-12-17  
+**Audited base:** `main` at `650fa670f26e2f065ceb63c6236a8bba7fd32e13`  
+**Scope:** read-only source audit of the six storage/identity-authority profiles and the DII–MAS v0.1 identity-registration contract.  
+**Disposition:** no profile is currently proven to implement the MAS `registrationRequestRef` operation with durable, atomic retry/recovery semantics. This is not a production qualification.
+
+## 1. Keep two separate requirements distinct
+
+The shared storage-mode matrix has an `identity.registration` capability check. Separately, the DII–MAS v0.1 protocol defines a MAS-to-DII registration request containing `tenantId`, `clientId`, `principalType`, `registrationRequestRef` and identity attributes (`email`, `displayName`). The response distinguishes `created`, `already_processed`, `conflict` and `rejected`; successful/replayed outcomes return the same principal and subject references, while conflict/rejected outcomes disclose neither reference.
+
+Passing a generic registration capability test would not, by itself, prove the DII–MAS protocol's atomic idempotency requirement. The request reference must be reserved and committed by the selected identity authority, with exact-content retry recovery and changed-content conflict handling. That guarantee must survive concurrent requests, process restart and multiple DII instances.
+
+## 2. Current source findings
+
+### Delegated customer identity provider
+
+- `customer-identity-provider.mjs` contract v2.0.0 requires `authenticate`, `verifySession`, `revokeSession`, `getIdentity` and `updateProfile`. It does not expose a registration/create operation.
+- Its DII adapter deliberately rejects `identityService.register()` with `IDENTITY_REGISTRATION_DELEGATED` / HTTP 409 and rejects DII lifecycle mutation. The customer application remains the account-registration and lifecycle authority.
+- The current conformance runner's `identity-registration-delegation` check proves only that DII refuses to create a shadow account. It does not create a synthetic customer identity through the customer's own registration interface and read it back.
+- The evidence normalizer currently maps that negative boundary check to shared `identity.registration` for delegated authority. This is insufficient evidence for the full registration capability and must not be described as a successful end-to-end registration test.
+
+### First-party standalone / no connected database
+
+- The portable first-party authority contract is v1.2.0 and exposes `registerCredential` with an `idempotencyKey`, plus durable-state, cross-instance and idempotent-retry guarantees that the provider must declare and prove.
+- `portable-identity-credential-service.mjs` issues proofed holder-bound credentials through that external authority. This is not the DII–MAS v0.1 person-identity registration message: it accepts proofing and holder-key material, not the MAS request's email/display-name registration attributes and `registrationRequestRef`.
+- `run-portable-identity-authority-conformance.mjs` is present and exercises portable credential issuance, proofing, holder presentation, revocation, recovery/key rotation, export/deletion, OIDC expiry and audit receipts. Its current script does not test a same-key exact retry, changed-content conflict, concurrent duplicate request, or a MAS `registrationRequestRef` reservation/commit.
+- The portable runner is not wired into the current shared matrix process runner: `storage-mode-process-runners.mjs` lists seven runners and omits `portable-identity`; `storage-mode-cell-runner.mjs` accepts only those seven IDs; `storage-mode-runner-evidence.mjs` has no portable runner check allow-list or mapping; and `run-storage-mode-conformance-matrix.mjs` constructs that process-backed registry. The runner inventory's earlier statement that portable evidence is mapped into standalone/first-party shared checks is therefore ahead of the executable wiring on this audited main revision.
+- Result: standalone/first-party remains unqualified for the shared registration check and does not establish MAS request-reference idempotency.
+
+### Customer-owned database
+
+- In delegated mode, the customer identity-provider contract still delegates account creation to the customer application; the DII provider interface has no registration operation. The separate customer-database authentication provider contract is focused on credential lookup/authentication, session/MFA operations and identity lookup; it does not define the MAS request-reference registrar operation.
+- In first-party mode, the native DII registration path remains password-bearing. The HTTP route forwards the registration body to its injected identity service; the built-in `IdentityService.register` validates and hashes a password before calling its repository. That is not the credential-free MAS v0.1 request, and the audited route does not invoke a MAS registration adapter.
+- The PostgreSQL first-party adapter and account-security integration tests establish other durable/concurrency behaviours, but the inspected registration interface and route do not accept or atomically persist `registrationRequestRef` with request-content binding and retry-result recovery.
+- Result: neither delegated nor first-party customer-owned DB mode is proven for the MAS registrar contract.
+
+### Metadusk MIS
+
+- The MIS DII adapter is a metadata-store adapter. It recursively rejects credential/verifier/secret fields and explicitly fails closed for application/service-identity credential authentication and rotation.
+- It does not implement the DII–MAS identity registrar or identity registration idempotency operation. The shared runner inventory also records no complete MIS identity conformance runner.
+- Result: neither delegated nor first-party MIS cell is qualified for registration; MIS metadata persistence must not be treated as an identity-registration or credential authority.
+
+## 3. Six-profile disposition
+
+| Storage mode | Delegated authority | First-party authority |
+|---|---|---|
+| Standalone / no connected DB | Customer owns registration; DII negative-boundary test is not end-to-end customer registration evidence. | Portable credential runner exists but is not wired into the shared matrix and does not test MAS `registrationRequestRef` semantics. |
+| Customer-owned DB | Customer owns registration; current DII provider contract has no registration method or MAS registrar operation. | Native password-bearing registration exists, but no credential-free MAS registrar or request-reference idempotency evidence. |
+| Metadusk MIS | MIS stores approved metadata only; no registrar or complete cell runner. | MIS does not own identity/credential authority; no registrar or complete cell runner. |
+
+**Current conclusion:** 0/6 profiles have source-backed evidence for the MAS v0.1 atomic `registrationRequestRef` contract. This is a source-audit conclusion, not a claim that no customer system could implement registration; it means the current DII integration contracts, runners and route wiring do not prove it.
+
+## 4. MAS-side dependency
+
+The MAS registration orchestration remains an injected DII registrar port. MAS's credential repository is an interface, not an approved durable production adapter. No MAS production registration endpoint, concrete DII adapter, or selected persistence authority is established by the HTTP-signature prototypes. A transport-neutral signed request/response prototype does not supply registration persistence or idempotency.
+
+## 5. Required closure sequence
+
+1. Define the exact identity-registration authority for each of the six profiles without changing the three storage choices or the two authority models.
+2. For delegated profiles, qualify the customer's actual registration API/adapter and readback; keep DII from creating shadow identities. Define how MAS is permitted to invoke that customer-owned registration authority, if the DII–MAS protocol applies to that profile.
+3. For first-party profiles, define one credential-free DII registrar port matching the pinned v0.1 schema. Do not route MAS requests into the existing password-bearing registration route.
+4. Implement `registrationRequestRef` reserve/commit/recovery inside the same selected identity authority that owns the identity record. Require tenant + client + request-reference uniqueness, canonical request-content binding, same-content replay recovery, changed-content conflict, concurrent single-winner behaviour, restart recovery and cross-instance consistency.
+5. Build real profile-specific synthetic runners. Wire the portable runner explicitly if it is intended to contribute to the standalone/first-party cell; add a dedicated test for exact retry, changed-content conflict and concurrent duplicate requests. Do not map a negative DII-delegation check as a complete registration pass.
+6. Add customer-owned first-party and MIS-backed first-party/delegated registrar coverage only after their real adapters and ownership semantics exist. Do not use MIS metadata as a substitute for identity authority.
+7. Add a MAS durable credential adapter with atomic tenant/enrollment-reference uniqueness and test its recovery ordering against the DII registrar. No persistence authority is selected by this audit.
+8. Re-run the full six-cell matrix using actual protected synthetic environments and exact runner outputs. The evaluator must continue to report `productionQualified: false`; independent security review and operational qualification remain separate gates.
+
+## 6. Explicit non-actions
+
+This audit does not add an endpoint, route, transport, persistence adapter, replay store, database, cache, KV/Durable Object/R2 state, or new state authority. It does not alter DII/MAS runtime ownership, MIS, MTS, TradeMate, AWS, Cloudflare, IAM, secrets, or deployments. No PR is merged. The HTTP-signature prototype PRs remain separate and require independent review.
