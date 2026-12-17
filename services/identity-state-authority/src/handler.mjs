@@ -913,8 +913,16 @@ export function validateOperation(input) {
     registerIdentity: ["operation","tenantId","clientId","registrationRequestRef","requestDigest","digestKeyVersion","profileSchemaVersion","profileAttributes","identifierFingerprints"],
     getIdentity: ["operation","tenantId","clientId","identityId"],
     getIdentityByIdentifier: ["operation","tenantId","clientId","identifierType","keyVersion","fingerprint"],
-    updateIdentityProfile: ["operation","tenantId","clientId","identityId","expectedVersion","profileSchemaVersion","profileAttributes","correlationRef"],
+    updateIdentityProfile: ["operation","tenantId","clientId","identityId","expectedVersion","profileSchemaVersion","profileAttributes","identifierFingerprints","correlationRef"],
     setIdentityStatus: ["operation","tenantId","clientId","identityId","expectedVersion","lifecycleState","reasonCode"],
+    createOrganizationRelationship: ["operation","tenantId","clientId","relationshipId","identityId","organizationRef","roleRefs"],
+    listOrganizationRelationships: ["operation","tenantId","clientId","identityId"],
+    setOrganizationRelationshipState: ["operation","tenantId","clientId","relationshipId","expectedVersion","relationshipState","reasonCode"],
+    recordProofingDecision: ["operation","tenantId","clientId","decisionRefId","identityId","providerRef","decisionRef","outcome","assuranceLevel","decidedAt"],
+    listProofingDecisions: ["operation","tenantId","clientId","identityId"],
+    createPrivacyRequest: ["operation","tenantId","clientId","privacyRequestId","identityId","requestType"],
+    getPrivacyRequest: ["operation","tenantId","clientId","privacyRequestId"],
+    setPrivacyRequestState: ["operation","tenantId","clientId","privacyRequestId","expectedVersion","requestState","completionRef"],
     readAuditHistory: ["operation","tenantId","clientId","afterSequence","limit"]
   };
   if (!Object.hasOwn(allowed, input.operation)) throw httpError(404, "OPERATION_NOT_FOUND");
@@ -942,6 +950,14 @@ export async function handleOperation(input, principalArn) {
     case "getIdentityByIdentifier": return getIdentityByIdentifier(input, principalArn);
     case "updateIdentityProfile": return updateIdentityProfile(input, principalArn);
     case "setIdentityStatus": return setIdentityStatus(input, principalArn);
+    case "createOrganizationRelationship": return createOrganizationRelationship(input, principalArn);
+    case "listOrganizationRelationships": return listOrganizationRelationships(input, principalArn);
+    case "setOrganizationRelationshipState": return setOrganizationRelationshipState(input, principalArn);
+    case "recordProofingDecision": return recordProofingDecision(input, principalArn);
+    case "listProofingDecisions": return listProofingDecisions(input, principalArn);
+    case "createPrivacyRequest": return createPrivacyRequest(input, principalArn);
+    case "getPrivacyRequest": return getPrivacyRequest(input, principalArn);
+    case "setPrivacyRequestState": return setPrivacyRequestState(input, principalArn);
     case "readAuditHistory": return readAuditHistory(input, principalArn);
     default: throw httpError(404, "OPERATION_NOT_FOUND");
   }
