@@ -85,3 +85,52 @@ test("KMS MAC messages are bounded and malformed KMS responses fail closed", asy
   await assert.rejects(provider.generate({ purpose: "identifier", message: Buffer.from("x") }),
     error => error.code === "DII_KMS_MAC_RESPONSE_INVALID");
 });
+
+test("generation can select an explicitly retained logical version without accepting a caller key ARN", async () => {
+  const oldArn = "arn:aws:kms:eu-north-1:661406600284:key/44444444-4444-4444-8444-444444444444";
+  const rotatedKeyring = {
+    registration: keyring.registration,
+    identifier: { activeVersion: "identifier-v2", versions: {
+      "identifier-v1": identifierArn,
+      "identifier-v2": "arn:aws:kms:eu-north-1:661406600284:key/55555555-5555-4555-8555-555555555555"
+    } }
+  };
+  let captured;
+  const provider = createKmsMacProvider({ keyring: rotatedKeyring, client: { async send(command) {
+    assert.ok(command instanceof GenerateMacCommand);
+    captured = command.input;
+    return { Mac: new Uint8Array(32).fill(9) };
+  } } });
+  assert.deepEqual(provider.retainedVersions("identifier"), ["identifier-v1", "identifier-v2"]);
+  const generated = await provider.generate({ purpose: "identifier", version: "identifier-v1", message: Buffer.from("candidate-frame") });
+  assert.equal(generated.version, "identifier-v1");
+  assert.equal(captured.KeyId, identifierArn);
+  assert.notEqual(captured.KeyId, oldArn);
+  await assert.rejects(provider.generate({ purpose: "identifier", version: "unknown", message: Buffer.from("x") }),
+    error => error.code === "DII_KMS_MAC_KEY_VERSION_UNAVAILABLE");
+});
+
+test("versioned identifier fingerprint set uses every retained trusted key version", async () => {
+  const { createIdentifierFingerprintSet } = await import("../src/identifier-fingerprint-key-versions.mjs");
+  const seen = [];
+  const provider = {
+    retainedVersions(purpose) {
+      assert.equal(purpose, "identifier");
+      return ["identifier-v1", "identifier-v2"];
+    },
+    async generate({ purpose, version, message }) {
+      seen.push({ purpose, version, message: Buffer.from(message).toString() });
+      return { version, mac: version === "identifier-v1" ? "11".repeat(32) : "22".repeat(32) };
+    }
+  };
+  const result = await createIdentifierFingerprintSet({ provider, message: Buffer.from("candidate-frame") });
+  assert.deepEqual(seen.map(item => item.version), ["identifier-v1", "identifier-v2"]);
+  assert.deepEqual(result, [
+    { version: "identifier-v1", fingerprint: "11".repeat(32) },
+    { version: "identifier-v2", fingerprint: "22".repeat(32) }
+  ]);
+  await assert.rejects(createIdentifierFingerprintSet({ provider: {
+    retainedVersions: () => ["identifier-v1", "identifier-v2"],
+    async generate({ version }) { if (version === "identifier-v2") throw new Error("KMS unavailable"); return { version, mac: "11".repeat(32) }; }
+  }, message: Buffer.from("candidate-frame") }), /KMS unavailable/);
+});
