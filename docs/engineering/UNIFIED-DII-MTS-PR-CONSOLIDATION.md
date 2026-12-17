@@ -771,3 +771,42 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - MAS still has no production persistence adapter, public authentication API, complete MFA/WebAuthn service, session/refresh runtime, token issuer/JWKS runtime or deployed service.
 - No AWS, Cloudflare, secrets, IAM, databases, MTS, TradeMate, provider activation, production deployment or production routing changes were made.
 - The merges above do not constitute independent security/privacy/legal review or production launch approval.
+
+
+## 2026-12-17 — MAS–DII trusted service-channel decision proposal
+
+- Re-read the repository working instructions and canonical architecture/launch records before this documentation-only change. Re-read the DII identity-core README, DII–MAS execution plan, DII credential ownership contract, MAS integration contract and MAS-owned v0.1 message schema.
+- Verified DII main at `65d1f29e0977c015678fc084b00aff0edf603261`. Verification Platform CI run `50110228752` completed with conclusion `success`; all jobs, including Identity Core tests, service tests/typecheck, SDK/CLI, security/SBOM, parser isolation and container/Compose checks passed.
+- Added `docs/architecture/DII-MAS-TRUSTED-SERVICE-CHANNEL-DECISION.md` on branch `docs/dii-mas-trusted-channel-decision` (documentation proposal only). It compares mTLS, signed HTTP messages and cloud workload signing; proposes layered mTLS plus signed messages as the candidate for review; defines the threat model, conceptual signed envelope, registration idempotency/replay constraints, fail-closed requirements and approval checklist.
+- No transport mechanism is selected or approved. The proposal does not invent endpoint paths, issuer, algorithms, key store, freshness durations, cloud topology or persistence authority. It explicitly prohibits a new mandatory replay store or hidden state authority.
+- No runtime code, MAS repository, MTS, TradeMate, AWS, Cloudflare, IAM, secrets, keys/certificates, database, provider activation, deployment or production route was changed. No independent security review is claimed.
+- Next gate: owner/security approval of one trusted service-channel profile and its key lifecycle before any MAS–DII endpoint or adapter is implemented. DII registration and authentication migration remain blocked pending this decision and the selected identity authority's atomic idempotency capability.
+
+
+## 2026-12-17 — Owner approval of layered MAS–DII service channel
+
+- Owner approved layered mTLS plus HTTP Message Signatures for implementation, subject to mandatory independent security review before production use.
+- Updated `docs/architecture/DII-MAS-TRUSTED-SERVICE-CHANNEL-DECISION.md` to record the approval and standards baseline: RFC 9421 HTTP Message Signatures plus RFC 9530 `Content-Digest`, over mandatory TLS. RFC 9421 requires application-specific coverage, correct key/algorithm context, freshness checks and replay controls; RFC 9530 digest must be recomputed against received content.
+- The approval does not select the cryptographic algorithm, service identity naming, certificate authority, KMS/HSM, key custody, clock-skew/freshness values, endpoint paths, cloud topology or persistence provider. Those remain gates; implementation must use injected interfaces and fail closed until configured.
+- PR #275 workflow `50111351506` completed successfully on head `98d673bb2a8e1031de4576770cc3d0732458747b`; all jobs passed, including Identity Core, service tests, SDKs, parser isolation, container/Compose and production-release gate. PR remains a draft pending follow-on implementation/review sequencing.
+- No keys/certificates, secrets, IAM, AWS, Cloudflare, databases, deployment, MTS or TradeMate changes were made. No independent security review is claimed.
+
+- MAS PR #8 (`Record approved layered DII trusted channel`) merged after its unit-test check passed: merge commit `389431d17acba05c656b2bf820034a7bed42cbd7`. It aligns the MAS runtime gates and DII integration contract with the approved mTLS + RFC 9421/RFC 9530 profile while retaining unresolved algorithm, PKI, key-custody and topology gates. No MAS runtime implementation or deployment was included.
+
+
+## 2026-12-17 — Owner approval of Ed25519 for MAS–DII HTTP signatures
+
+- Owner approved Ed25519 as the initial HTTP Message Signature algorithm after reviewing the RFC 9421 algorithm registry and AWS KMS compatibility evidence. The approval is restricted to RFC 9421 application-level HTTP signatures; it does not select mTLS certificate algorithms, TLS cipher suites, certificate issuer/trust roots, key custody/KMS/HSM, service identity names, freshness values, proxy topology or deployment.
+- Updated the trusted service-channel decision record to pin RFC 9421 algorithm identifier `ed25519` as the sole initial algorithm. Runtime algorithm negotiation, fallback and downgrade are prohibited. The signer/verifier and peer-certificate dependencies remain injected and fail closed when unconfigured.
+- Rechecked DII PR #275: exact head `ed2de663be4d48561731772f25889eec2c380fb2`; Verification Platform CI run `50112293638` completed successfully, including Identity Core tests, service typecheck/tests, SDK/CLI, secret/dependency/SBOM checks, parser isolation, container/Compose validation and the production-release gate. Review submissions and inline threads returned empty; no independent review is claimed. PR #275 remains open/unmerged pending this decision update and review.
+- MAS PR #8 is already merged at `389431d17acba05c656b2bf820034a7bed42cbd7`; a corresponding MAS follow-up is required to record the Ed25519 algorithm pin.
+- No runtime code, keys/certificates, secrets, IAM, AWS, Cloudflare, databases, deployment, MTS, TradeMate, provider activation or production routing changed. Independent security review remains mandatory before production use.
+
+
+## 2026-12-17 — Ed25519 profile CI completion and RFC 9421 library assessment
+
+- DII PR #276 branch `docs/dii-mas-ed25519-signature-profile`, exact head `e35c5af6facf38555d553069d139aa051bfd849c`: Verification Platform CI run `50112949120` completed successfully. All 12 jobs passed, including Identity Core, service typecheck/tests, SDKs, CLI, parser isolation on x86_64/aarch64, container/Compose, MTS isolated runtime qualification, secret/dependency/SBOM and production-release gate. PR #276 is marked ready for review; review submissions and inline threads were empty at the last check. It remains open/unmerged. This is CI evidence, not independent security review.
+- MAS PR #9 branch `docs/mas-ed25519-dii-channel-profile`, exact head `f2d5b00731028d850de6c81629ab5112e639a263`: MAS core verification run `50113033753` completed successfully (unit-tests). PR remains open; no independent review submissions or threads were returned.
+- MAS PR #10 branch `docs/mas-http-signature-library-assessment`, exact head `9a4acbd64ad6a5a04b11cdd00818db0851cab5e2`: MAS core verification run `50113762687` completed successfully (unit-tests). PR #10 remains a documentation-only assessment and is not merged. It selects `@misskey-dev/node-http-message-signatures@1.1.3` for isolated interoperability testing only, not as a runtime dependency or production-approved library.
+- Library assessment compared the Misskey-maintained RFC 9421/RFC 9530 implementation with Cloudflare `http-message-sig` and PEAC `@peac/http-signatures`. Candidate wrapper requirements include RFC 9421-only API use, exact Ed25519 allowlisting, SHA-256 Content-Digest over raw bytes, signed request/response binding, injected trust/key providers, and no invented replay store. The package and dependencies still require source/dependency review and independent security review.
+- No runtime code, dependency, lockfile, API path, endpoint, freshness value, replay store, key provider, certificate, service identity, KMS/HSM, database, secret, IAM, AWS, Cloudflare, deployment, MTS or TradeMate change was made. DII zero-database, six-profile gate and MIS storage-only boundary remain intact.
