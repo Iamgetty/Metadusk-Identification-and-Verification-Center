@@ -124,7 +124,7 @@ function validateIdentityAttributes(value) {
   return { email: value.email, displayName: value.displayName };
 }
 
-function validateRegistration(input) {
+export function validateRegistration(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw httpError(400, "INVALID_REQUEST");
   if (typeof input.tenantId !== "string" || !TENANT_ID.test(input.tenantId) ||
       typeof input.clientId !== "string" || !CLIENT_ID.test(input.clientId) ||
