@@ -128,28 +128,57 @@ These source contracts do not currently define how MAS can enroll a password whi
 
 This is a contract-applicability finding, not a selected implementation. It does not change provider contract v2.0.0, DII–MAS schema v0.1, MAS code, routes or credential ownership.
 
-## 11. First-party standalone registration has an unresolved state/consistency impossibility
+## 11. First-party standalone registration authority — owner direction approved in principle
 
-The owner-approved storage parity contract requires standalone first-party DII to provide registration, lifecycle, status/revocation, recovery, session/protocol state and privacy-minimised audit/history at the same externally observable capability level as customer-database and MIS modes. The later merged PR #272 explicitly rejects a DII-operated fourth durable state authority and removes the portable external-state-authority runner from qualification. These decisions leave no currently approved durable authority for standalone first-party state.
+The owner has approved the architectural direction to authorize a Metadusk-operated durable identity authority for the standalone first-party profile, subject to a new architecture ADR, service/provider evaluation and independent security review. This direction resolves the earlier choice between preserving the no-fourth-authority rule and authorizing durable first-party state.
 
-This is not merely a missing adapter. The current DII–MAS v0.1 registration semantics require all of the following:
+This approval explicitly reopens and amends the no-fourth-mandatory-authority decision recorded in merged PR #272 **for the standalone first-party profile only**. It does not revive the superseded Cloudflare Durable Object/SQLite + AWS DynamoDB/S3 witness proposal. The historical Worker, Wrangler configuration and portable authority prototype remain disconnected and unapproved.
 
-1. A tenant-scoped unique `registrationRequestRef` reservation.
-2. Atomic create-or-read behavior under concurrent requests and across process restarts/instances.
+### Why the durable authority is necessary
+
+The owner-approved storage parity contract requires standalone first-party DII to provide registration, lifecycle, status/revocation, recovery, session/protocol state and privacy-minimised audit/history at the same externally observable capability level as customer-database and delegated-provider modes. DII–MAS v0.1 registration additionally requires:
+
+1. Tenant-scoped unique `registrationRequestRef` reservation.
+2. Atomic create-or-read under concurrent requests and across process restarts/instances.
 3. Exact retry returns the same canonical `principalRef` and `subjectRef`.
-4. Reuse of the same reference with changed normalized identity content returns `conflict` and discloses no existing subject reference.
-5. Duplicate identity detection under a different registration reference without disclosing the existing account.
-6. A durable identity record whose status, lifecycle, recovery and revocation remain authoritative after process restart.
+4. Changed normalized content under the same reference returns `conflict` without disclosing existing subject references.
+5. Duplicate identity detection under a different request reference without account enumeration.
+6. Durable lifecycle, recovery, revocation and deletion state.
 
-A stateless verifier/signing service plus portable holder credentials cannot, by itself, enforce global uniqueness, remember the first payload bound to an idempotency reference, atomically arbitrate concurrent creates, or produce a durable authoritative deletion/revocation/audit history. Deterministic references can make a response repeatable for an unchanged input, but cannot detect changed-content reuse or collisions without a durable authority. A user-held credential proves possession of a key; it does not supply a globally consistent tenant registry or durable audit witness. Process memory and hidden persistence are explicitly not acceptable substitutes.
+A stateless signer/verifier and portable holder credentials cannot alone provide these global consistency, atomicity and durable lifecycle guarantees. The authority must therefore be explicit, durable, independently operated and qualified.
 
-**Qualification result:** no implementation can honestly claim the current v0.1 atomic registration and full standalone first-party parity guarantees under the combined constraints until the owner resolves the authority conflict. Do not add a stateless pseudo-idempotency shortcut, claim deterministic IDs are atomic uniqueness, silently use MIS/customer DB, or reconnect the superseded Durable Object/AWS witness topology.
+### What the owner has and has not approved
 
-**Owner decision required — choose and explicitly amend one constraint set before implementation:**
+**Approved in principle**
+- A Metadusk-operated durable identity authority may be introduced for standalone first-party DII.
+- DII remains the identity authority; MAS remains the authentication/credential authority.
+- Customer-owned database mode and delegated customer-authority mode remain supported and optional.
+- MIS remains storage-only and is not promoted to identity or authentication authority.
+- A new ADR and evidence-based provider/topology assessment must precede implementation.
 
-- **Option A — authorize a Metadusk-operated durable authority for standalone first-party:** revisit the no-fourth-authority decision through a new architecture ADR and explicit review. The historical DO/AWS design is not revived automatically; provider, control-plane separation, data ownership, recovery, privacy, cost and independent security review must be decided afresh.
-- **Option B — keep the no-fourth-authority rule:** redesign standalone first-party as a genuinely portable/user-held protocol and explicitly revise the current product/contract guarantees that cannot be met without shared durable state (for example tenant-wide duplicate detection, immediate central revocation and durable server-side audit). This is a product/contract change, not an implementation-only workaround, and must not be described as current full parity until approved.
-- **Option C — make an existing customer authority mandatory for this profile:** this changes standalone's defining no-connected-database choice and must be explicitly approved as a product/storage-mode change; MIS or a customer DB cannot be silently assumed.
+**Not approved or selected**
+- No AWS service or database engine (including RDS/Aurora PostgreSQL, DynamoDB or another option) is selected.
+- No Cloudflare Durable Object, SQLite, KV, R2, S3 witness or multi-authority topology is authorized.
+- No region, account, network topology, tenant partitioning, encryption/key custody, backup/restore, retention, deletion, RPO/RTO, availability target, cost envelope or operational owner is selected.
+- No schema, endpoint, runtime adapter, migration, secret, IAM policy, infrastructure or production deployment is authorized.
+- This owner direction is not an independent security review and does not qualify production.
 
-Until one option is approved, the first-party standalone registration runner remains unmapped/unqualified, the six-profile gate remains closed, and no MAS registrar route or DII endpoint should be wired. This finding does not alter any existing requirement or select an option.
+### Required architecture work before implementation
+
+Create a new ADR and compare candidate designs against:
+- Atomic tenant-scoped registration reservation and idempotency, duplicate detection and cross-instance consistency.
+- Transaction boundaries for identity record + registration request + audit event, including crash recovery and outbox/event delivery where required.
+- Identity lifecycle, immediate revocation semantics, recovery, privacy export/deletion and tamper-evident audit requirements.
+- Tenant isolation, least privilege, encryption at rest/in transit, key custody/rotation and separation of duties.
+- Backup/restore, disaster recovery, regional resilience, RPO/RTO and tested operational runbooks.
+- Data residency, retention/deletion obligations, observability without sensitive payload leakage and incident response.
+- Availability, scaling, latency, cost and operational burden at realistic early-stage and global scale.
+- Clear service ownership: DII owns identity state; MAS owns authentication credentials/sessions/tokens; MIS stores only explicitly approved metadata/protocol state.
+- Failure-mode behavior and conformance tests for all six storage-mode/identity-authority profiles.
+
+The design should prefer one clearly designated durable identity authority with transactional guarantees over an unnecessarily split set of independent state authorities. Audit integrity and signing-key custody must be evaluated as explicit security controls; do not assume that they require a second database/witness until the threat model demonstrates it.
+
+### Current execution gate
+
+The standalone first-party runner remains unmapped and unqualified until the ADR selects an architecture and a real implementation proves atomicity, durability and recovery. The six-profile gate remains closed. Do not wire the MAS registrar or DII endpoint yet. Do not reuse the superseded DO/AWS topology, add hidden persistence, or silently fall back to MIS/customer DB.
 
