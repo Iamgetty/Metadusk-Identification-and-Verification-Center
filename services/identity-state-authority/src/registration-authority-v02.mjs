@@ -1,4 +1,4 @@
-import { normalizeRegistrationRequestV02 } from "./registration-normalization-v02.mjs";
+import { normalizeRegistrationRequestV02, normalizeIdentityProfileV02 } from "./registration-normalization-v02.mjs";
 import { encodeRegistrationRequestV02 } from "./registration-canonical-v02.mjs";
 import { encodeIdentifierFingerprintV1 } from "./identifier-fingerprint-v1.mjs";
 import { createIdentifierFingerprintSet } from "./identifier-fingerprint-key-versions.mjs";
@@ -7,48 +7,67 @@ function unavailable(code) {
   return Object.assign(new Error(code), { code });
 }
 
+export async function deriveEmailFingerprintsV02({ tenantId, email, provider } = {}) {
+  if (!provider || typeof provider.activeVersion !== "function" ||
+      typeof provider.generate !== "function" || typeof provider.retainedVersions !== "function") {
+    throw unavailable("DII_REGISTRATION_CRYPTO_UNAVAILABLE");
+  }
+  const frame = encodeIdentifierFingerprintV1({
+    tenantId,
+    identifierType: "email",
+    identifierValue: email
+  });
+  let fingerprints;
+  try {
+    fingerprints = await createIdentifierFingerprintSet({ provider, message: frame });
+  } catch {
+    throw unavailable("DII_IDENTIFIER_MAC_UNAVAILABLE");
+  }
+  if (!fingerprints.some(item => item.version === provider.activeVersion("identifier"))) {
+    throw unavailable("DII_IDENTIFIER_MAC_INVALID");
+  }
+  return Object.freeze(fingerprints.map(item => Object.freeze({
+    type: "email", keyVersion: item.version, fingerprint: item.fingerprint
+  })));
+}
+
 /**
  * Derive all registration authority values inside the trusted DII boundary.
  * Only the v0.2 email identifier profile is enabled here; other identifier
  * types remain unavailable until their typed normalization contracts are approved.
  */
 export async function deriveRegistrationAuthorityValues({ input, provider } = {}) {
-  if (!provider || typeof provider.activeVersion !== "function" ||
-      typeof provider.generate !== "function" || typeof provider.retainedVersions !== "function") {
+  if (!provider || typeof provider.activeVersion !== "function" || typeof provider.generate !== "function") {
     throw unavailable("DII_REGISTRATION_CRYPTO_UNAVAILABLE");
   }
   const normalized = normalizeRegistrationRequestV02(input);
   const registrationFrame = encodeRegistrationRequestV02(normalized);
-  const registrationMac = await provider.generate({
-    purpose: "registration",
-    message: registrationFrame
-  });
+  let registrationMac;
+  try {
+    registrationMac = await provider.generate({
+      purpose: "registration",
+      message: registrationFrame
+    });
+  } catch {
+    throw unavailable("DII_REGISTRATION_MAC_UNAVAILABLE");
+  }
   if (!registrationMac || registrationMac.version !== provider.activeVersion("registration") ||
       typeof registrationMac.mac !== "string" || !/^[a-f0-9]{64}$/.test(registrationMac.mac)) {
     throw unavailable("DII_REGISTRATION_MAC_INVALID");
   }
-
-  const identifierFrame = encodeIdentifierFingerprintV1({
+  const identifierFingerprints = await deriveEmailFingerprintsV02({
     tenantId: normalized.tenantId,
-    identifierType: "email",
-    identifierValue: normalized.email
+    email: normalized.email,
+    provider
   });
-  const emailFingerprints = await createIdentifierFingerprintSet({
-    provider,
-    message: identifierFrame
-  });
-  if (!emailFingerprints.some(item => item.version === provider.activeVersion("identifier"))) {
-    throw unavailable("DII_IDENTIFIER_MAC_INVALID");
-  }
-
   return Object.freeze({
     normalized,
     requestDigest: registrationMac.mac,
     digestKeyVersion: registrationMac.version,
-    identifierFingerprints: Object.freeze(emailFingerprints.map(item => Object.freeze({
-      type: "email",
-      keyVersion: item.version,
-      fingerprint: item.fingerprint
-    })))
+    identifierFingerprints
   });
+}
+
+export function normalizeProfileForAuthorityV02(profile) {
+  return normalizeIdentityProfileV02(profile);
 }
