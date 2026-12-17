@@ -253,3 +253,10 @@ It is a design proposal only. It does not select Aurora PostgreSQL or another en
 The companion [DII first-party identity-state logical schema specification](DII-FIRST-PARTY-IDENTITY-STATE-LOGICAL-SCHEMA-SPECIFICATION.md) defines the proposed tenant-aware logical relations, attribute dictionary, key/foreign-key/index inventory, tenant isolation and DB privilege contract, atomic registration and lifecycle transaction semantics, and privacy/key-rotation qualification gates.
 
 It remains engine-neutral and is not physical DDL, a migration or implementation approval. Exact identity attributes, identifier uniqueness scope, lifecycle enums, organization authority, audit integrity, privacy retention, service binding authority and physical engine remain open.
+
+
+## Conformance specification — 2026-12-17
+
+The companion [DII standalone first-party identity-state service conformance specification](DII-FIRST-PARTY-IDENTITY-STATE-SERVICE-CONFORMANCE-SPECIFICATION.md) defines the proposed qualification evidence for tenant isolation, registration atomicity/idempotency, lifecycle/revocation, audit integrity, privacy/deletion, resilience, recovery, DII–MAS cross-service reconciliation and operational controls.
+
+It is a testable acceptance-criteria proposal only. It does not implement a runner, define endpoint paths, approve the proposed pending/active saga, select an engine or topology, or authorize infrastructure, migrations, runtime changes or production use. Qualification must execute against the real selected service/database and production-equivalent roles; mocks, memory stores and green CI alone are insufficient. MIS + first-party remains unresolved and excluded.
