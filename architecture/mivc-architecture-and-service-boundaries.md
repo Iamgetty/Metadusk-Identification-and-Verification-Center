@@ -23,7 +23,7 @@ Each service directory is an ordinary directory in this repository, not a nested
 
 ## 3. The seven MIVC services
 
-1. **Digital Identity Infrastructure (DII / Metadusk Identity):** identity authority, account and identity lifecycle, authentication, sessions, MFA/account security, organisations, authorization, applications, OAuth/OIDC and federation. Service boundary: `services/digital-identity-infrastructure`. Existing runtime remains at `apps/identity-core`.
+1. **Digital Identity Infrastructure (DII / Metadusk Identity):** identity authority, identity lifecycle, proofing/verification decisions, organizations, authorization policy, identity-side application and federation contracts. Authentication credentials, MFA factors, challenges, sessions, refresh tokens, token issuance/validation/revocation and JWKS belong to the separate Metadusk Authentication System (MAS) contract. Service boundary: `services/digital-identity-infrastructure`. Existing runtime remains at `apps/identity-core`.
 2. **Metadusk Trust Services (MTS):** verification catalogue and orchestration, provider adapters, document/evidence workflows, biometrics, screening and transaction trust. Service boundary: `services/metadusk-trust-services`. Existing runtime remains at `apps/verification`.
 3. **Identity Governance and Administration:** provisioning, deprovisioning, access reviews, roles, entitlements and lifecycle governance. Workspace: `services/identity-governance-and-administration`. Planned.
 4. **Identity Intelligence Services:** duplicate/synthetic identity signals, anomaly detection and relationship intelligence. Workspace: `services/identity-intelligence-services`. Planned.
