@@ -222,7 +222,7 @@ export const MIGRATIONS = [
       `GRANT SELECT, INSERT ON identity_state.registration_request TO dii_state_runtime`,
       `GRANT UPDATE (outcome,identity_id,subject_ref,completed_at) ON identity_state.registration_request TO dii_state_runtime`,
       `GRANT SELECT, INSERT, DELETE ON identity_state.identity_identifier_index TO dii_state_runtime`,
-      `GRANT SELECT, INSERT, UPDATE (relationship_state,role_refs,relationship_version,updated_at) ON identity_state.organization_relationship TO dii_state_runtime`,
+      `GRANT SELECT, INSERT, UPDATE (relationship_state,relationship_version,updated_at) ON identity_state.organization_relationship TO dii_state_runtime`,
       `GRANT SELECT, INSERT ON identity_state.proofing_decision_reference TO dii_state_runtime`,
       `GRANT SELECT, INSERT, UPDATE (request_state,request_version,completed_at,completion_ref) ON identity_state.privacy_request TO dii_state_runtime`,
       `GRANT SELECT, INSERT ON identity_state.identity_audit_event TO dii_state_runtime`,
