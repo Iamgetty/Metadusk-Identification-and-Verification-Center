@@ -82,7 +82,7 @@ test("schema migrations enforce tenant RLS, append-only audit, and the MAS/DII o
   assert.match(sql, /FORCE ROW LEVEL SECURITY/);
   assert.match(sql, /current_setting\('app\.tenant_id', true\)/);
   assert.match(sql, /identity audit events are append-only/);
-  assert.match(sql, /AS \\$dii\\$[\\s\\S]*END;[\\s\\r\\n]*\\$dii\\$/);
+  assert.match(sql, /AS \$dii\$[\s\S]*END;[\s\r\n]*\$dii\$/);
   assert.match(sql, /registration_request_ref/);
   assert.doesNotMatch(sql, /password_hash|totp_secret|refresh_token|session_token/i);
 });
