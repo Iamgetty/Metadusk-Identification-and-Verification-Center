@@ -951,3 +951,13 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - At the start of this session, PR #278 exact head was `4e8a5c546d631e7876f8bd0b8747c6a20d513f90`: DII provider/VPC qualification, signer Worker configuration validation, identity staging runtime smoke and production image publisher workflows were successful; Verification Platform CI `50148351619` was in progress. These are pre-change results and are not evidence for the new head.
 - PR #278 was open, draft, unmerged and mergeable at the start of the session. Its only review remained owner approval by `deukleinz` at `2026-12-17T19:20:16Z` on an earlier head; no independent review or inline review threads were present. Recheck exact-head workflow runs and review state after the ledger commit. Keep the PR draft/unmerged.
 - No independent security review is claimed. No storage/authority profile is newly qualified. Separate explicit owner approval remains required before provisioning or implementation; production use additionally requires independent security review.
+
+
+### Conformance inventory and PR metadata reconciliation — 2026-12-17
+
+- Updated `docs/architecture/DII-STORAGE-MODE-CONFORMANCE-RUNNER-INVENTORY.md` to link the new conformance specification and explicitly state that no executable runner, process registry, shared-matrix mapping or test was added. Standalone + first-party remains unmapped and unqualified.
+- Updated PR #278 description to enumerate the three architecture deliverables and their non-implementation boundaries; reconciled the changed-file count to the actual 14-file PR inventory.
+- Final branch head at this ledger snapshot: `a74f7088aae86892aac72d060a6776cf39ebf9a3`. This commit includes the conformance spec, ADR link, runner-inventory link and ledger record. Exact-head workflow runs must be queried after this final commit; no prior-head checks are transferable.
+- PR #278 remains open, draft, unmerged and mergeable. The only review remains the owner's 2026-12-17 19:20:16Z approval on an earlier commit; no independent review or inline threads are recorded. Do not merge.
+- The historical `ADR-DII-METADUSK-OPERATED-STATE-AUTHORITY.md` remains explicitly superseded and is not revived. Its Cloudflare Durable Object/SQLite + AWS DynamoDB/S3 witness topology is not part of the current design.
+- No runtime code, tests, API, migrations, persistence adapter, runner wiring, database product, cloud resource, IAM, secret, key, MTS, TradeMate, infrastructure or deployment change was made.
