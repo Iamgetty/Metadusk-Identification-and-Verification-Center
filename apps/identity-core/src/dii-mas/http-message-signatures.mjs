@@ -27,7 +27,8 @@ function requireRawBytes(rawBody) {
 
 function headerValue(message, wanted) {
   const target = wanted.toLowerCase();
-  for (const [name, value] of Object.entries(message.headers || {})) {
+  const headers = typeof message.getHeaders === 'function' ? message.getHeaders() : (message.headers || {});
+  for (const [name, value] of Object.entries(headers)) {
     if (name.toLowerCase() !== target) continue;
     if (Array.isArray(value)) return value.length === 1 ? String(value[0]) : undefined;
     return value == null ? undefined : String(value);
@@ -48,7 +49,8 @@ function headerCount(message, wanted) {
     const found = Object.entries(message.headersDistinct).find(([name]) => name.toLowerCase() === target);
     return found ? (Array.isArray(found[1]) ? found[1].length : 0) : 0;
   }
-  const found = Object.entries(message.headers || {}).filter(([name]) => name.toLowerCase() === target);
+  const headers = typeof message.getHeaders === 'function' ? message.getHeaders() : (message.headers || {});
+  const found = Object.entries(headers).filter(([name]) => name.toLowerCase() === target);
   if (found.length !== 1) return found.length;
   return Array.isArray(found[0][1]) ? found[0][1].length : found[0][1] == null ? 0 : 1;
 }
