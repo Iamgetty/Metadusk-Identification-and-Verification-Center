@@ -882,3 +882,13 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - DII production image publisher qualification run `50168443975` completed successfully on the same code head: locked dependency install, complete DII test suite (including the new SigV4 client tests), production Compose validation, and production image build/inspection passed. Its `publish` job was skipped; no image was published to ECR and no deployment occurred.
 - The broader Verification Platform CI and provider/VPC qualification workflows were cancelled by the repository's workflow concurrency behavior on that head; the production image qualification did run the complete DII test suite successfully. These cancellations are not treated as passing checks or independent review.
 - Latest documentation-only head after the cost model update is `507479f8283755144b67576d3309f7c6440a6916`; implementation code remains unchanged from the fully tested code head above.
+
+
+### 2026-12-17 — state authority API capability expansion
+
+- Added identity lookup by caller-supplied versioned keyed identifier fingerprint and profile update with optimistic version checking. Profile updates atomically replace the complete fingerprint set with the profile update; duplicate identifier conflicts roll back the transaction. The runtime receives DELETE only on the tenant-RLS-protected identifier index to support this replacement.
+- Added tenant-scoped organization relationship create/list/state transitions with idempotent create, unique identity+organization relation, role-reference arrays, optimistic versions and privacy-minimized audit events.
+- Added proofing decision reference recording/listing with provider/decision references and outcome/assurance metadata only; raw provider payloads/documents/biometrics remain excluded. Exact retries are idempotent; ambiguous multi-conflict matches fail closed.
+- Added privacy request create/read/state transitions. Deletion requests cannot be marked completed: final erasure requires the MAS credential/session revocation saga and a dedicated erasure operation, which are not yet implemented.
+- Extended the state API client and strict operation/field allow-lists. The API operation-set version remains `dii-state-v1`; readonly callers may only read identity, identifier, organization, proofing, privacy-request and audit state.
+- These additions are code-level implementation, not production qualification. Aurora integration tests, tenant isolation/concurrency/retry tests, MAS coordination, independent review and launch acceptance remain outstanding.
