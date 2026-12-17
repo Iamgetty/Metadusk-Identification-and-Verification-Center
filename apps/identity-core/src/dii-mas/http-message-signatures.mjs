@@ -1,6 +1,6 @@
+import { createHash } from 'node:crypto';
 import * as sh from 'structured-headers';
 import {
-  genSingleRFC9530DigestHeader,
   parseRFC9421RequestOrResponse,
   signAsRFC9421ToRequestOrResponse,
   verifyRFC9421Signature,
@@ -214,8 +214,7 @@ export async function signDiiResponse({ response, request, rawBody, keyId, signe
   }
   requireSingleHeaders(request, ['host', 'content-type', 'content-digest', DII_MAS_CORRELATION_HEADER]);
   requireSingleHeaders(response, ['content-type']);
-  const digestEntries = await genSingleRFC9530DigestHeader(rawBody, 'sha-256');
-  const digestHeader = sh.serializeDictionary(new Map(digestEntries));
+  const digestHeader = `sha-256=:${createHash('sha256').update(rawBody).digest('base64')}:`;
   if (typeof response.setHeader === 'function') response.setHeader('Content-Digest', digestHeader);
   else response.headers['Content-Digest'] = digestHeader;
 
