@@ -12,6 +12,12 @@ DII is the identity-authority service within Metadusk Identity. It owns identity
 
 The service directory is the stable DII service boundary. The existing implementation remains in `apps/identity-core` so current imports, migrations, Docker build context, deployment definitions and CI paths continue to work while the service is separated.
 
+## Standalone + first-party durable state authority — 2026-12-17
+
+The owner selected a separate Metadusk identity-state service backed by Aurora PostgreSQL 16.16 Serverless v2 in AWS eu-north-1. Identity Core remains database-free and calls the service over a private IAM-authenticated API Gateway endpoint; the state Lambda uses RDS Data API. DII receives no DB credentials or direct DB connection. See [the state-authority implementation](../../services/identity-state-authority/README.md) and [the selected architecture ADR](../../docs/architecture/ADR-DII-AURORA-POSTGRESQL-IDENTITY-STATE-AUTHORITY.md).
+
+This is scoped to standalone + first-party only. Delegated identity and customer-owned DB modes are unchanged; MIS + first-party remains unresolved. The state service and Identity Core integration are not yet production-qualified.
+
 ## Run
 
 From this directory:
