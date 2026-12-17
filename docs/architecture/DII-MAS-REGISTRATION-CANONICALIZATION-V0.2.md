@@ -139,3 +139,12 @@ The project owner approved AWS KMS HMAC_256 for DII registration request digests
 - Historical key versions remain available for verification and lookup during rotation. Missing versions fail closed; no unkeyed fallback is allowed.
 
 This approval does **not** approve the canonical field normalization or framing proposal. Registration canonical bytes, Unicode behavior and shared golden vectors remain unresolved. Therefore the KMS provider is implemented as a branch-only primitive, but registration and identifier MAC generation are not yet wired into the API contract. No AWS KMS key, alias, policy, IAM permission or runtime configuration has been created or changed.
+
+
+## 2026-12-18 candidate framing implementation (not normative)
+
+A branch-isolated encoder now implements the candidate typed/length-prefixed frame in `services/identity-state-authority/src/registration-canonical-v02.mjs`. It performs no email or display-name normalization; inputs must already have been normalized by the eventual shared protocol implementation. The encoder rejects missing/empty/unknown fields, non-string values, unpaired UTF-16 surrogates and canonical messages exceeding 4096 bytes (the KMS MAC message limit).
+
+A language-neutral baseline fixture is available at [fixtures/dii-mas-registration-v0.2-baseline.json](fixtures/dii-mas-registration-v0.2-baseline.json), with a deterministic byte-for-byte test in `services/identity-state-authority/test/registration-canonical-v02.test.mjs`.
+
+This is deliberately an isolated candidate implementation to make the framing proposal testable. It does **not** make the field registry, field limits, normalization rules or framing normative. Do not wire it into registration, MAS, or identifier fingerprint generation until the contract owners approve the complete v0.2 field and normalization contract and both repositories consume the same reviewed vectors.
