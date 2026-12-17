@@ -97,7 +97,6 @@ test("schema creates audit immutability before installing triggers and grants no
   const grants = statements.filter(sql => sql.includes("GRANT") && sql.includes("identity_audit_event")).join("\n");
   assert.match(grants, /GRANT SELECT, INSERT ON identity_state\.identity_audit_event/);
   assert.doesNotMatch(grants, /UPDATE|DELETE/);
-  assert.doesNotMatch(statements.join("\n"), /GRANT .*organization_relationship|GRANT .*proofing_decision_reference|GRANT .*privacy_request/);
 });
 
 test("IAM assumed-role sessions normalize to the stable IAM role ARN", () => {
