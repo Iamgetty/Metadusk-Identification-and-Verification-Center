@@ -1008,3 +1008,14 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - Updated MAS `packages/http-message-signatures/README.md` and `docs/security/MAS-DII-HTTP-MESSAGE-SIGNATURE-LIBRARY-ASSESSMENT.md` with the transport orchestration and preflight behavior. MAS documentation commits: `dd72aaad19e277e5e62e43c500e44826edd93dfb` and `53b5ba5d957d93d58aa42120c9b99bfbcf91c92d`.
 - Latest PR heads after documentation-only updates: DII #277 `df317c6aa36641bc9b1cf8954f2d68b43e49bd8f`; MAS #11 `53b5ba5d957d93d58aa42120c9b99bfbcf91c92d`. Latest code/test heads remain DII `d6244123fdd8b5cdb73cb50001235eaf1e6ba047` and MAS `98e3165e18d2386696fa9a9d59762e4233746251`; no runtime code changed after the successful exact-head test runs recorded above.
 - Both PRs remain open/unmerged with no independent review submissions or inline review threads at the latest check.
+
+
+## 2026-12-17 — MAS registration readiness audit
+
+- Added `docs/architecture/DII-MAS-REGISTRATION-READINESS-AUDIT.md` (commit `1361904cfe1de61442fec7e8bfd3a0e7a76ae10d`) as a read-only source audit of the merged MAS v0.1 registration contract/service and current DII registration implementation.
+- Confirmed DII main's `POST /v1/identities` still calls `IdentityService.register(body)`; that service requires a password, hashes it locally and sends `passwordHash` to its repository. The current `InMemoryIdentityRepository` is explicitly development/test-only process memory and has no durable `registrationRequestRef` idempotency.
+- Confirmed the MAS v0.1 contract is credential-free and requires request-reference idempotency, while MAS `IdentityRegistrationService` depends on a durable credential repository whose interface has no production adapter. MAS persistence ADR states no persistence authority is selected.
+- Confirmed DII PR #277's `processVerifiedMasRequest` remains test-only and is not imported by the Identity Core HTTP server entry point.
+- The six-profile launch gate still lacks a first-party `identity.registration` runner mapping. Registration integration is therefore blocked; do not wire MAS to the existing password-based route, add a new endpoint, use process memory, or introduce a fourth state authority.
+- Current DII PR #277 head after audit doc: `1361904cfe1de61442fec7e8bfd3a0e7a76ae10d`. The successful code/test head remains `d6244123fdd8b5cdb73cb50001235eaf1e6ba047` with 831 Identity Core tests passed and all exact-head workflows successful; the new audit/ledger commits are documentation-only.
+- No runtime, route, database, provider, IAM, secret, key/certificate, AWS/Cloudflare, MTS or TradeMate changes were made.
