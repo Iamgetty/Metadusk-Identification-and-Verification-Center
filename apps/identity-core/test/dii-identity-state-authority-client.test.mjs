@@ -44,6 +44,7 @@ test("state API client sends IAM-signed requests and returns the result envelope
       });
     }
   });
+  assert.equal(client.contractVersion, "1.1.0");
   const result = await client.healthCheck();
   assert.equal(result.status, "ready");
   assert.equal(captured.url.hostname, endpoint.hostname);
