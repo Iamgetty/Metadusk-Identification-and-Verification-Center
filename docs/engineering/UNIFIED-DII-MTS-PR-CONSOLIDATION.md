@@ -1056,3 +1056,12 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - MAS #13 head: 7661ded93f958798848e1a24003a75ac91fe9e95. Exact-head MAS core verification passed for both pull_request run 50159445996 and push run 50159436758. PR remains draft, with no reviews or inline threads.
 - The shared canonicalization proposal is explicitly non-normative: framing is a candidate; field normalization, identifier syntax, MAC algorithm and key lifecycle remain open. No canonical byte or MAC golden vectors have been frozen.
 - The earlier entry's PR #278 mergeable=false and no-run observations are superseded by this recheck: mergeable is now true and five exact-head PR workflows have started. Owner approval remains on an earlier head and is not independent review.
+
+
+### 2026-12-17 — candidate enrollment-intent state machine
+
+- Added docs/architecture/DII-MAS-ENROLLMENT-INTENT-STATE-MACHINE-V0.2.md on the DII registration-design branch and cross-referenced it from DII registration applicability and MAS enrollment-intent design.
+- The candidate separates durable business states (RESERVED, COMPLETED, REJECTED, EXPIRED_TOMBSTONED) from retryable transport activity and bounded worker leases/fencing generations.
+- It specifies first-writer verifier/request-binding semantics, exact DII retry after ambiguous outcomes, stale-worker fencing, atomic MAS credential + intent + outbox completion, DII-side privacy-safe idempotency, authentication eligibility, tombstone safeguards and fault-injection requirements.
+- All states and operational parameters remain proposals. No state enum, schema, endpoint, lease implementation, repository interface, migration, test or runtime was added.
+- No production implementation, infrastructure, provider activation, secret/IAM, MTS or TradeMate change was made.
