@@ -30,7 +30,7 @@ test("v0.2 preserves exact tenant, client and request-reference values", () => {
 });
 
 test("v0.2 rejects C0 controls and DEL in email before trimming", () => {
-  for (const character of ["\\u0000", "\\u0009", "\\u001f", "\\u007f"]) {
+  for (const character of ["\u0000", "\u0009", "\u001f", "\u007f"]) {
     assert.throws(
       () => normalizeRegistrationRequestV02({ ...valid, email: character + valid.email }),
       error => error.code === "DII_REGISTRATION_V02_INVALID_EMAIL"
@@ -39,7 +39,7 @@ test("v0.2 rejects C0 controls and DEL in email before trimming", () => {
 });
 
 test("v0.2 rejects C0 controls and DEL in display names before trimming", () => {
-  for (const character of ["\\u0000", "\\u0009", "\\u001f", "\\u007f"]) {
+  for (const character of ["\u0000", "\u0009", "\u001f", "\u007f"]) {
     assert.throws(
       () => normalizeRegistrationRequestV02({ ...valid, displayName: character + "Alice" }),
       error => error.code === "DII_REGISTRATION_V02_INVALID_DISPLAY_NAME"
@@ -50,7 +50,7 @@ test("v0.2 rejects C0 controls and DEL in display names before trimming", () => 
 test("v0.2 rejects malformed UTF-16 scalar sequences in every field", () => {
   for (const field of Object.keys(valid)) {
     assert.throws(
-      () => normalizeRegistrationRequestV02({ ...valid, [field]: "\\ud800" }),
+      () => normalizeRegistrationRequestV02({ ...valid, [field]: "\ud800" }),
       error => error.code === "DII_REGISTRATION_V02_INVALID_UNICODE"
     );
   }
@@ -58,11 +58,11 @@ test("v0.2 rejects malformed UTF-16 scalar sequences in every field", () => {
 
 test("v0.2 retains compatibility semantics without NFC or local-part case preservation", () => {
   const value = normalizeRegistrationRequestV02({
-    ...valid, email: "MiXeD.Local@EXAMPLE.COM", displayName: "e\\u0301"
+    ...valid, email: "MiXeD.Local@EXAMPLE.COM", displayName: "e\u0301"
   });
   assert.equal(value.email, "mixed.local@example.com");
-  assert.equal(value.displayName, "e\\u0301");
-  assert.notEqual(value.displayName, "\\u00e9");
+  assert.equal(value.displayName, "e\u0301");
+  assert.notEqual(value.displayName, "\u00e9");
 });
 
 test("v0.2 enforces the existing UTF-16 code-unit limits", () => {
