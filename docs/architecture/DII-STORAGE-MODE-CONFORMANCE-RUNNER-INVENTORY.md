@@ -159,3 +159,12 @@ The test runner must identify the actual authority contract version, service bui
 
 The former no-fourth-authority mapping is amended only for this approved profile. No runtime, runner mapping or six-profile result is changed by this documentation update. The six-profile gate remains closed.
 
+
+
+## First-party state-service conformance criteria — 2026-12-17
+
+See [DII standalone first-party identity-state service conformance specification](DII-FIRST-PARTY-IDENTITY-STATE-SERVICE-CONFORMANCE-SPECIFICATION.md) for the proposed acceptance criteria that a future standalone/first-party runner must execute against the real state service and selected database.
+
+This is a specification only. No runner, adapter, process registry, shared-matrix mapping or executable test was added. The standalone/first-party cell remains unmapped and unqualified. In particular, the runner must prove tenant isolation, real database atomicity, concurrent exact retries, changed-content conflict, cross-instance/restart recovery, lifecycle/revocation, audit integrity, privacy workflows, outage fail-closed behavior and backup/restore. A green CI workflow, mock, memory adapter, or the presence of a test file cannot substitute for that evidence.
+
+The conformance specification does not change the six-profile gate and does not extend the owner-approved state-service scope to MIS + first-party. The proposed DII–MAS pending/active saga remains outside v0.1 and requires a separate versioned protocol decision.
