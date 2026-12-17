@@ -903,3 +903,13 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - These tests remain within the isolated prototype. They do not provide independent cross-implementation interoperability evidence: MAS and DII still use the same RFC 9421 candidate library for parsing/canonicalization. WebCrypto provides the injected Ed25519 signer/verifier in fixtures, but does not independently validate the HTTP signature-base implementation.
 - PR #277 remains open and unmerged. No independent review submissions or inline review threads were present at the last review check.
 - No production route, API, deployment, key/certificate, secret, IAM, AWS/Cloudflare resource, DII database, MIS, replay store, MTS or TradeMate resource was changed. No fourth state authority was introduced.
+
+
+## 2026-12-17 — Independent Node crypto Ed25519 profile test
+
+- DII PR #277 added a test that constructs a MAS-style request and RFC 9421 Signature-Input independently of the candidate signer library, generates the Ed25519 signature using Node's native `node:crypto` implementation, and asks the DII verifier to validate it.
+- The injected DII verifier callback asserts that the candidate parser's canonical signature base exactly matches a separately reconstructed profile-specific base, then verifies the signature with Node's native Ed25519 verification primitive. This checks both the profile serialization and the cryptographic primitive against an implementation independent of the selected HTTP-signature package.
+- This is a focused interoperability regression test, not a complete independent RFC 9421 implementation or external security audit. DII still uses the candidate package for structured-field parsing and signature-base reconstruction; the independent expected-base construction and Node crypto signature generation/verification are the test oracle.
+- Test commit: `f2857245d6934bb98705084dbd96a8138bf675c6`. Current PR #277 head at ledger update: `f2857245d6934bb98705084dbd96a8138bf675c6`.
+- Exact-head CI is pending and must be checked before claiming this test passes.
+- No production route, runtime import, endpoint, deployment, key/certificate, secret, IAM, AWS/Cloudflare resource, DII database, MIS, replay store, MTS or TradeMate resource was changed. No fourth state authority was introduced.
