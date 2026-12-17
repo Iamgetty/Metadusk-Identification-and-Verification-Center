@@ -84,6 +84,10 @@ export async function handler(event) {
       masterSecretArn, resourceArn, database, transactionId
     );
     await execute(
+      "REVOKE ALL ON SCHEMA public FROM PUBLIC",
+      masterSecretArn, resourceArn, database, transactionId
+    );
+    await execute(
       "CREATE TABLE IF NOT EXISTS identity_state.schema_migrations " +
       "(version text PRIMARY KEY, name text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())",
       masterSecretArn, resourceArn, database, transactionId
