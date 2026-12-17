@@ -194,7 +194,7 @@ The new DII state authority cannot make DII identity registration and MAS creden
 
 Before wiring the registrar, the DII–MAS protocol must specify a durable MAS enrollment intent, stable request reference and canonical request digest; DII exact-retry recovery; atomic MAS credential commit; crash/retry behaviour at every boundary; and when authentication becomes available. The current v0.1 result statuses do not yet specify a cross-service pending/activation transition. Do not invent a new endpoint or status in implementation. Resolve this through a versioned protocol decision with MAS ownership and independent review.
 
-The legacy password-bearing DII registration route remains out of scope for MAS. Delegated customer registration remains customer-authoritative and must not create DII shadow accounts. MIS remains metadata/protocol storage only. No registration endpoint, persistence adapter, route, or runner was implemented by this audit.
+The legacy password-bearing DII registration route remains out of scope for MAS. Delegated customer registration remains customer-authoritative and must not create DII shadow accounts. MIS remains metadata/protocol storage only. The owner approval is limited to standalone + first-party; MIS + first-party still has no selected identity-state authority and remains unqualified. No registration endpoint, persistence adapter, route, or runner was implemented by this audit.
 
 ### Qualification status
 
