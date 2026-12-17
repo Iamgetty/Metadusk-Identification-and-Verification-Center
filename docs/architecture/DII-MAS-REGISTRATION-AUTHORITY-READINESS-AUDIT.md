@@ -182,3 +182,24 @@ The design should prefer one clearly designated durable identity authority with 
 
 The standalone first-party runner remains unmapped and unqualified until the ADR selects an architecture and a real implementation proves atomicity, durability and recovery. The six-profile gate remains closed. Do not wire the MAS registrar or DII endpoint yet. Do not reuse the superseded DO/AWS topology, add hidden persistence, or silently fall back to MIS/customer DB.
 
+## 12. Approved state-authority direction and unresolved cross-service registration — 2026-12-17
+
+The owner approved in principle a separately operated Metadusk durable identity-state service for standalone + first-party DII. This is a scoped amendment to the former no-fourth-authority rule. DII Identity Core remains database-free and calls the service through a narrow authenticated API; the customer connects no database and does not operate the service. DII remains the logical identity authority and policy owner. The service is the durable transaction/state authority, not a separate customer-facing IdP.
+
+The current preferred database candidate for detailed qualification is Aurora PostgreSQL, with RDS for PostgreSQL as the relational alternative. Aurora DSQL is not the leading candidate because its current documented feature surface lacks PostgreSQL RLS, while DII's existing tenant-isolation patterns use RLS. DynamoDB remains a challenger only if a deliberate data-model redesign and equivalent tenant-isolation proof justify it. No database product, account, region, topology, API path, schema, IAM, secret, infrastructure or deployment is selected or authorized. See the new ADR at ADR-DII-FIRST-PARTY-DURABLE-IDENTITY-AUTHORITY.md.
+
+### Cross-service MAS recovery remains a separate blocker
+
+The new DII state authority cannot make DII identity registration and MAS credential persistence one atomic database transaction. MAS still has no approved durable production credential adapter. A crash after DII creates the identity but before MAS commits the credential must be recoverable without duplicate identities or credentials.
+
+Before wiring the registrar, the DII–MAS protocol must specify a durable MAS enrollment intent, stable request reference and canonical request digest; DII exact-retry recovery; atomic MAS credential commit; crash/retry behaviour at every boundary; and when authentication becomes available. The current v0.1 result statuses do not yet specify a cross-service pending/activation transition. Do not invent a new endpoint or status in implementation. Resolve this through a versioned protocol decision with MAS ownership and independent review.
+
+The legacy password-bearing DII registration route remains out of scope for MAS. Delegated customer registration remains customer-authoritative and must not create DII shadow accounts. MIS remains metadata/protocol storage only. No registration endpoint, persistence adapter, route, or runner was implemented by this audit.
+
+### Qualification status
+
+- Standalone + first-party remains unqualified until the separate state service exists and its real transactional semantics pass conformance.
+- MAS remains unqualified for durable registration until its credential repository and recovery sequence are implemented and tested.
+- All six storage/authority profiles remain unqualified; CI success is not production qualification.
+- Independent security review is mandatory before implementation acceptance and production use.
+
