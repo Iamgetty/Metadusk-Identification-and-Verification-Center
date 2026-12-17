@@ -203,3 +203,10 @@ This is not a normative v0.2 contract. The current MAS email lowercasing/trimmin
 Added companion design note DII-MAS-ENROLLMENT-INTENT-STATE-MACHINE-V0.2.md. It defines candidate MAS states RESERVED, COMPLETED, REJECTED and EXPIRED_TOMBSTONED; treats DII calls as retryable work under a bounded lease/fencing generation; requires exact DII retries after ambiguous outcomes; and requires one MAS transaction for subject binding, credential, intent completion and secret-free outbox.
 
 The note also specifies DII-side exact-retry/changed-content privacy semantics, authentication eligibility, tombstone constraints and fault-injection tests. All states and mechanisms remain proposals; no enum, endpoint, schema, lease implementation, repository port, migration or runtime has been approved.
+
+
+## 16. DII/MAS normalization parity findings — 2026-12-17
+
+Direct source inspection confirms DII's current identity semantics and a raw-input acceptance mismatch with MAS. DII trims and lowercases email, validates its current address pattern, and trims displayName while rejecting U+0000–U+001F and U+007F. MAS currently requires both fields to be pre-trimmed, lowercases email, and does not reject the same displayName controls. DII's email pattern also needs a separate explicit control-character guard before it is safe to promote unchanged.
+
+The canonicalization companion note records the exact source behavior and a candidate v0.2 parity policy. This is not an approval to change v0.1 or runtime validation. The v0.2 policy, Unicode-version behavior, malformed-surrogate handling and golden vectors remain joint owner decisions.
