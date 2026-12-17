@@ -129,6 +129,28 @@ function validateIdentityAttributes(value) {
   return { email: value.email, displayName: value.displayName };
 }
 
+function validateIdentifierFingerprints(value) {
+  if (!Array.isArray(value) || value.length < 1 || value.length > 4) {
+    throw httpError(400, "INVALID_IDENTIFIER_FINGERPRINTS");
+  }
+  const seen = new Set();
+  const fingerprints = value.map(item => {
+    if (!item || typeof item !== "object" || !IDENTIFIER_TYPES.has(item.type) ||
+        typeof item.keyVersion !== "string" || !KEY_VERSION.test(item.keyVersion) ||
+        typeof item.fingerprint !== "string" || !HEX_256.test(item.fingerprint)) {
+      throw httpError(400, "INVALID_IDENTIFIER_FINGERPRINT");
+    }
+    const key = item.type + ":" + item.keyVersion;
+    if (seen.has(key)) throw httpError(400, "DUPLICATE_IDENTIFIER_FINGERPRINT");
+    seen.add(key);
+    return { type: item.type, keyVersion: item.keyVersion, fingerprint: item.fingerprint };
+  });
+  if (!fingerprints.some(item => item.type === "email")) {
+    throw httpError(400, "EMAIL_FINGERPRINT_REQUIRED");
+  }
+  return fingerprints;
+}
+
 export function validateRegistration(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw httpError(400, "INVALID_REQUEST");
   if (typeof input.tenantId !== "string" || !TENANT_ID.test(input.tenantId) ||
@@ -144,19 +166,8 @@ export function validateRegistration(input) {
     throw httpError(400, "INVALID_PROFILE_SCHEMA_VERSION");
   }
   const profileAttributes = validateIdentityAttributes(input.profileAttributes);
-  if (!Array.isArray(input.identifierFingerprints) || input.identifierFingerprints.length < 1 ||
-      input.identifierFingerprints.length > 4) throw httpError(400, "INVALID_IDENTIFIER_FINGERPRINTS");
-  const seen = new Set();
-  const identifierFingerprints = input.identifierFingerprints.map(item => {
-    if (!item || typeof item !== "object" || !IDENTIFIER_TYPES.has(item.type) ||
-        typeof item.keyVersion !== "string" || !KEY_VERSION.test(item.keyVersion) ||
-        typeof item.fingerprint !== "string" || !HEX_256.test(item.fingerprint)) {
-      throw httpError(400, "INVALID_IDENTIFIER_FINGERPRINT");
-    }
-    const key = item.type + ":" + item.keyVersion;
-    if (seen.has(key)) throw httpError(400, "DUPLICATE_IDENTIFIER_FINGERPRINT");
-    seen.add(key);
-    return { type: item.type, keyVersion: item.keyVersion, fingerprint: item.fingerprint };
+  const identifierFingerprints = validateIdentifierFingerprints(input.identifierFingerprints);
+  return { type: item.type, keyVersion: item.keyVersion, fingerprint: item.fingerprint };
   });
   return {
     tenantId: input.tenantId,
@@ -414,6 +425,7 @@ async function updateIdentityProfile(input, principalArn) {
     throw httpError(400, "INVALID_PROFILE_UPDATE");
   }
   const profileAttributes = validateIdentityAttributes(input.profileAttributes);
+  const identifierFingerprints = validateIdentifierFingerprints(input.identifierFingerprints);
   return inTransaction(async transactionId => {
     await bindCaller(transactionId, principalArn, tenantId, clientId, "updateIdentityProfile");
     const current = await execute(
@@ -425,6 +437,28 @@ async function updateIdentityProfile(input, principalArn) {
     if (!current.length) throw httpError(404, "IDENTITY_NOT_FOUND");
     if (current[0][0] === "closed") throw httpError(409, "IDENTITY_CLOSED");
     if (Number(current[0][1]) !== expectedVersion) throw httpError(409, "IDENTITY_VERSION_CONFLICT");
+    await execute(
+      "DELETE FROM identity_state.identity_identifier_index WHERE tenant_id=:tenant_id " +
+      "AND identity_id=CAST(:identity_id AS uuid)",
+      [["tenant_id", tenantId], ["identity_id", identityId]],
+      transactionId
+    );
+    for (const fingerprint of identifierFingerprints) {
+      const indexed = await execute(
+        "INSERT INTO identity_state.identity_identifier_index " +
+        "(tenant_id,identity_id,identifier_type,fingerprint_key_version,identifier_fingerprint) " +
+        "VALUES (:tenant_id,CAST(:identity_id AS uuid),:identifier_type,:key_version,:fingerprint) " +
+        "ON CONFLICT (tenant_id,identifier_type,fingerprint_key_version,identifier_fingerprint) DO NOTHING " +
+        "RETURNING identity_id::text",
+        [
+          ["tenant_id", tenantId], ["identity_id", identityId],
+          ["identifier_type", fingerprint.type], ["key_version", fingerprint.keyVersion],
+          ["fingerprint", fingerprint.fingerprint]
+        ],
+        transactionId
+      );
+      if (!indexed.length) throw httpError(409, "IDENTITY_ALREADY_EXISTS");
+    }
     const updated = await execute(
       "UPDATE identity_state.identity SET profile_schema_version=:schema_version," +
       "profile_attributes=CAST(:profile_attributes AS jsonb),identity_version=identity_version+1," +
@@ -441,7 +475,7 @@ async function updateIdentityProfile(input, principalArn) {
     await appendAudit(transactionId, {
       tenantId, identityId, subjectRef: current[0][2], clientId, correlationRef,
       eventType: "identity.profile_updated",
-      attributes: { profileSchemaVersion, identityVersion: Number(updated[0][0]) }
+      attributes: { profileSchemaVersion, identifierFingerprintCount: identifierFingerprints.length, identityVersion: Number(updated[0][0]) }
     });
     return {
       identityId, identityVersion: Number(updated[0][0]),
