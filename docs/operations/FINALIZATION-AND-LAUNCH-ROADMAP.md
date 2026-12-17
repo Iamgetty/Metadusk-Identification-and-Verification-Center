@@ -1,5 +1,11 @@
 # Finalization and launch roadmap
 
+## Owner architecture amendment — 2026-12-17: standalone first-party durable state
+
+The project owner has selected **Amazon Aurora PostgreSQL 16.16 Serverless v2 in AWS eu-north-1** for a separately operated Metadusk identity-state service serving the **standalone + first-party** profile. DII Identity Core remains database-free and communicates only through a private IAM-authenticated API Gateway endpoint. The state Lambda accesses Aurora through RDS Data API. No DB credentials, connection string, driver or direct database route is added to DII Identity Core.
+
+This is a scoped amendment to the earlier zero-DII-database/no-fourth-authority rule. It does not change delegated identity, customer-owned DB, MIS storage-only status, MAS authentication ownership or MTS's zero-database boundary. MIS + first-party remains unresolved and must not be advertised or qualified. The selected product and region authorize implementation; live provisioning remains gated on synthesized infrastructure review, cost approval, independent security/privacy review and operational readiness. See [the selected Aurora identity-state ADR](../architecture/ADR-DII-AURORA-POSTGRESQL-IDENTITY-STATE-AUTHORITY.md).
+
 ## Governing owner-approved architecture — 2026-12-14
 
 **Read this section as authoritative over older batch notes and historical implementation records below.** Identity authority and customer storage selection are separate dimensions. DII itself remains **zero-database** and does not own, provision, bundle or require a DII-owned database.
