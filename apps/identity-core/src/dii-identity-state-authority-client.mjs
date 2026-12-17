@@ -272,7 +272,7 @@ export function createDiiIdentityStateAuthorityClient({
   }
 
   return Object.freeze({
-    contractVersion: "1.1.0",
+    contractVersion: "1.2.0",
     healthCheck: () => request({ operation: "healthCheck" }),
     registerIdentity: input => request({ ...input, operation: "registerIdentity" }),
     getIdentity: input => request({ ...input, operation: "getIdentity" }),
