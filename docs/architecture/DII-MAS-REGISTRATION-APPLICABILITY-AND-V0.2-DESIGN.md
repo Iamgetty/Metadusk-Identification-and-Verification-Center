@@ -173,3 +173,19 @@ A source-level audit of MAS main confirms the v0.1 implementation currently look
 This is a concrete cross-service scope mismatch. Two clients in one tenant reusing the same registration reference can collide in MAS even though DII scopes the request by client. The proposed v0.2 protocol must align both sides on the full tenant + client + request-reference tuple. The companion MAS #12 documentation now states that the existing port remains v0.1-only and that v0.2 requires a coordinated contract, record, uniqueness, identifier and migration change. MAS #13 now records the source audit, including the pre-DII verifier gap and non-transactional audit-sink boundary.
 
 Do not change the DII v0.1 contract to match the narrower MAS implementation. Do not silently add client scope to only one repository method. A coordinated v0.2 contract and cross-repository conformance vectors must define the complete tuple before any implementation.
+
+
+## 13. Joint v0.1 → v0.2 protocol delta
+
+MAS PR #13 now records the proposed cross-repository delta:
+
+- v0.1 currently calls DII before MAS persists the password verifier. v0.2 would durably reserve the MAS Argon2id verifier and keyed identity-request binding first.
+- v0.1's DII request already carries tenant, client and registration reference; current MAS persistence omits client scope. v0.2 must use the complete tuple end-to-end.
+- v0.1 exact-retry semantics remain the compatibility baseline; v0.2 must pin the processing semantics and schema/version explicitly rather than reinterpret v0.1 in place.
+- DII continues receiving credential-free identity attributes. The MAS verifier and intent never cross into DII.
+- No DII pending/activation operation is required solely for password enrollment. A DII identity without a committed enabled MAS credential is not password-authenticatable; DII remains lifecycle authority.
+- MAS must commit credential binding, intent completion and its secret-free outbox event atomically after DII returns the canonical identity result.
+
+The v0.2 canonicalization specification remains unresolved. Both repositories must agree on UTF-8 encoding, Unicode normalization, email trimming/case semantics, display-name whitespace behavior, field inclusion/order, null/omitted semantics and scope encoding, with shared golden vectors. The current MAS email/display-name normalization is implementation evidence only, not a normative cross-service standard.
+
+See MAS PR #13 section 12. This delta is design-only; do not alter the pinned v0.1 schema or runtime until the v0.2 contract is jointly approved.
