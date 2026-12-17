@@ -1,0 +1,86 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { validateOperation, validateRegistration } from "../src/handler.mjs";
+import { MIGRATIONS } from "../src/schema.mjs";
+
+const validRegistration = () => ({
+  operation: "registerIdentity",
+  tenantId: "tenant-alpha",
+  clientId: "dii-first-party",
+  registrationRequestRef: "registration-0000001",
+  requestDigest: "a".repeat(64),
+  digestKeyVersion: "registration-mac-v1",
+  profileSchemaVersion: "1",
+  profileAttributes: {
+    email: "person@example.test",
+    displayName: "Example Person"
+  },
+  identifierFingerprints: [{
+    type: "email",
+    keyVersion: "identity-index-v1",
+    fingerprint: "b".repeat(64)
+  }]
+});
+
+test("state API exposes only the versioned operation allow-list", () => {
+  for (const operation of ["healthCheck", "registerIdentity", "getIdentity", "setIdentityStatus", "readAuditHistory"]) {
+    assert.equal(validateOperation({ operation }), operation);
+  }
+  assert.throws(() => validateOperation({ operation: "executeSql" }), error => error.statusCode === 404);
+  assert.throws(() => validateOperation({ operation: "registerIdentity", sql: "DROP TABLE identity" }), error => error.statusCode === undefined);
+});
+
+test("registration validates opaque tenant/client/reference and keyed digest", () => {
+  const result = validateRegistration(validRegistration());
+  assert.equal(result.tenantId, "tenant-alpha");
+  assert.equal(result.clientId, "dii-first-party");
+  assert.equal(result.requestDigest, "a".repeat(64));
+  assert.equal(result.identifierFingerprints.length, 1);
+});
+
+test("registration rejects malformed digest and missing digest key version", () => {
+  const malformed = validRegistration();
+  malformed.requestDigest = "plain-email@example.test";
+  assert.throws(() => validateRegistration(malformed), error => error.code === "INVALID_REQUEST_BINDING");
+  const missingVersion = validRegistration();
+  delete missingVersion.digestKeyVersion;
+  assert.throws(() => validateRegistration(missingVersion), error => error.code === "INVALID_REQUEST_BINDING");
+});
+
+test("profile attributes are strictly allow-listed and never accept credential material", () => {
+  const password = validRegistration();
+  password.profileAttributes.password = "must-not-enter-DII";
+  assert.throws(() => validateRegistration(password), error => error.code === "PROFILE_FIELD_NOT_ALLOWED");
+  const mfa = validRegistration();
+  mfa.profileAttributes.totpSecret = "must-remain-in-MAS";
+  assert.throws(() => validateRegistration(mfa), error => error.code === "PROFILE_FIELD_NOT_ALLOWED");
+});
+
+test("identifier fingerprints reject duplicate type/key-version pairs", () => {
+  const duplicate = validRegistration();
+  duplicate.identifierFingerprints.push({
+    type: "email",
+    keyVersion: "identity-index-v1",
+    fingerprint: "c".repeat(64)
+  });
+  assert.throws(() => validateRegistration(duplicate), error => error.code === "DUPLICATE_IDENTIFIER_FINGERPRINT");
+});
+
+test("registration rejects control characters and oversized profile values", () => {
+  const control = validRegistration();
+  control.profileAttributes.displayName = "Example\u0000Person";
+  assert.throws(() => validateRegistration(control), error => error.code === "INVALID_DISPLAY_NAME");
+  const tooLong = validRegistration();
+  tooLong.profileAttributes.email = "x".repeat(255) + "@example.test";
+  assert.throws(() => validateRegistration(tooLong), error => error.code === "INVALID_EMAIL");
+});
+
+test("schema migrations enforce tenant RLS, append-only audit, and the MAS/DII ownership split", () => {
+  const sql = MIGRATIONS.flatMap(migration => migration.statements).join("\n");
+  assert.match(sql, /ENABLE ROW LEVEL SECURITY/);
+  assert.match(sql, /FORCE ROW LEVEL SECURITY/);
+  assert.match(sql, /current_setting\('app\.tenant_id', true\)/);
+  assert.match(sql, /identity audit events are append-only/);
+  assert.match(sql, /registration_request_ref/);
+  assert.doesNotMatch(sql, /password_hash|totp_secret|refresh_token|session_token/i);
+});
