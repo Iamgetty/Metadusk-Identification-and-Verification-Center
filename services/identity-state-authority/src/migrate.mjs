@@ -88,6 +88,10 @@ export async function handler(event) {
       "(version text PRIMARY KEY, name text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())",
       masterSecretArn, resourceArn, database, transactionId
     );
+    await execute(
+      "GRANT SELECT ON identity_state.schema_migrations TO dii_state_runtime",
+      masterSecretArn, resourceArn, database, transactionId
+    );
 
     const applied = await execute(
       "SELECT version FROM identity_state.schema_migrations",
