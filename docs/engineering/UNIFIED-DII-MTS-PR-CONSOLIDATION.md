@@ -1026,3 +1026,11 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - MAS PR #11 now also updates `docs/architecture/MAS-DII-REGISTRATION-ORCHESTRATION.md` (commit `2bb5aa24efadb4e39abb09155f27092dd5eb2ddb`) to record the test-only signed transport helper and the confirmed DII/MAS registration blockers.
 - The MAS document now explicitly distinguishes the transport-neutral prototype from a concrete mTLS client, endpoint or production route; it also records the DII password-based route, DII process-memory repository, missing first-party registration runner mapping and unselected MAS persistence authority.
 - Latest PR heads: DII #277 `7ec2de398ef99aa9a416a1866b793d4202865cf5`; MAS #11 `2bb5aa24efadb4e39abb09155f27092dd5eb2ddb`. These latest commits are documentation-only; the latest tested code heads and passing CI results are recorded above.
+
+
+## 2026-12-17 — Registration audit dependency-injection nuance
+
+- Refined DII `DII-MAS-REGISTRATION-READINESS-AUDIT.md` (commit `9ccd1187fcf9cf32a770a559a63893d0676b67c9`) and MAS `MAS-DII-REGISTRATION-ORCHESTRATION.md` (commit `388398a8d13f97ace60a4b2cca0e037a51a3f81d`) to reflect the actual dependency-injected HTTP server boundary.
+- The route forwards its body to the injected `identityService.register`; the built-in `IdentityService.register` is password/hash based, but source alone does not prove which implementation a deployed instance injects. The route does not invoke the new MAS signature pipeline or v0.1 schema validator.
+- The endpoint state-authority matrix allows configured customer-provider and optional customer-database modes; local memory is development/test only and legacy first-party PostgreSQL is non-default. The blocker is the unqualified first-party runner mapping and absence of proof of atomic registration idempotency across required profiles, not a claim that every configured customer provider lacks such capability.
+- Latest PR heads after these documentation updates: DII #277 `9ccd1187fcf9cf32a770a559a63893d0676b67c9`; MAS #11 `388398a8d13f97ace60a4b2cca0e037a51a3f81d`. Code/test heads and successful exact-head CI remain unchanged.
