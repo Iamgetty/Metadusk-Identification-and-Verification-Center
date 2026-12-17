@@ -36,6 +36,7 @@ test("registration validates opaque tenant/client/reference and keyed digest", (
   assert.equal(result.clientId, "dii-first-party");
   assert.equal(result.requestDigest, "a".repeat(64));
   assert.equal(result.identifierFingerprints.length, 1);
+  assert.equal(result.profileAttributes.email, "person@example.test");
 });
 
 test("registration rejects malformed digest and missing digest key version", () => {
@@ -83,4 +84,16 @@ test("schema migrations enforce tenant RLS, append-only audit, and the MAS/DII o
   assert.match(sql, /identity audit events are append-only/);
   assert.match(sql, /registration_request_ref/);
   assert.doesNotMatch(sql, /password_hash|totp_secret|refresh_token|session_token/i);
+});
+
+test("schema creates audit immutability before installing triggers and grants no audit mutation", () => {
+  const statements = MIGRATIONS[0].statements;
+  const functionIndex = statements.findIndex(sql => sql.includes("CREATE OR REPLACE FUNCTION identity_state.reject_audit_mutation"));
+  const identityTriggerIndex = statements.findIndex(sql => sql.includes("CREATE TRIGGER identity_audit_event_immutable"));
+  const controlTriggerIndex = statements.findIndex(sql => sql.includes("CREATE TRIGGER tenant_control_audit_immutable"));
+  assert.ok(functionIndex >= 0 && identityTriggerIndex > functionIndex && controlTriggerIndex > functionIndex);
+  const grants = statements.filter(sql => sql.includes("GRANT") && sql.includes("identity_audit_event")).join("\n");
+  assert.match(grants, /GRANT SELECT, INSERT ON identity_state\.identity_audit_event/);
+  assert.doesNotMatch(grants, /UPDATE|DELETE/);
+  assert.doesNotMatch(statements.join("\n"), /GRANT .*organization_relationship|GRANT .*proofing_decision_reference|GRANT .*privacy_request/);
 });
