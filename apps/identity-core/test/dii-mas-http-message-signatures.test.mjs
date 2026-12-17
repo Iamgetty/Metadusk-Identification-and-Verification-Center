@@ -209,6 +209,7 @@ test('DII rejects malformed and additional signature envelope members', async (t
 
 test('DII accepts an independently generated Node crypto Ed25519 signature over the independently reconstructed profile base', async () => {
   const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const importedPublicKey = await webcrypto.subtle.importKey('spki', publicKey.export({ type: 'spki', format: 'der' }), { name: 'Ed25519' }, true, ['verify']);
   const keyId = 'independent-node-ed25519-01';
   const created = nowSeconds;
   const expires = nowSeconds + 120;
@@ -234,6 +235,7 @@ test('DII accepts an independently generated Node crypto Ed25519 signature over 
   request.headers['signature-input'] = `${DII_MAS_SIGNATURE_LABEL}=${signatureParams}`;
   request.headers.signature = `${DII_MAS_SIGNATURE_LABEL}=:${signature.toString('base64')}:`;
 
+  let receivedSigningBase;
   const result = await verifyMasRequest({
     request,
     rawBody: body,
@@ -241,10 +243,10 @@ test('DII accepts an independently generated Node crypto Ed25519 signature over 
     tenantContext: { tenant: 'dii-test' },
     validatePeerIdentity: async (peer) => peer?.service === 'mas-independent-test',
     validateRequestTarget: (target) => target.url === 'https://dii.test/v1/identities' && target.method === 'POST',
-    resolveTrustedKey: async ({ keyId: requested }) => requested === keyId ? publicKey : undefined,
-    verifySignature: async ({ key, signature: received, signingString }) => {
-      console.log('INDEPENDENT_DII_SIGNATURE_BASE=' + JSON.stringify(signingString));
-      return cryptoVerify(null, Buffer.from(signingString, 'utf8'), key, Buffer.from(received));
+    resolveTrustedKey: async ({ keyId: requested }) => requested === keyId ? importedPublicKey : undefined,
+    verifySignature: async ({ signature: received, signingString }) => {
+      receivedSigningBase = signingString;
+      return cryptoVerify(null, Buffer.from(signingString, 'utf8'), publicKey, Buffer.from(received));
     },
     now,
     clockSkew,
@@ -254,4 +256,5 @@ test('DII accepts an independently generated Node crypto Ed25519 signature over 
   assert.equal(result.verified, true);
   assert.equal(result.algorithm, 'ed25519');
   assert.equal(result.keyId, keyId);
+  assert.equal(receivedSigningBase, expectedSigningBase, 'RFC 9421 canonical base must match independent profile fixture');
 });
