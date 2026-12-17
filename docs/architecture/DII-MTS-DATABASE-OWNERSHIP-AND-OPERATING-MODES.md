@@ -192,5 +192,7 @@ This section also supersedes the section 12 default that external providers are 
 
 The existing first-party PostgreSQL staging profile documented in the Identity Core README remains a customer-owned staging integration and legacy implementation asset; it is not the new standalone Metadusk state service and does not override MAS ownership of credentials, MFA or sessions. A migration from legacy DII account-security/session storage to MAS requires its own versioned contract, data-flow and recovery plan.
 
+This approval does not automatically extend the new state service to MIS + first-party. MIS remains metadata/protocol storage only and cannot become identity authority; the MIS + first-party state authority remains a separate unresolved architecture decision and qualification blocker.
+
 This amendment does not weaken MTS's zero-database/transient boundary and does not authorize any MTS persistence.
 
