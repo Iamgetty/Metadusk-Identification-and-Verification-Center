@@ -135,7 +135,13 @@ test('DII signs response with original-request binding', async () => {
   const responsePair = await webcrypto.subtle.generateKey({ name: 'Ed25519' }, true, ['sign', 'verify']);
   const responseSigner = (bytes) => webcrypto.subtle.sign('Ed25519', responsePair.privateKey, bytes).then((value) => new Uint8Array(value));
   const responseKeyId = 'test-dii-ed25519-01';
-  const response = { req: request, statusCode: 201, headers: { 'content-type': 'application/json' } };
+  const responseHeaders = { 'content-type': 'application/json' };
+  const response = {
+    req: request,
+    statusCode: 201,
+    getHeaders: () => responseHeaders,
+    setHeader: (name, value) => { responseHeaders[name.toLowerCase()] = value; },
+  };
   const responseBody = encoder.encode('{"created":true}');
   await signDiiResponse({
     response, request, rawBody: responseBody, keyId: responseKeyId,
