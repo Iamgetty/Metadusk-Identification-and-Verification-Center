@@ -900,3 +900,9 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - DII identity-state authority CI run `50171789041` passed on code head `4dcb78e3bae6e347033b9727e3de840b39010b6d`: unit tests, TypeScript infrastructure check and CDK synthesis all succeeded.
 - DII production image qualification run `50171789179` passed on that same head: complete DII test suite, production Compose validation and image build/inspection succeeded. The publish job was skipped; no image was published or deployed.
 - Subsequent least-privilege grant refinement and the new credential-free Identity Core facade/MAS registration handler plus tests were committed after that validated head. They require another exact-head CI run before merge consideration.
+
+
+### 2026-12-17 — KMS HMAC custody decision opened
+
+- Added proposed ADR `docs/architecture/ADR-DII-IDENTITY-STATE-KMS-HMAC-KEY-CUSTODY.md`. It recommends separate AWS KMS HMAC_256 key families for request binding MACs and identifier fingerprints, with GenerateMac restricted to the DII state-authority runtime, non-exportable key material, explicit key versions, dual-read/dual-write rotation and retention controls.
+- This remains a proposal only. No KMS key, alias, key policy, IAM grant, MAC implementation, schema/API change or resource was created. The current API still accepts caller-provided keyed digest/fingerprint values, so launch registration and identifier lookup remain blocked on key custody and canonicalization decisions.
