@@ -236,7 +236,7 @@ test('DII accepts an independently generated Node crypto Ed25519 signature over 
   request.headers.signature = `${DII_MAS_SIGNATURE_LABEL}=:${signature.toString('base64')}:`;
 
   let receivedSigningBase;
-  const result = await verifyMasRequest({
+  const verificationOptions = {
     request,
     rawBody: body,
     peerIdentity: { service: 'mas-independent-test' },
@@ -251,10 +251,16 @@ test('DII accepts an independently generated Node crypto Ed25519 signature over 
     now,
     clockSkew,
     validateFreshness,
-  });
+  };
+  const result = await verifyMasRequest(verificationOptions);
 
   assert.equal(result.verified, true);
   assert.equal(result.algorithm, 'ed25519');
   assert.equal(result.keyId, keyId);
   assert.equal(receivedSigningBase, expectedSigningBase, 'RFC 9421 canonical base must match independent profile fixture');
+
+  const signaturePrefix = `${DII_MAS_SIGNATURE_LABEL}=:`;
+  const encodedSignature = request.headers.signature.slice(signaturePrefix.length, -1);
+  request.headers.signature = `${signaturePrefix}${encodedSignature[0] === 'A' ? 'B' : 'A'}${encodedSignature.slice(1)}:`;
+  await assert.rejects(() => verifyMasRequest(verificationOptions), 'altered native Ed25519 signature must be rejected');
 });
