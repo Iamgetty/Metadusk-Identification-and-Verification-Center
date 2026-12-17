@@ -38,6 +38,9 @@ function parameter(name, value) {
   if (typeof value === "string") return { name, value: { stringValue: value } };
   if (typeof value === "number" && Number.isSafeInteger(value)) return { name, value: { longValue: value } };
   if (typeof value === "boolean") return { name, value: { booleanValue: value } };
+  if (Array.isArray(value) && value.every(item => typeof item === "string")) {
+    return { name, value: { arrayValue: { stringValues: value } } };
+  }
   if (value === null) return { name, value: { isNull: true } };
   throw new TypeError("UNSUPPORTED_SQL_PARAMETER");
 }
@@ -49,7 +52,7 @@ function fieldValue(field) {
   if (Object.hasOwn(field, "doubleValue")) return field.doubleValue;
   if (Object.hasOwn(field, "booleanValue")) return field.booleanValue;
   if (Object.hasOwn(field, "blobValue")) return field.blobValue;
-  if (Object.hasOwn(field, "arrayValue")) return field.arrayValue;
+  if (Object.hasOwn(field, "arrayValue")) return field.arrayValue?.stringValues ?? [];
   return null;
 }
 
