@@ -810,3 +810,35 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - MAS PR #10 branch `docs/mas-http-signature-library-assessment`, exact head `9a4acbd64ad6a5a04b11cdd00818db0851cab5e2`: MAS core verification run `50113762687` completed successfully (unit-tests). PR #10 remains a documentation-only assessment and is not merged. It selects `@misskey-dev/node-http-message-signatures@1.1.3` for isolated interoperability testing only, not as a runtime dependency or production-approved library.
 - Library assessment compared the Misskey-maintained RFC 9421/RFC 9530 implementation with Cloudflare `http-message-sig` and PEAC `@peac/http-signatures`. Candidate wrapper requirements include RFC 9421-only API use, exact Ed25519 allowlisting, SHA-256 Content-Digest over raw bytes, signed request/response binding, injected trust/key providers, and no invented replay store. The package and dependencies still require source/dependency review and independent security review.
 - No runtime code, dependency, lockfile, API path, endpoint, freshness value, replay store, key provider, certificate, service identity, KMS/HSM, database, secret, IAM, AWS, Cloudflare, deployment, MTS or TradeMate change was made. DII zero-database, six-profile gate and MIS storage-only boundary remain intact.
+
+## 2026-12-17 — delegated registration evidence mapping correction
+
+- Re-read the repository instructions and canonical DII/MTS ownership, endpoint authority, service-boundary and launch-roadmap records before changing code. Re-inspected the Identity Core README, shared conformance contract, runner inventory, normalizer, cell runner, process runner and relevant tests.
+- Main base: `650fa670f26e2f065ceb63c6236a8bba7fd32e13`. Created branch `fix/dii-delegated-registration-evidence-mapping`.
+- Source audit confirmed a mismatch: the runner inventory says delegated `identity-registration-delegation` proves only that DII rejects shadow-account creation and is not a generic registration pass, but `sharedSourcesFor()` still mapped that negative check to a passing `identity.registration` capability for delegated authority.
+- Corrected `apps/identity-core/src/storage-mode-runner-evidence.mjs` so `identity.registration` remains `no-runner-mapping` until a positive authority-specific create/read runner exists. The delegated rejection check remains accepted as a known runner observation but no longer satisfies registration.
+- Updated `apps/identity-core/test/storage-mode-runner-evidence.test.mjs` with a regression test proving that a passing DII rejection observation cannot produce a registration pass.
+- No portable runner wiring was added in this change: its external durable authority and state ownership require a separate explicit profile-boundary review; its current credential issuance check is not the MAS v0.1 person-registration operation. No new state authority was selected.
+- Tests have not yet run; exact-head CI is pending. No independent review is claimed. No runtime route, API, persistence, database, replay store, AWS/Cloudflare/IAM/secrets, MTS, TradeMate or deployment changes were made. No merge is authorized.
+
+### Exact-head validation update — PR #279
+
+- Code/test head `b320e3a86e9dea77861a32e5a8725ecbaf67614f` was included in the following successful workflows:
+  - Verification platform CI: run `50134770430` — success; all reported jobs completed successfully, including Identity Core unit/PostgreSQL integration tests, service typecheck/tests, SDKs, CLI, parser isolation on x86_64/aarch64, MTS isolated runtime, container/Compose, SBOM/security checks and release-gate verification.
+  - DII provider and VPC qualification: run `50134770326` — success; full Identity Core test suite and qualification script/Compose validations completed.
+  - DII signer Worker configuration validation: run `50134770288` — success; bundle validation only, no deployment.
+  - DII production image publisher: run `50134770268` — success; qualification job built and inspected the production image. No publish/deploy job ran.
+- The final PR ledger commit is documentation-only and changes the PR head to `fb2e579a356364e21de6cef0c47568793d00d266`; exact-head workflows must be re-run for that final head before declaring validation current.
+- PR #279 remains draft/open/unmerged. Review submissions and inline review threads were empty at the last check; independent review is outstanding. The six-profile matrix remains unqualified and `productionQualified: false`.
+- Portable runner wiring remains deferred: its provider is an external durable state authority (it owns credential status, challenge consumption, recovery, revocation, audit and OIDC state), not a passive test fixture. It cannot be wired into standalone/first-party until its authority relationship is explicitly reconciled with the no-fourth-authority and first-party ownership rules. Its portable credential issuance check is not MAS v0.1 person registration.
+
+### Final-head validation result — code/test head `d0f892d1984f0851ec54a8b9a068cb6226f6adf5`
+
+- Exact code/test head `d0f892d1984f0851ec54a8b9a068cb6226f6adf5` completed all relevant workflows successfully:
+  - Verification Platform CI `50135141906` — success; all 12 jobs completed, including Identity Core unit/PostgreSQL integration tests, service typecheck/tests, SDKs, CLI, parser isolation x86_64/aarch64, MTS isolated runtime, container/Compose, security/SBOM and release-gate verification.
+  - Identity GitHub-hosted staging runtime smoke `50135141912` — success; synthetic provider HTTP smoke, database-free image build/inspection and first-party PostgreSQL account-security integration passed.
+  - DII provider and VPC qualification `50135141947` — success.
+  - DII production image publisher `50135141938` — success; qualification/build inspection only, no publish or deployment.
+  - DII signer Worker configuration validation `50135141959` — success; bundle validation only, no deployment.
+- The ledger update following these runs is documentation-only and does not change the code/test patch. No new CI result is inferred for that ledger-only commit.
+- PR #279 remains draft/open/unmerged and has no independent review submissions or inline review threads at this check. CI is not independent security review or production qualification. The six-profile matrix remains unqualified and `productionQualified: false`.
