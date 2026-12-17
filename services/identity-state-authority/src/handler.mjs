@@ -294,10 +294,12 @@ async function registerIdentity(input, principalArn) {
     );
 
     for (const fingerprint of request.identifierFingerprints) {
-      await execute(
+      const indexed = await execute(
         "INSERT INTO identity_state.identity_identifier_index " +
         "(tenant_id,identity_id,identifier_type,fingerprint_key_version,identifier_fingerprint) " +
-        "VALUES (:tenant_id,CAST(:identity_id AS uuid),:identifier_type,:key_version,:fingerprint)",
+        "VALUES (:tenant_id,CAST(:identity_id AS uuid),:identifier_type,:key_version,:fingerprint) " +
+        "ON CONFLICT (tenant_id,identifier_type,fingerprint_key_version,identifier_fingerprint) DO NOTHING " +
+        "RETURNING identity_id::text",
         [
           ["tenant_id", request.tenantId], ["identity_id", identityId],
           ["identifier_type", fingerprint.type], ["key_version", fingerprint.keyVersion],
@@ -305,6 +307,7 @@ async function registerIdentity(input, principalArn) {
         ],
         transactionId
       );
+      if (!indexed.length) throw httpError(409, "IDENTITY_ALREADY_EXISTS");
     }
 
     await appendAudit(transactionId, {
