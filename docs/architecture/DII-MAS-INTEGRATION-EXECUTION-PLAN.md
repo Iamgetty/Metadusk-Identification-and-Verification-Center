@@ -119,6 +119,15 @@ MAS PR #6 now includes `api/contracts/mas-authentication/v0.1/session-refresh-me
 
 
 
+
+### MAS TOTP step-up orchestration implementation note
+
+MAS PR #6 now includes an internal `TotpStepUpService`. It validates the pending challenge's tenant, subject, client, authentication-request, factor, purpose and expiry; resolves an active TOTP authenticator; requests secret decryption through an injected provider; verifies the code using the RFC 6238 primitive and an explicitly configured clock-window policy; rejects a time-step already accepted by the authenticator; then submits a single atomic commit request.
+
+The commit port requires one durable transaction to re-check challenge state and bindings, compare-and-set authenticator version/replay state, consume the challenge and append a secret-free success event to a durable audit outbox. The service returns a factor-only `step_up_verified` result. It does not create a session, issue a token, perform DII authorization or establish a production endpoint.
+
+This is orchestration plus an adapter contract, not a qualified database transaction. No production persistence adapter, secret-envelope decryptor, WebAuthn verifier or distributed concurrency proof exists yet. DII must continue to delegate all MFA and authenticator state to MAS.
+
 ### MAS durable MFA replay-state contract note
 
 MAS PR #6 further tightens its adapter boundary: step-up challenge records and consumption are bound to tenant, subject, client, authentication request, factor type and purpose. TOTP authenticators carry explicit algorithm/digits/period metadata and a durable last-accepted time-step; authenticator updates use expected-version compare-and-set to support replay-safe updates across instances. The MAS unit suite validates these record and mutation shapes.
