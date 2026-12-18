@@ -1,6 +1,6 @@
 # DII phased-release decision proposal
 
-**Status:** proposal only — not approved, not an amended launch contract  
+**Status:** Option B approved by project owner; governance amendment recorded on branch, pending repository review/merge  
 **Date:** 2026-12-18  
 **Decision owner:** project owner  
 **Cost constraint:** $0/month incremental infrastructure spend  
@@ -29,7 +29,7 @@ This proposal asks whether the owner wishes to change **release sequencing only*
 - Continue implementation and conformance work without changing launch scope.
 - Do not describe any profile as launched until all six profiles and the independent production gates pass.
 
-### Option B — authorize a phased release (requires explicit owner approval)
+### Option B — phased release (approved; profile gates unchanged)
 
 - Permit a limited release of one or more individually qualified profiles before the remaining profiles are ready.
 - A profile is eligible only after all 18 required checks for that profile have real, profile-specific execution evidence, with evidence provenance independently verified.
@@ -79,12 +79,14 @@ These facts mean this proposal does **not** declare any profile ready for releas
 
 ## 6. Approval record
 
-This document becomes an amended release-sequencing decision only if the project owner explicitly approves Option B and records the approval here with a date and scope.
+The project owner explicitly approved Option B in the project conversation on 2026-12-18. This approves release sequencing only; it does not waive profile-level qualification, authorize infrastructure changes, or authorize production deployment.
 
-- Decision: **PENDING**
-- Approved option: **None**
-- Approver: **None**
-- Approval date: **None**
-- Authorized first profile(s): **None**
+- Decision: **APPROVED — Option B (phased release)**
+- Approver: **Project owner**
+- Approval date: **2026-12-18**
+- Authorized release approach: **Individually gated profile releases**
+- First qualification candidate: **customer-owned DB × delegated authority**
+- Production deployment authorization: **Not granted**
+- Infrastructure/provisioning/route/secret/key/data-change authorization: **Not granted**
 
-Until that approval is recorded, Option A remains authoritative and the existing six-profile launch gate is unchanged.
+The six-profile requirement remains the definition of **full DII launch** and cross-profile parity. A profile may be released earlier only after it independently passes every required check and all separate security, privacy, operational and production gates. Until this governance amendment is reviewed and merged, the existing main-branch launch contract remains unchanged; this branch records the approved direction for that amendment.
