@@ -132,3 +132,26 @@ No production route, worker, tunnel, key, secret, AWS resource, DII/MAS runtime,
 - Passing PR checks do not qualify the six DII storage/authority profiles, AWS/Cloudflare free-tier eligibility, backup/recovery, the dedicated DII tunnel, or production deployment.
 
 All changes remain branch-only. No production route, runtime, secret, key, AWS resource, Cloudflare configuration, MTS service or TradeMate service was modified.
+
+
+## 11. Live status refresh — 2026-12-18 11:35 UTC
+
+### Exact repository and CI observations
+
+- DII PR #284 remains open, draft and unmerged at head `6a8b0c09b6df9e36349de91433db5ce77fc097d9`. Its reported pull-request workflow runs completed successfully, including the DII verification, provider/VPC qualification and staging smoke workflows. This validates the branch checks only; it does not establish a production DII registrar repository, endpoint, transport or six-profile qualification.
+- MAS PR #13 remains open, draft and unmerged at head `ca8abc32073659ad0e9f4b8b6e83b567233bcce5`; its reported core verification completed successfully, including ephemeral DynamoDB Local integration.
+- MAS PR #14 remains open, draft and unmerged at head `b49f9de69020a1648a91bb8d42a1f2ad6c42cc71`; its reported core verification completed successfully after the runtime endpoint environment name was aligned to `MAS_BINDING_ENDPOINT`. The same runtime composition is already present on MAS main, so PR #14 is not evidence of a missing main-branch capability and should be reconciled before merge.
+- A separate MAS main push workflow for commit `725d158480575cc4d3db6f7421ad1d8775338da4` failed in the `unit-tests` step. The PR #13/#14 branches pass their current reported tests, but main's failure must be investigated and resolved before release; do not treat passing stacked PR runs as a substitute for green main.
+- DII PR #282 itself remains draft and unmerged. Its base was recorded at `48c49dcc202fd8dd1ef1006f6181eec34bae747a`; rebase/merge readiness must be re-evaluated against current main before any merge.
+
+### Cloudflare deployed-worker observation
+
+A fresh read-only architecture inspection of `metadusk-dii-state-authority` confirms that its deployed version still has 100% deployment allocation and a `TENANT_STATE` Durable Object binding to `DiiTenantState`, and an outgoing `DII_SIGNER` service binding. Its workers.dev hostname is disabled. This is the previously superseded/disallowed Durable Object state-authority path, not an approved DII identity repository. Do not route DII or MAS identity registration through it, expand it, or delete it without a separate explicit decision. The inspection is configuration evidence, not evidence of live traffic or production qualification.
+
+### Unchanged blockers
+
+- DII's legacy password-bearing `POST /v1/identities` route remains a compatibility/migration blocker.
+- DII PR #284's registrar is an injected service boundary only; no durable production repository adapter or approved MAS→DII authenticated transport has been selected.
+- The six storage/authority profiles remain unqualified; the standalone + first-party durability decision and MIS + first-party profile remain unresolved.
+- AWS account inventory/free-tier eligibility and backup/restore evidence remain unavailable because the AWS Organizations SCP denies the required read-only inventory calls.
+- No production route, Worker, tunnel, secret, key, AWS resource, customer database, MAS/DII runtime, MTS or TradeMate configuration was changed. No merge, deployment or provisioning was performed.
