@@ -179,3 +179,26 @@ No MAS files were modified during this diagnosis. No workflow was rerun, no merg
 ### MAS PR #15 exact-head CI result
 
 MAS PR #15 head `3d5a84eea7679e094d9ea6da01d74c4b263c71d0` completed the MAS core verification workflow successfully. Dependency installation and the complete workspace test step passed. PR #15 remains draft and unmerged. This resolves the observed main-branch runtime-composition import/test defect on the proposed branch, but main remains unchanged until review/merge. It does not qualify concrete persistence, audit, transport or production infrastructure adapters.
+
+
+## 13. Credential-free HTTP boundary and caller inventory — 2026-12-18
+
+### DII PR #286
+
+DII PR #286 ([feat(dii): add credential-free MAS registration HTTP boundary](https://github.com/Iamgetty/Metadusk-Identification-and-Verification-Center/pull/286)) is a draft stacked on PR #284. It adds a separate `POST /v1/mas/identities` route and an injected `DiiMasRegistrationHttpAdapter`. The service-channel adapter authenticates before the HTTP server reads the JSON body; the trusted caller is not taken from request JSON. The route uses the credential-free `DiiMasRegistrationService`, maps registration outcomes to HTTP responses, and returns 503 when no adapter is configured. The legacy `POST /v1/identities` route is preserved unchanged.
+
+The first exact-head CI run exposed a normalized-identity variable scope defect and failed four tests. That defect was fixed. Corrected head `7dc0a3b490350eca9ad862a08a73be79a84fde4a` passed the complete DII test suite, production Compose validation, and production image build/inspection in workflow run `50279099604`. The publish job was skipped. PR #286 remains draft and unmerged.
+
+This is **only an injection boundary**. No concrete Cloudflare Access JWT validation, mTLS, certificate/key custody, service identity, replay/freshness control, or production service-channel implementation is included. The DII runtime does not instantiate the adapter; without explicit wiring the route remains 503. No production route or runtime is changed by this PR.
+
+### Caller inventory findings
+
+- DII main still has the legacy `POST /v1/identities` route, which calls `identityService.register(body)`; that service hashes and stores password material.
+- TradeMate main currently exposes its own `POST /api/auth/register` path in `apps/api/src/module.ts`. The implementation hashes the submitted password and writes its own `users`, `user_credentials` and `user_sessions` records. The inspected TradeMate main source does not show a call to the DII registration route. Its current registration flow must not be broken or switched to DII without a separate delegated-identity migration and customer-provider qualification.
+- MAS main's `IdentityRegistrationService` accepts an injected `identityRegistrar` and calls `registerIdentity(registration)`, but the inspected main source contains no concrete HTTP registrar/client for the new DII route. MAS PR #15 repairs runtime composition through explicit injected ports; it does not implement the DII HTTP client or trusted transport.
+
+### Current release implication
+
+The new endpoint does not replace existing registration callers. The caller inventory is source-based and does not yet establish every external SDK, deployed client, integration or customer configuration. Keep the legacy route operational until a full caller inventory, coordinated MAS/TradeMate migration, durable DII repository and independently reviewed service channel are complete.
+
+No production code, route, infrastructure, key, secret, database or deployment was changed. No PR was merged.
