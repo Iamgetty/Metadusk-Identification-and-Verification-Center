@@ -20,7 +20,8 @@ function fixtureProvider() {
     async attemptAuditHistoryMutation({eventId}) {
       return events.has(eventId) ? {accepted:false} : {accepted:false};
     },
-    async verifyAuditHistoryIntegrity() { return true; },
+    async tamperAuditHistoryFixture({eventId}) { const event=events.get(eventId); if(!event)return false; events.set(eventId,{...event,eventType:'tampered'}); return true; },
+    async verifyAuditHistoryIntegrity({subject}) { return [...events.values()].filter(event=>event.subject===subject).every(event=>event.eventType==='identity.synthetic-event'); },
     async cleanupAuditHistoryFixture({eventIds}) {
       for (const id of eventIds) events.delete(id);
       return eventIds.every(id => !events.has(id));
