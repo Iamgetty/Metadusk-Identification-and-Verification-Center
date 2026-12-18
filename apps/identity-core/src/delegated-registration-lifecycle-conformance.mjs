@@ -30,7 +30,7 @@ export async function runDelegatedRegistrationLifecycleConformance({
   const record = (id, passed) => checks.push(Object.freeze({ id, passed: passed === true }));
   const report = () => Object.freeze({
     runId,
-    passed: cleanupPassed && checks.length === 11 && checks.every(check => check.passed),
+    passed: cleanupPassed && checks.length === 12 && checks.every(check => check.passed),
     checks: Object.freeze([...checks]),
   });
 
@@ -49,6 +49,7 @@ export async function runDelegatedRegistrationLifecycleConformance({
       'lifecycle-restore-fresh-session',
       'lifecycle-close-authoritative-readback',
       'lifecycle-close-auth-rejection',
+      'lifecycle-closed-reactivation-rejected',
       'dii-lifecycle-mutation-rejected',
       'synthetic-identity-cleanup',
     ]) record(id, false);
@@ -127,6 +128,17 @@ export async function runDelegatedRegistrationLifecycleConformance({
     const closedOk = closed === null;
     record('lifecycle-close-auth-rejection', closedOk);
 
+    let reactivationRejected = false;
+    try {
+      reactivationRejected = (await harness.setSyntheticIdentityStatus(subject, 'active', context)) === false;
+    } catch {
+      reactivationRejected = true;
+    }
+    const stillClosedIdentity = await provider.getIdentity(subject, context);
+    const closedStatePreserved = stillClosedIdentity?.status === 'closed';
+    const closedReactivationOk = reactivationRejected && closedStatePreserved;
+    record('lifecycle-closed-reactivation-rejected', closedReactivationOk);
+
     let localMutationRejected = false;
     try {
       await services.identityService.setStatus(identityId, 'active');
@@ -145,6 +157,7 @@ export async function runDelegatedRegistrationLifecycleConformance({
       'lifecycle-restore-fresh-session',
       'lifecycle-close-authoritative-readback',
       'lifecycle-close-auth-rejection',
+      'lifecycle-closed-reactivation-rejected',
       'dii-lifecycle-mutation-rejected',
     ]) {
       if (!checks.some(check => check.id === id)) record(id, false);
