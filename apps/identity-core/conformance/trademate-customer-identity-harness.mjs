@@ -428,14 +428,9 @@ export async function createDiiDelegatedAuthorityConformanceHarness({ tenantId, 
             fixture.cancellationTokenHash = cancellationTokenHash;
             fixture.status = 'suspended';
           }
-          if (fixture.status !== 'suspended' || !(await finalizeSyntheticDeletion(subject, fixture))) return false;
-        } else {
-          const check = await adminPool.query(
-            "SELECT 1 FROM public.users WHERE id = $1 AND status = 'closed' AND email = 'deleted+' || id::text || '@deleted.invalid'",
-            [subject],
-          );
-          if (check.rowCount !== 1) return false;
+          if (fixture.status !== 'suspended') return false;
         }
+        if (!(await finalizeSyntheticDeletion(subject, fixture))) return false;
         fixture.passwordHash = null;
         fixture.initialSessionToken = null;
         fixture.lastSessionToken = null;
