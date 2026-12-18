@@ -1,3 +1,7 @@
+> **SUPERSEDED — NOT AN APPROVED ARCHITECTURE (owner decision 2026-12-16).** This 2026-12-15 proposal for a mandatory Metadusk-operated State Authority, Durable Object persistence and AWS audit witness was rejected. Do not deploy, configure, invoke, or use this ADR or its implementation as launch evidence. The current authority is [DII standalone identity architecture](../../apps/identity-core/deploy/DII-STANDALONE-PORTABLE-CREDENTIAL-ARCHITECTURE.md): exactly three customer-selected storage choices, no fourth mandatory authority, and the KMS signer is signing-only. This file is retained solely as historical decision history.
+
+---
+
 # ADR: Metadusk-operated DII State Authority
 
 **Status:** Approved for implementation by the DII owner on 2026-12-15. Implementation and production qualification pending.  
