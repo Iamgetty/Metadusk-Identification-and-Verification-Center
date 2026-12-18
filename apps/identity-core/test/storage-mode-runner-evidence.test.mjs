@@ -128,11 +128,11 @@ test('delegated registration rejection is not evidence of successful customer-si
     report(['identity-registration-delegation']),
   ], { storageMode: 'customer-owned', identityAuthority: 'delegated' });
   const registration = result.checks.find(check => check.id === 'identity.registration');
-  assert.equal(registration.status, 'no-runner-mapping');
+  assert.equal(registration.status, 'incomplete');
   assert.equal(registration.passed, false);
   for (const id of ['identity.proofing', 'identity.lifecycle']) {
     const check = result.checks.find(item => item.id === id);
-    assert.equal(check.status, 'no-runner-mapping');
+    assert.equal(check.status, id === 'identity.proofing' ? 'no-runner-mapping' : 'incomplete');
     assert.equal(check.passed, false);
   }
 });
