@@ -40,7 +40,8 @@ A passing negative assertion that DII refuses to register a delegated identity r
 3. Assert provider lookup reports suspended and DII adapter authentication rejects the existing session; verify the session is revoked or otherwise unusable.
 4. Transition the same fixture back to active and verify only a newly issued customer session authenticates.
 5. Transition active to closed and assert the identity cannot authenticate or regain an active state through an unauthorized transition.
-6. Restore or delete the disposable fixture using customer-owned cleanup; record cleanup outcome without including PII or tokens in the report.
+6. Assert that the DII adapter's own status-mutation method remains rejected with the delegated-authority boundary error.
+7. Delete the disposable fixture using customer-owned cleanup; record cleanup outcome without including PII or tokens in the report.
 
 The harness must prove the customer authority's own transition policy and the DII adapter's enforcement of the resulting authoritative status. A direct mutation of a DII-local record is not acceptable.
 
@@ -60,7 +61,7 @@ The harness must prove the customer authority's own transition policy and the DI
 Only after a process-backed runner executes both positive scenarios against the configured customer-owned provider may the evidence normalizer map:
 
 - `identity.registration` to positive customer registration, read-back and DII subject-binding checks plus the separate DII no-shadow-registration boundary check.
-- `identity.lifecycle` to customer-authorized suspend/close transitions, authoritative read-back, existing-session rejection/revocation, and cleanup checks.
+- `identity.lifecycle` to customer-authorized suspend/restore/close transitions, authoritative read-back, existing-session rejection, DII-local lifecycle-mutation rejection, and cleanup checks.
 
 The exact check IDs must be fixed in the runner allow-list and covered by unit tests that reject missing, duplicate, failed and unexpected checks. A unit test of the normalizer alone is not provider evidence.
 
