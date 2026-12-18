@@ -52,11 +52,6 @@ function fixture({ cleanup = true } = {}) {
       const identity = identities.get(subject);
       if (!identity) throw new Error('Missing synthetic identity');
       identities.set(subject, { ...identity, status });
-      if (status !== 'active') {
-        for (const [token, session] of sessions) {
-          if (session.subject === subject) sessions.delete(token);
-        }
-      }
       return true;
     },
     async createSyntheticSession(subject, context) {
