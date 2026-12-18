@@ -1,6 +1,6 @@
 # ADR: Aurora PostgreSQL identity-state authority for standalone first-party DII
 
-- **Status:** Owner-authorized implementation decision
+- **Status:** Historical owner-authorized architecture; provisioning is blocked by the newer 2026-12-18 zero-cost infrastructure policy. See [DII zero-cost infrastructure reassessment](../operations/DII-ZERO-COST-INFRASTRUCTURE-REASSESSMENT-2026-12-18.md).
 - **Decision date:** 2026-12-17
 - **Decision owner:** Project owner
 - **Scope:** DII standalone + first-party identity authority only
