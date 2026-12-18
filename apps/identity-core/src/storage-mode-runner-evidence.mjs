@@ -69,6 +69,11 @@ const RUNNER_CHECKS = Object.freeze({
     'authorization-code', 'pkce-s256', 'state-single-use', 'nonce',
     'id-token-signature', 'userinfo-subject', 'durable-session', 'session-revocation',
   ]),
+  'delegated-registration-lifecycle': Object.freeze([
+    'positive-registration-create-readback', 'registration-authentication',
+    'lifecycle-suspend-session-rejection', 'lifecycle-restore-fresh-session',
+    'lifecycle-close-auth-rejection', 'synthetic-identity-cleanup',
+  ]),
   'webauthn': Object.freeze([
     'synthetic-webauthn-fixtures', 'provider-contract', 'registration-challenge-expiry',
     'registration-options', 'registration-tenant-subject-binding',
@@ -81,12 +86,19 @@ const RUNNER_CHECKS = Object.freeze({
 });
 
 const SHARED_CHECK_SOURCES = Object.freeze({
-  'identity.registration': [],
+  'identity.registration': [
+    ['delegated-registration-lifecycle', ['positive-registration-create-readback', 'synthetic-identity-cleanup']],
+  ],
   'identity.proofing': [],
   'identity.authentication': [
     ['identity-provider', ['credential-authentication', 'invalid-credential-rejection']],
   ],
-  'identity.lifecycle': [],
+  'identity.lifecycle': [
+    ['delegated-registration-lifecycle', [
+      'lifecycle-suspend-session-rejection', 'lifecycle-restore-fresh-session',
+      'lifecycle-close-auth-rejection', 'synthetic-identity-cleanup',
+    ]],
+  ],
   'mfa.enrollment': [
     ['account-security', ['mfa-enrollment-challenge', 'mfa-enrollment-single-use-concurrency', 'mfa-enrollment-replay']],
     ['webauthn', ['registration-options', 'registration-tenant-subject-binding', 'registration-replay']],
@@ -139,11 +151,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
  * The caller must preserve the original runner output and invocation metadata.
  * No storage mode or authority is inferred here.
  */
-function sharedSourcesFor(checkId) {
+function sharedSourcesFor(checkId, context = {}) {
+  if (['identity.registration', 'identity.lifecycle'].includes(checkId) &&
+      (context.storageMode !== 'customer-owned' || context.identityAuthority !== 'delegated')) {
+    return [];
+  }
   // A DII-side rejection of delegated registration proves only that DII
   // refuses to create a shadow account. It is not evidence that the customer's
   // own registration authority successfully created and read back an identity.
-  // Keep registration unmapped until a positive authority-specific runner exists.
+  // Positive registration/lifecycle mappings are scoped to the delegated customer-owned profile only.
   return SHARED_CHECK_SOURCES[checkId] ?? [];
 }
 
