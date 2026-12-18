@@ -43,7 +43,7 @@ test('capabilities without executable source mappings remain explicitly unqualif
   const result = normalizeDiiRunnerEvidence([]);
   for (const id of [
     'identity.registration', 'identity.proofing', 'identity.lifecycle',
-    'privacy.export', 'privacy.deletion',
+    'privacy.deletion',
   ]) {
     const check = result.checks.find(item => item.id === id);
     assert.equal(check.status, 'no-runner-mapping');
@@ -52,6 +52,9 @@ test('capabilities without executable source mappings remain explicitly unqualif
   const audit = result.checks.find(item => item.id === 'audit.history');
   assert.equal(audit.status, 'incomplete');
   assert.equal(audit.passed, false);
+  const privacyExport = result.checks.find(item => item.id === 'privacy.export');
+  assert.equal(privacyExport.status, 'incomplete');
+  assert.equal(privacyExport.passed, false);
   assert.equal(result.checks.length, DII_REQUIRED_CONFORMANCE_CHECKS.length);
 });
 
@@ -117,7 +120,7 @@ test('standalone first-party rejects the superseded external authority runner', 
   assert.ok(result.errors.includes('invalid-runner-report'));
   for (const id of [
     'identity.registration', 'identity.proofing', 'identity.lifecycle',
-    'audit.history', 'privacy.export', 'privacy.deletion',
+    'audit.history', 'privacy.deletion',
   ]) {
     const check = result.checks.find(item => item.id === id);
     assert.equal(check.status, id === 'audit.history' ? 'incomplete' : 'no-runner-mapping', id);
@@ -169,4 +172,23 @@ test('maps audit history only from the complete explicit audit-history runner ou
   assert.equal(complete.productionQualified,false);
   const missing = normalizeDiiRunnerEvidence([{...entry,report:{...entry.report,checks:entry.report.checks.slice(0,-1)}}]);
   assert.equal(missing.checks.find(check=>check.id==='audit.history').status,'incomplete');
+});
+
+
+test('maps privacy export only from complete explicit privacy-export runner output', () => {
+  const ids = ['privacy-export-fixture-created','privacy-export-subject-binding',
+    'privacy-export-completeness','privacy-export-tenant-isolation','privacy-export-data-minimization',
+    'privacy-export-no-credential-material','privacy-export-cleanup'];
+  const entry = {
+    runnerId:'privacy-export',
+    report:{runId:randomUUID(),passed:true,checks:ids.map(id=>({id,passed:true}))},
+  };
+  const complete = normalizeDiiRunnerEvidence([entry]);
+  const privacyExport = complete.checks.find(check=>check.id==='privacy.export');
+  assert.equal(privacyExport.status,'observed-pass-unverified');
+  assert.equal(privacyExport.passed,true);
+  assert.equal(complete.evidenceAuthenticated,false);
+  assert.equal(complete.productionQualified,false);
+  const missing = normalizeDiiRunnerEvidence([{...entry,report:{...entry.report,checks:entry.report.checks.slice(0,-1)}}]);
+  assert.equal(missing.checks.find(check=>check.id==='privacy.export').status,'incomplete');
 });
