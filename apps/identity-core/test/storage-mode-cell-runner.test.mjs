@@ -162,6 +162,30 @@ test('serialized or hand-authored complete reports are not accepted as executed 
 test('runner inventory remains explicit and stable', () => {
   assert.deepEqual(DII_STORAGE_MODE_RUNNER_IDS, [
     'identity-provider', 'account-security', 'metadata', 'rate-limiter',
-    'signing', 'oidc-provider', 'webauthn',
+    'signing', 'oidc-provider', 'webauthn', 'delegated-registration-lifecycle',
   ]);
+});
+
+
+test('positive delegated lifecycle runner is required only for the customer-owned delegated cell', async () => {
+  const delegated = await runDiiStorageModeCell({
+    storageMode: 'customer-owned',
+    identityAuthority: 'delegated',
+    runners: {},
+  });
+  assert.ok(delegated.errors.includes('runner-not-configured:delegated-registration-lifecycle'));
+
+  const firstParty = await runDiiStorageModeCell({
+    storageMode: 'customer-owned',
+    identityAuthority: 'first-party',
+    runners: {},
+  });
+  assert.equal(firstParty.errors.includes('runner-not-configured:delegated-registration-lifecycle'), false);
+
+  const misDelegated = await runDiiStorageModeCell({
+    storageMode: 'metadusk-mis',
+    identityAuthority: 'delegated',
+    runners: {},
+  });
+  assert.equal(misDelegated.errors.includes('runner-not-configured:delegated-registration-lifecycle'), false);
 });
