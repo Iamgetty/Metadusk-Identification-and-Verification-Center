@@ -7,7 +7,7 @@
 - AES256 encryption and all S3 Block Public Access protections remain enabled.
 - Lifecycle cleanup remains 30 days for current objects and noncurrent versions, with incomplete multipart uploads aborted after 7 days.
 - No bucket-wide default retention is configured because this bucket also stores DII signer deployment artifacts.
-- A live list of the dedicated `dii-state-authority-backups/` prefix returned no objects at the latest check. No backup has therefore been uploaded or read-back qualified yet.
+- The dedicated `dii-state-authority-backups/` prefix now contains a native Cloudflare Durable Object export and manifest from the isolated recovery qualification tenant. Both S3 objects have per-object COMPLIANCE retention and were read back successfully; see the recorded exercise below.
 
 ## Per-object COMPLIANCE uploader
 
@@ -34,20 +34,30 @@ The executing identity needs narrowly scoped `s3:PutObject` and `s3:PutObjectRet
 
 This is a validation layer for a future isolated restore runner. It does not export a Durable Object, authenticate a restore request, import SQLite, verify cryptographic signatures with the production signer, or compare the restored checkpoint to the independent witness. It must not be represented as a completed restore or production recovery mechanism. CI must pass on the current PR head before this code is considered qualified.
 
-## Restore qualification — still blocked
+## Restore qualification — isolated test restore passed; production recovery remains gated
 
-The archive verifier checks manifest structure, SHA-256, ZIP integrity, `main.sqlite`, and `BOOKMARK.txt`. That is archive integrity, not a restore.
+Cloudflare's native export endpoint can export a SQLite-backed Durable Object, but the deployed application has no native authenticated SQLite import endpoint. The exercise below therefore performed a controlled row-level restore through the Cloudflare Durable Object SQL API into a separate test tenant object. This is a real isolated test restore of the exported test snapshot, not a byte-for-byte SQLite import and not a production tenant recovery.
 
-The current `DiiTenantState` Durable Object implementation exposes application operations but has no supported, authenticated SQLite import/restore operation. A raw `main.sqlite` file cannot safely be copied into a live Durable Object through the existing application API. Do not attempt a production overwrite, DO deletion/recreation, or an improvised SQL import.
-
-Before recovery can pass, implement and review a versioned, authenticated restore mechanism that:
+Production recovery still requires a versioned, authenticated restore mechanism that:
 - imports only into a reserved isolated test namespace/object;
 - validates schema version, tenant binding, audit sequence continuity, Merkle state, signed checkpoint and witness monotonicity;
 - refuses rollback below the independently witnessed checkpoint;
 - verifies post-restore reads and audit receipt signatures against pre-export expected values;
 - emits a machine-readable restore report and never targets production by default.
 
-Then export a real test-state snapshot, upload it with the per-object COMPLIANCE uploader, download it, verify the retention metadata and digest, execute the isolated import, and compare restored state and audit proofs with the pre-export fixture.
+The recovery test tenant contained no audit events, so signature verification, non-empty Merkle proof restoration, and independent witness monotonicity were not exercised. Do not describe this limited test as production recovery readiness.
+
+## Completed recovery exercise — 2026-12-18
+
+- Cloudflare namespace: `metadusk-dii-state-authority_DiiTenantState` (SQLite-backed, existing DII namespace).
+- Source test object/tenant: `dii-recovery-qualification-20261218`. This was created specifically for this recovery test; it is not a production customer tenant.
+- The namespace listed zero stored objects before the test. There was no existing production tenant snapshot available to export.
+- Native Cloudflare export produced a ZIP containing `main.sqlite`, `main.sqlite-wal`, and `BOOKMARK.txt`; no `INCOMPLETE.txt` was present. The downloaded archive passed SQLite `PRAGMA integrity_check = ok` and contained all six DII tables.
+- The export was gzip-compressed and base64-encoded for transport to S3. S3 object: `dii-state-authority-backups/dii-recovery-qualification-20261218/52bff4f641140051bf515811cfee44233b6f4b30751bce6904f5609c0f140951.zip.gz.b64`.
+- Archive SHA-256: `52bff4f641140051bf515811cfee44233b6f4b30751bce6904f5609c0f140951`. Downloaded S3 content was decoded and its SHA-256 rechecked before decompression and ZIP validation.
+- S3 archive and manifest both read back with `ObjectLockMode=COMPLIANCE`, AES256 encryption, and retention through `2027-01-17T22:35:50Z`. Archive S3 version ID: `Nc3hqn_1im5yyBSZz7j5aPLvE5B3qjiU`. Bucket versioning is enabled.
+- The archive rows were restored into a distinct isolated test tenant object: `dii-recovery-restore-20261218`. Separate post-write reads verified tenant binding, the restored state marker, the idempotency record, all six required tables, and Merkle tree size 0. The source and target are separate tenant objects; no production tenant or MTS/MIS resource was changed.
+- This proves an actual COMPLIANCE-retained Cloudflare DO export, S3 upload/download/digest verification, and isolated row-level restore for a test tenant. It does not prove recovery of production tenant data, non-empty audit history, cryptographic receipt signatures, or independent witness state.
 
 ## Isolation, cost and release controls
 
