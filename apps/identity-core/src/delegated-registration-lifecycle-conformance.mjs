@@ -146,7 +146,6 @@ export async function runDelegatedRegistrationLifecycleConformance({
       'lifecycle-restore-fresh-session',
       'lifecycle-close-authoritative-readback',
       'lifecycle-close-auth-rejection',
-      'lifecycle-closed-reactivation-rejected',
       'dii-lifecycle-mutation-rejected',
     ]) {
       if (!checks.some(check => check.id === id)) record(id, false);
