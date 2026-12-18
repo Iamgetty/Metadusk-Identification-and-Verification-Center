@@ -50,7 +50,10 @@ export async function runDiiStorageModeCell({
       !DII_IDENTITY_AUTHORITIES.includes(identityAuthority)) {
     throw new TypeError('A supported storage mode and identity authority are required.');
   }
-  const effectiveRunnerIds = requiredRunnerIds ?? DII_STORAGE_MODE_RUNNER_IDS;
+  const effectiveRunnerIds = requiredRunnerIds ?? DII_STORAGE_MODE_RUNNER_IDS.filter(id =>
+    id !== 'delegated-registration-lifecycle' ||
+    (storageMode === 'customer-owned' && identityAuthority === 'delegated'),
+  );
   if (!isRecord(runners) || !Array.isArray(effectiveRunnerIds) ||
       effectiveRunnerIds.length === 0 ||
       new Set(effectiveRunnerIds).size !== effectiveRunnerIds.length ||
