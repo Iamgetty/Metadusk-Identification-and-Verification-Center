@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { runDelegatedRegistrationLifecycleConformance } from '../src/delegated-registration-lifecycle-conformance.mjs';
 
-function fixture({ cleanup = true, allowClosedReactivation = false } = {}) {
+function fixture({ cleanup = true, allowClosedReactivation = false, subjectOverride } = {}) {
   const identities = new Map();
   const sessions = new Map();
   let credentialAuthenticationCalls = 0;
   let closeCalls = 0;
+  let deleteCalls = 0;
   const provider = {
     contractVersion: '2.0.0',
     async authenticate() {
@@ -38,7 +39,7 @@ function fixture({ cleanup = true, allowClosedReactivation = false } = {}) {
     provider,
     async createSyntheticIdentity(input, context) {
       assert.equal(context.tenantId, 'mdi-conformance-customer');
-      const subject = 'synthetic-' + randomUUID();
+      const subject = subjectOverride ?? ('synthetic-' + randomUUID());
       identities.set(subject, {
         subject,
         email: input.email,
@@ -67,6 +68,7 @@ function fixture({ cleanup = true, allowClosedReactivation = false } = {}) {
       return { sessionToken };
     },
     async deleteSyntheticIdentity(subject) {
+      deleteCalls += 1;
       identities.delete(subject);
       for (const [token, session] of sessions) {
         if (session.subject === subject) sessions.delete(token);
@@ -81,6 +83,7 @@ function fixture({ cleanup = true, allowClosedReactivation = false } = {}) {
     provider, harness, identities, sessions,
     get credentialAuthenticationCalls() { return credentialAuthenticationCalls; },
     get closeCalls() { return closeCalls; },
+    get deleteCalls() { return deleteCalls; },
   };
 }
 
@@ -156,4 +159,17 @@ test('closed identity reactivation is rejected by the customer authority', async
   });
   assert.equal(report.passed, false);
   assert.equal(report.checks.find(check => check.id === 'lifecycle-closed-reactivation-rejected').passed, false);
+});
+
+
+test('invalid non-synthetic subject is never passed to cleanup', async () => {
+  const f = fixture({ subjectOverride: 'real-customer-user-123' });
+  const report = await runDelegatedRegistrationLifecycleConformance({
+    provider: f.provider,
+    harness: f.harness,
+    tenantId: 'mdi-conformance-customer',
+  });
+  assert.equal(report.passed, false);
+  assert.equal(f.deleteCalls, 0);
+  assert.equal(report.checks.find(check => check.id === 'synthetic-identity-cleanup').passed, false);
 });
