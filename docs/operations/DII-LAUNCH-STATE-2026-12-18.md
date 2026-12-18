@@ -1,3 +1,7 @@
+> **CURRENT-DESIGN OVERRIDE — owner decision 2026-12-16.** This 2026-12-18 inventory contains historical State Authority, audit-witness, Durable Object and gateway-binding observations that are not approved requirements. They are not launch blockers to resolve by provisioning secrets or infrastructure. Do not create or activate a State Authority, audit witness, Durable Object namespace, backup archive, or related token. The approved architecture is documented in [DII standalone identity architecture](../../apps/identity-core/deploy/DII-STANDALONE-PORTABLE-CREDENTIAL-ARCHITECTURE.md). The KMS signer remains signing-only. This checkpoint is retained as a historical observation; re-verify all live resources before any future operational action.
+
+---
+
 # DII launch state — 2026-12-18
 
 This is a live inventory checkpoint, not a production release approval.
