@@ -77,7 +77,10 @@ async function main() {
   }
 }
 
-main().catch(() => {
-  process.stderr.write('Positive delegated registration/lifecycle conformance failed closed. Inspect only the redacted report and isolated synthetic harness.\n');
+main().catch(error => {
+  const code = typeof error?.code === 'string' && /^[A-Z0-9_]+$/.test(error.code)
+    ? error.code
+    : 'UNCLASSIFIED';
+  process.stderr.write('Positive delegated registration/lifecycle conformance failed closed (code=' + code + ').\\n');
   process.exitCode = 1;
 });
