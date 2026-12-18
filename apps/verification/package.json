@@ -10,7 +10,7 @@
     "start": "node dist/server.js",
     "test": "npm run check:no-persistence && npm run build && node --test --test-timeout=30000 --test-concurrency=1 --test-reporter=spec dist/*.test.js && node --test --test-timeout=30000 --test-concurrency=1 --test-reporter=spec test/evidence-format-validation.test.mjs test/evidence-validation-process.test.mjs",
     "package:ocr-assets": "node scripts/package-tesseract-assets.mjs",
-    "check:no-persistence": "node --test scripts/no-persistence-source-rules.test.mjs && node scripts/verify-no-persistence-dependencies.mjs",
+    "check:no-persistence": "node --test scripts/no-persistence-source-rules.test.mjs scripts/no-sensitive-logging-source-rules.test.mjs && node scripts/verify-no-persistence-dependencies.mjs",
     "start:staging": "node dist/staging-server.js"
   },
   "devDependencies": {
