@@ -64,10 +64,11 @@ export async function runDelegatedRegistrationLifecycleConformance({
       email: `dii-${runId}@conformance.example.test`,
       displayName: 'DII Synthetic Lifecycle',
     }, context);
-    subject = created?.subject;
-    if (typeof subject !== 'string' || !SUBJECT.test(subject)) {
+    const candidateSubject = created?.subject;
+    if (typeof candidateSubject !== 'string' || !SUBJECT.test(candidateSubject)) {
       throw new Error('Invalid synthetic subject.');
     }
+    subject = candidateSubject;
     identityId = customerIdentityId(tenantId, subject);
     const stored = await provider.getIdentity(subject, context);
     const createdOk = Boolean(stored) && stored.subject === subject &&
