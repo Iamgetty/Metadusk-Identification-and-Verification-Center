@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { runDiiMasRegistrationRepositoryContract } from '../src/dii-mas-registration-repository-contract.mjs';
 
-function createDurableTestStore() {
+function createSharedMapTestDouble() {
   const records = new Map();
   let next = 0;
   return {
@@ -55,7 +55,7 @@ function createDurableTestStore() {
 }
 
 test('reusable DII repository suite checks idempotency, scope, concurrency and restart recovery', async () => {
-  const store = createDurableTestStore();
+  const store = createSharedMapTestDouble();
   const result = await runDiiMasRegistrationRepositoryContract({
     namespace: 'dii-contract-test-20261218',
     createRepository: async () => store.createRepository(),
