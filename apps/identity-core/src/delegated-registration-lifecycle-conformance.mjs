@@ -30,7 +30,7 @@ export async function runDelegatedRegistrationLifecycleConformance({
   const record = (id, passed) => checks.push(Object.freeze({ id, passed: passed === true }));
   const report = () => Object.freeze({
     runId,
-    passed: cleanupPassed && checks.length === 6 && checks.every(check => check.passed),
+    passed: cleanupPassed && checks.length === 9 && checks.every(check => check.passed),
     checks: Object.freeze([...checks]),
   });
 
@@ -42,8 +42,11 @@ export async function runDelegatedRegistrationLifecycleConformance({
     for (const id of [
       'positive-registration-create-readback',
       'registration-authentication',
+      'lifecycle-suspend-authoritative-readback',
       'lifecycle-suspend-session-rejection',
+      'lifecycle-restore-authoritative-readback',
       'lifecycle-restore-fresh-session',
+      'lifecycle-close-authoritative-readback',
       'lifecycle-close-auth-rejection',
       'synthetic-identity-cleanup',
     ]) record(id, false);
@@ -81,6 +84,10 @@ export async function runDelegatedRegistrationLifecycleConformance({
     const initialToken = initialSession.sessionToken;
 
     await harness.setSyntheticIdentityStatus(subject, 'suspended', context);
+    const suspendedIdentity = await provider.getIdentity(subject, context);
+    const suspendedReadback = suspendedIdentity?.status === 'suspended';
+    record('lifecycle-suspend-authoritative-readback', suspendedReadback);
+    if (!suspendedReadback) throw new Error('Suspension was not reflected by the customer authority.');
     const suspended = await services.authenticationService.authenticate(initialToken, {
       purpose: 'dii-delegated-registration-lifecycle-conformance',
     });
@@ -89,6 +96,10 @@ export async function runDelegatedRegistrationLifecycleConformance({
     if (!suspendedOk) throw new Error('Suspended identity retained an authenticated session.');
 
     await harness.setSyntheticIdentityStatus(subject, 'active', context);
+    const activeIdentity = await provider.getIdentity(subject, context);
+    const activeReadback = activeIdentity?.status === 'active';
+    record('lifecycle-restore-authoritative-readback', activeReadback);
+    if (!activeReadback) throw new Error('Restoration was not reflected by the customer authority.');
     const restoredSession = await harness.createSyntheticSession(subject, context);
     const restored = await services.authenticationService.authenticate(restoredSession?.sessionToken, {
       purpose: 'dii-delegated-registration-lifecycle-conformance',
@@ -99,6 +110,10 @@ export async function runDelegatedRegistrationLifecycleConformance({
     if (!restoredOk) throw new Error('Restored identity could not authenticate with a fresh session.');
 
     await harness.setSyntheticIdentityStatus(subject, 'closed', context);
+    const closedIdentity = await provider.getIdentity(subject, context);
+    const closedReadback = closedIdentity?.status === 'closed';
+    record('lifecycle-close-authoritative-readback', closedReadback);
+    if (!closedReadback) throw new Error('Closure was not reflected by the customer authority.');
     const closed = await services.authenticationService.authenticate(restoredSession?.sessionToken, {
       purpose: 'dii-delegated-registration-lifecycle-conformance',
     });
@@ -108,8 +123,11 @@ export async function runDelegatedRegistrationLifecycleConformance({
     for (const id of [
       'positive-registration-create-readback',
       'registration-authentication',
+      'lifecycle-suspend-authoritative-readback',
       'lifecycle-suspend-session-rejection',
+      'lifecycle-restore-authoritative-readback',
       'lifecycle-restore-fresh-session',
+      'lifecycle-close-authoritative-readback',
       'lifecycle-close-auth-rejection',
     ]) {
       if (!checks.some(check => check.id === id)) record(id, false);
