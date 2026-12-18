@@ -6,6 +6,7 @@
 - The Worker is reached by the existing `metadusk-identity` service binding and calls the separate `metadusk-dii-signer` Worker.
 - The DII EC2 instance already exists in `eu-north-1` and its SSM agent was Online during the read-only check.
 - The existing S3 bucket `metadusk-dii-kms-signer-artifacts-661406600284-eu-north-1` uses AES256 encryption and expires objects after 30 days. It has no bucket versioning or Object Lock.
+- The current DII EC2 instance profile has SSM, ECR-pull, and narrowly scoped secret-read policies only; it has no S3 backup write/read policy. No backup upload was attempted.
 - Therefore the existing bucket can hold short-lived integrity-checked exports, but it is not immutable storage and must not be represented as a compliant audit archive or disaster-recovery vault.
 
 ## Zero-additional-infrastructure implementation
