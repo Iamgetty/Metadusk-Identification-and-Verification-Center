@@ -16,17 +16,18 @@ The runtime provider contract remains version 2.0.0. Do not add registration or 
 
 - `createSyntheticIdentity({ runId, tenantId, email, displayName }, context)` creates one disposable identity through the customer's own registration path and returns only its opaque subject.
 - `setSyntheticIdentityStatus(subject, status, context)` performs customer-authorized lifecycle transitions for that disposable identity.
+- `createSyntheticSession(subject, context)` issues an opaque, short-lived session for the disposable identity entirely inside the isolated customer test harness. This avoids sending passwords or credential verifiers through DII for this scenario.
 - `deleteSyntheticIdentity(subject, context)` removes the disposable fixture after evidence capture, subject to the customer's own cleanup policy.
-- `getIdentity`, `authenticate`, `verifySession`, and `revokeSession` remain the existing runtime provider operations exercised through the DII adapter.
+- `getIdentity`, `verifySession`, and `revokeSession` remain the existing runtime provider operations exercised through the DII adapter. The runner must not invoke password authentication.
 
 These harness methods are not exposed on DII HTTP routes, are not part of the runtime provider contract, and must never be enabled by production runtime configuration. The conformance CLI must fail closed if the harness is absent or if its provider factory is not running against an explicitly reserved synthetic tenant.
 
 ## Positive registration scenario
 
-1. Verify explicit operator authorization, staging/test mode, reserved tenant, protected credentials file and a unique run ID.
+1. Verify explicit operator authorization, staging/test mode, reserved tenant, and a unique run ID.
 2. Invoke the customer's own synthetic-registration harness; do not call `identityService.register` to create the account.
 3. Read the returned subject through the provider and assert the identity exists, is active, and is scoped to the selected tenant.
-4. Authenticate using the customer's synthetic credentials through the DII adapter and assert the resulting DII identity ID encodes the same tenant and subject.
+4. Issue an opaque synthetic session inside the test-only customer harness, then verify it through the existing DII adapter and assert the resulting DII identity ID encodes the same tenant and subject. No password or credential verifier is supplied to DII.
 5. Verify no password, password hash, recovery secret, MFA seed, or customer session persistence has crossed into DII.
 6. Clean up the disposable identity in a `finally` path; report cleanup failure as a failed check requiring operator attention.
 
@@ -47,7 +48,7 @@ The harness must prove the customer authority's own transition policy and the DI
 
 - All writes are limited to a reserved synthetic tenant and unique disposable subjects.
 - No production credentials, real customer identities, or live tenant identifiers may be supplied.
-- The credentials file remains absolute-path, owner-only, non-symlink, mode 0400/0600; secrets are cleared after use.
+- The harness module path is absolute and allow-listed; its configuration contains no production credentials. Any provider-side secrets remain within the isolated harness and are never returned to DII.
 - The child process receives only allow-listed environment values; write authorization is explicit and is never enabled by the runner.
 - Reports contain check IDs, pass/fail, opaque run ID and source-run metadata only. No email, subject, tenant ID, credentials, session tokens, provider exception messages or raw claims.
 - Cleanup is mandatory and its failure makes the run fail.
@@ -70,7 +71,7 @@ The exact check IDs must be fixed in the runner allow-list and covered by unit t
 3. Add tests for authorization failure, wrong tenant, duplicate subject, invalid transitions, stale-session rejection, cleanup success/failure and secret redaction.
 4. Add the process runner's environment allow-list entries only for non-secret selectors; provider secrets remain in the protected cell environment file.
 5. Add exact evidence mappings only for checks emitted by the new runner.
-6. Run the real customer-owned delegated staging cell with approved synthetic credentials. Until that run exists, leave the shared checks incomplete and the profile unqualified.
+6. Run the real customer-owned delegated staging cell with an explicitly authorized synthetic tenant and provider-side test configuration. Until that run exists, leave the shared checks incomplete and the profile unqualified.
 
 ## Explicit non-goals
 
