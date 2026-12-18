@@ -1,0 +1,77 @@
+# Delegated authority positive conformance contract
+
+**Status:** implementation contract proposal; not a qualification result.  
+**Target profile:** customer-owned database × delegated identity authority.  
+**Architecture invariant:** the customer remains authoritative for account creation, credentials, lifecycle, sessions and customer data. DII must not create a shadow identity or persist customer credential material.
+
+## Why the existing runner is insufficient
+
+The current customer identity-provider runner starts with a pre-existing synthetic subject. It proves that the adapter can authenticate and resolve that subject, and that DII rejects local registration and status mutation. Those are useful boundary checks, but they do not prove that the customer application can create an identity or execute lifecycle transitions.
+
+The shared evidence normalizer must therefore continue to leave `identity.registration` and `identity.lifecycle` unmapped until positive, authority-owned scenarios exist. Do not map a DII rejection, a profile update, or a service shutdown to either check.
+
+## Test harness boundary
+
+The runtime provider contract remains version 2.0.0. Do not add registration or lifecycle writes to DII's runtime identity service. Instead, the isolated conformance provider module must expose a separate, test-only harness alongside its runtime provider:
+
+- `createSyntheticIdentity({ runId, tenantId, email, displayName }, context)` creates one disposable identity through the customer's own registration path and returns only its opaque subject.
+- `setSyntheticIdentityStatus(subject, status, context)` performs customer-authorized lifecycle transitions for that disposable identity.
+- `deleteSyntheticIdentity(subject, context)` removes the disposable fixture after evidence capture, subject to the customer's own cleanup policy.
+- `getIdentity`, `authenticate`, `verifySession`, and `revokeSession` remain the existing runtime provider operations exercised through the DII adapter.
+
+These harness methods are not exposed on DII HTTP routes, are not part of the runtime provider contract, and must never be enabled by production runtime configuration. The conformance CLI must fail closed if the harness is absent or if its provider factory is not running against an explicitly reserved synthetic tenant.
+
+## Positive registration scenario
+
+1. Verify explicit operator authorization, staging/test mode, reserved tenant, protected credentials file and a unique run ID.
+2. Invoke the customer's own synthetic-registration harness; do not call `identityService.register` to create the account.
+3. Read the returned subject through the provider and assert the identity exists, is active, and is scoped to the selected tenant.
+4. Authenticate using the customer's synthetic credentials through the DII adapter and assert the resulting DII identity ID encodes the same tenant and subject.
+5. Verify no password, password hash, recovery secret, MFA seed, or customer session persistence has crossed into DII.
+6. Clean up the disposable identity in a `finally` path; report cleanup failure as a failed check requiring operator attention.
+
+A passing negative assertion that DII refuses to register a delegated identity remains a separate boundary check. It is not the positive registration result.
+
+## Positive lifecycle scenario
+
+1. Create and authenticate the disposable identity using the registration scenario.
+2. Through the customer's test harness, transition the identity from active to suspended.
+3. Assert provider lookup reports suspended and DII adapter authentication rejects the existing session; verify the session is revoked or otherwise unusable.
+4. Transition the same fixture back to active and verify only a newly issued customer session authenticates.
+5. Transition active to closed and assert the identity cannot authenticate or regain an active state through an unauthorized transition.
+6. Restore or delete the disposable fixture using customer-owned cleanup; record cleanup outcome without including PII or tokens in the report.
+
+The harness must prove the customer authority's own transition policy and the DII adapter's enforcement of the resulting authoritative status. A direct mutation of a DII-local record is not acceptable.
+
+## Required safety properties
+
+- All writes are limited to a reserved synthetic tenant and unique disposable subjects.
+- No production credentials, real customer identities, or live tenant identifiers may be supplied.
+- The credentials file remains absolute-path, owner-only, non-symlink, mode 0400/0600; secrets are cleared after use.
+- The child process receives only allow-listed environment values; write authorization is explicit and is never enabled by the runner.
+- Reports contain check IDs, pass/fail, opaque run ID and source-run metadata only. No email, subject, tenant ID, credentials, session tokens, provider exception messages or raw claims.
+- Cleanup is mandatory and its failure makes the run fail.
+- No fake provider, in-memory fixture, manually authored report or mocked lifecycle call can qualify a customer-owned profile.
+- The runner remains evidence-only: `evidenceAuthenticated=false` and `productionQualified=false`.
+
+## Evidence mapping rule
+
+Only after a process-backed runner executes both positive scenarios against the configured customer-owned provider may the evidence normalizer map:
+
+- `identity.registration` to positive customer registration, read-back and DII subject-binding checks plus the separate DII no-shadow-registration boundary check.
+- `identity.lifecycle` to customer-authorized suspend/close transitions, authoritative read-back, existing-session rejection/revocation, and cleanup checks.
+
+The exact check IDs must be fixed in the runner allow-list and covered by unit tests that reject missing, duplicate, failed and unexpected checks. A unit test of the normalizer alone is not provider evidence.
+
+## Implementation sequence
+
+1. Implement the isolated harness contract and schema validation in the provider integration kit.
+2. Extend the CLI to require the harness and execute positive registration/lifecycle scenarios.
+3. Add tests for authorization failure, wrong tenant, duplicate subject, invalid transitions, stale-session rejection, cleanup success/failure and secret redaction.
+4. Add the process runner's environment allow-list entries only for non-secret selectors; provider secrets remain in the protected cell environment file.
+5. Add exact evidence mappings only for checks emitted by the new runner.
+6. Run the real customer-owned delegated staging cell with approved synthetic credentials. Until that run exists, leave the shared checks incomplete and the profile unqualified.
+
+## Explicit non-goals
+
+This proposal does not change DII runtime APIs, credential ownership, database ownership, MAS, MTS, Cloudflare, AWS, production routing, or deployment configuration. It authorizes no production action and introduces no infrastructure or recurring cost.
