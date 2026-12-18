@@ -1,0 +1,27 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+const source = await readFile(resolve(import.meta.dirname, '../scripts/upload-dii-state-authority-backup.mjs'), 'utf8');
+
+test('DII backup uploader applies per-object COMPLIANCE retention on every PutObject', () => {
+  assert.match(source, /'put-object',[\s\S]*'--object-lock-mode',[\s\S]*'COMPLIANCE'/);
+  assert.match(source, /'--object-lock-retain-until-date',[\s\S]*retainUntil/);
+  assert.match(source, /'--server-side-encryption',[\s\S]*'AES256'/);
+});
+
+test('DII backup uploader verifies retention and content after upload', () => {
+  assert.match(source, /'head-object'/);
+  assert.match(source, /head\.ObjectLockMode !== 'COMPLIANCE'/);
+  assert.match(source, /head\.ObjectLockRetainUntilDate/);
+  assert.match(source, /head\.Metadata\?\.sha256 !== sha256/);
+  assert.match(source, /head\.ContentLength !== bytes\.length/);
+});
+
+test('DII backup uploader validates namespace, unique object ids and archive digest before writing', () => {
+  assert.match(source, /namespaceId/);
+  assert.match(source, /seen\.has\(entry\.objectId\)/);
+  assert.match(source, /BACKUP_ARCHIVE_DIGEST_MISMATCH/);
+  assert.match(source, /dii-state-authority-backups/);
+});
