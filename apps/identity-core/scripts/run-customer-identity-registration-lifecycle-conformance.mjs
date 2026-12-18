@@ -61,7 +61,7 @@ async function main() {
       harness,
       tenantId,
     });
-    process.stdout.write(JSON.stringify(report, null, 2) + '\\n');
+    process.stdout.write(JSON.stringify(report, null, 2) + '\n');
     if (!report.passed) process.exitCode = 1;
   } finally {
     if (typeof harness?.close === 'function') {
@@ -72,6 +72,6 @@ async function main() {
 }
 
 main().catch(() => {
-  process.stderr.write('Positive delegated registration/lifecycle conformance failed closed. Inspect only the redacted report and isolated synthetic harness.\\n');
+  process.stderr.write('Positive delegated registration/lifecycle conformance failed closed. Inspect only the redacted report and isolated synthetic harness.\n');
   process.exitCode = 1;
 });
