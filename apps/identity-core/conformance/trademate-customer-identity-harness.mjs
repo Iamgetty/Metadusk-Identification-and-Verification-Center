@@ -12,7 +12,10 @@ const passwordHash = () => {
   try {
     const derived = scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
     try {
-      return 'scrypt$16384$8$1
+      return 'scrypt$16384$8$1$' + salt.toString('hex') + '$' + derived.toString('hex');
+    } finally {
+      derived.fill(0);
+    }
   } finally {
     password.fill(0);
     salt.fill(0);
