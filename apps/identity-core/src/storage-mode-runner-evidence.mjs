@@ -71,8 +71,10 @@ const RUNNER_CHECKS = Object.freeze({
   ]),
   'delegated-registration-lifecycle': Object.freeze([
     'positive-registration-create-readback', 'registration-authentication',
-    'lifecycle-suspend-session-rejection', 'lifecycle-restore-fresh-session',
-    'lifecycle-close-auth-rejection', 'synthetic-identity-cleanup',
+    'lifecycle-suspend-authoritative-readback', 'lifecycle-suspend-session-rejection',
+    'lifecycle-restore-authoritative-readback', 'lifecycle-restore-fresh-session',
+    'lifecycle-close-authoritative-readback', 'lifecycle-close-auth-rejection',
+    'synthetic-identity-cleanup',
   ]),
   'webauthn': Object.freeze([
     'synthetic-webauthn-fixtures', 'provider-contract', 'registration-challenge-expiry',
@@ -87,7 +89,7 @@ const RUNNER_CHECKS = Object.freeze({
 
 const SHARED_CHECK_SOURCES = Object.freeze({
   'identity.registration': [
-    ['delegated-registration-lifecycle', ['positive-registration-create-readback', 'synthetic-identity-cleanup']],
+    ['delegated-registration-lifecycle', ['positive-registration-create-readback', 'registration-authentication', 'synthetic-identity-cleanup']],
   ],
   'identity.proofing': [],
   'identity.authentication': [
@@ -95,8 +97,10 @@ const SHARED_CHECK_SOURCES = Object.freeze({
   ],
   'identity.lifecycle': [
     ['delegated-registration-lifecycle', [
-      'lifecycle-suspend-session-rejection', 'lifecycle-restore-fresh-session',
-      'lifecycle-close-auth-rejection', 'synthetic-identity-cleanup',
+      'lifecycle-suspend-authoritative-readback', 'lifecycle-suspend-session-rejection',
+      'lifecycle-restore-authoritative-readback', 'lifecycle-restore-fresh-session',
+      'lifecycle-close-authoritative-readback', 'lifecycle-close-auth-rejection',
+      'synthetic-identity-cleanup',
     ]],
   ],
   'mfa.enrollment': [
