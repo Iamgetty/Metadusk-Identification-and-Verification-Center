@@ -559,15 +559,16 @@ export class DiiTenantState extends DurableObject {
         const nonceKey = await digest(json([scope, keyId, nonce]));
         const preparedAudit = await this._prepareAudit(input.tenantId, 'mas.service_nonce.consumed', nonceKey);
         let consumed = false;
+        let auditReceipt = null;
         this.ctx.storage.transactionSync(() => {
           if (this._get('mas-service-nonce', nonceKey)) return;
-          const receipt = this._commitAudit(preparedAudit);
+          auditReceipt = this._commitAudit(preparedAudit);
           this._put('mas-service-nonce', nonceKey, {
-            scope, keyId, correlationId, consumedAt: nowSeconds(), auditReceipt: receipt,
+            scope, keyId, correlationId, consumedAt: nowSeconds(), auditReceipt,
           }, expiresAt);
           consumed = true;
         });
-        return { consumed };
+        return { consumed, ...(auditReceipt ? { auditReceipt } : {}) };
       }
 
       case 'getCredentialStatus': {
