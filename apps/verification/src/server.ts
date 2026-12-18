@@ -24,7 +24,7 @@ import { getPublicProductCapability } from './product-capabilities.js';
 import { loadSmileIdConfiguration, type SmileIdConfiguration } from './smile-id-auth.js';
 import { CustomerCallbackDeliveryError, relayProviderCallback } from './provider-callback-relay.js';
 import type { TenantCallbackRegistry } from './tenant-callback-configuration.js';
-import { loadAsyncProviderRuntimeFromEnv, loadPersonaWorkflowAdaptersFromEnv, loadPersonaWorkflowSecretsFromEnv } from './async-provider-runtime.js';
+import { assertPersonaWorkflowCountryCohortQualified, loadAsyncProviderRuntimeFromEnv, loadPersonaWorkflowAdaptersFromEnv, loadPersonaWorkflowSecretsFromEnv } from './async-provider-runtime.js';
 import { readPersonaVerificationId } from './persona-verification-id.js';
 import { loadSmileIdIdTypeRegistry } from './smile-id-id-types.js';
 import { loadCustomerSourceResolverRuntimeFromEnv } from './customer-source-resolver-config.js';
@@ -836,6 +836,10 @@ export function loadConfiguredVerificationRuntime(
   });
   if ((asyncProviderRuntime || basicKycEnabledValue === 'true' || personaWorkflowAdapters.length > 0) && !runtime) {
     throw new Error('OIDC and coverage configuration are required when provider adapters are configured.');
+  }
+  if (personaWorkflowAdapters.some(adapter => adapter.status === 'enabled')) {
+    if (!runtime) throw new Error('Persona country coverage is required before sandbox activation.');
+    assertPersonaWorkflowCountryCohortQualified(runtime.coverageRegistry, runtime.providerAdapters);
   }
   const callbackRelay = smileIdConfiguration && callbackKey && asyncProviderRuntime
     ? {

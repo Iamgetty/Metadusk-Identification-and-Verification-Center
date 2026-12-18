@@ -6,14 +6,15 @@ import { createSmileIdWebApiAdapter } from './smile-id-webapi-adapter.js';
 import type { RuntimeProviderAdapter } from './provider-runtime-registry.js';
 import { resolveTenantCallbackTarget, type TenantCallbackRegistry, type TenantCallbackRegistration } from './tenant-callback-configuration.js';
 import { GOVERNMENT_ID_CLASSES, type VerificationKind, type VerificationEvidenceType } from './contracts.js';
-import type { AfricanCountryCode } from './country-coverage.js';
+import { resolveCountryCoverage, type AfricanCountryCode, type CountryCoverageRegistry } from './country-coverage.js';
+import { MTS_INITIAL_LAUNCH_COUNTRIES } from './mts-launch-countries.js';
 import { createPersonaInquiryPollClient } from './persona-inquiry-poll-client.js';
 import { createPersonaWorkflowAdapter, type PersonaWorkflowCountryFieldMapping } from './persona-workflow-adapter.js';
 import { createPersonaWorkflowRunClient, type PersonaWorkflowRunInput } from './persona-workflow-run-client.js';
 import { createPersonaWorkflowVersionClient, type PersonaWorkflowVersion } from './persona-workflow-version-client.js';
 
 const MAX_CONFIG_BYTES = 64 * 1024;
-const COUNTRY_CODES = new Set(['NG','KE','ZA','GH','EG','UG','RW','SN']);
+const COUNTRY_CODES: ReadonlySet<string> = new Set(MTS_INITIAL_LAUNCH_COUNTRIES.map(({ code }) => code));
 
 export interface SmileIdPartnerApprovalConfiguration {
   adapterKey: string;
@@ -231,6 +232,136 @@ export interface PersonaWorkflowSecrets {
   readonly inquiryTemplateId: string;
 }
 
+export interface PersonaWorkflowCountryApprovalConfiguration {
+  countryCode: string;
+  workflowId: string;
+  workflowVersionId: string;
+  inquiryTemplateId: string;
+  accountReferenceField: string;
+  countryCodeField: string;
+  idClassField: string;
+  supportedIdClasses: readonly string[];
+  fields: Readonly<Partial<Record<string, string>>>;
+  required: readonly string[];
+  evidenceFields: Readonly<Partial<Record<string, string>>>;
+  requiredEvidence: readonly string[];
+  identifierType?: string;
+  productIds: readonly string[];
+  assuranceLevels: readonly string[];
+}
+
+/**
+ * Bind partner-admin approval to the exact country, workflow, template,
+ * document/evidence fields, product and assurance mapping. Approval metadata
+ * itself is excluded so the digest can be computed before it is attached.
+ */
+export function computePersonaWorkflowCountryApprovalConfigDigest(
+  configuration: PersonaWorkflowCountryApprovalConfiguration,
+): string {
+  const sortedRecord = (value: Readonly<Partial<Record<string, string>>>) =>
+    Object.fromEntries(Object.entries(value).sort(([left], [right]) => left.localeCompare(right)));
+  const canonical = {
+    countryCode: configuration.countryCode,
+    workflowId: configuration.workflowId,
+    workflowVersionId: configuration.workflowVersionId,
+    inquiryTemplateId: configuration.inquiryTemplateId,
+    accountReferenceField: configuration.accountReferenceField,
+    countryCodeField: configuration.countryCodeField,
+    idClassField: configuration.idClassField,
+    supportedIdClasses: [...configuration.supportedIdClasses].sort(),
+    fields: sortedRecord(configuration.fields),
+    required: [...configuration.required].sort(),
+    evidenceFields: sortedRecord(configuration.evidenceFields),
+    requiredEvidence: [...configuration.requiredEvidence].sort(),
+    identifierType: configuration.identifierType ?? null,
+    productIds: [...configuration.productIds].sort(),
+    assuranceLevels: [...configuration.assuranceLevels].sort(),
+  };
+  return createHash('sha256').update(JSON.stringify(canonical), 'utf8').digest('hex');
+}
+
+/**
+ * Prevents a partial country/product rollout. When Persona is enabled, every
+ * country in the agreed MTS cohort must resolve to its own Persona adapter
+ * through a current, fully approved live coverage record.
+ */
+export function assertPersonaWorkflowCountryCohortQualified(
+  registry: CountryCoverageRegistry,
+  adapters: readonly RuntimeProviderAdapter[],
+  now: Date = new Date(),
+): void {
+  const expectedCountries = MTS_INITIAL_LAUNCH_COUNTRIES.map(({ code }) => code);
+  const personaAdapters = adapters.filter(adapter => adapter.adapterKey.startsWith('persona-workflow-'));
+  if (!Number.isFinite(now.getTime()) ||
+      personaAdapters.length !== expectedCountries.length ||
+      adapters.some(adapter => adapter.adapterKey.startsWith('persona-workflow-') &&
+        adapter.status !== 'enabled')) {
+    throw new Error('Persona eight-country launch cohort is not fully qualified.');
+  }
+
+  const products = [...(personaAdapters[0]?.productIds ?? [])].sort();
+  const assuranceLevels = [...(personaAdapters[0]?.assuranceLevels ?? [])].sort();
+  if (products.length !== 1 || products[0] !== 'kyc' ||
+      assuranceLevels.length < 1 ||
+      personaAdapters.some(adapter =>
+        [...adapter.productIds].sort().join('|') !== products.join('|') ||
+        [...adapter.assuranceLevels].sort().join('|') !== assuranceLevels.join('|'))) {
+    throw new Error('Persona eight-country launch cohort must share one KYC product and assurance scope.');
+  }
+
+  for (const countryCode of expectedCountries) {
+    const expectedAdapterKey = 'persona-workflow-' + countryCode.toLowerCase();
+    const personaAdapter = personaAdapters.find(adapter => adapter.adapterKey === expectedAdapterKey);
+    if (!personaAdapter || personaAdapter.status !== 'enabled' ||
+        personaAdapter.countryCodes.length !== 1 ||
+        personaAdapter.countryCodes[0] !== countryCode ||
+        !personaAdapter.capabilities.countryCodes.includes(countryCode) ||
+        !personaAdapter.capabilities.verificationKinds.includes('government_id')) {
+      throw new Error('Persona eight-country launch cohort is not fully qualified.');
+    }
+    for (const assuranceLevel of assuranceLevels) {
+      try {
+        const resolved = resolveCountryCoverage(registry, adapters, {
+          countryCode,
+          productId: 'kyc',
+          subjectType: 'person',
+          assuranceLevel,
+          verificationKind: 'government_id',
+          now,
+        });
+        if (resolved.adapter.adapterKey !== expectedAdapterKey) {
+          throw new Error('The approved Persona adapter does not match the country route.');
+        }
+      } catch {
+        throw new Error('Persona eight-country launch cohort is not fully qualified.');
+      }
+    }
+  }
+}
+
+function hasCurrentPersonaPartnerApproval(
+  item: Record<string, unknown>,
+  configuration: PersonaWorkflowCountryApprovalConfiguration,
+  now: number,
+): boolean {
+  if (item.partnerActivationConfirmed !== true ||
+      typeof item.partnerEvidenceRef !== 'string' ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:/-]{7,255}$/.test(item.partnerEvidenceRef) ||
+      typeof item.partnerConfirmedAt !== 'string' ||
+      !Number.isFinite(Date.parse(item.partnerConfirmedAt)) ||
+      new Date(item.partnerConfirmedAt).toISOString() !== item.partnerConfirmedAt ||
+      item.partnerConfirmedBy !== 'partner_admin' ||
+      typeof item.partnerEvidenceConfigSha256 !== 'string' ||
+      !/^[a-f0-9]{64}$/.test(item.partnerEvidenceConfigSha256) ||
+      !Number.isFinite(now)) {
+    return false;
+  }
+  const confirmedAt = Date.parse(item.partnerConfirmedAt);
+  return confirmedAt <= now &&
+    now - confirmedAt <= 365 * 24 * 60 * 60 * 1000 &&
+    item.partnerEvidenceConfigSha256 === computePersonaWorkflowCountryApprovalConfigDigest(configuration);
+}
+
 /** Reads only the sandbox API credential and Inquiry Template ID from a service-owned protected file. */
 export function loadPersonaWorkflowSecretsFromEnv(env: NodeJS.ProcessEnv): PersonaWorkflowSecrets | undefined {
   const path = env.METADUSK_PERSONA_WORKFLOW_SECRETS_FILE;
@@ -249,6 +380,7 @@ export function loadPersonaWorkflowAdaptersFromEnv(
   env: NodeJS.ProcessEnv,
   apiKey?: string,
   inquiryTemplateId?: string,
+  now: number = Date.now(),
 ): readonly RuntimeProviderAdapter[] {
   const path = env.METADUSK_PERSONA_WORKFLOW_CONFIG_FILE;
   if (path === undefined) return Object.freeze([]);
@@ -278,7 +410,7 @@ export function loadPersonaWorkflowAdaptersFromEnv(
   for (const raw of root.countries) {
     const item = exactRecord(raw,
       ['countryCode','workflowId','workflowVersionId','accountReferenceField','countryCodeField','idClassField','supportedIdClasses','fields','required','evidenceFields','requiredEvidence',
-        'identifierType','productIds','assuranceLevels'],
+        'identifierType','productIds','assuranceLevels','partnerActivationConfirmed','partnerEvidenceRef','partnerConfirmedAt','partnerConfirmedBy','partnerEvidenceConfigSha256'],
       'Persona Workflow country configuration');
     if (typeof item.countryCode !== 'string' || !COUNTRY_CODES.has(item.countryCode) || seen.has(item.countryCode) ||
         typeof item.workflowId !== 'string' || !/^wfl_[A-Za-z0-9]+$/.test(item.workflowId) ||
@@ -333,6 +465,28 @@ export function loadPersonaWorkflowAdaptersFromEnv(
       requiredEvidence: item.requiredEvidence as PersonaWorkflowCountryFieldMapping['requiredEvidence'],
       ...(typeof item.identifierType === 'string' ? { identifierType: item.identifierType } : {}),
     };
+    const approvalConfiguration: PersonaWorkflowCountryApprovalConfiguration = {
+      countryCode: mapping.countryCode,
+      workflowId: mapping.workflowId,
+      workflowVersionId: mapping.workflowVersionId,
+      inquiryTemplateId: mapping.inquiryTemplateId,
+      accountReferenceField: mapping.accountReferenceField,
+      countryCodeField: mapping.countryCodeField,
+      idClassField: mapping.idClassField,
+      supportedIdClasses: mapping.supportedIdClasses,
+      fields,
+      required: mapping.required,
+      evidenceFields,
+      requiredEvidence: mapping.requiredEvidence,
+      ...(mapping.identifierType ? { identifierType: mapping.identifierType } : {}),
+      productIds: item.productIds as string[],
+      assuranceLevels: item.assuranceLevels as string[],
+    };
+    if (enabledValue === 'true' &&
+        (!Array.isArray(item.productIds) || !item.productIds.includes('kyc') ||
+         !hasCurrentPersonaPartnerApproval(item, approvalConfiguration, now))) {
+      throw new Error('Enabling Persona requires current partner-admin evidence bound to each exact country/product mapping.');
+    }
     adapters.push(createPersonaWorkflowAdapter({
       countryMapping: mapping,
       productIds: item.productIds as string[],
@@ -355,6 +509,13 @@ export function loadPersonaWorkflowAdaptersFromEnv(
         return client.retrieve(workflowRunId, signal);
       },
     }));
+  }
+  if (enabledValue === 'true') {
+    const expectedCountries = MTS_INITIAL_LAUNCH_COUNTRIES.map(({ code }) => code);
+    if (seen.size !== expectedCountries.length ||
+        expectedCountries.some(countryCode => !seen.has(countryCode))) {
+      throw new Error('Enabling Persona requires the complete eight-country MTS launch cohort.');
+    }
   }
   return Object.freeze(adapters);
 }

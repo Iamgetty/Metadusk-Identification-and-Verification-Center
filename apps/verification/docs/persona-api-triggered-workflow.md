@@ -44,6 +44,19 @@ The confirmed Workflow has no configured Inquiry-note mapping or Update Object s
 - Verification handles are encrypted, expiring and tenant-bound; raw run IDs are never returned.
 - Workflow adapter remains disabled by default. No production activation or deployment.
 
+## Eight-country cohort qualification gate
+
+The initial MTS launch cohort is Nigeria (NG), Kenya (KE), South Africa (ZA), Ghana (GH), Egypt (EG), Uganda (UG), Rwanda (RW) and Senegal (SN). Cohort membership is not provider coverage. A country is not launch-ready merely because it is in this list or has a syntactically valid Persona mapping.
+
+For sandbox activation, each of the eight country entries must carry:
+- `partnerActivationConfirmed: true`;
+- an opaque `partnerEvidenceRef` to the partner administrator's country/product confirmation;
+- a canonical UTC `partnerConfirmedAt` timestamp no more than 365 days old;
+- `partnerConfirmedBy: "partner_admin"`; and
+- `partnerEvidenceConfigSha256`, computed from that country's exact workflow ID/version, Inquiry Template, ID-class allowlist, profile/evidence field mappings, required evidence, products and assurance levels.
+
+Changing any country mapping or product scope invalidates the associated approval digest. All eight countries are enabled as one cohort; a partial mapping set, missing country, missing KYC scope, missing/stale evidence, or any country without a current fully approved live KYC/assurance coverage record mapped to its exact Persona adapter prevents activation. Disabled configuration may still be used for local structural tests, but it cannot submit a provider request. The repository currently records the confirmed Nigeria mapping; do not invent the remaining seven mappings or partner evidence.
+
 ## Protected configuration
 
 `METADUSK_PERSONA_WORKFLOW_CONFIG_FILE` points to an owner-protected JSON file (absolute path, service-owned regular file, mode `0400` or `0600`, maximum 64 KiB). Each country mapping pins:
@@ -74,7 +87,7 @@ Set `METADUSK_VERIFICATION_ID_KEY_FILE` to an absolute path containing canonical
 
 This document describes the API-triggered Workflow implementation ported onto the mainline service architecture. The port preserves the existing callback-based provider path for legacy adapters and adds a separate callback-free Persona polling path. Persona is not used by the customer browser and does not expose hosted Persona links, SDKs, redirects, callbacks, webhooks or Transactions.
 
-The Persona adapter is disabled by default. Sandbox activation requires both the service-owned configuration file to state `environment: "sandbox"` and `enabled: true`, and the runtime setting `METADUSK_PERSONA_WORKFLOW_ENABLED=true`. Both gates must agree; either missing or mismatched gate prevents startup. The loader accepts only a Persona Sandbox API key and constructs Persona clients with `environment: "sandbox"`. The production entrypoint remains blocked by the service's strict no-persistence release policy; only the explicitly approved staging entrypoint can execute provider requests. A successful CI run or merge does not authorize production activation.
+The Persona adapter is disabled by default. Sandbox activation requires all of the following: the service-owned configuration file states `environment: "sandbox"` and `enabled: true`; the runtime setting is `METADUSK_PERSONA_WORKFLOW_ENABLED=true`; all eight MTS launch-country mappings are present; every country mapping has current partner-administrator evidence bound to its exact workflow, version, Inquiry Template, ID-class allowlist, evidence fields, products and assurance levels; and every country includes the approved `kyc` product. The protected-file and runtime gates must agree. Evidence references are opaque metadata only; the partner confirmation must be independently reviewed outside this repository. A missing, stale, future-dated, mismatched or incomplete country approval prevents the complete cohort from enabling. Runtime composition also verifies that all eight country/product/assurance entries are current and live, all legal/provider/security/operations/privacy approvals are true, and the selected adapter for each route is the matching Persona country adapter. The loader accepts only a Persona Sandbox API key and constructs Persona clients with `environment: "sandbox"`. The production entrypoint remains blocked by the service's strict no-persistence release policy; only the explicitly approved staging entrypoint can execute provider requests. A successful CI run or merge does not authorize production activation.
 
 The mainline runtime reads sandbox credentials only from the protected file above. No AWS Secrets Manager resource or production Persona credential is created or required by this code port.
 
