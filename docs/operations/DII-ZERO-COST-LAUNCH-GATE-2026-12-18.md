@@ -366,3 +366,18 @@ Each repository must consume the same versioned fixture bytes (or a mechanically
 - PR #282 itself is draft and currently reports a stale/non-mergeable base. This document update does not resolve its base-branch condition.
 
 **Gate:** shared transport remains NOT IMPLEMENTED and NOT PRODUCTION-READY. The next coding step is blocked on joint approval of the unresolved profile rows above, followed by test-only cross-repository fixtures and independent cryptographic review. No production route, Cloudflare/AWS resource, secret, key, certificate, data or deployment was changed.
+
+
+### Conformance-vector implementation progress
+
+The existing shared v0.2 baseline fixture is now extended identically in both repositories (the fixture blobs have the same Git blob SHA). DII PR #284 and MAS PR #13 consume the same added vectors:
+
+- Accepted: email/display-name edge trimming and lowercase email normalization.
+- Accepted: preservation of internal display-name whitespace.
+- Rejected: C0 and DEL controls, malformed UTF-16, invalid email shape, empty display name and extra credential fields.
+- Rejected: leading-whitespace tenant and empty client identifier.
+- Both implementations must emit the same exact canonical frame bytes for each accepted vector and reject each negative vector.
+
+The vectors are deterministic semantic-normalization conformance tests only. They do not define or imply an HTTP signature component set, timestamp window, nonce policy, key identity, certificate profile or cryptographic interoperability. No transport-profile assumptions were added.
+
+DII PR #284 head `6c1c9da82a2caedaccc7f9ab3b41f9c1bc9d1d27` and MAS PR #13 head `37dfb8e3198c229f2a058bf87254e067d97b5769` have new CI runs queued/in progress; do not report these new test additions as passed until both exact-head runs complete successfully.
