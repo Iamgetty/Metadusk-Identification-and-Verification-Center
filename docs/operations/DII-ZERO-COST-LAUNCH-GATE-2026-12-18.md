@@ -306,3 +306,63 @@ A new pre-verification policy rejects duplicate instances of security-sensitive 
 A focused unit suite covers case-insensitive duplicate security fields, malformed pairs, non-sensitive repeated extension headers and Content-Length/Transfer-Encoding framing ambiguity. The route passes the immutable raw header sequence to the future verifier so strict field cardinality can be enforced there.
 
 DII PR #286 exact head `536d7626a074bcaa1f8e49a1a14b7ad6f03b7dd6` passed workflow `50282507234` (run 680): complete DII test suite, production Compose validation and production image build/inspection all succeeded; publish was skipped. The route-level duplicate-header fixture was removed after Node's parser returned 400 before the route-level assertion; strict duplicate handling remains covered by focused policy unit tests. This policy is an additional parser-safety control, not a substitute for strict RFC 9421 Structured Fields and RFC 9530 digest validation. Production route remains unconfigured. No production routes, resources, credentials, certificates or data changed.
+
+
+## 18. Shared MAS–DII HTTP signing profile — implementation contract gate
+
+### Baseline decisions already recorded
+
+The MAS integration contract on MAS `main` records the owner-approved transport/integrity baseline:
+
+- TLS with authenticated mutual-TLS service identity on every hop.
+- RFC 9421 HTTP Message Signatures.
+- RFC 9530 `Content-Digest` calculated over the exact HTTP message content.
+- Ed25519 (`ed25519`) as the sole initial RFC 9421 signature algorithm; implementations must pin it and reject algorithm negotiation, fallback and downgrade.
+- The DII registration semantic/idempotency frame is the shared v0.2 canonicalization contract in PR #284. Its `tenantId`, `clientId` and `registrationRequestRef` fields are not substitutes for transport freshness or signature replay protection.
+
+These decisions do not yet constitute a complete wire profile. This section records the exact gaps that must be resolved jointly before either repository implements a cryptographic adapter.
+
+### Wire-profile decisions still required
+
+| Area | Current disposition | Required closure |
+|---|---|---|
+| Signature label/cardinality | Not frozen | Require exactly one approved signature label and exactly one matching Signature-Input/Signature entry; specify duplicate/unknown label behavior. |
+| Covered components | Not frozen | Jointly approve the exact RFC 9421 component identifiers and ordering for request and response messages. At minimum, bind method, canonical target/authority, content type and Content-Digest; confirm whether additional components are required. |
+| Canonical target and authority | Not frozen | Define origin-form versus absolute-form handling, default ports, path/query treatment, host/authority normalization, and the configured expected authority. Never trust arbitrary forwarded host/proto/certificate headers. |
+| Signature parameters | Required in principle, profile incomplete | Require and validate `alg`, `keyid`, `created`, `expires` and `nonce`; define parameter syntax, bounds and unknown-parameter behavior. |
+| Digest profile | Not frozen | Require one `Content-Digest` dictionary member only: `sha-256`; reject absent, malformed, duplicate, mixed-algorithm or additional digest members. Verify against exact raw bytes before JSON parsing. |
+| Key/service identity | Not frozen | Define stable MAS service identity names, key-id namespace, trusted key registry, key status and binding between the verified key, mTLS peer and allowed operation. A key ID is a lookup selector, not proof of identity. |
+| Freshness | Not frozen | Owners must select maximum message age, permitted clock skew and expiry constraints. Do not invent numeric values in code or fixtures. |
+| Replay | Not frozen | Select an approved durable nonce ledger, uniqueness scope, atomic consume semantics, retention and outage behavior. In-memory or process-local replay caches do not qualify. |
+| Registration retry | Semantic rule exists | A retry after uncertain response uses a new signature nonce but the same v0.2 tenant + client + registration request reference and identical canonical registration payload. The signature nonce must never be the registration idempotency key. |
+| Response integrity | Not frozen | Define whether and how DII responses are signed, which response components are covered, how the response is bound to the initiating request, and how MAS validates status/body before trusting it. |
+| Error semantics | Partially defined | Freeze authentication, digest, signature, replay, key, scope, schema, repository and transient error mapping without leaking identity or key-existence information. |
+| Proxy/TLS topology | Not qualified | Identify the actual TLS termination boundary and prove authenticated peer identity survives every hop. Do not accept client-supplied forwarded-certificate headers. |
+| Rotation/revocation | Not frozen | Define trust-root ownership, certificate and signing-key algorithms/profiles, overlap, revocation propagation, emergency rotation and audit evidence. |
+
+### Cross-repository conformance fixtures
+
+The first shared fixture set must be test-only and contain no production keys or secrets. It should cover:
+
+1. A deterministic valid request with exact method, target, authority, content type, raw body bytes, SHA-256 digest, Signature-Input parameters and expected covered-component base.
+2. A valid registration payload matching the DII v0.2 canonicalization vector, demonstrating that transport nonce and `registrationRequestRef` are independent.
+3. Mutated body and digest mismatch.
+4. Missing, duplicate, malformed, mixed-algorithm and unsupported digest fields.
+5. Missing/duplicate signature labels, invalid signature, algorithm downgrade and altered covered component.
+6. Unknown, revoked, expired and wrong-service key identity; mTLS peer mismatch and untrusted peer.
+7. Missing, stale, future-dated, expired and replayed signature parameters/nonces.
+8. Wrong authority, target, method, content type, tenant or client scope.
+9. Fresh-nonce retry with identical registration reference/payload; changed-payload conflict.
+10. Invalid or unbound response signature and response/request correlation failure.
+
+Each repository must consume the same versioned fixture bytes (or a mechanically verified identical copy) and prove positive and negative parity. A passing mock-only test is not cryptographic conformance.
+
+### Current implementation disposition
+
+- DII PR #286 is still an injected two-phase boundary. Its raw-header capture and duplicate-security-header policy are parser-safety controls; no RFC 9421 or RFC 9530 verifier is implemented.
+- MAS PR #13 and PR #15 remain draft/unmerged. MAS main still has no deployable authentication runtime or concrete DII HTTP registrar/client. PR #15 corrects dependency injection only.
+- The previously selected RFC 9421 library artifact/publication status remains unverified; no dependency or lockfile entry is approved until the exact package artifact, integrity and API are verified.
+- No numeric freshness window, nonce authority, service identity, certificate profile, key custody or proxy trust model is selected. Do not generate keys/certificates or wire a verifier until those decisions are approved.
+- PR #282 itself is draft and currently reports a stale/non-mergeable base. This document update does not resolve its base-branch condition.
+
+**Gate:** shared transport remains NOT IMPLEMENTED and NOT PRODUCTION-READY. The next coding step is blocked on joint approval of the unresolved profile rows above, followed by test-only cross-repository fixtures and independent cryptographic review. No production route, Cloudflare/AWS resource, secret, key, certificate, data or deployment was changed.
