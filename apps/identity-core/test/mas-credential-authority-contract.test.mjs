@@ -16,7 +16,8 @@ function provider(overrides = {}) {
 }
 
 test('accepts a complete MAS-owned credential and session authority adapter', () => {
-  assert.equal(assertMasCredentialAuthority(provider()), provider().constructor === Object ? provider() !== null : false);
+  const adapter = provider();
+  assert.equal(assertMasCredentialAuthority(adapter), adapter);
 });
 
 test('rejects absent or unsupported authority versions', () => {
