@@ -1,0 +1,146 @@
+import { createServer as createHttpsServer } from 'node:https';
+import { DiiMasRegistrationHttpAdapter } from './dii-mas-registration-http-adapter.mjs';
+import { assertNoDuplicateDiiMasSecurityHeaders } from './dii-mas-http-header-policy.mjs';
+import { createDiiMasNodeServiceChannel } from './dii-mas-node-service-channel.mjs';
+
+/**
+ * Explicit DII composition root for the authenticated MAS registration endpoint.
+ * The caller must provide the existing DII registration service, trusted
+ * certificate/key authorities, and a durable replay ledger backed by the
+ * already-selected identity authority. No fallback or new storage is created.
+ */
+export function createDiiMasRegistrationHttpRuntime({
+  registrationService,
+  expectedAuthority,
+  resolvePeerCertificate,
+  resolveMasPublicKey,
+  diiSigningKeyProvider,
+  freshness,
+  now,
+} = {}) {
+  if (typeof registrationService?.consumeServiceNonce !== 'function') {
+    throw new TypeError('DII registration authority must provide durable service-nonce consumption.');
+  }
+  const replayLedger = { consume: command => registrationService.consumeServiceNonce(command) };
+  const serviceChannel = createDiiMasNodeServiceChannel({
+    expectedAuthority,
+    resolvePeerCertificate,
+    resolveMasPublicKey,
+    replayLedger,
+    diiSigningKeyProvider,
+    ...(freshness ? { freshness } : {}),
+    ...(now ? { now } : {}),
+  });
+  const adapter = new DiiMasRegistrationHttpAdapter({ registrationService, serviceChannel });
+  return Object.freeze({ adapter, serviceChannel });
+}
+
+/**
+ * Dedicated internal HTTPS listener for MAS only. It is deliberately separate
+ * from DII's public identity HTTP listener so client-certificate requirements
+ * cannot break browser/user traffic. The TLS stack validates the client chain;
+ * the adapter additionally maps the peer certificate to the MAS service identity.
+ */
+export function createDiiMasRegistrationHttpServer({
+  adapter,
+  tlsOptions,
+  maxBodyBytes = 16 * 1024,
+} = {}) {
+  if (!adapter || typeof adapter.authenticateTransport !== 'function' ||
+      typeof adapter.verifySignedRequest !== 'function' ||
+      typeof adapter.registerIdentity !== 'function' ||
+      typeof adapter.signResponse !== 'function') {
+    throw new TypeError('A complete authenticated DII registration adapter is required.');
+  }
+  if (!tlsOptions?.key || !tlsOptions?.cert || !tlsOptions?.ca) {
+    throw new TypeError('Dedicated DII MAS listener requires server key, certificate and client CA.');
+  }
+  if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 1 || maxBodyBytes > 16 * 1024) {
+    throw new TypeError('DII MAS request body limit is invalid.');
+  }
+  async function readBody(req) {
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > maxBodyBytes) {
+        for (const part of chunks) part.fill(0);
+        throw Object.assign(new Error('Request body is too large.'), { status: 413 });
+      }
+      chunks.push(Buffer.from(chunk));
+    }
+    if (!size) throw Object.assign(new Error('Request body is required.'), { status: 400 });
+    return Buffer.concat(chunks, size);
+  }
+  const handler = async (req, res) => {
+    if (req.method !== 'POST' || req.url !== '/v1/mas/identities') {
+      res.writeHead(404, { 'cache-control': 'no-store' });
+      return res.end();
+    }
+    const socket = req.socket;
+    const certificate = socket.getPeerCertificate?.(true);
+    const requestContext = {
+      method: req.method,
+      requestTarget: req.url,
+      authority: typeof req.headers.host === 'string' ? req.headers.host : null,
+      headers: req.headers,
+      rawHeaders: Object.freeze([...(req.rawHeaders ?? [])]),
+      remoteAddress: typeof socket.remoteAddress === 'string' ? socket.remoteAddress : null,
+      transport: {
+        encrypted: socket.encrypted === true,
+        authorized: socket.authorized === true,
+        authorizationError: socket.authorizationError ?? null,
+        peerCertificate: certificate && Object.keys(certificate).length ? certificate : null,
+      },
+    };
+    let rawBody;
+    try {
+      await adapter.authenticateTransport(requestContext);
+      assertNoDuplicateDiiMasSecurityHeaders(requestContext.rawHeaders);
+      const contentType = String(req.headers['content-type'] ?? '').toLowerCase();
+      if (contentType !== 'application/json' && contentType !== 'application/json; charset=utf-8') {
+        throw Object.assign(new Error('A JSON request body is required.'), { status: 415 });
+      }
+      rawBody = await readBody(req);
+      const trustedCaller = await adapter.verifySignedRequest({ requestContext, rawBody });
+      let request;
+      try {
+        request = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(rawBody));
+      } catch {
+        throw Object.assign(new Error('Request body must be valid JSON.'), { status: 400 });
+      }
+      const result = await adapter.registerIdentity({ trustedCaller, request });
+      const status = result.status === 'created' ? 201
+        : result.status === 'already_processed' ? 200
+          : result.status === 'conflict' ? 409
+            : result.status === 'rejected' ? 400 : null;
+      if (status === null) throw new Error('DII registration result is invalid.');
+      const body = Buffer.from(JSON.stringify({ registration: result }), 'utf8');
+      const signedHeaders = await adapter.signResponse({ requestContext, status, body });
+      res.writeHead(status, {
+        ...signedHeaders,
+        'content-length': body.length,
+        'x-content-type-options': 'nosniff',
+      });
+      res.end(body);
+    } catch (error) {
+      if (!res.headersSent) {
+        const status = Number.isInteger(error?.status) ? error.status
+          : error?.code === 'DII_SERVICE_AUTH_REQUIRED' ? 401
+            : error?.code === 'INVALID_DII_REGISTRATION_REQUEST' ? 400 : 503;
+        res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
+        res.end(JSON.stringify({ error: { code: status >= 500 ? 'registration_unavailable' : 'registration_rejected' } }));
+      } else {
+        res.destroy();
+      }
+    } finally {
+      rawBody?.fill(0);
+    }
+  };
+  return createHttpsServer({
+    ...tlsOptions,
+    requestCert: true,
+    rejectUnauthorized: true,
+    minVersion: 'TLSv1.2',
+  }, handler);
+}

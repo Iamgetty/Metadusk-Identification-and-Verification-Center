@@ -3,11 +3,11 @@ import { createPortableAuditMerkleIndex } from '../src/portable-audit-merkle-ind
 
 const CONTRACT_VERSION = '1.2.0';
 const AUDITED_OPERATIONS = new Set([
-  'registerCredential', 'consumeHolderChallenge', 'revokeCredential', 'recoverCredential',
+  'registerCredential', 'registerMasIdentity', 'consumeMasServiceNonce', 'consumeHolderChallenge', 'revokeCredential', 'recoverCredential',
   'rotateHolderKey', 'revokeAllSessions', 'appendAuditEvent', 'exportIdentity', 'deleteIdentity',
 ]);
 const OPERATIONS = new Set([
-  'healthCheck','registerCredential','getCredentialStatus','createHolderChallenge',
+  'healthCheck','registerCredential','registerMasIdentity','consumeMasServiceNonce','getCredentialStatus','createHolderChallenge',
   'consumeHolderChallenge','revokeCredential','recoverCredential','rotateHolderKey',
   'revokeAllSessions','appendAuditEvent','readAuditHistory','verifyAuditHistory',
   'exportIdentity','deleteIdentity','createOAuthState','consumeOAuthState',
@@ -479,6 +479,95 @@ export class DiiTenantState extends DurableObject {
           this._remember(operation, input.idempotencyKey, result);
         });
         return result;
+      }
+
+      case 'registerMasIdentity': {
+        const { clientId, registrationRequestRef, principalType, identity } = input;
+        if (typeof clientId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(clientId) ||
+            typeof registrationRequestRef !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/.test(registrationRequestRef) ||
+            principalType !== 'person' || !validObject(identity) ||
+            Object.keys(identity).some(key => !['email', 'displayName'].includes(key)) ||
+            typeof identity.email !== 'string' || identity.email.length < 3 || identity.email.length > 254 ||
+            !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identity.email) ||
+            typeof identity.displayName !== 'string' || identity.displayName.trim() !== identity.displayName ||
+            identity.displayName.length < 1 || identity.displayName.length > 100) {
+          throw new Error('MAS_IDENTITY_REGISTRATION_INVALID');
+        }
+        const identityJson = json(identity);
+        const identityDigest = await digest(identityJson);
+        const tupleDigest = await digest(json([input.tenantId, clientId, registrationRequestRef]));
+        const idempotencyKey = 'mas-' + tupleDigest;
+        const cached = this._idempotent(operation, idempotencyKey);
+        if (cached) {
+          if (cached.identityDigest !== identityDigest || cached.principalType !== principalType) {
+            return { tenantId: input.tenantId, clientId, registrationRequestRef, status: 'conflict' };
+          }
+          return cached.publicResult;
+        }
+        const existing = this._get('mas-identity', tupleDigest);
+        if (existing) {
+          if (existing.identityDigest !== identityDigest || existing.principalType !== principalType) {
+            return { tenantId: input.tenantId, clientId, registrationRequestRef, status: 'conflict' };
+          }
+          return existing.publicResult;
+        }
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'mas.identity.registered', tupleDigest);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, idempotencyKey);
+          if (retry) {
+            result = retry.identityDigest === identityDigest && retry.principalType === principalType
+              ? retry.publicResult
+              : { tenantId: input.tenantId, clientId, registrationRequestRef, status: 'conflict' };
+            return;
+          }
+          const latest = this._get('mas-identity', tupleDigest);
+          if (latest) {
+            result = latest.identityDigest === identityDigest && latest.principalType === principalType
+              ? latest.publicResult
+              : { tenantId: input.tenantId, clientId, registrationRequestRef, status: 'conflict' };
+            return;
+          }
+          const principalRef = 'dii_prn_' + randomToken(24);
+          const subjectRef = 'dii_sub_' + randomToken(24);
+          const receipt = this._commitAudit(preparedAudit);
+          const publicResult = {
+            tenantId: input.tenantId, clientId, registrationRequestRef,
+            status: 'created', principalRef, subjectRef, auditReceipt: receipt,
+          };
+          this._put('mas-identity', tupleDigest, {
+            clientId, registrationRequestRef, principalType, identity,
+            identityDigest, principalRef, subjectRef, publicResult,
+            auditReceipt: receipt, createdAt: nowSeconds(),
+          });
+          this._remember(operation, idempotencyKey, { identityDigest, principalType, publicResult });
+          result = publicResult;
+        });
+        return result;
+      }
+
+      case 'consumeMasServiceNonce': {
+        const { scope, keyId, nonce, expiresAt, correlationId } = input;
+        if (scope !== 'dii.mas.registration' ||
+            typeof keyId !== 'string' || !/^[A-Za-z0-9._-]{1,128}$/.test(keyId) ||
+            typeof nonce !== 'string' || !/^[A-Za-z0-9_-]{16,256}$/.test(nonce) ||
+            typeof correlationId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(correlationId) ||
+            !Number.isSafeInteger(expiresAt) || expiresAt <= nowSeconds() ||
+            expiresAt > nowSeconds() + 300) {
+          throw new Error('MAS_SERVICE_NONCE_INVALID');
+        }
+        const nonceKey = await digest(json([scope, keyId, nonce]));
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'mas.service_nonce.consumed', nonceKey);
+        let consumed = false;
+        this.ctx.storage.transactionSync(() => {
+          if (this._get('mas-service-nonce', nonceKey)) return;
+          const receipt = this._commitAudit(preparedAudit);
+          this._put('mas-service-nonce', nonceKey, {
+            scope, keyId, correlationId, consumedAt: nowSeconds(), auditReceipt: receipt,
+          }, expiresAt);
+          consumed = true;
+        });
+        return { consumed };
       }
 
       case 'getCredentialStatus': {

@@ -12,6 +12,7 @@ async function withServer(adapter,run){
 function makeChannel({expectedBody,caller,calls=[],capture}){
  return {
   async authenticateTransport(ctx){calls.push('transport');assert.equal(ctx.method,'POST');assert.equal(ctx.requestTarget,'/v1/mas/identities');return true},
+  async signResponse({status,body,requestContext}){return {'content-type':'application/json; charset=utf-8','content-digest':'sha-256=:'+Buffer.from('AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=').toString('base64')+':','x-dii-mas-correlation-id':'test-correlation-id-123456789012','signature-input':'sig1=(\"@status\");alg=\"ed25519\"','signature':'sig1=:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA==:'}},
   async verifySignedRequest({requestContext,rawBody}){calls.push('signature');if(capture){capture.rawBody=rawBody;capture.rawHeaders=requestContext.rawHeaders}assert.equal(requestContext.requestTarget,'/v1/mas/identities');assert.ok(Object.isFrozen(requestContext.rawHeaders));assert.ok(requestContext.rawHeaders.includes('content-type'));if(!rawBody.equals(expectedBody)){const e=Error('signature/digest mismatch');e.code='DII_SERVICE_AUTH_REQUIRED';e.status=401;throw e}return caller}
  };
 }
@@ -42,13 +43,13 @@ test('unconfigured route remains 503',async()=>{
 
 test('unsupported content type fails after transport preflight and before signature verification',async()=>{
  let signatureCalls=0;
- const adapter=new DiiMasRegistrationHttpAdapter({serviceChannel:{async authenticateTransport(){return true},async verifySignedRequest(){signatureCalls++;return{async assertOperationAllowed(){}}}},registrationService:{async registerIdentity(){throw Error('must not run')}}});
+ const adapter=new DiiMasRegistrationHttpAdapter({serviceChannel:{async authenticateTransport(){return true},async verifySignedRequest(){signatureCalls++;return{async assertOperationAllowed(){}}},async signResponse(){return{signature:'x','signature-input':'x','content-digest':'x','x-dii-mas-correlation-id':'x'}},async signResponse(){return{signature:'x','signature-input':'x','content-digest':'x','x-dii-mas-correlation-id':'x'}}},registrationService:{async registerIdentity(){throw Error('must not run')}}});
  await withServer(adapter,async url=>{const response=await fetch(url+'/v1/mas/identities',{method:'POST',headers:{'content-type':'text/plain'},body:'{}'});assert.equal(response.status,415)});
  assert.equal(signatureCalls,0);
 });
 test('oversized body is rejected before signature verification',async()=>{
  let signatureCalls=0;
- const adapter=new DiiMasRegistrationHttpAdapter({serviceChannel:{async authenticateTransport(){return true},async verifySignedRequest(){signatureCalls++;return{async assertOperationAllowed(){}}}},registrationService:{async registerIdentity(){throw Error('must not run')}}});
+ const adapter=new DiiMasRegistrationHttpAdapter({serviceChannel:{async authenticateTransport(){return true},async verifySignedRequest(){signatureCalls++;return{async assertOperationAllowed(){}}},async signResponse(){return{signature:'x','signature-input':'x','content-digest':'x','x-dii-mas-correlation-id':'x'}}},registrationService:{async registerIdentity(){throw Error('must not run')}}});
  await withServer(adapter,async url=>{const response=await fetch(url+'/v1/mas/identities',{method:'POST',headers:{'content-type':'application/json'},body:Buffer.alloc(16*1024+1,0x61)});assert.equal(response.status,413)});
  assert.equal(signatureCalls,0);
 });
