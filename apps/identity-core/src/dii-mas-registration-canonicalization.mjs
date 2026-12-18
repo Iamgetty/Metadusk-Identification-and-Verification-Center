@@ -23,8 +23,8 @@ function assertUnicodeScalars(value, field) {
   }
 }
 
-function requiredOpaqueIdentifier(value, field) {
-  if (typeof value !== 'string' || value.length === 0 || value.length > 256 ||
+function requiredOpaqueIdentifier(value, field, max = 512) {
+  if (typeof value !== 'string' || value.length === 0 || value.length > max ||
       value.trim() !== value) {
     throw new TypeError(field + ' is invalid.');
   }
@@ -60,9 +60,9 @@ export function normalizeDiiMasRegistrationIdentity(identity) {
 export function encodeDiiMasRegistrationRequestFrame({
   tenantId, clientId, registrationRequestRef, identity,
 }) {
-  const tenant = requiredOpaqueIdentifier(tenantId, 'tenantId');
-  const client = requiredOpaqueIdentifier(clientId, 'clientId');
-  const requestRef = requiredOpaqueIdentifier(registrationRequestRef, 'registrationRequestRef');
+  const tenant = requiredOpaqueIdentifier(tenantId, 'tenantId', 256);
+  const client = requiredOpaqueIdentifier(clientId, 'clientId', 512);
+  const requestRef = requiredOpaqueIdentifier(registrationRequestRef, 'registrationRequestRef', 512);
   const normalized = normalizeDiiMasRegistrationIdentity(identity);
   const values = [
     [FIELD_IDS.tenantId, tenant],
