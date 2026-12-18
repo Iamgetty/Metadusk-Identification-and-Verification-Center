@@ -43,7 +43,7 @@ test('capabilities without executable source mappings remain explicitly unqualif
   const result = normalizeDiiRunnerEvidence([]);
   for (const id of [
     'identity.registration', 'identity.proofing', 'identity.lifecycle',
-    'sessions.expiry', 'audit.history', 'privacy.export', 'privacy.deletion',
+    'audit.history', 'privacy.export', 'privacy.deletion',
   ]) {
     const check = result.checks.find(item => item.id === id);
     assert.equal(check.status, 'no-runner-mapping');
@@ -120,6 +120,9 @@ test('standalone first-party rejects the superseded external authority runner', 
     assert.equal(check.status, 'no-runner-mapping', id);
     assert.equal(check.passed, false, id);
   }
+  const expiry = result.checks.find(item => item.id === 'sessions.expiry');
+  assert.equal(expiry.status, 'incomplete');
+  assert.equal(expiry.passed, false);
   assert.equal(result.productionQualified, false);
 });
 
