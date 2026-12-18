@@ -151,7 +151,9 @@ test('positive delegated registration and lifecycle map only for customer-owned 
     'dii-lifecycle-mutation-rejected',
     'synthetic-identity-cleanup',
   ];
-  const result = normalizeDiiRunnerEvidence([{
+  const result = normalizeDiiRunnerEvidence([
+    report(['identity-registration-delegation']),
+    {
     runnerId: 'delegated-registration-lifecycle',
     report: {
       runId: randomUUID(),
@@ -174,7 +176,9 @@ test('positive delegated registration and lifecycle do not qualify other profile
     'lifecycle-close-auth-rejection',
     'synthetic-identity-cleanup',
   ];
-  const result = normalizeDiiRunnerEvidence([{
+  const result = normalizeDiiRunnerEvidence([
+    report(['identity-registration-delegation']),
+    {
     runnerId: 'delegated-registration-lifecycle',
     report: {
       runId: randomUUID(),
