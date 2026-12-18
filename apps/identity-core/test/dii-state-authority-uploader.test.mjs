@@ -25,3 +25,12 @@ test('DII backup uploader validates namespace, unique object ids and archive dig
   assert.match(source, /BACKUP_ARCHIVE_DIGEST_MISMATCH/);
   assert.match(source, /dii-state-authority-backups/);
 });
+
+
+test('DII backup uploader supports the Cloudflare export base64-gzip transport without weakening digest or lock checks', () => {
+  assert.match(source, /\['zip', 'base64-gzip'\]/);
+  assert.match(source, /\.zip\.gz\.b64/);
+  assert.match(source, /encoding=base64,compression=gzip/);
+  assert.match(source, /head\.ObjectLockMode !== 'COMPLIANCE'/);
+  assert.match(source, /createHash\('sha256'\)/);
+});
