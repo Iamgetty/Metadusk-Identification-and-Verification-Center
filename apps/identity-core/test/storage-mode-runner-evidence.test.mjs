@@ -192,3 +192,24 @@ test('maps privacy export only from complete explicit privacy-export runner outp
   const missing = normalizeDiiRunnerEvidence([{...entry,report:{...entry.report,checks:entry.report.checks.slice(0,-1)}}]);
   assert.equal(missing.checks.find(check=>check.id==='privacy.export').status,'incomplete');
 });
+
+
+test('maps privacy deletion only from complete explicit lifecycle and restore runner output', () => {
+  const ids = ['privacy-deletion-fixture-created','privacy-deletion-request-scheduled',
+    'privacy-deletion-finalized','privacy-deletion-dependent-records-removed',
+    'privacy-deletion-legal-hold-enforced','privacy-deletion-backup-propagated',
+    'privacy-deletion-restore-replay','privacy-deletion-restore-fail-closed',
+    'privacy-deletion-cleanup'];
+  const entry = {
+    runnerId:'privacy-deletion',
+    report:{runId:randomUUID(),passed:true,checks:ids.map(id=>({id,passed:true}))},
+  };
+  const complete = normalizeDiiRunnerEvidence([entry]);
+  const deletion = complete.checks.find(check=>check.id==='privacy.deletion');
+  assert.equal(deletion.status,'observed-pass-unverified');
+  assert.equal(deletion.passed,true);
+  assert.equal(complete.evidenceAuthenticated,false);
+  assert.equal(complete.productionQualified,false);
+  const missing = normalizeDiiRunnerEvidence([{...entry,report:{...entry.report,checks:entry.report.checks.slice(0,-1)}}]);
+  assert.equal(missing.checks.find(check=>check.id==='privacy.deletion').status,'incomplete');
+});
