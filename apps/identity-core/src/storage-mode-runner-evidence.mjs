@@ -9,6 +9,11 @@ import { DII_REQUIRED_CONFORMANCE_CHECKS } from './storage-mode-conformance.mjs'
 export const DII_RUNNER_EVIDENCE_VERSION = '1.0.0';
 
 const RUNNER_CHECKS = Object.freeze({
+  'privacy-export': Object.freeze([
+    'isolated-test-write-authorization', 'privacy-export-fixture-created', 'privacy-export-subject-binding',
+    'privacy-export-completeness', 'privacy-export-tenant-isolation', 'privacy-export-data-minimization',
+    'privacy-export-no-credential-material', 'privacy-export-cleanup',
+  ]),
   'audit-history': Object.freeze([
     'isolated-test-write-authorization', 'audit-fixture-created', 'audit-actor-subject-linkage',
     'audit-tenant-isolation', 'audit-append-only', 'audit-tamper-detection',
@@ -125,7 +130,11 @@ const SHARED_CHECK_SOURCES = Object.freeze({
       'audit-tenant-isolation', 'audit-append-only', 'audit-tamper-detection',
       'audit-sensitive-data-redaction', 'audit-fixture-cleanup']],
   ],
-  'privacy.export': [],
+  'privacy.export': [
+    ['privacy-export', ['privacy-export-fixture-created', 'privacy-export-subject-binding',
+      'privacy-export-completeness', 'privacy-export-tenant-isolation', 'privacy-export-data-minimization',
+      'privacy-export-no-credential-material', 'privacy-export-cleanup']],
+  ],
   'privacy.deletion': [],
   'tenant.isolation': [
     ['identity-provider', ['session-tenant-isolation', 'tenant-isolation']],
