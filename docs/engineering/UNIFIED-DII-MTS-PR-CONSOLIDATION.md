@@ -1,7 +1,7 @@
 # Unified DII + MTS Pull Request Consolidation Ledger
 
 Status: Active consolidation record; not a merge approval
-Repository: Iamgetty/metadusk-identity
+Repository: Iamgetty/Metadusk-Identification-and-Verification-Center (renamed from Iamgetty/metadusk-identity)
 Branch: integration/dii-mts-unified-pr
 Base: main at branch creation; verify exact SHA before each integration
 Created: 2026-12-06
@@ -842,3 +842,18 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
   - DII signer Worker configuration validation `50135141959` — success; bundle validation only, no deployment.
 - The ledger update following these runs is documentation-only and does not change the code/test patch. No new CI result is inferred for that ledger-only commit.
 - PR #279 remains draft/open/unmerged and has no independent review submissions or inline review threads at this check. CI is not independent security review or production qualification. The six-profile matrix remains unqualified and `productionQualified: false`.
+
+
+## 2026-12-18 — shared Worker source alignment and GitHub/AWS/Cloudflare connection audit
+
+- Canonical repository: `Iamgetty/Metadusk-Identification-and-Verification-Center`; main base SHA `4d1de277cacbd2259e85475a7492bf0ef2cfa58b`.
+- Opened draft PR #294, branch `fix/shared-gateway-signer-isolation-20261218`, code/test head `e3f0e5558c5f975600c390dbe57e2cebdfc7eae5`.
+- Compared the deployed Cloudflare `metadusk-identity` Worker script with `apps/identity-core/src/cloudflare-worker.mjs`. The deployed script omitted the legacy staging Ed25519 signer hook that was still present in GitHub source. The DII remote-signer runbook requires signing to remain on the dedicated `metadusk-dii-signer` Worker, not the shared gateway. PR #294 removes the stale import/dispatch from the shared gateway and replaces the old shared-gateway signer test with a regression test that verifies the path is not intercepted by that helper. Direct signer-helper tests remain.
+- After the PR code change, a fresh read-only comparison confirmed the GitHub branch source and deployed Worker script are byte-for-byte identical (4,831 characters). No Cloudflare Worker deployment or configuration change was made.
+- Cloudflare live configuration at the audit timestamp: Worker deployment `672c4a0c-6af6-440b-9ed1-aaaf6813ceca`, version `2229c5f4-17cf-43ba-a67e-a9d6d6029b26` at 100%; bindings `DII_BACKEND` and `MTS_BACKEND` are present. DII VPC Service `01a24093-3777-7cd0-9dc0-e818b99174e2` maps to `172.22.0.12:8788`; MTS VPC Service `01a24093-3b3f-7492-8339-6ad95914c235` maps to `172.21.0.5:8080`. Both use tunnel `metadusk-identity-vpc` (`2223bd35-8b99-424b-961b-7c1e32d46ffb`), reported healthy with eight active connections across two connector clients. The planned dedicated DII tunnel `metadusk-dii-production-vpc` (`47b5d02d-9106-4357-b6d2-5978cc84a4bb`) remains inactive with zero connections. No tunnel, VPC Service, Worker binding, route or DNS change was made.
+- AWS EC2 and container health evidence from the current operational inventory remains as recorded in the session context: DII and MTS each have their own EC2/VPC; MTS production remains isolated and was not modified. The shared Cloudflare Worker/tunnel does not imply shared backend compute.
+- GitHub-to-AWS OIDC audit: DII artifact-publisher and DII signer-deployment roles trust the canonical renamed repository subject; recent DII workflow runs succeeded. The MTS production artifact-publisher role and MTS Persona sandbox-sync role still trust the old repository slug `metadusk-identity`. MTS artifact publishing last succeeded in workflow run `49030956987` on 2026-12-12, and the publisher role was last used at 2026-12-12T21:55:51Z. The Persona sync role was last used at 2026-12-11T11:37:11Z and remains restricted to its named feature branch. These trust subjects need correction/qualification after the repository rename; no IAM policy was changed because IAM changes require explicit owner approval.
+- GitHub main branch metadata reports `protected=false`. The branch-protection endpoint was not accessible to this integration, so no branch-protection setting was changed or inferred beyond that metadata.
+- No shared-gateway Cloudflare deployment workflow or shared-gateway Wrangler configuration was found in the repository. The deployed Worker is currently source-aligned, but automated GitHub-to-Cloudflare deployment and exact deployed-version verification remain an integration gap; adding a deploy workflow requires a protected Cloudflare API credential and explicit deployment approval.
+- Exact-head CI for PR #294 was started; at the initial code/test head, Verification Platform CI, DII provider/VPC qualification, DII signer Worker validation, staging runtime smoke and production image qualification were queued/in progress. No CI success is claimed until those exact-head runs complete.
+- No AWS IAM, Secrets Manager, EC2, VPC, tunnel, Cloudflare Worker, Worker binding, DNS, MTS runtime, TradeMate resource, provider activation or production deployment was changed. PR #294 remains draft/open/unmerged pending exact-head CI and review.
