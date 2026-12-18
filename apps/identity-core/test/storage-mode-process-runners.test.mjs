@@ -114,6 +114,7 @@ test('process-backed launch runners exclude the superseded external state-author
   assert.equal(runners['portable-identity'], undefined);
   assert.deepEqual(Object.keys(runners).sort(), [
     'account-security',
+    'delegated-registration-lifecycle',
     'identity-provider',
     'metadata',
     'oidc-provider',

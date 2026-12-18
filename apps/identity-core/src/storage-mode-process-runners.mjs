@@ -10,6 +10,7 @@ const SCRIPT_BY_RUNNER = Object.freeze({
   signing: 'run-signing-key-conformance.mjs',
   'oidc-provider': 'run-oidc-authorization-code-conformance.mjs',
   webauthn: 'run-customer-webauthn-conformance.mjs',
+  'delegated-registration-lifecycle': 'run-customer-identity-registration-lifecycle-conformance.mjs',
 });
 
 const CELL_ENV_KEYS = new Set([
@@ -17,6 +18,8 @@ const CELL_ENV_KEYS = new Set([
   'IDENTITY_CONFORMANCE_TENANT_ID',
   'IDENTITY_CUSTOMER_TENANT_ID',
   'IDENTITY_CONFORMANCE_PROVIDER_MODULE',
+  'IDENTITY_DELEGATED_CONFORMANCE_HARNESS_MODULE',
+  'IDENTITY_DELEGATED_CONFORMANCE_HARNESS_CONFIG_FILE',
   'IDENTITY_CONFORMANCE_CREDENTIALS_FILE',
   'IDENTITY_CONFORMANCE_EXPECTED_SUBJECT',
   'IDENTITY_ACCOUNT_SECURITY_CONFORMANCE_MODULE',
@@ -42,6 +45,7 @@ const CELL_ENV_KEYS = new Set([
 ]);
 
 const AUTHORIZATION_FLAGS = new Set([
+  'DII_CONFORMANCE_EXECUTION_APPROVED',
   'IDENTITY_ALLOW_CONFORMANCE_WRITES',
   'IDENTITY_ALLOW_ACCOUNT_SECURITY_CONFORMANCE_WRITES',
   'IDENTITY_ALLOW_WEBAUTHN_CONFORMANCE_WRITES',
@@ -143,9 +147,17 @@ export function createDiiProcessBackedRunners({
       for (const name of AUTHORIZATION_FLAGS) {
         if (process.env[name] === 'true') inheritedRuntimeEnv[name] = 'true';
       }
+      const isolatedConfig = runnerId === 'delegated-registration-lifecycle'
+        ? Object.fromEntries([
+            'NODE_ENV',
+            'IDENTITY_CONFORMANCE_TENANT_ID',
+            'IDENTITY_DELEGATED_CONFORMANCE_HARNESS_MODULE',
+            'IDENTITY_DELEGATED_CONFORMANCE_HARNESS_CONFIG_FILE',
+          ].filter(name => typeof configured[name] === 'string').map(name => [name, configured[name]]))
+        : configured;
       const env = {
         ...inheritedRuntimeEnv,
-        ...configured,
+        ...isolatedConfig,
         NODE_ENV: nodeEnv,
         IDENTITY_CONFORMANCE_TENANT_ID: tenantId,
         IDENTITY_CUSTOMER_TENANT_ID: configured.IDENTITY_CUSTOMER_TENANT_ID ?? tenantId,
