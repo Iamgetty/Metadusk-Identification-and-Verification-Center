@@ -28,7 +28,7 @@ test('DII target rejects old combined tunnel and old container address', () => {
     http_port: 8788,
     host: {
       ipv4: '172.22.0.12',
-      network: { tunnel_id: '2223bd35-8b99-424b-961b-7c1e32d46ffb' },
+      network: { tunnel_id: 'af419555-24b2-4349-ae43-696d2e8d7684' },
     },
   }), false);
 });
@@ -41,11 +41,11 @@ test('MTS fingerprint includes exact origin, port and tunnel so cutover can dete
     http_port: 8080,
     host: {
       ipv4: '172.21.0.5',
-      network: { tunnel_id: '2223bd35-8b99-424b-961b-7c1e32d46ffb' },
+      network: { tunnel_id: 'af419555-24b2-4349-ae43-696d2e8d7684' },
     },
   };
   const changed = structuredClone(mts);
-  changed.host.ipv4 = '10.82.7.98';
+  changed.host.ipv4 = '10.80.1.64';
   assert.equal(serviceFingerprint(mts) === serviceFingerprint(changed), false);
 });
 
@@ -57,7 +57,7 @@ test('MTS service must match its existing origin before DII cutover is allowed',
     http_port: 8080,
     host: {
       ipv4: '172.21.0.5',
-      network: { tunnel_id: '2223bd35-8b99-424b-961b-7c1e32d46ffb' },
+      network: { tunnel_id: 'af419555-24b2-4349-ae43-696d2e8d7684' },
     },
   };
   assert.equal(isExpectedMtsService(mts), true);
