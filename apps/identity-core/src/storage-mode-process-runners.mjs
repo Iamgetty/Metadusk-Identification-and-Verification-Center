@@ -10,6 +10,7 @@ const SCRIPT_BY_RUNNER = Object.freeze({
   signing: 'run-signing-key-conformance.mjs',
   'oidc-provider': 'run-oidc-authorization-code-conformance.mjs',
   webauthn: 'run-customer-webauthn-conformance.mjs',
+  'delegated-registration-lifecycle': 'run-customer-identity-registration-lifecycle-conformance.mjs',
 });
 
 const CELL_ENV_KEYS = new Set([
