@@ -1,4 +1,4 @@
-import { constants as fsConstants, closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
+import { constants as fsConstants, closeSync, fstatSync, openSync, readFileSync, lstatSync } from 'node:fs';
 import { isAbsolute, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { clearSensitiveValues } from '../src/clear-sensitive-values.mjs';
@@ -49,6 +49,12 @@ async function main() {
   let harness;
   let config;
   try {
+    const moduleStat = lstatSync(modulePath);
+    const uid = typeof process.getuid === 'function' ? process.getuid() : undefined;
+    if (!moduleStat.isFile() || moduleStat.isSymbolicLink() ||
+        (uid !== undefined && moduleStat.uid !== uid) || (moduleStat.mode & 0o022) !== 0) {
+      throw new Error('Harness module file ownership or metadata is invalid.');
+    }
     config = readHarnessConfig(configPath);
     const loaded = await import(pathToFileURL(resolve(modulePath)).href);
     const factory = loaded.createDiiDelegatedAuthorityConformanceHarness;
