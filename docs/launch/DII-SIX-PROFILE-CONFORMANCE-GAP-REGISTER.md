@@ -17,7 +17,7 @@ The current evidence normalizer explicitly returns `no-runner-mapping` for the f
 | `identity.registration` | Delegated authority has a delegation runner mapping; first-party authority has no corresponding mapping. | Exercise first-party subject creation and delegated subject resolution separately; prove tenant binding, duplicate handling and immutable subject reference. |
 | `identity.proofing` | No runner mapping. | Exercise proofing submission, evidence references, decision transitions, reviewer/issuer attribution, rejection and re-verification; never place raw identity documents in CI output. |
 | `identity.lifecycle` | No runner mapping. | Exercise active, suspended, revoked and reactivated subject states; verify stale sessions/tokens and authorization decisions fail closed after lifecycle changes. |
-| `sessions.expiry` | No runner mapping. | Exercise actual expiry using controlled test time or short-lived test policy; prove expired sessions and refresh families cannot be reused. |
+| `sessions.expiry` | Delegated customer-provider runner now creates an already-expired synthetic session through the provider and verifies DII rejects it. This is one source mapping only; it is not first-party/MAS session qualification or six-profile evidence. | Execute the same expiry assertions against the actual session authority in every storage/authority profile; prove expired sessions and refresh families cannot be reused. |
 | `audit.history` | No runner mapping. | Verify append-only security/identity event history, tenant isolation, actor/subject linkage, tamper detection and redaction of credentials and identity evidence. |
 | `privacy.export` | No runner mapping. | Export a synthetic subject's eligible identity data and evidence references; verify tenant/subject scope, completeness and exclusion of secrets or unrelated tenants. |
 | `privacy.deletion` | No runner mapping. | Exercise deletion/cancellation lifecycle, retention exceptions and downstream deletion acknowledgements; prove required audit records remain appropriately minimized. |
@@ -70,12 +70,13 @@ A check must not be marked complete merely because a different storage mode or i
 
 ## Implementation sequence
 
-1. Implement first-party identity registration coverage and proofing/lifecycle runners against the current DII identity authority interfaces.
-2. Implement session expiry coverage against the actual session authority (MAS where authentication/session ownership applies).
-3. Implement audit-history and privacy export/deletion contracts and runners without exposing raw identity evidence in logs.
-4. Execute each runner independently for all six profiles with isolated synthetic tenants and explicit cleanup.
-5. Only then extend the evidence normalizer mappings and add negative tests for missing, duplicate, stale and cross-profile evidence.
-6. Obtain independent review of evidence provenance and security properties. CI success alone is not production qualification.
+1. Correct the DII–MAS registration boundary: remove DII-local password hashing/verifier persistence before first-party registration conformance.
+2. Implement first-party identity registration coverage and proofing/lifecycle runners against the approved identity authority interfaces.
+3. Extend session-expiry coverage to the actual MAS/session authority for all six profiles; the delegated provider check alone is insufficient.
+4. Implement audit-history and privacy export/deletion contracts and runners without exposing raw identity evidence in logs. Existing signed Merkle checkpoint witnessing is not, by itself, an audit-history export/read conformance run; existing deletion scheduling is not proof of completed deletion.
+5. Execute each runner independently for all six profiles with isolated synthetic tenants and explicit cleanup.
+6. Only then extend the evidence normalizer mappings and add negative tests for missing, duplicate, stale and cross-profile evidence.
+7. Obtain independent review of evidence provenance and security properties. CI success alone is not production qualification.
 
 ## Qualification status
 
