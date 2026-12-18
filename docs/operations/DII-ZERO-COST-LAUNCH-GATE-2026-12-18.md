@@ -52,11 +52,17 @@ Free-tier claims are not sufficient. Before any candidate can be selected, verif
 
 ## 4. Six-cell conformance position
 
-The launch requirement is six profiles × 18 shared capability checks. The current DII runner inventory says no complete shared-matrix runner exists for standalone delegated, standalone first-party, MIS delegated or MIS first-party. Customer-owned delegated runners exist but have not been adapted to the shared contract. First-party PostgreSQL tests exist but are not a complete shared-matrix run.
+The launch requirement is six profiles × 18 shared capability checks (108 profile/check combinations). The repository does contain a shared evaluator, six-cell runner, process-backed runner orchestrator and matrix CLI. These are real coverage/execution components, correcting the older inventory's broader wording that no shared-matrix runner exists. However, the orchestrator currently maps only seven granular runner families (identity-provider, account-security, metadata, rate-limiter, signing, OIDC-provider and WebAuthn); that does not cover all 18 required checks, and the existence of the CLI does not mean the six real provider profiles have been executed or qualified.
 
-Known unmapped or incomplete capabilities include first-party registration/proofing/lifecycle for some cells, delegated proofing, session expiry, audit history/append-only verification, privacy export and privacy deletion. The evaluator intentionally leaves `productionQualified=false`; a passing synthetic matrix alone cannot approve production.
+The current gap register identifies missing executable coverage for identity proofing, identity lifecycle, session expiry, audit history, privacy export and privacy deletion. First-party registration is additionally blocked by a more fundamental ownership violation discovered during source inspection:
 
-Do not mark a cell passed from source-file presence, mocks, manually authored booleans, or a different cell's evidence. Each cell must execute its actual provider path with synthetic fixtures and retain exact run provenance.
+- `apps/identity-core/src/http-server.mjs` accepts `POST /v1/identities` and passes the request body to `identityService.register()`.
+- `apps/identity-core/src/identity-service.mjs` requires a password, hashes it locally, and passes `passwordHash` to the identity repository.
+- `apps/identity-core/src/identity-repository.mjs` persists `passwordHash` in the DII identity record.
+
+This conflicts with the approved boundary: MAS owns password verifiers and credential enrollment/authentication; DII must create identity subject state without receiving or persisting password material. It also means the current delegated registration-rejection check cannot be repurposed as first-party registration evidence. Before first-party registration can be qualified, the joint DII–MAS contract must define an authenticated credential-free hand-off, DII registration must remove password input/hash/persistence, and negative tests must prove passwords, hashes, passkeys, MFA factors and session credentials never enter DII records, metadata, logs or reports.
+
+The evaluator intentionally leaves `productionQualified=false`; even a complete synthetic parity report cannot approve production. Do not mark a cell passed from source-file presence, mocks, manually authored booleans, or a different cell's evidence. Each cell must execute its actual provider path with synthetic fixtures and retain exact run provenance.
 
 ## 5. Live Cloudflare read-only observations — 2026-12-18
 
