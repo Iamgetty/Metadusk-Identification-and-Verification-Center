@@ -102,7 +102,9 @@ const SHARED_CHECK_SOURCES = Object.freeze({
     ['identity-provider', ['session-verification', 'invalid-session-rejection']],
     ['oidc-provider', ['durable-session', 'userinfo-subject']],
   ],
-  'sessions.expiry': [\n    ['identity-provider', ['expired-session-rejection']],\n  ],
+  'sessions.expiry': [
+    ['identity-provider', ['expired-session-rejection']],
+  ],
   'sessions.revocation': [
     ['identity-provider', ['session-revocation', 'revocation-enforcement']],
     ['account-security', ['password-reset-session-revocation', 'mfa-disable-session-revocation']],
