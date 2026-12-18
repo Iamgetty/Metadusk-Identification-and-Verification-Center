@@ -4,14 +4,14 @@
 
 # ADR: Metadusk-operated DII State Authority
 
-**Status:** Approved for implementation by the DII owner on 2026-12-15. Implementation and production qualification pending.  
+**Status:** Approved architecture profile; implementation exists; production qualification pending.  
 **Scope:** DII only. This decision does not authorize changes to MTS, shared Workers, shared tunnels, shared routing, or live production traffic.
 
 ## Context
 
 DII is an independent, native identity provider. It must not require a customer-owned database, a customer identity provider, MIS, or another external IdP to operate. DII's identity application remains database-independent and keeps signing private keys in its existing managed signing boundary.
 
-The existing portable-credential implementation already defines the state-authority contract, lifecycle semantics, OIDC state operations, Merkle audit proofs, and an HTTP client adapter. Its memory-backed preview is not production-safe. The missing pieces are a real durable implementation and a separately operated audit checkpoint witness.
+The existing portable-credential implementation already defines the state-authority contract, lifecycle semantics, OIDC state operations, Merkle audit proofs, and an HTTP client adapter. Its memory-backed preview is not production-safe. The Cloudflare Durable Object implementation and shared-Worker MAS integration already exist in the repository and are deployed. The independent audit checkpoint witness implementation exists in source, but its AWS resources were not provisioned. Under the standing $0/month infrastructure constraint, do not create paid AWS witness resources or bypass the audit-witness gate; audited mutations and readiness must remain fail-closed until an owner-approved zero-cost design is qualified.
 
 ## Decision
 
@@ -76,7 +76,7 @@ The service must preserve the existing bounded HTTPS, no-redirect, bearer-authen
 3. Add contract, concurrency, restart, replay, lifecycle, OIDC, audit inclusion/consistency, rollback, privacy deletion/export, and fault-injection tests.
 4. Add DII-only deployment definitions and least-privilege policies. Keep all resources isolated from MTS and shared routing.
 5. Run full repository CI and DII-specific conformance on the exact candidate commit.
-6. Provision only DII-named resources after reviewing the resource plan and cost/retention settings; no existing shared resource may be modified.
+6. Preserve the already-deployed DII Worker, Durable Object namespace and shared-Worker service binding. Do not provision additional AWS resources or incur recurring cost under the $0/month constraint. Any new resource or deployment requires a separate approved cost and change plan.
 7. Complete independent security/privacy assessment, restore drill, production image provenance, release approval, and public synthetic end-to-end qualification before cutover.
 
 ## Explicit non-goals
