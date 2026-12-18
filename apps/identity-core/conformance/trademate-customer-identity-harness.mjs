@@ -130,17 +130,20 @@ export async function createDiiDelegatedAuthorityConformanceHarness({ tenantId, 
   }
 
   async function finalizeSyntheticDeletion(subject, fixture) {
-    if (!fixture.cancellationTokenHash) return false;
-    const accelerated = await adminPool.query(
-      "UPDATE public.user_deletion_requests SET scheduled_for = now() - interval '1 minute' WHERE user_id = $1 AND cancellation_token_hash = $2 AND cancelled_at IS NULL",
-      [subject, fixture.cancellationTokenHash],
-    );
-    if (accelerated.rowCount !== 1) return false;
+    const existing = await adminPool.query('SELECT status FROM public.users WHERE id = $1', [subject]);
+    if (!existing.rowCount) return false;
+    if (existing.rows[0].status !== 'closed') {
+      if (!fixture.cancellationTokenHash) return false;
+      const accelerated = await adminPool.query(
+        "UPDATE public.user_deletion_requests SET scheduled_for = now() - interval '1 minute' WHERE user_id = $1 AND cancellation_token_hash = $2 AND cancelled_at IS NULL",
+        [subject, fixture.cancellationTokenHash],
+      );
+      if (accelerated.rowCount !== 1) return false;
 
-    const client = await adminPool.connect();
-    try {
-      await client.query('BEGIN');
-      await client.query('SET LOCAL ROLE trademate_worker');
+      const client = await adminPool.connect();
+      try {
+        await client.query('BEGIN');
+        await client.query('SET LOCAL ROLE trademate_worker');
       const locked = await client.query(
         `SELECT u.id
            FROM public.users u
@@ -186,12 +189,13 @@ export async function createDiiDelegatedAuthorityConformanceHarness({ tenantId, 
                  '{"method":"anonymised","preserved_commercial_records":true}'::jsonb)`,
         [subject],
       );
-      await client.query('COMMIT');
-    } catch {
-      await client.query('ROLLBACK').catch(() => undefined);
-      return false;
-    } finally {
-      client.release();
+        await client.query('COMMIT');
+      } catch {
+        await client.query('ROLLBACK').catch(() => undefined);
+        return false;
+      } finally {
+        client.release();
+      }
     }
 
     // The production deletion worker intentionally preserves the anonymised
