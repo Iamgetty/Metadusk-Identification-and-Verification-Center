@@ -12,7 +12,7 @@ const RUNNER_CHECKS = Object.freeze({
   'identity-provider': Object.freeze([
     'isolated-test-write-authorization', 'provider-contract', 'provider-health',
     'identity-registration-delegation', 'credential-authentication', 'invalid-credential-rejection',
-    'session-verification', 'session-tenant-isolation', 'identity-lookup',
+    'session-verification', 'session-tenant-isolation', 'expired-session-rejection', 'identity-lookup',
     'tenant-isolation', 'invalid-session-rejection', 'profile-update-and-restore',
     'session-revocation', 'revocation-enforcement',
   ]),
@@ -102,7 +102,7 @@ const SHARED_CHECK_SOURCES = Object.freeze({
     ['identity-provider', ['session-verification', 'invalid-session-rejection']],
     ['oidc-provider', ['durable-session', 'userinfo-subject']],
   ],
-  'sessions.expiry': [],
+  'sessions.expiry': [\n    ['identity-provider', ['expired-session-rejection']],\n  ],
   'sessions.revocation': [
     ['identity-provider', ['session-revocation', 'revocation-enforcement']],
     ['account-security', ['password-reset-session-revocation', 'mfa-disable-session-revocation']],
