@@ -388,3 +388,13 @@ DII PR #284 head `6c1c9da82a2caedaccc7f9ab3b41f9c1bc9d1d27` and MAS PR #13 head 
 DII PR #284 production-image qualification run 681 completed successfully on the updated head: full DII test suite, production Compose validation and image build/inspection passed; publish was skipped. The DII signer Worker configuration validation, provider/VPC qualification and isolated GitHub-hosted staging runtime smoke also completed successfully. These are validation-only workflows; no Worker deployment or production infrastructure change was performed.
 
 The first MAS run 504 exposed a test assertion conflict: the existing fixture safety check prohibited the literal word `password`, while the newly added negative vector intentionally includes a password field to prove that credential-bearing identity attributes are rejected. The MAS test was corrected so the explicit rejection vector is excluded from the no-credential-material scan and separately asserted to contain only the synthetic forbidden-field test value. No production code changed. MAS run 506 is now validating the correction; report its outcome only after completion. DII Verification Platform CI run 7304 is also still running.
+
+
+### Conformance-vector CI result
+
+The shared v0.2 conformance additions now pass on both exact heads:
+
+- DII PR #284: `6c1c9da82a2caedaccc7f9ab3b41f9c1bc9d1d27`; production image workflow run 681 passed, and Verification Platform CI run 7304 passed. Provider/VPC qualification, signer Worker validation and isolated staging smoke also passed.
+- MAS PR #13: `9bb886985c8068ab14b96bb54a53b363145fe471`; MAS core verification run 506 passed. The preceding run 504 correctly exposed the fixture guard/test-vector contradiction; the guard was narrowed and the explicit synthetic credential-field rejection case retained.
+
+Both repositories now prove identical v0.2 canonical bytes for the accepted vectors and reject the shared negative vectors. This is semantic registration-frame conformance only, not HTTP-signature or cryptographic-channel qualification.
