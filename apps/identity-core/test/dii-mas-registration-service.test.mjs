@@ -93,7 +93,7 @@ test('DII rejects credential fields and malformed identity values before reposit
   }));
   await assert.rejects(service.registerIdentity({
     trustedCaller,
-    request: { ...request, identity: { email: 'bad\\u0000@example.com', displayName: 'Alice' } },
+    request: { ...request, identity: { email: 'bad\u0000@example.com', displayName: 'Alice' } },
   }));
   assert.equal(calls, 0);
 });
