@@ -29,11 +29,18 @@ function request(path, { method = 'GET', secret, body } = {}) {
   });
 }
 
-test('existing edge Worker routes authenticated signing calls without contacting Lambda', async () => {
-  const { env, kid } = fixture();
-  const response = await worker.fetch(request('/internal/signing/v1/health', { secret: env.MDI_SIGNER_SHARED_SECRET }), env);
-  assert.equal(response.status, 200);
-  assert.equal((await response.json()).activeKid, kid);
+test('shared identity gateway does not expose the staging signer handler', async () => {
+  let forwardedPath;
+  const response = await worker.fetch(request('/internal/signing/v1/health'), {
+    DII_BACKEND: {
+      fetch: async upstream => {
+        forwardedPath = new URL(upstream.url).pathname;
+        return new Response('not found', { status: 404 });
+      },
+    },
+  });
+  assert.equal(forwardedPath, '/internal/signing/v1/health');
+  assert.equal(response.status, 404);
 });
 
 test('Cloudflare signer refuses unauthenticated health and signing requests', async () => {
