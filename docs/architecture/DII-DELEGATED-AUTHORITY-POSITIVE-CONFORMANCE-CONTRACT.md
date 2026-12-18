@@ -49,7 +49,7 @@ The harness must prove the customer authority's own transition policy and the DI
 
 - All writes are limited to a reserved synthetic tenant and unique disposable subjects.
 - No production credentials, real customer identities, or live tenant identifiers may be supplied.
-- The harness module path is absolute and allow-listed; its configuration contains no production credentials. Any provider-side secrets remain within the isolated harness and are never returned to DII.
+- The harness module path is absolute and allow-listed. Its configuration is loaded from a separate owner-only, non-symlink file (mode 0400/0600); the delegated runner child receives no other provider credentials or unrelated environment settings. Provider-side secrets remain inside the isolated harness and are cleared after execution.
 - The child process receives only allow-listed environment values; write authorization is explicit and is never enabled by the runner.
 - Reports contain check IDs, pass/fail, opaque run ID and source-run metadata only. No email, subject, tenant ID, credentials, session tokens, provider exception messages or raw claims.
 - Cleanup is mandatory and its failure makes the run fail.
@@ -70,7 +70,7 @@ The exact check IDs must be fixed in the runner allow-list and covered by unit t
 1. Implement the isolated harness contract and schema validation in the provider integration kit.
 2. Extend the CLI to require the harness and execute positive registration/lifecycle scenarios.
 3. Add tests for authorization failure, wrong tenant, duplicate subject, invalid transitions, stale-session rejection, cleanup success/failure and secret redaction.
-4. Add the process runner's environment allow-list entries only for non-secret selectors; provider secrets remain in the protected cell environment file.
+4. Add only the harness module/config-file selectors to the process runner allow-list; launch the delegated runner with an isolated child environment and read provider secrets from the protected harness config file.
 5. Add exact evidence mappings only for checks emitted by the new runner.
 6. Run the real customer-owned delegated staging cell with an explicitly authorized synthetic tenant and provider-side test configuration. Until that run exists, leave the shared checks incomplete and the profile unqualified.
 
