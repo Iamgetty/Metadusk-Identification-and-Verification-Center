@@ -129,6 +129,110 @@ export async function createDiiDelegatedAuthorityConformanceHarness({ tenantId, 
     finally { client.release(); }
   }
 
+  async function finalizeSyntheticDeletion(subject, fixture) {
+    if (!fixture.cancellationTokenHash) return false;
+    const accelerated = await adminPool.query(
+      "UPDATE public.user_deletion_requests SET scheduled_for = now() - interval '1 minute' WHERE user_id = $1 AND cancellation_token_hash = $2 AND cancelled_at IS NULL",
+      [subject, fixture.cancellationTokenHash],
+    );
+    if (accelerated.rowCount !== 1) return false;
+
+    const client = await adminPool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SET LOCAL ROLE trademate_worker');
+      const locked = await client.query(
+        `SELECT u.id
+           FROM public.users u
+           JOIN public.user_deletion_requests d ON d.user_id = u.id
+          WHERE u.id = $1
+            AND u.status = 'deletion_pending'
+            AND d.cancelled_at IS NULL
+            AND d.scheduled_for <= now()
+          FOR UPDATE OF u, d SKIP LOCKED`,
+        [subject],
+      );
+      if (locked.rowCount !== 1) throw new Error('Synthetic deletion request was not due.');
+      await client.query('DELETE FROM public.user_sessions WHERE user_id = $1', [subject]);
+      await client.query('DELETE FROM public.user_credentials WHERE user_id = $1', [subject]);
+      await client.query('DELETE FROM public.user_preferences WHERE user_id = $1', [subject]);
+      await client.query('DELETE FROM public.user_notifications WHERE user_id = $1', [subject]);
+      await client.query(
+        "UPDATE public.support_ticket_messages SET sender_user_id = NULL, sender_type = CASE WHEN sender_type = 'user' THEN 'system' ELSE sender_type END WHERE sender_user_id = $1",
+        [subject],
+      );
+      await client.query('UPDATE public.marketplace_contracts SET accepted_by_user_id = NULL WHERE accepted_by_user_id = $1', [subject]);
+      await client.query(
+        `UPDATE public.users
+            SET email = 'deleted+' || id::text || '@deleted.invalid',
+                phone_e164 = NULL,
+                display_name = 'Deleted user ' || left(id::text, 8),
+                preferred_locale = 'en',
+                country_code = NULL,
+                time_zone = NULL,
+                status = 'closed',
+                updated_at = now()
+          WHERE id = $1 AND status = 'deletion_pending'`,
+        [subject],
+      );
+      await client.query(
+        'UPDATE public.user_deletion_requests SET cancellation_token_hash = NULL WHERE user_id = $1',
+        [subject],
+      );
+      await client.query(
+        `INSERT INTO public.audit_events
+           (actor_user_id, event_type, entity_type, entity_id, metadata)
+         VALUES (NULL, 'account.deletion_processed', 'user', $1,
+                 '{"method":"anonymised","preserved_commercial_records":true}'::jsonb)`,
+        [subject],
+      );
+      await client.query('COMMIT');
+    } catch {
+      await client.query('ROLLBACK').catch(() => undefined);
+      return false;
+    } finally {
+      client.release();
+    }
+
+    // The production deletion worker intentionally preserves the anonymised
+    // user row and immutable audit history. Scrub remaining one-time verifier
+    // records for this disposable CI fixture without mutating audit_events.
+    await adminPool.query('DELETE FROM public.email_verification_codes WHERE user_id = $1', [subject]);
+    await adminPool.query('DELETE FROM public.password_reset_tokens WHERE user_id = $1', [subject]);
+    await adminPool.query('DELETE FROM public.auth_login_challenges WHERE user_id = $1', [subject]);
+    await adminPool.query('DELETE FROM public.user_auth_security WHERE user_id = $1', [subject]);
+
+    const state = await adminPool.query(
+      `SELECT u.status, u.email, u.display_name,
+              (SELECT count(*)::int FROM public.user_sessions WHERE user_id = u.id) AS sessions,
+              (SELECT count(*)::int FROM public.user_credentials WHERE user_id = u.id) AS credentials,
+              (SELECT count(*)::int FROM public.user_preferences WHERE user_id = u.id) AS preferences,
+              (SELECT count(*)::int FROM public.user_notifications WHERE user_id = u.id) AS notifications,
+              (SELECT count(*)::int FROM public.email_verification_codes WHERE user_id = u.id) AS verification_codes,
+              (SELECT count(*)::int FROM public.password_reset_tokens WHERE user_id = u.id) AS reset_tokens,
+              (SELECT count(*)::int FROM public.auth_login_challenges WHERE user_id = u.id) AS login_challenges,
+              (SELECT count(*)::int FROM public.user_auth_security WHERE user_id = u.id) AS auth_security,
+              (SELECT cancellation_token_hash IS NULL FROM public.user_deletion_requests WHERE user_id = u.id) AS cancellation_hash_cleared
+         FROM public.users u
+        WHERE u.id = $1`,
+      [subject],
+    );
+    const row = state.rows[0];
+    const clean = Boolean(row) &&
+      row.status === 'closed' &&
+      row.email === `deleted+${subject}@deleted.invalid` &&
+      row.display_name === `Deleted user ${subject.slice(0, 8)}` &&
+      ['sessions', 'credentials', 'preferences', 'notifications', 'verification_codes', 'reset_tokens', 'login_challenges', 'auth_security']
+        .every(key => Number(row[key]) === 0) &&
+      row.cancellation_hash_cleared === true;
+    if (!clean) return false;
+    fixture.status = 'closed';
+    fixture.initialSessionToken = null;
+    fixture.lastSessionToken = null;
+    fixture.cancellationTokenHash = null;
+    return true;
+  }
+
   const provider = Object.freeze({
     contractVersion: '2.0.0',
     async authenticate() { return null; },
@@ -271,76 +375,11 @@ export async function createDiiDelegatedAuthorityConformanceHarness({ tenantId, 
           [digest(fixture.lastSessionToken), fixture.passwordHash, cancellationTokenHash],
         );
         if (requested.rowCount !== 1) return false;
-
-        // The 30-day grace period is shortened only inside this disposable
-        // local test database. Finalization runs under the real worker role.
-        const accelerated = await adminPool.query(
-          "UPDATE public.user_deletion_requests SET scheduled_for = now() - interval '1 minute' WHERE user_id = $1 AND cancellation_token_hash = $2 AND cancelled_at IS NULL",
-          [subject, cancellationTokenHash],
-        );
-        if (accelerated.rowCount !== 1) return false;
-
-        const client = await adminPool.connect();
-        try {
-          await client.query('BEGIN');
-          await client.query('SET LOCAL ROLE trademate_worker');
-          const locked = await client.query(
-            `SELECT u.id
-               FROM public.users u
-               JOIN public.user_deletion_requests d ON d.user_id = u.id
-              WHERE u.id = $1
-                AND u.status = 'deletion_pending'
-                AND d.cancelled_at IS NULL
-                AND d.scheduled_for <= now()
-              FOR UPDATE OF u, d SKIP LOCKED`,
-            [subject],
-          );
-          if (locked.rowCount !== 1) throw new Error('Synthetic deletion request was not due.');
-          await client.query('DELETE FROM public.user_sessions WHERE user_id = $1', [subject]);
-          await client.query('DELETE FROM public.user_credentials WHERE user_id = $1', [subject]);
-          await client.query('DELETE FROM public.user_preferences WHERE user_id = $1', [subject]);
-          await client.query('DELETE FROM public.user_notifications WHERE user_id = $1', [subject]);
-          await client.query(
-            "UPDATE public.support_ticket_messages SET sender_user_id = NULL, sender_type = CASE WHEN sender_type = 'user' THEN 'system' ELSE sender_type END WHERE sender_user_id = $1",
-            [subject],
-          );
-          await client.query('UPDATE public.marketplace_contracts SET accepted_by_user_id = NULL WHERE accepted_by_user_id = $1', [subject]);
-          await client.query(
-            `UPDATE public.users
-                SET email = 'deleted+' || id::text || '@deleted.invalid',
-                    phone_e164 = NULL,
-                    display_name = 'Deleted user ' || left(id::text, 8),
-                    preferred_locale = 'en',
-                    country_code = NULL,
-                    time_zone = NULL,
-                    status = 'closed',
-                    updated_at = now()
-              WHERE id = $1 AND status = 'deletion_pending'`,
-            [subject],
-          );
-          await client.query(
-            'UPDATE public.user_deletion_requests SET cancellation_token_hash = NULL WHERE user_id = $1',
-            [subject],
-          );
-          await client.query(
-            `INSERT INTO public.audit_events
-               (actor_user_id, event_type, entity_type, entity_id, metadata)
-             VALUES (NULL, 'account.deletion_processed', 'user', $1,
-                     '{"method":"anonymised","preserved_commercial_records":true}'::jsonb)`,
-            [subject],
-          );
-          await client.query('COMMIT');
-          fixture.status = 'closed';
-          fixture.initialSessionToken = null;
-          fixture.lastSessionToken = null;
-          fixture.cancellationTokenHash = null;
-          return true;
-        } catch {
-          await client.query('ROLLBACK').catch(() => undefined);
-          return false;
-        } finally {
-          client.release();
-        }
+        fixture.cancellationTokenHash = cancellationTokenHash;
+        fixture.status = 'suspended';
+        // The 30-day grace period is shortened only for this synthetic row in
+        // the disposable local test database; the real worker role finalizes it.
+        return finalizeSyntheticDeletion(subject, fixture);
       }
       return false;
     },
@@ -348,17 +387,63 @@ export async function createDiiDelegatedAuthorityConformanceHarness({ tenantId, 
       assertTenant(tenantId, context, tenantId);
       const fixture = fixtures.get(subject);
       if (closed || !fixture) return false;
+      let fallbackUsed = false;
       try {
-        await adminPool.query('DELETE FROM public.users WHERE id = $1', [subject]);
-        const remaining = await adminPool.query('SELECT 1 FROM public.users WHERE id = $1', [subject]);
-        if (remaining.rowCount !== 0) return false;
+        if (fixture.status !== 'closed') {
+          if (fixture.status === 'active' && fixture.lastSessionToken) {
+            const cancellationTokenHash = digest(randomBytes(32).toString('base64url'));
+            const requested = await appPool.query(
+              'SELECT delivery_email FROM trademate_private.request_presented_account_deletion($1, $2, $3)',
+              [digest(fixture.lastSessionToken), fixture.passwordHash, cancellationTokenHash],
+            );
+            if (requested.rowCount === 1) {
+              fixture.cancellationTokenHash = cancellationTokenHash;
+              fixture.status = 'suspended';
+            } else {
+              fallbackUsed = true;
+            }
+          } else if (fixture.status === 'active') {
+            fallbackUsed = true;
+          }
+          if (fallbackUsed) {
+            const cancellationTokenHash = digest(randomBytes(32).toString('base64url'));
+            await adminPool.query(
+              "UPDATE public.users SET status = 'deletion_pending', updated_at = now() WHERE id = $1 AND status IN ('pending', 'active', 'suspended')",
+              [subject],
+            );
+            await adminPool.query(
+              `INSERT INTO public.user_deletion_requests (user_id, cancellation_token_hash, requested_at, scheduled_for)
+               VALUES ($1, $2, now(), now() - interval '1 minute')
+               ON CONFLICT (user_id) DO UPDATE
+                 SET cancellation_token_hash = EXCLUDED.cancellation_token_hash,
+                     requested_at = EXCLUDED.requested_at,
+                     scheduled_for = EXCLUDED.scheduled_for,
+                     cancelled_at = NULL`,
+              [subject, cancellationTokenHash],
+            );
+            fixture.cancellationTokenHash = cancellationTokenHash;
+            fixture.status = 'suspended';
+          }
+          if (fixture.status !== 'suspended' || !(await finalizeSyntheticDeletion(subject, fixture))) return false;
+        } else {
+          const check = await adminPool.query(
+            "SELECT 1 FROM public.users WHERE id = $1 AND status = 'closed' AND email = 'deleted+' || id::text || '@deleted.invalid'",
+            [subject],
+          );
+          if (check.rowCount !== 1) return false;
+        }
         fixture.passwordHash = null;
         fixture.initialSessionToken = null;
         fixture.lastSessionToken = null;
         fixture.cancellationTokenHash = null;
         fixtures.delete(subject);
-        return true;
+        return !fallbackUsed;
       } catch {
+        fixture.passwordHash = null;
+        fixture.initialSessionToken = null;
+        fixture.lastSessionToken = null;
+        fixture.cancellationTokenHash = null;
+        fixtures.delete(subject);
         return false;
       }
     },
