@@ -1,0 +1,89 @@
+# DII zero-cost launch gate — verified position
+
+**Review date:** 2026-12-18  
+**Repository base:** `main` at `48c49dcc202fd8dd1ef1006f6181eec34bae747a`  
+**Disposition:** **NOT READY FOR PRODUCTION LAUNCH**  
+**Change type:** Read-only repository and Cloudflare inventory; this document only.  
+**Cost rule:** No new monthly paid infrastructure. Do not use paid fallbacks, paid plan upgrades, or weaken security to claim zero cost.
+
+## 1. Product and authority boundaries
+
+DII launch scope is the cross-product of three customer storage modes and two identity-authority models (six cells):
+
+- Storage: standalone/no customer database; customer-owned database; Metadusk MIS.
+- Identity authority: delegated/customer-authoritative; first-party/Metadusk-authoritative.
+
+DII Identity Core must remain database-free. It owns identity policy and lifecycle decisions, proofing/verification decisions, organization relationships and authorization policy. MAS owns password verifiers, passkeys, MFA factors, authentication challenges, sessions, refresh tokens, token issuance/signing/validation/revocation and JWKS. MIS is storage/protocol metadata only; it is not an identity or credential authority. MTS remains separate and transient.
+
+The unmerged draft DII PR #278 records an owner-approved-in-principle direction for a separately operated durable identity-state service for **standalone + first-party only**. That direction does not select a database, cloud product, API, topology or deployment. It does not authorize a DII database or make the service a fourth customer storage choice. The MIS + first-party cell remains unresolved in that draft. The draft is not merged and has no reported check runs.
+
+## 2. $0/month constraint and durable-state blocker
+
+The $0/month infrastructure requirement is binding for new work. The following must not be introduced for DII without a later explicit change to the cost policy:
+
+- Aurora/RDS PostgreSQL or other paid database capacity;
+- customer-managed KMS keys or paid signing services;
+- API Gateway, NAT gateways, VPC endpoints, paid backup/PITR, paid secrets storage or paid observability;
+- paid Cloudflare plans, Workers upgrades, paid capacity modes or automatic paid fallbacks.
+
+Free-tier claims are not sufficient. Before any candidate can be selected, verify the actual account's eligibility, remaining allowance, aggregate usage, request/capacity envelope, quotas, backup/restore, privacy deletion, tenant isolation and key recovery. If those guarantees cannot be delivered at $0, the affected profile stays blocked. Do not silently use process memory, Durable Objects, KV, object storage or another unapproved store as a substitute.
+
+**Current decision:** no production durable-state backend is selected for standalone + first-party. The Aurora implementation in DII PR #280 is not eligible for provisioning under the $0 rule. The DynamoDB candidate documents in PR #281 are qualification notes only; they do not establish free-tier eligibility, RLS-equivalent tenant isolation, audit immutability or compliant backup/restore.
+
+## 3. Repository and cross-service status
+
+| Workstream | Latest observed position | Launch meaning |
+|---|---|---|
+| DII main | `48c49dcc202fd8dd1ef1006f6181eec34bae747a` | Current base for new work. |
+| DII PR #278 | Open draft, docs-only, no check runs reported | Records standalone-first-party state-service direction and unresolved DII–MAS registration questions; not an approved implementation contract. |
+| DII PR #277 | Open, unmerged; all reported checks on head `06e878be381dcfc3363ca705b6624b93c8f5e0a3` passed; publish skipped | Isolated RFC 9421/9530 verifier prototype only. It is not imported by the Identity Core runtime, does not provide replay protection or authorization, and is not a production service channel. |
+| DII PR #280 | Open, unmerged; its reported checks passed | Aurora-backed identity-state implementation candidate; provisioning is blocked by the $0 rule. Do not merge or deploy it as a way around the cost decision. |
+| DII PR #281 | Open draft, stacked on PR #280 | DynamoDB qualification documents only; stale base and not a production backend decision. |
+| MAS PR #13 | Open draft, unmerged | Durable enrollment/credential foundation; no production infrastructure. |
+| MAS PR #14 | Open draft, stacked on PR #13; both observed unit-test check runs passed on head `f44f39e690fc3e98ee8d11e9341480f9dd795b4b` | Runtime composition only; requires an injected DII registrar and does not define a public endpoint or DII transport. |
+
+### DII–MAS protocol blockers
+
+- The pinned DII–MAS v0.1 registration message is credential-free, but the source audit found a scope mismatch: DII idempotency binds tenant + client + request reference; current MAS enrollment lookup/uniqueness omits client ID.
+- MAS currently calls DII before it durably commits the password verifier. A failure between DII success and MAS credential commit can permit a changed password on retry. PR #13's enrollment-intent design addresses this candidate failure window but is not an approved v0.2 protocol.
+- Shared canonicalization, normalization rules, MAC/key lifecycle, retry state machine, transport authentication and recovery semantics remain design questions. The v0.2 documents are proposals, not normative contracts.
+- The legacy password-bearing DII registration route must not be reused for MAS registration.
+- Do not invent an HTTP endpoint, status, service identity, mTLS trust root or signing-key custody arrangement. Approve the joint contract first, then implement both repositories against the same golden vectors.
+
+## 4. Six-cell conformance position
+
+The launch requirement is six profiles × 18 shared capability checks. The current DII runner inventory says no complete shared-matrix runner exists for standalone delegated, standalone first-party, MIS delegated or MIS first-party. Customer-owned delegated runners exist but have not been adapted to the shared contract. First-party PostgreSQL tests exist but are not a complete shared-matrix run.
+
+Known unmapped or incomplete capabilities include first-party registration/proofing/lifecycle for some cells, delegated proofing, session expiry, audit history/append-only verification, privacy export and privacy deletion. The evaluator intentionally leaves `productionQualified=false`; a passing synthetic matrix alone cannot approve production.
+
+Do not mark a cell passed from source-file presence, mocks, manually authored booleans, or a different cell's evidence. Each cell must execute its actual provider path with synthetic fixtures and retain exact run provenance.
+
+## 5. Live Cloudflare read-only observations — 2026-12-18
+
+- Account inventory returned the dedicated DII tunnel `metadusk-dii-production-vpc` as **inactive**, with zero connections.
+- The shared `metadusk-identity-vpc` tunnel was healthy with eight connections. That does not prove the dedicated DII origin is serving requests.
+- The dedicated tunnel's configured ingress includes `dii-aws-oidc-prod.trademate.cfd` and `dii-aws-oidc-token.trademate.cfd` to `http://10.82.7.98:8788`, followed by a 404 catch-all. The tunnel is inactive, so this is configuration evidence only.
+- The deployed `metadusk-dii-state-authority` Worker has a Durable Object namespace binding named `TENANT_STATE` (class `DiiTenantState`). Its workers.dev subdomain is disabled, and no DII Worker route or Worker custom domain was returned by the read-only inventory. This is the old Durable Object/SQLite path previously marked superseded and disallowed. **Do not route identity traffic to it, expand it, or treat its deployment as a qualified state authority.** Do not delete it as part of this work.
+- The `metadusk-identity` gateway Worker has DII and MTS VPC service bindings. Do not alter its MTS binding, MTS routes or MTS infrastructure while working on DII.
+
+No Cloudflare configuration, route, tunnel, Worker, secret or deployment was changed.
+
+## 6. AWS visibility limitation
+
+Read-only inventory calls for EC2, RDS, Lambda, DynamoDB, ECR, SSM, ECS, CloudFormation and Secrets Manager were denied by an AWS Organizations service-control-policy explicit deny across the regions queried. This means the current AWS DII resource inventory, free-tier eligibility, service usage and billing position could not be verified in this session.
+
+Do not infer that resources are absent, and do not attempt to bypass the service-control policy. A properly authorized read-only inventory role or owner-provided exported inventory is required before any AWS launch decision.
+
+## 7. Release blockers and safe work order
+
+1. **Cost and authority decision:** complete a candidate comparison for standalone + first-party that proves tenant isolation, atomic registration, audit integrity, privacy deletion, backup/restore, key recovery and free-tier eligibility at $0. If no secure zero-cost candidate passes, keep this cell blocked.
+2. **Joint DII–MAS contract:** approve v0.2 applicability, tenant/client/reference scope, canonicalization, shared golden vectors, request/response authentication, replay/idempotency and crash recovery. Only then implement the same contract in DII and MAS.
+3. **MAS durability:** finish the enrollment-intent and credential repository contract, atomic completion/outbox, concurrent uniqueness and restart recovery. Benchmark Argon2id and ensure quota exhaustion fails closed.
+4. **Six-cell qualification:** close each missing runner mapping and execute all six actual provider combinations. MIS cells remain blocked until MIS itself has a real production-qualified API/SDK, secret separation and conformance environment.
+5. **Operational evidence:** obtain authorized AWS inventory and cost/free-tier evidence; verify the actual DII origin, dedicated tunnel, image provenance, health/readiness, backup/restore, incident response and rollback.
+6. **Independent acceptance:** complete independent security/privacy review, legal/data-flow acceptance and operational ownership. Critical/high findings block release.
+7. **Controlled release:** only after exact-head CI, review, artifact provenance and every selected launch cell passes, request explicit approval for production deployment and separate route/customer activation.
+
+## 8. Actions not performed
+
+No merge, deployment, production cutover, AWS provisioning, IAM change, Cloudflare route/tunnel/Worker change, key/secret creation, customer database connection, data migration, live identity processing, or MTS/TradeMate change was performed. This document does not authorize any of those actions.
