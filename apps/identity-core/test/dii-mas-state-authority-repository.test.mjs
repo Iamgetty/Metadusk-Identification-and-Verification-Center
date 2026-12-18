@@ -25,7 +25,7 @@ test('registration adapter uses the fixed HTTPS operation path and strips intern
     },
   });
   const result = await repository.registerOrRecover(registration);
-  assert.equal(seen.url, 'https://authority.example/v1/dii/portable-identity/registerMasIdentity');
+  assert.equal(seen.url, 'https://authority.example/internal/dii-state-authority/v1/dii/portable-identity/registerMasIdentity');
   assert.equal(seen.options.headers.authorization, 'Bearer ' + token);
   assert.equal(result.status, 'created');
   assert.equal(result.principalRef, 'dii_prn_reference');
