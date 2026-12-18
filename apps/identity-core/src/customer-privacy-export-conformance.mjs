@@ -20,7 +20,8 @@ function inspectExport(value, depth = 0) {
 
 function validExport(value, subject) {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
-      value.subject !== subject || value.schemaVersion !== '1.0' ||
+      Object.keys(value).some(key => !['schemaVersion','subject','sections'].includes(key)) ||
+      Object.keys(value).length !== 3 || value.subject !== subject || value.schemaVersion !== '1.0' ||
       !value.sections || typeof value.sections !== 'object' || Array.isArray(value.sections)) return false;
   const keys = Object.keys(value.sections);
   return keys.length > 0 && keys.every(key => ALLOWED_SECTIONS.has(key)) && inspectExport(value.sections);
