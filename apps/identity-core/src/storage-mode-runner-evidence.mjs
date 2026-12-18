@@ -9,6 +9,13 @@ import { DII_REQUIRED_CONFORMANCE_CHECKS } from './storage-mode-conformance.mjs'
 export const DII_RUNNER_EVIDENCE_VERSION = '1.0.0';
 
 const RUNNER_CHECKS = Object.freeze({
+  'privacy-deletion': Object.freeze([
+    'isolated-test-write-authorization', 'privacy-deletion-fixture-created',
+    'privacy-deletion-request-scheduled', 'privacy-deletion-finalized',
+    'privacy-deletion-dependent-records-removed', 'privacy-deletion-legal-hold-enforced',
+    'privacy-deletion-backup-propagated', 'privacy-deletion-restore-replay',
+    'privacy-deletion-restore-fail-closed', 'privacy-deletion-cleanup',
+  ]),
   'privacy-export': Object.freeze([
     'isolated-test-write-authorization', 'privacy-export-fixture-created', 'privacy-export-subject-binding',
     'privacy-export-completeness', 'privacy-export-tenant-isolation', 'privacy-export-data-minimization',
@@ -135,7 +142,7 @@ const SHARED_CHECK_SOURCES = Object.freeze({
       'privacy-export-completeness', 'privacy-export-tenant-isolation', 'privacy-export-data-minimization',
       'privacy-export-no-credential-material', 'privacy-export-cleanup']],
   ],
-  'privacy.deletion': [],
+  'privacy.deletion': [\n    ['privacy-deletion', ['privacy-deletion-fixture-created', 'privacy-deletion-request-scheduled',\n      'privacy-deletion-finalized', 'privacy-deletion-dependent-records-removed',\n      'privacy-deletion-legal-hold-enforced', 'privacy-deletion-backup-propagated',\n      'privacy-deletion-restore-replay', 'privacy-deletion-restore-fail-closed',\n      'privacy-deletion-cleanup']],\n  ],
   'tenant.isolation': [
     ['identity-provider', ['session-tenant-isolation', 'tenant-isolation']],
     ['metadata', ['metadata-tenant-isolation', 'tenant-isolation']],
