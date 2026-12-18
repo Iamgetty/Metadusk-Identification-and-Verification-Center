@@ -142,6 +142,7 @@ test('positive delegated registration and lifecycle map only for customer-owned 
   const ids = [
     'positive-registration-create-readback',
     'registration-authentication',
+    'registration-cross-tenant-denial',
     'lifecycle-suspend-authoritative-readback',
     'lifecycle-suspend-session-rejection',
     'lifecycle-restore-authoritative-readback',
