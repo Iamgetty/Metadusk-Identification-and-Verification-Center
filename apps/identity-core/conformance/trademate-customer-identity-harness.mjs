@@ -113,9 +113,14 @@ export async function createDiiDelegatedAuthorityConformanceHarness({ tenantId, 
         identityCheck.rows[0]?.current_database !== DB_NAME) {
       throw new Error('TradeMate test connections did not resolve to the required database roles.');
     }
-  } catch {
+  } catch (error) {
     await Promise.allSettled([adminPool.end(), appPool.end(), identityPool.end()]);
-    throw new Error('TradeMate local test database role preflight failed.');
+    const sqlState = typeof error?.code === 'string' && /^[A-Z0-9]+$/.test(error.code)
+      ? error.code
+      : 'UNKNOWN';
+    throw Object.assign(new Error('TradeMate local test database role preflight failed.'), {
+      code: 'TRADEMATE_ROLE_PREFLIGHT_' + sqlState,
+    });
   }
 
   async function withIdentity(operation) {
