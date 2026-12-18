@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { runDelegatedRegistrationLifecycleConformance } from '../src/delegated-registration-lifecycle-conformance.mjs';
 
-function fixture({ cleanup = true, allowClosedReactivation = false, subjectOverride } = {}) {
+function fixture({ cleanup = true, subjectOverride } = {}) {
   const identities = new Map();
   const sessions = new Map();
   let credentialAuthenticationCalls = 0;
@@ -52,7 +52,6 @@ function fixture({ cleanup = true, allowClosedReactivation = false, subjectOverr
       assert.equal(context.tenantId, 'mdi-conformance-customer');
       const identity = identities.get(subject);
       if (!identity) throw new Error('Missing synthetic identity');
-      if (identity.status === 'closed' && status === 'active' && !allowClosedReactivation) return false;
       identities.set(subject, { ...identity, status });
       return true;
     },
