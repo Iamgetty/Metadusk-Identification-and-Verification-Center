@@ -115,3 +115,19 @@ The runner exercises real external authority calls for portable credential issua
 The normalizer now receives the cell's storage mode and authority profile. It maps the portable runner's observations only to standalone/first-party capabilities. Delegated registration maps only to the delegated identity-provider runner. Portable evidence is not reused to make customer-owned or MIS cells pass.
 
 Still unmapped and therefore always incomplete: audit history/append-only verification, delegated proofing, sessions expiry outside standalone first-party, and first-party registration/proofing/lifecycle for customer-owned and MIS cells. The runner does not claim independent evidence authentication or production qualification.
+
+
+## Phased qualification execution entry point (2026-12-18)
+
+The project owner has approved phased release sequencing, subject to governance amendment review. The full six-profile launch and parity requirements remain unchanged.
+
+A single-profile execution command is now available:
+
+- From apps/identity-core: `npm run conformance:storage-mode-profile`
+- Required selectors: `DII_CONFORMANCE_STORAGE_MODE` and `DII_CONFORMANCE_IDENTITY_AUTHORITY`.
+- Required guard: `NODE_ENV=staging` or `test`, plus `DII_CONFORMANCE_EXECUTION_APPROVED=true`.
+- Required protected configuration: `DII_CONFORMANCE_CELL_ENV_FILE`, an absolute file containing the per-cell synthetic provider environment, owned by the executing user and mode 0400 or 0600.
+- Each cell still invokes the real seven configured runner processes. Each runner requires its own reserved synthetic tenant and any operation-specific write/signing/rotation authorization.
+- The command reports exactly one selected profile and all 18 shared checks. Missing runner mappings remain incomplete. It does not borrow evidence from another profile, evaluate six-profile parity, authenticate evidence provenance, or set productionQualified true.
+
+The command is an execution aid, not a qualification result. Do not run it against production, real customer identities, production signing keys, or production provider endpoints. No production profile is declared ready by adding this command.
