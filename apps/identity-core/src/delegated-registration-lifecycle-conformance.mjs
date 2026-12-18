@@ -124,9 +124,6 @@ export async function runDelegatedRegistrationLifecycleConformance({
       }
     }
     record('synthetic-identity-cleanup', cleanupPassed);
-    if (typeof harness.close === 'function') {
-      try { await harness.close(); } catch { cleanupPassed = false; }
-    }
   }
   return report();
 }
