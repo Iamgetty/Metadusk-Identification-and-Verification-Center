@@ -30,7 +30,7 @@ export async function runDelegatedRegistrationLifecycleConformance({
   const record = (id, passed) => checks.push(Object.freeze({ id, passed: passed === true }));
   const report = () => Object.freeze({
     runId,
-    passed: cleanupPassed && checks.length === 9 && checks.every(check => check.passed),
+    passed: cleanupPassed && checks.length === 10 && checks.every(check => check.passed),
     checks: Object.freeze([...checks]),
   });
 
@@ -48,6 +48,7 @@ export async function runDelegatedRegistrationLifecycleConformance({
       'lifecycle-restore-fresh-session',
       'lifecycle-close-authoritative-readback',
       'lifecycle-close-auth-rejection',
+      'dii-lifecycle-mutation-rejected',
       'synthetic-identity-cleanup',
     ]) record(id, false);
     return report();
@@ -119,6 +120,14 @@ export async function runDelegatedRegistrationLifecycleConformance({
     });
     const closedOk = closed === null;
     record('lifecycle-close-auth-rejection', closedOk);
+
+    let localMutationRejected = false;
+    try {
+      await services.identityService.setStatus(identityId, 'active');
+    } catch (error) {
+      localMutationRejected = error?.code === 'IDENTITY_LIFECYCLE_DELEGATED' && error?.status === 409;
+    }
+    record('dii-lifecycle-mutation-rejected', localMutationRejected);
   } catch {
     for (const id of [
       'positive-registration-create-readback',
@@ -129,6 +138,7 @@ export async function runDelegatedRegistrationLifecycleConformance({
       'lifecycle-restore-fresh-session',
       'lifecycle-close-authoritative-readback',
       'lifecycle-close-auth-rejection',
+      'dii-lifecycle-mutation-rejected',
     ]) {
       if (!checks.some(check => check.id === id)) record(id, false);
     }
