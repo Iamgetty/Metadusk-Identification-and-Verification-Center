@@ -128,9 +128,66 @@ test('delegated registration rejection is not evidence of successful customer-si
     report(['identity-registration-delegation']),
   ], { storageMode: 'customer-owned', identityAuthority: 'delegated' });
   const registration = result.checks.find(check => check.id === 'identity.registration');
-  assert.equal(registration.status, 'no-runner-mapping');
+  assert.equal(registration.status, 'incomplete');
   assert.equal(registration.passed, false);
   for (const id of ['identity.proofing', 'identity.lifecycle']) {
+    const check = result.checks.find(item => item.id === id);
+    assert.equal(check.status, id === 'identity.proofing' ? 'no-runner-mapping' : 'incomplete');
+    assert.equal(check.passed, false);
+  }
+});
+
+
+test('positive delegated registration and lifecycle map only for customer-owned delegated profile', () => {
+  const ids = [
+    'positive-registration-create-readback',
+    'registration-authentication',
+    'registration-cross-tenant-denial',
+    'lifecycle-suspend-authoritative-readback',
+    'lifecycle-suspend-session-rejection',
+    'lifecycle-restore-authoritative-readback',
+    'lifecycle-restore-fresh-session',
+    'lifecycle-close-authoritative-readback',
+    'lifecycle-close-auth-rejection',
+    'dii-lifecycle-mutation-rejected',
+    'synthetic-identity-cleanup',
+  ];
+  const result = normalizeDiiRunnerEvidence([
+    report(['identity-registration-delegation']),
+    {
+    runnerId: 'delegated-registration-lifecycle',
+    report: {
+      runId: randomUUID(),
+      passed: true,
+      checks: ids.map(id => ({ id, passed: true })),
+    },
+  }], { storageMode: 'customer-owned', identityAuthority: 'delegated' });
+  assert.equal(result.checks.find(check => check.id === 'identity.registration').passed, true);
+  assert.equal(result.checks.find(check => check.id === 'identity.lifecycle').passed, true);
+  assert.equal(result.evidenceAuthenticated, false);
+  assert.equal(result.productionQualified, false);
+});
+
+test('positive delegated registration and lifecycle do not qualify other profiles', () => {
+  const ids = [
+    'positive-registration-create-readback',
+    'registration-authentication',
+    'lifecycle-suspend-session-rejection',
+    'lifecycle-restore-fresh-session',
+    'lifecycle-close-auth-rejection',
+    'synthetic-identity-cleanup',
+  ];
+  const result = normalizeDiiRunnerEvidence([
+    report(['identity-registration-delegation']),
+    {
+    runnerId: 'delegated-registration-lifecycle',
+    report: {
+      runId: randomUUID(),
+      passed: true,
+      checks: ids.map(id => ({ id, passed: true })),
+    },
+  }], { storageMode: 'metadusk-mis', identityAuthority: 'delegated' });
+  for (const id of ['identity.registration', 'identity.lifecycle']) {
     const check = result.checks.find(item => item.id === id);
     assert.equal(check.status, 'no-runner-mapping');
     assert.equal(check.passed, false);
