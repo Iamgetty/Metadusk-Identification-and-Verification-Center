@@ -4,6 +4,8 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), {
 const DII_ORIGIN = "http://metadusk-dii-backend.internal";
 const MTS_ORIGIN = "http://metadusk-mts-backend.internal";
 const MTS_PREFIX = "/mts";
+const DII_STATE_AUTHORITY_PREFIX = "/internal/dii-state-authority";
+const DII_STATE_AUTHORITY_ORIGIN = "http://metadusk-dii-state-authority.internal";
 const HOP = Object.freeze(["connection","keep-alive","proxy-authenticate","proxy-authorization","proxy-connection","te","trailer","transfer-encoding","upgrade"]);
 function stripHop(headers) {
   const nominated=(headers.get("connection")??"").split(",").map(v=>v.trim().toLowerCase()).filter(Boolean);
@@ -17,7 +19,7 @@ function backendRequest(request, origin, prefix="") {
   const headers=new Headers(request.headers);stripHop(headers);headers.delete("host");headers.delete("forwarded");
   // The shared hostname can carry DII browser cookies. MTS is bearer/API-only;
   // never forward DII session cookies across the service boundary.
-  if(prefix === MTS_PREFIX) headers.delete("cookie");
+  if(prefix === MTS_PREFIX || prefix === DII_STATE_AUTHORITY_PREFIX) headers.delete("cookie");
   for(const n of [...headers.keys()])if(n.startsWith("x-forwarded-")||n==="x-real-ip")headers.delete(n);
   headers.set("x-forwarded-host",incoming.host);headers.set("x-forwarded-proto",incoming.protocol.slice(0,-1));headers.set("cache-control","no-store");
   return new Request(target,{method:request.method,headers,body:["GET","HEAD"].includes(request.method)?undefined:request.body,redirect:"manual",duplex:"half"});
@@ -25,7 +27,7 @@ function backendRequest(request, origin, prefix="") {
 function backendResponse(response,publicOrigin,prefix="",privateOrigin=DII_ORIGIN) {
   const headers=new Headers(response.headers);stripHop(headers);headers.set("cache-control","no-store");headers.set("x-content-type-options","nosniff");
   // MTS is stateless and bearer-only; do not let it set host-scoped browser cookies.
-  if(prefix === MTS_PREFIX) headers.delete("set-cookie");
+  if(prefix === MTS_PREFIX || prefix === DII_STATE_AUTHORITY_PREFIX) headers.delete("set-cookie");
   const location=headers.get("location");
   if(location){try{const redirect=new URL(location,privateOrigin);if(redirect.origin===privateOrigin){const publicUrl=new URL(publicOrigin);publicUrl.pathname=prefix+redirect.pathname;publicUrl.search=redirect.search;publicUrl.hash=redirect.hash;headers.set("location",publicUrl.toString());}}catch{headers.delete("location");}}
   return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
@@ -42,6 +44,20 @@ export default {
   // Reject encoded path separators and NUL before routing so intermediaries and
   // backend frameworks cannot disagree about the DII/MTS route boundary.
   if (/%(?:2f|5c|00)/i.test(url.pathname)) return json({ error: "invalid_path" }, 400);
+  // Internal DII service calls use the same shared hostname but a dedicated
+  // Worker service binding. The authority enforces its own bearer-token check;
+  // browser cookies are never forwarded to this boundary.
+  if(url.pathname===DII_STATE_AUTHORITY_PREFIX||url.pathname.startsWith(DII_STATE_AUTHORITY_PREFIX+"/")){
+    if(request.method!=="POST"||url.search)return json({error:"not_found"},404);
+    const authority=binding(env,"DII_STATE_AUTHORITY");
+    if(!authority)return json({service:"metadusk-identity-edge",status:"not_ready",reason:"dii_state_authority_binding_missing"},503);
+    try{
+      const response=await authority.fetch(backendRequest(request,DII_STATE_AUTHORITY_ORIGIN,DII_STATE_AUTHORITY_PREFIX));
+      return backendResponse(response,url.origin,DII_STATE_AUTHORITY_PREFIX,DII_STATE_AUTHORITY_ORIGIN);
+    }catch{
+      return json({error:"dii_state_authority_unavailable",message:"Metadusk Identity is temporarily unavailable."},503);
+    }
+  }
   if(request.method==="GET"&&url.pathname==="/health/live")return json({service:"metadusk-identity-edge",status:"alive"});
   if(request.method==="GET"&&url.pathname==="/health/edge")return json({service:"metadusk-identity-edge",status:"alive",backends:["dii","mts"]});
   if(request.method==="GET"&&url.pathname==="/health/ready"){

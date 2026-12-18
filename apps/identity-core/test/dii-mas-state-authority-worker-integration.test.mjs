@@ -154,7 +154,19 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     const repository = createDiiMasStateAuthorityRepository({
       endpoint: 'https://state-authority.test',
       serviceToken: testOnlyServiceToken,
-      fetchImpl: (url, options) => stateAuthorityWorker.fetch(new Request(url, options), env),
+      fetchImpl: (url, options) => {
+        const incoming = new Request(url, options);
+        const incomingUrl = new URL(incoming.url);
+        const prefix = '/internal/dii-state-authority';
+        if (!incomingUrl.pathname.startsWith(prefix + '/')) {
+          return new Response(null, { status: 404 });
+        }
+        const authorityUrl = new URL(
+          incomingUrl.pathname.slice(prefix.length) + incomingUrl.search,
+          'https://state-authority.test',
+        );
+        return stateAuthorityWorker.fetch(new Request(authorityUrl, incoming), env);
+      },
     });
 
     const unauthorized = await stateAuthorityWorker.fetch(new Request(

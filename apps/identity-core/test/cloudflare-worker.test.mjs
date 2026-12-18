@@ -239,3 +239,66 @@ test("shared-host AWS workload token requests preserve the Cloudflare Access ass
   assert.equal(observed.headers.get("cf-access-jwt-assertion"), assertion);
   assert.equal(observed.headers.get("cache-control"), "no-store");
 });
+
+
+test("DII MAS state-authority requests use only the dedicated shared-worker service binding", async () => {
+  let observed;
+  let diiCalled = false;
+  let mtsCalled = false;
+  const token = "synthetic-state-authority-service-token";
+  const env = {
+    DII_BACKEND: { fetch: async () => { diiCalled = true; return new Response("wrong DII backend"); } },
+    MTS_BACKEND: { fetch: async () => { mtsCalled = true; return new Response("wrong MTS backend"); } },
+    DII_STATE_AUTHORITY: { fetch: async request => {
+      observed = request;
+      return Response.json({ ok: true, result: { consumed: true } }, { status: 200 });
+    } },
+  };
+  const response = await worker.fetch(new Request("https://identity.example/internal/dii-state-authority/v1/dii/portable-identity/consumeMasServiceNonce", {
+    method: "POST",
+    headers: {
+      authorization: "Bearer " + token,
+      cookie: "__Host-mdi_session=must-not-cross",
+      "content-type": "application/json",
+    },
+    body: JSON.stringify({ tenantId: "dii.mas.service", nonce: "synthetic-nonce" }),
+  }), env);
+  assert.equal(response.status, 200);
+  assert.equal(new URL(observed.url).origin, "http://metadusk-dii-state-authority.internal");
+  assert.equal(new URL(observed.url).pathname, "/v1/dii/portable-identity/consumeMasServiceNonce");
+  assert.equal(observed.headers.get("authorization"), "Bearer " + token);
+  assert.equal(observed.headers.has("cookie"), false);
+  assert.equal(diiCalled, false);
+  assert.equal(mtsCalled, false);
+  assert.deepEqual(await response.json(), { ok: true, result: { consumed: true } });
+});
+
+test("DII state-authority path fails closed when its dedicated binding is absent", async () => {
+  let diiCalled = false;
+  const env = { DII_BACKEND: { fetch: async () => { diiCalled = true; return new Response("wrong fallback"); } } };
+  const response = await worker.fetch(new Request("https://identity.example/internal/dii-state-authority/v1/dii/portable-identity/healthCheck", {
+    method: "POST",
+    headers: { authorization: "Bearer synthetic-token", "content-type": "application/json" },
+    body: JSON.stringify({ tenantId: "dii.mas.service" }),
+  }), env);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), {
+    service: "metadusk-identity-edge", status: "not_ready", reason: "dii_state_authority_binding_missing",
+  });
+  assert.equal(diiCalled, false);
+});
+
+test("DII state-authority route rejects non-POST and query-string requests", async () => {
+  let called = false;
+  const env = { DII_STATE_AUTHORITY: { fetch: async () => { called = true; return new Response("unexpected"); } } };
+  for (const request of [
+    new Request("https://identity.example/internal/dii-state-authority/v1/dii/portable-identity/healthCheck"),
+    new Request("https://identity.example/internal/dii-state-authority/v1/dii/portable-identity/healthCheck?tenant=other", {
+      method: "POST", headers: { "content-type": "application/json" }, body: "{}",
+    }),
+  ]) {
+    const response = await worker.fetch(request, env);
+    assert.equal(response.status, 404);
+  }
+  assert.equal(called, false);
+});

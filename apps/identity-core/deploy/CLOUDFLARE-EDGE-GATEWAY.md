@@ -10,10 +10,11 @@ The public entry point remains the account-managed Workers subdomain:
 
 - `https://metadusk-identity.metadusk.workers.dev`
 
-One hostname serves both independently deployed services:
+One hostname serves the independently deployed DII and MTS services, plus a reserved internal DII state-authority path:
 
-- DII: all paths outside `/mts/`.
+- DII: all ordinary paths outside `/mts/` and `/internal/dii-state-authority/`.
 - MTS: paths below `/mts/`; the Worker strips this prefix before forwarding.
+- DII state authority: `POST /internal/dii-state-authority/v1/dii/portable-identity/{operation}`; the Worker strips the reserved prefix and forwards only through the dedicated `DII_STATE_AUTHORITY` Worker service binding to `metadusk-dii-state-authority`.
 
 The Worker and its hostname are shared infrastructure. DII and MTS backends
 must remain isolated and use their own VPC Service and tunnel.
@@ -61,8 +62,7 @@ tunnel hostname.
 
 ## Private backend connectivity
 
-The Worker uses Cloudflare Workers VPC Service bindings, not public backend
-URLs and not Worker-to-Worker service bindings. Cloudflare Tunnel carries
+The public DII/MTS backends use Cloudflare Workers VPC Service bindings, not public backend URLs. The internal DII state-authority path uses a separate Worker-to-Worker service binding; it must never fall through to either VPC service. Cloudflare Tunnel carries
 traffic from Cloudflare to the connector over its outbound encrypted
 connection. No service port is published publicly on the EC2 host and no
 backend public DNS name is required.
@@ -90,7 +90,9 @@ qualification.
 
 ## Security behavior
 
-- DII and MTS requests use only their matching VPC Service binding.
+- Ordinary DII and MTS requests use only their matching VPC Service binding.
+- The reserved DII state-authority path uses only `DII_STATE_AUTHORITY`; if that binding is absent, the gateway returns 503 and never falls back to DII or MTS.
+- The state-authority request must be POST-only, carry the DII service bearer token, and never forward browser cookies. The state-authority Worker independently validates the bearer token and operation allowlist.
 - Client-supplied `Forwarded`, `X-Forwarded-*`, and `X-Real-IP` values are
   removed; the gateway sets trusted host/protocol metadata.
 - Hop-by-hop headers, including headers nominated by `Connection`, are removed.
@@ -131,6 +133,18 @@ The SSM parameter
 `/metadusk/nonprod/cloudflare/metadusk-identity-vpc-token` belongs to the
 existing non-production/shared `metadusk-identity-vpc` connector. It is not
 the credential source for the dedicated DII production tunnel.
+
+## Required shared Worker binding update
+
+Add one service binding to the existing `metadusk-identity` Worker without changing either VPC Service binding:
+
+- Binding name: `DII_STATE_AUTHORITY`
+- Service: `metadusk-dii-state-authority`
+- Environment: `production`
+
+The DII backend's `IDENTITY_MAS_STATE_AUTHORITY_URL` must use the existing shared origin `https://metadusk-identity.metadusk.workers.dev`. The Node adapter adds the reserved `/internal/dii-state-authority/` path automatically. `IDENTITY_MAS_STATE_AUTHORITY_TOKEN` must match the `DII_STATE_AUTHORITY_TOKEN` secret installed on the dedicated state-authority Worker. Provision the same fresh value through the approved secret-management path; never place it in this document, Git, logs or ordinary variables.
+
+This binding is isolated from `DII_BACKEND` and `MTS_BACKEND`; do not change either existing binding or the MTS route. The live binding and secrets are not changed by this source PR.
 
 ## Tests
 

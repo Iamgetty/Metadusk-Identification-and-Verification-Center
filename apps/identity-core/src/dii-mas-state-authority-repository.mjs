@@ -1,4 +1,4 @@
-const AUTHORITY_PATH = '/v1/dii/portable-identity/';
+const AUTHORITY_PATH = '/internal/dii-state-authority/v1/dii/portable-identity/';
 const SYSTEM_NONCE_TENANT = 'dii.mas.service';
 
 function assertEndpoint(value) {
