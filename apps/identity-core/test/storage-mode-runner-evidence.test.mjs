@@ -136,3 +136,51 @@ test('delegated registration rejection is not evidence of successful customer-si
     assert.equal(check.passed, false);
   }
 });
+
+
+test('positive delegated registration and lifecycle map only for customer-owned delegated profile', () => {
+  const ids = [
+    'positive-registration-create-readback',
+    'registration-authentication',
+    'lifecycle-suspend-session-rejection',
+    'lifecycle-restore-fresh-session',
+    'lifecycle-close-auth-rejection',
+    'synthetic-identity-cleanup',
+  ];
+  const result = normalizeDiiRunnerEvidence([{
+    runnerId: 'delegated-registration-lifecycle',
+    report: {
+      runId: randomUUID(),
+      passed: true,
+      checks: ids.map(id => ({ id, passed: true })),
+    },
+  }], { storageMode: 'customer-owned', identityAuthority: 'delegated' });
+  assert.equal(result.checks.find(check => check.id === 'identity.registration').passed, true);
+  assert.equal(result.checks.find(check => check.id === 'identity.lifecycle').passed, true);
+  assert.equal(result.evidenceAuthenticated, false);
+  assert.equal(result.productionQualified, false);
+});
+
+test('positive delegated registration and lifecycle do not qualify other profiles', () => {
+  const ids = [
+    'positive-registration-create-readback',
+    'registration-authentication',
+    'lifecycle-suspend-session-rejection',
+    'lifecycle-restore-fresh-session',
+    'lifecycle-close-auth-rejection',
+    'synthetic-identity-cleanup',
+  ];
+  const result = normalizeDiiRunnerEvidence([{
+    runnerId: 'delegated-registration-lifecycle',
+    report: {
+      runId: randomUUID(),
+      passed: true,
+      checks: ids.map(id => ({ id, passed: true })),
+    },
+  }], { storageMode: 'metadusk-mis', identityAuthority: 'delegated' });
+  for (const id of ['identity.registration', 'identity.lifecycle']) {
+    const check = result.checks.find(item => item.id === id);
+    assert.equal(check.status, 'no-runner-mapping');
+    assert.equal(check.passed, false);
+  }
+});
