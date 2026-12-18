@@ -19,7 +19,6 @@ function rows(database, sql, ...args) {
  */
 export function qualifyDiiRecoveryDatabase(database, {
   expectedTenantId,
-  expectedSchemaVersion = 1,
 } = {}) {
   if (!database || typeof database.prepare !== 'function') {
     throw new TypeError('RECOVERY_DATABASE_ADAPTER_INVALID');
@@ -108,7 +107,6 @@ export function qualifyDiiRecoveryDatabase(database, {
 
   return Object.freeze({
     ok: true,
-    expectedSchemaVersion,
     tenantId: expectedTenantId,
     auditEventCount: audit.length,
     merkleTreeSize: merkle[0].tree_size,
