@@ -43,7 +43,7 @@ async function main() {
       fail('BACKUP_MANIFEST_ENTRY_INVALID');
     }
     seen.add(entry.objectId);
-    const encoding = entry.encoding ?? 'zip';
+    const encoding = entry.encoding ?? (manifest.encoding === 'base64' && manifest.compression === 'gzip' ? 'base64-gzip' : 'zip');
     if (!['zip', 'base64-gzip'].includes(encoding)) fail('BACKUP_ENCODING_UNSUPPORTED');
     const extension = encoding === 'base64-gzip' ? '.zip.gz.b64' : '.zip';
     const file = resolve(root, entry.objectId + extension);
