@@ -1,4 +1,18 @@
-# Current authoritative status — 2026-12-12
+# Current authoritative status — 2026-12-18
+
+This section supersedes the 2026-12-12 status checkpoint below wherever it conflicts.
+
+- MTS production EC2 host `i-04fdfcc376e4303a6` is running in its dedicated VPC `vpc-001e54d388e980760` (`10.81.0.0/16`), private address `10.81.14.71`, with no public IPv4. EC2 instance and system status checks are `ok`.
+- The production API container `mts-production-api` is healthy; `mts-production-parser` is running. The host's `cloudflared-mts` systemd service is active. MTS verification execution remains disabled; readiness is not approval to enable live verification.
+- The existing private S3 artifact bucket `metadusk-mts-prod-artifacts-661406600284-eu-north-1` is present. The production artifact publisher role exists; its last successful use was 2026-12-12T21:55:51Z, corresponding to successful workflow run `49030956987`.
+- The MTS VPC retains its S3 gateway endpoint and its two SSM interface endpoints in one Availability Zone. These are existing resources; this update does not add, remove or resize them.
+- The shared `metadusk-identity` Worker retains the `MTS_BACKEND` binding. MTS VPC Service `01a24093-3b3f-7492-8339-6ad95914c235` targets `172.21.0.5:8080` over the approved shared `metadusk-identity-vpc` tunnel. Cloudflare reports that tunnel healthy with active connectors. The MTS route readiness probe previously returned HTTP 200; the shared Worker and tunnel were not changed in this audit.
+- **Repository rename correction:** read-only AWS IAM inspection on 2026-12-18 confirms the live `MetaduskMTSProductionArtifactPublisher` trust policy already names the canonical repository identity `Iamgetty@157662827/Metadusk-Identification-and-Verification-Center@1478458729` and remains restricted to the `mts-production-release` GitHub environment. The CloudFormation template default and allowed value are aligned to that same identity. The separate `MetaduskMTSGitHubPersonaSandboxSyncRole` is also scoped to the canonical repository but remains restricted to its existing `feat/mts-persona-multiframe-evidence-docs` branch subject; its workflow use was observed on 2026-12-18. No live IAM policy was changed.
+- No MTS EC2, VPC, security group, route, endpoint, S3 object, SSM parameter, secret, Cloudflare binding, tunnel, DNS route, provider or verification state was changed.
+
+---
+
+# Historical status — 2026-12-12 (superseded by the 2026-12-18 update above)
 
 This section supersedes older progress checkpoints below wherever they conflict. Older entries are retained as historical implementation notes, not current status.
 
