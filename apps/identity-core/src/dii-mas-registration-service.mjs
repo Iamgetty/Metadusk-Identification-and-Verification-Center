@@ -80,13 +80,19 @@ export class DiiMasRegistrationService {
     }
     await trustedCaller.assertOperationAllowed('dii.identity.register');
 
-    assertValidIdentityRegistrationRequest(request);
+    if (!request || typeof request !== 'object' || Array.isArray(request)) {
+      throw new TypeError('DII registration request is invalid.');
+    }
     const identity = normalizeDiiMasRegistrationIdentity(request.identity);
+    // v0.1's wire schema validates normalized email. Apply the approved v0.2
+    // compatibility normalization first, then validate the normalized message.
+    const normalizedRequest = { ...request, identity };
+    assertValidIdentityRegistrationRequest(normalizedRequest);
     const repositoryInput = Object.freeze({
-      tenantId: request.tenantId,
-      clientId: request.clientId,
-      registrationRequestRef: request.registrationRequestRef,
-      principalType: request.principalType,
+      tenantId: normalizedRequest.tenantId,
+      clientId: normalizedRequest.clientId,
+      registrationRequestRef: normalizedRequest.registrationRequestRef,
+      principalType: normalizedRequest.principalType,
       identity,
     });
 
