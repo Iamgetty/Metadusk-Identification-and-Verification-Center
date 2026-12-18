@@ -731,3 +731,51 @@ The production signing keys, first-party KMS role, AWS OIDC registration, tunnel
 The latest Verification Platform CI run on roadmap correction commit `dec84a773966d3fa15b4e6707184e55cb7130437` passed the DII Identity Core tests and DII self-hosted container build/Compose validation. The overall repository workflow was not green because a non-DII job failed; no work on that job is included in this DII-only scope.
 
 No production runtime, secret value, KMS key, IAM policy, Worker, tunnel, VPC service, customer database or live identity was changed during this recheck.
+
+
+## 2026-12-18 — approved phased-release sequencing amendment (pending merge)
+
+**Decision status:** Project owner approved Option B on 2026-12-18. This section records the approved release-sequencing change for governance review. It does not authorize production deployment or infrastructure changes.
+
+### Superseding release-sequencing decision
+
+The prior owner-approved requirement that all six DII storage/identity-authority profiles be selectable and qualified before any release is superseded **only as to release sequencing**, subject to this amendment being reviewed and merged:
+
+- DII may release an individual profile before the other five profiles, but only after that exact profile independently passes all 18 required conformance checks with real, profile-specific execution evidence and independently verified evidence provenance.
+- All applicable security, privacy, abuse-control, tenant-isolation, signing/key-rotation, operational readiness, dedicated DII origin/tunnel health, and end-to-end synthetic gates remain mandatory.
+- Unqualified profiles remain unavailable. Evidence may not be borrowed across storage modes or authority profiles. Unit tests, CI success, configuration flags, hand-authored evidence, or synthetic fixtures do not by themselves qualify a profile.
+- The requirement for all six profiles remains in force before claiming full DII launch, full six-profile availability, or parity across all storage modes.
+- This sequencing change introduces no new paid infrastructure and does not relax the $0/month incremental-cost objective.
+
+### Release order
+
+The initial qualification order is:
+
+1. **Customer-owned database × delegated authority** — first qualification candidate. This is a candidate for implementation and evidence collection, not a declaration of readiness.
+2. Customer-owned database × first-party authority — after credential-free MAS registration and concrete trusted transport/runtime integration are complete.
+3. Metadusk MIS × delegated authority — after the real MIS adapter and profile-specific runner pass.
+4. Metadusk MIS × first-party authority — after the real MIS adapter and first-party authority pass.
+5. Standalone × delegated authority — after standalone durable semantics and profile-specific conformance are proven without a hidden or unapproved state store.
+6. Standalone × first-party authority — last, because its durable-state architecture remains unresolved under the approved no-database/no-unapproved-store constraints.
+
+The order is a work-priority sequence, not permission to skip dependencies or release a profile before it passes every gate. If evidence shows another profile can qualify earlier without weakening any constraint, the owner may revise the order through a recorded decision.
+
+### Boundaries preserved
+
+- DII Identity Core remains database-free.
+- MAS remains the credential authority; DII must not receive or persist password verifiers, passkeys, MFA factors, sessions, or authentication tokens.
+- MIS remains storage/protocol metadata only and does not become an IAM/IdP, credential vault, verification engine, or signing authority.
+- MTS remains separate and transient; shared Workers, bindings, tunnels, routes, and runtime must not be changed to force DII release.
+- Standalone may not use process memory, hidden databases, KV, Durable Objects, R2, caches, or unapproved external state authorities to simulate durability.
+- Customer-owned database mode uses the customer's approved database and does not provision a Metadusk-owned customer database.
+- No paid service, upgrade, paid fallback, production deployment, route change, secret/key creation, or production data migration is authorized by this sequencing decision.
+
+### Approval and effective control
+
+- Project owner decision: **APPROVED — phased release sequencing**
+- Approval date: **2026-12-18**
+- Approval record: DII PR #287, decision proposal document
+- First qualification candidate: **customer-owned database × delegated authority**
+- Production release authorization: **Not granted**
+
+This amendment is pending review and merge. Until it is merged to the authoritative branch, the current main-branch launch contract remains the effective repository policy. No profile is presently declared production-qualified by this amendment.
