@@ -27,6 +27,13 @@ DII_BACKUP_RETENTION_DAYS=30 npm run backup:upload -- /secure/path/manifest.json
 
 The executing identity needs narrowly scoped `s3:PutObject` and `s3:PutObjectRetention` for the dedicated prefix and `s3:HeadObject`/read access needed for verification. Do not grant these permissions by widening the shared DII/MTS EC2 instance role. Use an already-approved DII-only execution identity; no new identity or infrastructure has been provisioned here.
 
+
+## Read-only SQLite recovery qualification contract
+
+`apps/identity-core/src/dii-state-authority-recovery-contract.mjs` adds a read-only database qualification function with automated tests. It checks SQLite integrity, required DII tables, exact tenant binding, contiguous audit sequence and proof-field shape, Merkle tree-size agreement, persisted state JSON, and idempotency records. The test suite includes valid-fixture, wrong-tenant, Merkle discontinuity, and malformed-state rejection cases.
+
+This is a validation layer for a future isolated restore runner. It does not export a Durable Object, authenticate a restore request, import SQLite, verify cryptographic signatures with the production signer, or compare the restored checkpoint to the independent witness. It must not be represented as a completed restore or production recovery mechanism. CI must pass on the current PR head before this code is considered qualified.
+
 ## Restore qualification — still blocked
 
 The archive verifier checks manifest structure, SHA-256, ZIP integrity, `main.sqlite`, and `BOOKMARK.txt`. That is archive integrity, not a restore.
