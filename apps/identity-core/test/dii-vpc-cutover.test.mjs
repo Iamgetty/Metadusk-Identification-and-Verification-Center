@@ -28,7 +28,7 @@ test('DII target rejects old combined tunnel and old container address', () => {
     http_port: 8788,
     host: {
       ipv4: '172.22.0.12',
-      network: { tunnel_id: 'af419555-24b2-4349-ae43-696d2e8d7684' },
+      network: { tunnel_id: '2223bd35-8b99-424b-961b-7c1e32d46ffb' },
     },
   }), false);
 });
