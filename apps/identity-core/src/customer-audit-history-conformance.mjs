@@ -48,7 +48,7 @@ export async function runCustomerAuditHistoryConformance({
   record('isolated-test-write-authorization', true);
 
   const required = ['createAuditHistoryFixture','readAuditHistory','attemptAuditHistoryMutation',
-    'verifyAuditHistoryIntegrity','cleanupAuditHistoryFixture'];
+    'verifyAuditHistoryIntegrity','tamperAuditHistoryFixture','cleanupAuditHistoryFixture'];
   if (!provider || typeof provider !== 'object' || required.some(name => typeof provider[name] !== 'function')) {
     for (const id of ['audit-fixture-created','audit-actor-subject-linkage','audit-tenant-isolation',
       'audit-append-only','audit-tamper-detection','audit-sensitive-data-redaction','audit-fixture-cleanup']) record(id, false);
@@ -87,8 +87,9 @@ export async function runCustomerAuditHistoryConformance({
       JSON.stringify(afterById.get(id)) === JSON.stringify(selected[index]));
     record('audit-append-only', appendOnly);
 
-    const intact = await provider.verifyAuditHistoryIntegrity({ subject: expectedSubject, context });
-    record('audit-tamper-detection', intact === true);
+    const tampered = await provider.tamperAuditHistoryFixture({ eventId: ids[0], context });
+    const integrityAfterTamper = await provider.verifyAuditHistoryIntegrity({ subject: expectedSubject, context });
+    record('audit-tamper-detection', tampered === true && integrityAfterTamper === false);
 
     record('audit-sensitive-data-redaction', selected.every(event => safeEvent(event, expectedSubject)));
   } catch {
