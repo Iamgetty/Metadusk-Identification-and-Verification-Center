@@ -1,0 +1,320 @@
+import { createHash, randomBytes, randomInt, randomUUID, scryptSync } from 'node:crypto';
+import { Pool } from 'pg';
+
+const DB_NAME = 'trademate_test';
+const RESERVED_TENANT = /^mdi-conformance-[a-z0-9][a-z0-9-]{0,80}$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SESSION = /^[A-Za-z0-9._~-]{40,128}$/;
+const digest = value => createHash('sha256').update(value, 'utf8').digest('hex');
+const passwordHash = () => {
+  const password = randomBytes(48);
+  const salt = randomBytes(16);
+  try {
+    const derived = scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1, maxmem: 64 * 1024 * 1024 });
+    return 'scrypt$16384$8$1$' + salt.toString('hex') + '$' + derived.toString('hex');
+  } finally {
+    password.fill(0);
+    salt.fill(0);
+  }
+};
+
+function parseLocalTestUrl(value, expectedUser) {
+  if (typeof value !== 'string' || value.length > 4096) throw new Error('A local disposable TradeMate test database URL is required.');
+  const url = new URL(value);
+  const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  const database = decodeURIComponent(url.pathname.replace(/^\//, ''));
+  if (!['localhost', '127.0.0.1', '::1'].includes(host) ||
+      database !== DB_NAME ||
+      decodeURIComponent(url.username) !== expectedUser ||
+      url.searchParams.has('sslmode') ||
+      url.searchParams.has('options')) {
+    throw new Error('TradeMate conformance connections must use the expected local test database and least-privilege role.');
+  }
+  return { url: url.toString(), host, database };
+}
+
+function assertTenant(tenantId, context, expectedTenant) {
+  if (tenantId !== expectedTenant || context?.tenantId !== expectedTenant ||
+      !RESERVED_TENANT.test(expectedTenant)) {
+    throw new Error('Synthetic tenant binding failed.');
+  }
+}
+
+async function connectRole(pool, role = null) {
+  const client = await pool.connect();
+  try {
+    if (role) {
+      await client.query('SET ROLE ' + role);
+      const identity = await client.query('SELECT session_user, current_user, current_database()');
+      if (identity.rows[0]?.session_user !== 'trademate_identity_login' ||
+          identity.rows[0]?.current_user !== 'trademate_identity' ||
+          identity.rows[0]?.current_database !== DB_NAME) {
+        throw new Error('TradeMate Identity connection did not assume its reviewed restricted role.');
+      }
+    }
+    return client;
+  } catch (error) {
+    client.release();
+    throw error;
+  }
+}
+
+export async function createDiiDelegatedAuthorityConformanceHarness({ tenantId, config }) {
+  if (process.env.NODE_ENV !== 'test' ||
+      process.env.DII_CONFORMANCE_EXECUTION_APPROVED !== 'true' ||
+      process.env.IDENTITY_ALLOW_CONFORMANCE_WRITES !== 'true' ||
+      !RESERVED_TENANT.test(tenantId ?? '') ||
+      !config || typeof config !== 'object' || Array.isArray(config)) {
+    throw new Error('TradeMate harness is restricted to explicitly approved local test execution.');
+  }
+  const allowedKeys = new Set(['adminDatabaseUrl', 'appDatabaseUrl', 'identityDatabaseUrl']);
+  if (Object.keys(config).some(key => !allowedKeys.has(key)) ||
+      [...allowedKeys].some(key => typeof config[key] !== 'string')) {
+    throw new Error('TradeMate harness configuration is incomplete or contains unsupported fields.');
+  }
+
+  const adminTarget = parseLocalTestUrl(config.adminDatabaseUrl, 'trademate_migrator');
+  const appTarget = parseLocalTestUrl(config.appDatabaseUrl, 'trademate_app');
+  const identityTarget = parseLocalTestUrl(config.identityDatabaseUrl, 'trademate_identity_login');
+  if ([adminTarget, appTarget, identityTarget].some(target =>
+    target.host !== adminTarget.host || target.database !== adminTarget.database)) {
+    throw new Error('All TradeMate conformance roles must target the same disposable local database.');
+  }
+
+  const adminPool = new Pool({ connectionString: adminTarget.url, max: 1, connectionTimeoutMillis: 5000 });
+  const appPool = new Pool({ connectionString: appTarget.url, max: 2, connectionTimeoutMillis: 5000 });
+  const identityPool = new Pool({ connectionString: identityTarget.url, max: 2, connectionTimeoutMillis: 5000 });
+  const fixtures = new Map();
+  let closed = false;
+
+  try {
+    const [adminCheck, appCheck, identityCheck] = await Promise.all([
+      adminPool.query('SELECT session_user, current_user, current_database()'),
+      appPool.query('SELECT session_user, current_user, current_database()'),
+      (async () => {
+        const client = await connectRole(identityPool, 'trademate_identity');
+        try { return await client.query('SELECT session_user, current_user, current_database()'); }
+        finally { client.release(); }
+      })(),
+    ]);
+    if (adminCheck.rows[0]?.session_user !== 'trademate_migrator' ||
+        adminCheck.rows[0]?.current_user !== 'trademate_migrator' ||
+        adminCheck.rows[0]?.current_database !== DB_NAME ||
+        appCheck.rows[0]?.session_user !== 'trademate_app' ||
+        appCheck.rows[0]?.current_user !== 'trademate_app' ||
+        appCheck.rows[0]?.current_database !== DB_NAME ||
+        identityCheck.rows[0]?.session_user !== 'trademate_identity_login' ||
+        identityCheck.rows[0]?.current_user !== 'trademate_identity' ||
+        identityCheck.rows[0]?.current_database !== DB_NAME) {
+      throw new Error('TradeMate test connections did not resolve to the required database roles.');
+    }
+  } catch {
+    await Promise.allSettled([adminPool.end(), appPool.end(), identityPool.end()]);
+    throw new Error('TradeMate local test database role preflight failed.');
+  }
+
+  async function withIdentity(operation) {
+    const client = await connectRole(identityPool, 'trademate_identity');
+    try { return await operation(client); }
+    finally { client.release(); }
+  }
+
+  const provider = Object.freeze({
+    contractVersion: '2.0.0',
+    async authenticate() { return null; },
+    async verifySession(sessionToken, context) {
+      if (closed || context?.tenantId !== tenantId || typeof sessionToken !== 'string' || !SESSION.test(sessionToken)) return null;
+      const result = await withIdentity(client => client.query(
+        'SELECT subject::text AS subject, auth_time, expires_at FROM trademate_private.resolve_customer_identity_session($1)',
+        [digest(sessionToken)],
+      ));
+      if (!result.rowCount) return null;
+      return {
+        subject: result.rows[0].subject,
+        authTime: new Date(result.rows[0].auth_time).toISOString(),
+        expiresAt: new Date(result.rows[0].expires_at).toISOString(),
+      };
+    },
+    async revokeSession(sessionToken, context) {
+      if (closed || context?.tenantId !== tenantId || typeof sessionToken !== 'string' || !SESSION.test(sessionToken)) return false;
+      const result = await withIdentity(client => client.query(
+        'SELECT logged_out_user_id FROM trademate_private.logout_presented_session($1)',
+        [digest(sessionToken)],
+      ));
+      return result.rowCount === 1;
+    },
+    async getIdentity(subject, context) {
+      if (closed || context?.tenantId !== tenantId || typeof subject !== 'string' || !UUID.test(subject)) return null;
+      const result = await withIdentity(client => client.query(
+        'SELECT subject::text AS subject, email, display_name, account_status FROM trademate_private.resolve_customer_identity($1::uuid)',
+        [subject],
+      ));
+      if (!result.rowCount) return null;
+      const row = result.rows[0];
+      const status = row.account_status === 'deletion_pending' ? 'suspended' : row.account_status;
+      if (!['active', 'suspended', 'closed'].includes(status)) return null;
+      return { subject: row.subject, email: row.email, displayName: row.display_name, status };
+    },
+    async updateProfile() {
+      throw Object.assign(new Error('Profile updates are outside this conformance harness.'), { code: 'CAPABILITY_NOT_CONFIGURED' });
+    },
+    async healthCheck(context) {
+      if (closed || context?.tenantId !== tenantId) return false;
+      const result = await withIdentity(client => client.query('SELECT 1 AS healthy'));
+      return result.rows[0]?.healthy === 1;
+    },
+  });
+
+  const harness = {
+    provider,
+    async createSyntheticIdentity(input, context) {
+      assertTenant(tenantId, context, tenantId);
+      if (closed || !input || input.email !== `dii-${context.runId}@conformance.example.test` ||
+          typeof input.displayName !== 'string' || input.displayName !== 'DII Synthetic Lifecycle') {
+        throw new Error('Synthetic identity fixture is invalid.');
+      }
+      const subject = randomUUID();
+      const hash = passwordHash();
+      const verificationCode = String(randomInt(100000, 1000000));
+      const verificationHash = digest(verificationCode);
+      const initialSessionToken = randomBytes(32).toString('base64url');
+      const initialSessionHash = digest(initialSessionToken);
+      const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+      const client = await appPool.connect();
+      try {
+        await client.query('BEGIN');
+        const registered = await client.query(
+          'SELECT trademate_private.register_password_account($1, $2, $3, $4) AS user_id',
+          [input.email, input.displayName, hash, verificationHash],
+        );
+        const userId = registered.rows[0]?.user_id;
+        if (typeof userId !== 'string' || !UUID.test(userId)) throw new Error('TradeMate registration did not create a synthetic user.');
+        const verified = await client.query(
+          'SELECT verified_user_id::text AS user_id FROM trademate_private.complete_email_verification($1, $2, $3, $4, $5, $6)',
+          [input.email, verificationHash, initialSessionHash, expiresAt, '127.0.0.1', 'dii-synthetic-conformance'],
+        );
+        if (verified.rowCount !== 1 || verified.rows[0].user_id !== userId) {
+          throw new Error('TradeMate synthetic email verification did not activate the new account.');
+        }
+        await client.query('COMMIT');
+        fixtures.set(userId, {
+          passwordHash: hash,
+          initialSessionToken,
+          lastSessionToken: initialSessionToken,
+          cancellationTokenHash: null,
+          status: 'active',
+        });
+        return { subject: userId };
+      } catch {
+        await client.query('ROLLBACK').catch(() => undefined);
+        throw new Error('TradeMate synthetic registration failed; inspect the isolated test database logs.');
+      } finally {
+        client.release();
+        verificationCode.replace(/./g, '0');
+      }
+    },
+    async createSyntheticSession(subject, context) {
+      assertTenant(tenantId, context, tenantId);
+      const fixture = fixtures.get(subject);
+      if (closed || !fixture || fixture.status !== 'active') throw new Error('Synthetic TradeMate identity is not active.');
+      if (fixture.initialSessionToken) {
+        const token = fixture.initialSessionToken;
+        fixture.initialSessionToken = null;
+        fixture.lastSessionToken = token;
+        return { sessionToken: token };
+      }
+      const sessionToken = randomBytes(32).toString('base64url');
+      const result = await withIdentity(client => client.query(
+        'SELECT trademate_private.issue_customer_identity_password_login_session($1::uuid, $2, $3, $4, $5, $6) AS session_id',
+        [subject, fixture.passwordHash, digest(sessionToken), new Date(Date.now() + 60 * 60 * 1000).toISOString(), '127.0.0.1', 'dii-synthetic-conformance'],
+      ));
+      if (!result.rows[0]?.session_id) throw new Error('TradeMate refused to issue a fresh synthetic session.');
+      fixture.lastSessionToken = sessionToken;
+      return { sessionToken };
+    },
+    async setSyntheticIdentityStatus(subject, status, context) {
+      assertTenant(tenantId, context, tenantId);
+      const fixture = fixtures.get(subject);
+      if (closed || !fixture || !UUID.test(subject)) throw new Error('Synthetic TradeMate identity is not registered in this harness.');
+      if (status === 'suspended' && fixture.status === 'active') {
+        const cancellationTokenHash = digest(randomBytes(32).toString('base64url'));
+        const result = await appPool.query(
+          'SELECT delivery_email FROM trademate_private.request_presented_account_deletion($1, $2, $3)',
+          [digest(fixture.lastSessionToken), fixture.passwordHash, cancellationTokenHash],
+        );
+        if (result.rowCount !== 1) return false;
+        fixture.cancellationTokenHash = cancellationTokenHash;
+        fixture.status = 'suspended';
+        return true;
+      }
+      if (status === 'active' && fixture.status === 'suspended' && fixture.cancellationTokenHash) {
+        const result = await appPool.query(
+          'SELECT restored_user_id::text AS user_id FROM trademate_private.complete_account_deletion_cancellation($1)',
+          [fixture.cancellationTokenHash],
+        );
+        if (result.rowCount !== 1 || result.rows[0].user_id !== subject) return false;
+        fixture.cancellationTokenHash = null;
+        fixture.status = 'active';
+        return true;
+      }
+      if (status === 'closed' && fixture.status === 'active') {
+        const client = await adminPool.connect();
+        try {
+          await client.query('BEGIN');
+          const closedIdentity = await client.query(
+            "UPDATE public.users SET status = 'closed', updated_at = now() WHERE id = $1 AND status = 'active' RETURNING id::text AS id",
+            [subject],
+          );
+          if (closedIdentity.rowCount !== 1) {
+            await client.query('ROLLBACK');
+            return false;
+          }
+          await client.query('DELETE FROM public.user_sessions WHERE user_id = $1', [subject]);
+          await client.query('COMMIT');
+          fixture.status = 'closed';
+          fixture.initialSessionToken = null;
+          fixture.lastSessionToken = null;
+          return true;
+        } catch {
+          await client.query('ROLLBACK').catch(() => undefined);
+          return false;
+        } finally {
+          client.release();
+        }
+      }
+      return false;
+    },
+    async deleteSyntheticIdentity(subject, context) {
+      assertTenant(tenantId, context, tenantId);
+      const fixture = fixtures.get(subject);
+      if (closed || !fixture) return false;
+      try {
+        await adminPool.query('DELETE FROM public.users WHERE id = $1', [subject]);
+        const remaining = await adminPool.query('SELECT 1 FROM public.users WHERE id = $1', [subject]);
+        if (remaining.rowCount !== 0) return false;
+        fixture.passwordHash = null;
+        fixture.initialSessionToken = null;
+        fixture.lastSessionToken = null;
+        fixture.cancellationTokenHash = null;
+        fixtures.delete(subject);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    async close() {
+      if (closed) return;
+      closed = true;
+      for (const fixture of fixtures.values()) {
+        fixture.passwordHash = null;
+        fixture.initialSessionToken = null;
+        fixture.lastSessionToken = null;
+        fixture.cancellationTokenHash = null;
+      }
+      fixtures.clear();
+      await Promise.allSettled([adminPool.end(), appPool.end(), identityPool.end()]);
+    },
+  };
+
+  return harness;
+}
