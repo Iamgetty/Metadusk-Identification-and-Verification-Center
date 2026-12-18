@@ -1,0 +1,132 @@
+import { randomUUID } from 'node:crypto';
+import {
+  createCustomerIdentityServices,
+  customerIdentityId,
+} from './customer-identity-provider.mjs';
+
+const RESERVED_TENANT = /^mdi-conformance-[a-z0-9][a-z0-9-]{0,80}$/;
+const SUBJECT = /^(?:synthetic|conformance)-[A-Za-z0-9._:-]{1,100}$/;
+
+/**
+ * Positive customer-owned registration and lifecycle conformance.
+ *
+ * The isolated harness performs customer-side identity creation, status
+ * transitions, synthetic session issuance and deletion. DII is exercised only
+ * through its existing delegated adapter and receives opaque session tokens
+ * and approved identity claims; no password/verifier is passed to DII.
+ */
+export async function runDelegatedRegistrationLifecycleConformance({
+  provider,
+  harness,
+  tenantId,
+}) {
+  const runId = randomUUID();
+  const checks = [];
+  let subject;
+  let identityId;
+  let cleanupPassed = false;
+  let context;
+
+  const record = (id, passed) => checks.push(Object.freeze({ id, passed: passed === true }));
+  const report = () => Object.freeze({
+    runId,
+    passed: cleanupPassed && checks.length === 6 && checks.every(check => check.passed),
+    checks: Object.freeze([...checks]),
+  });
+
+  if (!RESERVED_TENANT.test(tenantId ?? '') || !provider || !harness ||
+      typeof harness.createSyntheticIdentity !== 'function' ||
+      typeof harness.setSyntheticIdentityStatus !== 'function' ||
+      typeof harness.deleteSyntheticIdentity !== 'function' ||
+      typeof harness.createSyntheticSession !== 'function') {
+    for (const id of [
+      'positive-registration-create-readback',
+      'registration-authentication',
+      'lifecycle-suspend-session-rejection',
+      'lifecycle-restore-fresh-session',
+      'lifecycle-close-auth-rejection',
+      'synthetic-identity-cleanup',
+    ]) record(id, false);
+    return report();
+  }
+
+  context = Object.freeze({ tenantId, runId });
+  try {
+    const created = await harness.createSyntheticIdentity({
+      runId,
+      tenantId,
+      email: `dii-${runId}@conformance.example.test`,
+      displayName: 'DII Synthetic Lifecycle',
+    }, context);
+    subject = created?.subject;
+    if (typeof subject !== 'string' || !SUBJECT.test(subject)) {
+      throw new Error('Invalid synthetic subject.');
+    }
+    identityId = customerIdentityId(tenantId, subject);
+    const stored = await provider.getIdentity(subject, context);
+    const createdOk = Boolean(stored) && stored.subject === subject &&
+      stored.status === 'active' && stored.email === `dii-${runId}@conformance.example.test`;
+    record('positive-registration-create-readback', createdOk);
+    if (!createdOk) throw new Error('Synthetic identity read-back mismatch.');
+
+    const services = createCustomerIdentityServices({ provider, tenantId });
+    const initialSession = await harness.createSyntheticSession(subject, context);
+    const authenticated = await services.authenticationService.authenticate(initialSession?.sessionToken, {
+      purpose: 'dii-delegated-registration-lifecycle-conformance',
+    });
+    const authOk = Boolean(authenticated) && authenticated.identity.id === identityId &&
+      authenticated.identity.status === 'active';
+    record('registration-authentication', authOk);
+    if (!authOk) throw new Error('Newly registered identity did not authenticate.');
+    const initialToken = initialSession.sessionToken;
+
+    await harness.setSyntheticIdentityStatus(subject, 'suspended', context);
+    const suspended = await services.authenticationService.authenticate(initialToken, {
+      purpose: 'dii-delegated-registration-lifecycle-conformance',
+    });
+    const suspendedOk = suspended === null;
+    record('lifecycle-suspend-session-rejection', suspendedOk);
+    if (!suspendedOk) throw new Error('Suspended identity retained an authenticated session.');
+
+    await harness.setSyntheticIdentityStatus(subject, 'active', context);
+    const restoredSession = await harness.createSyntheticSession(subject, context);
+    const restored = await services.authenticationService.authenticate(restoredSession?.sessionToken, {
+      purpose: 'dii-delegated-registration-lifecycle-conformance',
+    });
+    const restoredOk = Boolean(restored) && restored.identity.id === identityId &&
+      restored.identity.status === 'active';
+    record('lifecycle-restore-fresh-session', restoredOk);
+    if (!restoredOk) throw new Error('Restored identity could not authenticate with a fresh session.');
+
+    await harness.setSyntheticIdentityStatus(subject, 'closed', context);
+    const closedSession = await harness.createSyntheticSession(subject, context);
+    const closed = await services.authenticationService.authenticate(closedSession?.sessionToken, {
+      purpose: 'dii-delegated-registration-lifecycle-conformance',
+    });
+    const closedOk = closed === null;
+    record('lifecycle-close-auth-rejection', closedOk);
+  } catch {
+    for (const id of [
+      'positive-registration-create-readback',
+      'registration-authentication',
+      'lifecycle-suspend-session-rejection',
+      'lifecycle-restore-fresh-session',
+      'lifecycle-close-auth-rejection',
+    ]) {
+      if (!checks.some(check => check.id === id)) record(id, false);
+    }
+  } finally {
+    if (typeof subject === 'string' && context) {
+      try {
+        cleanupPassed = (await harness.deleteSyntheticIdentity(subject, context)) === true;
+      } catch {
+        cleanupPassed = false;
+      }
+    }
+    record('synthetic-identity-cleanup', cleanupPassed);
+    if (typeof harness.close === 'function') {
+      try { await harness.close(); } catch { cleanupPassed = false; }
+    }
+  }
+  return report();
+}
