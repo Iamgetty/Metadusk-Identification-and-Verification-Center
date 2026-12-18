@@ -205,19 +205,6 @@ Resources:
         - !Ref PrivateSubnetB
       SecurityGroupIds:
         - !Ref MtsManagementEndpointSecurityGroup
-  MtsEc2MessagesEndpoint:
-    Type: AWS::EC2::VPCEndpoint
-    Condition: ShouldCreateMtsManagementEndpoints
-    Properties:
-      VpcEndpointType: Interface
-      VpcId: !Ref VpcId
-      ServiceName: !Sub com.amazonaws.${AWS::Region}.ec2messages
-      PrivateDnsEnabled: true
-      SubnetIds:
-        - !Ref PrivateSubnetA
-        - !Ref PrivateSubnetB
-      SecurityGroupIds:
-        - !Ref MtsManagementEndpointSecurityGroup
   AllowMtsPrivateSsmEgress:
     Type: AWS::EC2::SecurityGroupEgress
     Condition: ShouldCreateMtsManagementEndpoints
@@ -367,7 +354,6 @@ Resources:
       - MtsS3GatewayEndpoint
       - MtsSsmEndpoint
       - MtsSsmMessagesEndpoint
-      - MtsEc2MessagesEndpoint
     Properties:
       LaunchTemplate:
         LaunchTemplateId: !Ref MtsProductionHostLaunchTemplate
@@ -434,9 +420,6 @@ Outputs:
   MtsSsmMessagesEndpointId:
     Condition: ShouldCreateMtsManagementEndpoints
     Value: !Ref MtsSsmMessagesEndpoint
-  MtsEc2MessagesEndpointId:
-    Condition: ShouldCreateMtsManagementEndpoints
-    Value: !Ref MtsEc2MessagesEndpoint
   MtsSecurityGroupId:
     Value: !Ref MtsSecurityGroupId
   MtsProductionHostLaunchTemplateId:
