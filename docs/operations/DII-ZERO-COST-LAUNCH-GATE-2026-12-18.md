@@ -381,3 +381,10 @@ The existing shared v0.2 baseline fixture is now extended identically in both re
 The vectors are deterministic semantic-normalization conformance tests only. They do not define or imply an HTTP signature component set, timestamp window, nonce policy, key identity, certificate profile or cryptographic interoperability. No transport-profile assumptions were added.
 
 DII PR #284 head `6c1c9da82a2caedaccc7f9ab3b41f9c1bc9d1d27` and MAS PR #13 head `37dfb8e3198c229f2a058bf87254e067d97b5769` have new CI runs queued/in progress; do not report these new test additions as passed until both exact-head runs complete successfully.
+
+
+### Exact-head CI follow-up
+
+DII PR #284 production-image qualification run 681 completed successfully on the updated head: full DII test suite, production Compose validation and image build/inspection passed; publish was skipped. The DII signer Worker configuration validation, provider/VPC qualification and isolated GitHub-hosted staging runtime smoke also completed successfully. These are validation-only workflows; no Worker deployment or production infrastructure change was performed.
+
+The first MAS run 504 exposed a test assertion conflict: the existing fixture safety check prohibited the literal word `password`, while the newly added negative vector intentionally includes a password field to prove that credential-bearing identity attributes are rejected. The MAS test was corrected so the explicit rejection vector is excluded from the no-credential-material scan and separately asserted to contain only the synthetic forbidden-field test value. No production code changed. MAS run 506 is now validating the correction; report its outcome only after completion. DII Verification Platform CI run 7304 is also still running.
