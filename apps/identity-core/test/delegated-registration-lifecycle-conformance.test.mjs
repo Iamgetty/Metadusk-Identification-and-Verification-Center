@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { runDelegatedRegistrationLifecycleConformance } from '../src/delegated-registration-lifecycle-conformance.mjs';
 
-function fixture({ cleanup = true } = {}) {
+function fixture({ cleanup = true, allowClosedReactivation = false } = {}) {
   const identities = new Map();
   const sessions = new Map();
   let credentialAuthenticationCalls = 0;
@@ -51,6 +51,7 @@ function fixture({ cleanup = true } = {}) {
       assert.equal(context.tenantId, 'mdi-conformance-customer');
       const identity = identities.get(subject);
       if (!identity) throw new Error('Missing synthetic identity');
+      if (identity.status === 'closed' && status === 'active' && !allowClosedReactivation) return false;
       identities.set(subject, { ...identity, status });
       return true;
     },
@@ -101,6 +102,7 @@ test('positive delegated registration and lifecycle execute through the existing
     'lifecycle-restore-fresh-session',
     'lifecycle-close-authoritative-readback',
     'lifecycle-close-auth-rejection',
+    'lifecycle-closed-reactivation-rejected',
     'dii-lifecycle-mutation-rejected',
     'synthetic-identity-cleanup',
   ]);
@@ -129,7 +131,7 @@ test('missing harness operations fail closed without invoking provider writes', 
     tenantId: 'mdi-conformance-customer',
   });
   assert.equal(report.passed, false);
-  assert.equal(report.checks.length, 11);
+  assert.equal(report.checks.length, 12);
   assert.equal(report.checks.every(check => !check.passed), true);
 });
 
@@ -142,4 +144,16 @@ test('non-reserved tenant cannot invoke the synthetic registration harness', asy
   });
   assert.equal(report.passed, false);
   assert.equal(f.identities.size, 0);
+});
+
+
+test('closed identity reactivation is rejected by the customer authority', async () => {
+  const f = fixture({ allowClosedReactivation: true });
+  const report = await runDelegatedRegistrationLifecycleConformance({
+    provider: f.provider,
+    harness: f.harness,
+    tenantId: 'mdi-conformance-customer',
+  });
+  assert.equal(report.passed, false);
+  assert.equal(report.checks.find(check => check.id === 'lifecycle-closed-reactivation-rejected').passed, false);
 });
