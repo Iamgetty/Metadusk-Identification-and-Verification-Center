@@ -3,6 +3,7 @@ import { readFile, realpath } from 'node:fs/promises';
 import { resolve, relative, isAbsolute, sep } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { gunzipSync } from 'node:zlib';
 
 const execFileAsync = promisify(execFile);
 const fail = code => { throw new Error(code); };
@@ -51,7 +52,17 @@ async function main() {
     if (!rel || rel.startsWith('..' + sep) || isAbsolute(rel)) fail('BACKUP_ARCHIVE_PATH_INVALID');
 
     const bytes = await readFile(file);
-    const sha256 = createHash('sha256').update(bytes).digest('hex');
+    let digestBytes = bytes;
+    if (encoding === 'base64-gzip') {
+      const encoded = bytes.toString('utf8').trim();
+      digestBytes = Buffer.from(encoded, 'base64');
+      if (!encoded || digestBytes.toString('base64') !== encoded) fail('BACKUP_BASE64_INVALID');
+      const archive = gunzipSync(digestBytes);
+      if (archive.subarray(0, 2).toString('ascii') !== 'PK' || !archive.includes(Buffer.from('main.sqlite')) || archive.includes(Buffer.from('INCOMPLETE.txt'))) {
+        fail('BACKUP_EXPORTED_ARCHIVE_INVALID');
+      }
+    }
+    const sha256 = createHash('sha256').update(digestBytes).digest('hex');
     if (sha256 !== entry.sha256) fail('BACKUP_ARCHIVE_DIGEST_MISMATCH');
     const suffix = encoding === 'base64-gzip' ? '.zip.gz.b64' : '.zip';
     const key = prefix + '/' + manifest.namespaceId + '/' + entry.objectId + suffix;
