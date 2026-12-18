@@ -17,7 +17,8 @@
 2. Verifies each local ZIP against the manifest before upload.
 3. Writes only beneath `dii-state-authority-backups/<namespaceId>/`.
 4. Supplies `ObjectLockMode=COMPLIANCE` and a per-object retain-until date (30 days by default) on every `PutObject`.
-5. Reads each object back with `HeadObject` and fails unless COMPLIANCE mode, retention date, AES256 encryption, object length, and SHA-256 metadata all match.
+5. Supports raw `.zip` exports and the Cloudflare export transport (`.zip.gz.b64` with manifest-level `encoding=base64` and `compression=gzip`); for the latter it validates base64, decompresses gzip, checks the ZIP/main.sqlite marker and rejects `INCOMPLETE.txt` before hashing the compressed archive payload.
+6. Reads each object back with `HeadObject` and fails unless COMPLIANCE mode, retention date, AES256 encryption, object length, and SHA-256 metadata all match.
 
 Run from `apps/identity-core` after an independently authorized export has produced its manifest and ZIPs:
 
