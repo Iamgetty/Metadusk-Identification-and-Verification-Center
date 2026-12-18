@@ -255,3 +255,17 @@ Access may reduce public exposure and authenticate the workload at the edge, but
 **Disposition:** trusted MAS-to-DII transport remains NOT IMPLEMENTED and NOT PRODUCTION-READY. The current PR #286 route is an injection boundary only and requires the two-phase raw-body verifier correction before it can be considered transport-ready.
 
 No Cloudflare configuration, Access application, service token, tunnel, Worker, route, AWS resource, key, certificate, secret, production runtime, MAS or DII data was changed. No PR was merged or deployed.
+
+## 15. DII MAS registration raw-body verification boundary — 2026-12-18
+
+DII PR #286 has been extended from a single authentication hook to a two-phase injected service-channel contract:
+
+1. `authenticateTransport(requestContext)` runs before the HTTP body is read. The request context includes method, request target, authority, headers, remote address and direct TLS socket peer metadata when the Node server itself terminates TLS. A plain HTTP origin behind a proxy does not gain a verified client certificate from this metadata; a separately authenticated proxy assertion or end-to-end TLS arrangement must be qualified.
+2. `verifySignedRequest({ requestContext, rawBody })` receives the exact bounded raw request bytes before JSON parsing and must return the trusted caller only after verifying the RFC 9530 digest, RFC 9421 signature, canonical request target, registered Ed25519 key/service identity, freshness and durable replay controls.
+3. Only after verification does the route parse the JSON and call the credential-free registration service. The raw byte buffer is cleared in a `finally` path.
+
+Tests now cover required two-phase ports, transport preflight failure, exact raw-buffer handoff, altered-body rejection before repository access, credential-field rejection and the unconfigured 503 response.
+
+**Important:** this does not add a cryptographic implementation. The test verifier is a test double, not cryptographic evidence. DII PR #286 head at the time of this note is `f600d0cbb3c1990c2e75361f0a190f469d6f9146`; the latest exact-head CI result is not yet available. A prior workflow on an earlier head was still running its full test suite. Keep the PR unmerged and the production route unconfigured until exact-head CI, an independently reviewed verifier, durable replay storage, a qualified repository and runtime, and the six launch profiles are complete.
+
+No production route, Worker, tunnel, Access app, token, key, certificate, AWS resource or data was changed.
