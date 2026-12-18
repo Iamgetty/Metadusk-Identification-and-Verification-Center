@@ -68,24 +68,24 @@ export async function runCustomerPrivacyExportConformance({
       expectedSections.every(section => ALLOWED_SECTIONS.has(section)) &&
       new Set(expectedSections).size === expectedSections.length;
     record('privacy-export-fixture-created', fixtureCreated);
-    if (!fixtureCreated) return report();
+    if (fixtureCreated) {
+      const exported = await provider.exportIdentityData({ subject: expectedSubject, context });
+      const valid = validExport(exported, expectedSubject);
+      record('privacy-export-subject-binding', valid);
+      record('privacy-export-completeness', valid &&
+        expectedSections.every(section => Object.hasOwn(exported.sections, section)));
 
-    const exported = await provider.exportIdentityData({ subject: expectedSubject, context });
-    const valid = validExport(exported, expectedSubject);
-    record('privacy-export-subject-binding', valid);
-    record('privacy-export-completeness', valid &&
-      expectedSections.every(section => Object.hasOwn(exported.sections, section)));
+      const foreignTenant = 'mdi-conformance-export-isolation-' + randomUUID();
+      const foreign = await provider.exportIdentityData({
+        subject: expectedSubject, context: Object.freeze({ tenantId: foreignTenant }),
+      });
+      record('privacy-export-tenant-isolation',
+        foreign === null || foreign?.status === 'not-found' || foreign?.status === 'denied');
 
-    const foreignTenant = 'mdi-conformance-export-isolation-' + randomUUID();
-    const foreign = await provider.exportIdentityData({
-      subject: expectedSubject, context: Object.freeze({ tenantId: foreignTenant }),
-    });
-    record('privacy-export-tenant-isolation',
-      foreign === null || foreign?.status === 'not-found' || foreign?.status === 'denied');
-
-    record('privacy-export-data-minimization', valid &&
-      Object.keys(exported.sections).every(section => ALLOWED_SECTIONS.has(section)));
-    record('privacy-export-no-credential-material', valid && inspectExport(exported.sections));
+      record('privacy-export-data-minimization', valid &&
+        Object.keys(exported.sections).every(section => ALLOWED_SECTIONS.has(section)));
+      record('privacy-export-no-credential-material', valid && inspectExport(exported.sections));
+    }
   } catch {
     for (const id of ['privacy-export-fixture-created','privacy-export-subject-binding',
       'privacy-export-tenant-isolation','privacy-export-completeness','privacy-export-data-minimization',
