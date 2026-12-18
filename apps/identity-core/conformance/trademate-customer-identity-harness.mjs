@@ -135,7 +135,7 @@ export async function createDiiDelegatedAuthorityConformanceHarness({ tenantId, 
     if (existing.rows[0].status !== 'closed') {
       if (!fixture.cancellationTokenHash) return false;
       const accelerated = await adminPool.query(
-        "UPDATE public.user_deletion_requests SET scheduled_for = now() - interval '1 minute' WHERE user_id = $1 AND cancellation_token_hash = $2 AND cancelled_at IS NULL",
+        "UPDATE public.user_deletion_requests SET requested_at = now() - interval '2 days', scheduled_for = now() - interval '1 day' WHERE user_id = $1 AND cancellation_token_hash = $2 AND cancelled_at IS NULL",
         [subject, fixture.cancellationTokenHash],
       );
       if (accelerated.rowCount !== 1) return false;
@@ -417,7 +417,7 @@ export async function createDiiDelegatedAuthorityConformanceHarness({ tenantId, 
             );
             await adminPool.query(
               `INSERT INTO public.user_deletion_requests (user_id, cancellation_token_hash, requested_at, scheduled_for)
-               VALUES ($1, $2, now(), now() - interval '1 minute')
+               VALUES ($1, $2, now() - interval '2 days', now() - interval '1 day')
                ON CONFLICT (user_id) DO UPDATE
                  SET cancellation_token_hash = EXCLUDED.cancellation_token_hash,
                      requested_at = EXCLUDED.requested_at,
