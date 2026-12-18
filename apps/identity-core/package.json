@@ -34,7 +34,6 @@
     "conformance:storage-mode-matrix": "node scripts/run-storage-mode-conformance-matrix.mjs",
     "conformance:portable-credential-contract": "node --test test/portable-identity-credential-authority-contract.test.mjs",
     "conformance:portable-authority": "node scripts/run-portable-identity-authority-conformance.mjs",
-    "conformance:delegated-registration-lifecycle": "node conformance/run-customer-identity-registration-lifecycle-conformance.mjs",
     "conformance:identity-registration-lifecycle": "node scripts/run-customer-identity-registration-lifecycle-conformance.mjs"
   },
   "optionalDependencies": {
