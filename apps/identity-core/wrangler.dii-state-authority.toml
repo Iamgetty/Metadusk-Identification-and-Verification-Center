@@ -1,3 +1,8 @@
+# DEPRECATED — historical rejected State Authority deployment configuration.
+# Owner decision 2026-12-16: do not deploy or connect this Worker/DO as a fourth
+# mandatory authority. Retained for historical source review only. Do not run
+# wrangler deploy against this file. The managed KMS signer is signing-only.
+
 name = "metadusk-dii-state-authority"
 main = "./cloudflare/dii-state-authority-worker.mjs"
 compatibility_date = "2026-12-16"
