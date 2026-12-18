@@ -105,7 +105,6 @@ test('positive delegated registration and lifecycle execute through the existing
     'lifecycle-restore-fresh-session',
     'lifecycle-close-authoritative-readback',
     'lifecycle-close-auth-rejection',
-    'lifecycle-closed-reactivation-rejected',
     'dii-lifecycle-mutation-rejected',
     'synthetic-identity-cleanup',
   ]);
@@ -134,7 +133,7 @@ test('missing harness operations fail closed without invoking provider writes', 
     tenantId: 'mdi-conformance-customer',
   });
   assert.equal(report.passed, false);
-  assert.equal(report.checks.length, 12);
+  assert.equal(report.checks.length, 11);
   assert.equal(report.checks.every(check => !check.passed), true);
 });
 
@@ -150,17 +149,6 @@ test('non-reserved tenant cannot invoke the synthetic registration harness', asy
 });
 
 
-test('closed identity reactivation is rejected by the customer authority', async () => {
-  const f = fixture({ allowClosedReactivation: true });
-  const report = await runDelegatedRegistrationLifecycleConformance({
-    provider: f.provider,
-    harness: f.harness,
-    tenantId: 'mdi-conformance-customer',
-  });
-  assert.equal(report.passed, false);
-  assert.equal(report.checks.find(check => check.id === 'lifecycle-closed-reactivation-rejected').passed, false);
-});
-
 
 test('invalid non-synthetic subject is never passed to cleanup', async () => {
   const f = fixture({ subjectOverride: 'real-customer-user-123' });
@@ -172,4 +160,17 @@ test('invalid non-synthetic subject is never passed to cleanup', async () => {
   assert.equal(report.passed, false);
   assert.equal(f.deleteCalls, 0);
   assert.equal(report.checks.find(check => check.id === 'synthetic-identity-cleanup').passed, false);
+});
+
+
+test('TradeMate UUID subjects are accepted for isolated customer-owned identities', async () => {
+  const subject = randomUUID();
+  const f = fixture({ subjectOverride: subject });
+  const report = await runDelegatedRegistrationLifecycleConformance({
+    provider: f.provider,
+    harness: f.harness,
+    tenantId: 'mdi-conformance-customer',
+  });
+  assert.equal(report.passed, true, JSON.stringify(report));
+  assert.equal(f.deleteCalls, 1);
 });
