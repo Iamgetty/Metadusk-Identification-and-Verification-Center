@@ -296,3 +296,13 @@ The digest helper must receive the exact raw body buffer and explicit `algorithm
 The next prototype must be isolated and dependency-pinned, use a trusted key resolver and injected clock/freshness policy, and include the complete negative/interoperability suite from the architecture decision. It must not invent numerical freshness values, a replay cache, a new state authority, a PKI issuer, or a key store. Until the approved package artifact and dependency tree are verified and the replay/idempotency authority is selected, the injected verifier remains unimplemented and the DII route remains unconfigured.
 
 No npm package, DII dependency, lockfile, key, certificate, secret, endpoint, AWS/Cloudflare resource, or production setting was changed by this assessment.
+
+## 17. Duplicate security-header rejection — 2026-12-18
+
+DII PR #286 now preserves Node's original `rawHeaders` sequence in an immutable array, in addition to normalized headers. This is required because normalized Node header values can hide duplicate field-line boundaries.
+
+A new pre-verification policy rejects duplicate instances of security-sensitive fields: `Host`, `Content-Type`, `Content-Digest`, `Signature`, `Signature-Input`, `Content-Length`, `Transfer-Encoding`, `Authorization`, and forwarding headers. It also rejects Content-Length/Transfer-Encoding ambiguity and malformed raw-header pair structures. The policy runs after transport preflight but before request-body consumption and before the signature verifier. Rejected request bodies are drained without being parsed or passed to registration.
+
+The test suite now exercises duplicate `Signature` field lines through Node's HTTP server and asserts that both original values reach the preflight context while signature verification and registration are not invoked. A focused unit suite covers case-insensitive duplicates, malformed pairs, non-sensitive repeated extension headers and framing ambiguity.
+
+Current DII PR #286 head is `7ac1c97c2762bc70b7949227ffbd31792874163d`; exact-head workflow `50282110300` (run 678) is queued. Do not mark this revision qualified until it completes. This policy is an additional parser-safety control, not a substitute for strict RFC 9421 Structured Fields and RFC 9530 digest validation. Production route remains unconfigured. No production routes, resources, credentials, certificates or data changed.
