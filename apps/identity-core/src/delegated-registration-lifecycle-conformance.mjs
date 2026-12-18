@@ -30,7 +30,7 @@ export async function runDelegatedRegistrationLifecycleConformance({
   const record = (id, passed) => checks.push(Object.freeze({ id, passed: passed === true }));
   const report = () => Object.freeze({
     runId,
-    passed: cleanupPassed && checks.length === 10 && checks.every(check => check.passed),
+    passed: cleanupPassed && checks.length === 11 && checks.every(check => check.passed),
     checks: Object.freeze([...checks]),
   });
 
@@ -42,6 +42,7 @@ export async function runDelegatedRegistrationLifecycleConformance({
     for (const id of [
       'positive-registration-create-readback',
       'registration-authentication',
+      'registration-cross-tenant-denial',
       'lifecycle-suspend-authoritative-readback',
       'lifecycle-suspend-session-rejection',
       'lifecycle-restore-authoritative-readback',
@@ -82,6 +83,11 @@ export async function runDelegatedRegistrationLifecycleConformance({
       authenticated.identity.status === 'active';
     record('registration-authentication', authOk);
     if (!authOk) throw new Error('Newly registered identity did not authenticate.');
+    const foreignTenantContext = Object.freeze({ tenantId: 'mdi-conformance-isolation-' + runId });
+    const crossTenantIdentity = await provider.getIdentity(subject, foreignTenantContext);
+    const crossTenantDenied = crossTenantIdentity === null;
+    record('registration-cross-tenant-denial', crossTenantDenied);
+    if (!crossTenantDenied) throw new Error('Newly registered identity was visible in another tenant.');
     const initialToken = initialSession.sessionToken;
 
     await harness.setSyntheticIdentityStatus(subject, 'suspended', context);
@@ -132,6 +138,7 @@ export async function runDelegatedRegistrationLifecycleConformance({
     for (const id of [
       'positive-registration-create-readback',
       'registration-authentication',
+      'registration-cross-tenant-denial',
       'lifecycle-suspend-authoritative-readback',
       'lifecycle-suspend-session-rejection',
       'lifecycle-restore-authoritative-readback',
