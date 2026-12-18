@@ -32,7 +32,7 @@ services:
       - "dii-db-egress:172.18.0.1"
       - "dii-email-egress:172.18.0.1"
     ports:
-      - "${DII_BIND_ADDRESS:-10.82.7.98}:8789:8788"
+      - "${DII_BIND_ADDRESS:-10.80.1.64}:8789:8788"
     volumes:
       - /etc/metadusk-dii/certs/customer-postgres-ca.pem:/run/secrets/customer-postgres-ca.pem:ro
       - /etc/metadusk-dii/secrets/dii-mfa-encryption-key:/run/secrets/dii-mfa-encryption-key:ro
