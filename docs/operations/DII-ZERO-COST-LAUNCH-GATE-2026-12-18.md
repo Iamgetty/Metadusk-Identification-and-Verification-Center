@@ -93,3 +93,31 @@ Do not infer that resources are absent, and do not attempt to bypass the service
 ## 8. Actions not performed
 
 No merge, deployment, production cutover, AWS provisioning, IAM change, Cloudflare route/tunnel/Worker change, key/secret creation, customer database connection, data migration, live identity processing, or MTS/TradeMate change was performed. This document does not authorize any of those actions.
+
+
+## 9. Cross-repository registration work added after the initial review — 2026-12-18
+
+### DII v0.2 canonicalization implementation
+
+DII PR #284 ([feat(dii): add v0.2 registration canonicalization](https://github.com/Iamgetty/Metadusk-Identification-and-Verification-Center/pull/284)) adds a pure DII-side canonicalization helper, a copy of the shared owner-approved 109-byte registration vector, and tests for exact bytes, identity normalization, malformed Unicode, prohibited controls and credential-bearing extra fields. Its exact head `a4668aa07e9c4d60b9ecf99d6c2d2b5d787ea624` completed all reported checks successfully; the publish job was skipped and the production-release gate passed. The helper is not wired to the HTTP server, identity repository, MAS transport or production runtime. This does not resolve the legacy password-bearing DII registration route.
+
+### MAS enrollment intent and shared canonicalization
+
+MAS PR #13 ([feat(mas): add zero-cost-target authentication persistence foundation](https://github.com/Iamgetty/Metadusk-Authentication-System/pull/13)) now includes:
+
+- The same v0.2 framing and normalization behavior as DII, with an exact implementation-to-golden-vector assertion.
+- A full tenant + client + request-reference completion lookup key, matching the enrollment-intent scope. Legacy v0.1 tenant + reference lookup remains isolated for existing callers.
+- Negative tests for prohibited controls, malformed Unicode, credential-bearing identity attributes and invalid scope identifiers.
+- Corrections to the DynamoDB Local integration test so it verifies the new full-scope lookup rather than trying to reuse the legacy unscoped credential-write path.
+
+Exact head `0749d09eabbb2d1e2afad462a6f3d28baa7a259f` completed both reported unit-test runs successfully, including the ephemeral DynamoDB Local integration. The PR remains draft and unmerged. The tests do not prove actual AWS free-tier eligibility, backup/restore, production IAM, Cloudflare Worker/Access configuration, or a deployed MAS/DII service channel.
+
+### Remaining cross-service registration blockers
+
+1. The shared v0.2 helper/vector is implemented in both branches but not yet integrated into a credential-free DII registrar backed by an approved identity authority.
+2. The DII legacy `POST /v1/identities` path still accepts password material, hashes it and persists a password hash. It must not be used by MAS. Removing or replacing that path requires a coordinated compatibility/migration plan so existing DII consumers are not broken.
+3. The MAS DII registrar remains injected; there is no approved concrete HTTP endpoint/adapter. The trusted channel decision still requires PKI/key custody, service identities, freshness/replay parameters and independent security review.
+4. MAS durable enrollment is branch-only. Its AWS/Cloudflare free-tier eligibility and account consumption are not verified; AWS inventory remains blocked by the organization SCP.
+5. The shared six-profile conformance matrix remains unqualified. v0.2 person-registration applicability is not universal: delegated profiles remain customer-authoritative, customer-owned first-party needs a qualified adapter, and MIS + first-party remains unresolved.
+
+No production route, worker, tunnel, key, secret, AWS resource, DII/MAS runtime, MTS service or TradeMate service was changed. No merge or deployment was performed.
