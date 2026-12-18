@@ -31,11 +31,20 @@ The rate limiter must be distributed when required by the selected runtime.
    rate-limiter URL/token; dedicated signer Worker URL/shared secret/public
    key set; and OIDC session encryption key. Never put these values in Git,
    image layers, command-line arguments, or chat.
-4. Add the narrowly scoped read policy from
-   `deploy/iam/dii-production-provider-config-reader-policy.json` to
-   `MetaduskDIIProductionRuntimeRole` as a separate inline policy. It grants
-   only GetSecretValue/DescribeSecret for that one provider-config secret.
-   The role's existing ECR pull and tunnel-token permissions remain intact.
+4. The live DII EC2 instance currently uses
+   `MetaduskDIIandMTSProductionRole`. It has SSM, the DII tunnel-token read,
+   and the narrowly scoped MTS Persona sandbox secret read used by the DII-to-MTS
+   integration. It does **not** currently have ECR pull permissions or the
+   provider-config read policy. Keep the MTS Persona permission only for that
+   DII integration; do not attach this role to the MTS EC2 host.
+5. Add the pull-only policy from
+   `deploy/iam/dii-production-ecr-pull-policy.json` to the DII instance role.
+   It grants ECR authorization plus image pull/describe actions only for
+   `metadusk/dii-production`; it grants no push or repository mutation.
+6. After the provider-config secret exists, add the narrowly scoped read policy
+   from `deploy/iam/dii-production-provider-config-reader-policy.json` to
+   the same DII instance role. It grants only GetSecretValue/DescribeSecret
+   for that one provider-config secret.
 5. From the deployed release directory, run
    `sudo python3 deploy/scripts/install-production-provider-config.py`.
    It validates the exact delegated profile, shared gateway issuer/callback,
@@ -134,14 +143,20 @@ Apply the separate runtime read policy only after the secret exists:
 
 ```bash
 aws iam put-role-policy \
-  --role-name MetaduskDIIProductionRuntimeRole \
+  --role-name MetaduskDIIandMTSProductionRole \
+  --policy-name DIIProductionEcrPullOnly \
+  --policy-document file://deploy/iam/dii-production-ecr-pull-policy.json
+
+aws iam put-role-policy \
+  --role-name MetaduskDIIandMTSProductionRole \
   --policy-name DIIProductionProviderConfigReadOnly \
   --policy-document file://deploy/iam/dii-production-provider-config-reader-policy.json
 ```
 
-This policy grants read access only to the provider-config secret. The
-existing tunnel-token secret permission and ECR pull-only policy are separate
-and must be preserved.
+The ECR policy grants read-only access to the DII production image repository.
+The provider-config policy grants read access only to the provider-config
+secret. The existing DII tunnel-token and MTS Persona integration permissions
+are separate and must be preserved until their respective cutovers are complete.
 
 ## Cloudflare Workers VPC route
 

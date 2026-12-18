@@ -5,6 +5,7 @@ This is a live inventory checkpoint, not a production release approval.
 ## AWS runtime observed
 
 - DII EC2: `i-0ecdbd413082e2c08`, running, SSM Online, `t3.small`.
+- The instance profile currently attaches `MetaduskDIIandMTSProductionRole`. Its existing SSM, DII tunnel-token and MTS Persona integration permissions were inspected. It initially lacked ECR pull permissions; the least-privilege `DIIProductionEcrPullOnly` inline policy has now been applied and verified. The host successfully obtained an ECR authorization token and listed only the DII production repository's immutable release tags.
 - DII VPC: `vpc-07d8cf9f4f9a6ea1f`, CIDR `10.80.0.0/16`; subnet `subnet-00cd6eedd1ae2dcbe`, CIDR `10.80.1.0/24`.
 - DII private ENI: `10.80.1.64`; public IPv4 `13.60.48.144`. The attached security group has no ingress rules. Root EBS is encrypted.
 - The host has Docker and AWS CLI, but no host-installed `cloudflared` binary. The existing shared tunnel connector is a Docker container.
