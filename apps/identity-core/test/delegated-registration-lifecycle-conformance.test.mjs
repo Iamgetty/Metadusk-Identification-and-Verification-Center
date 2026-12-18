@@ -100,6 +100,7 @@ test('positive delegated registration and lifecycle execute through the existing
     'lifecycle-restore-fresh-session',
     'lifecycle-close-authoritative-readback',
     'lifecycle-close-auth-rejection',
+    'dii-lifecycle-mutation-rejected',
     'synthetic-identity-cleanup',
   ]);
   assert.equal(f.credentialAuthenticationCalls, 0);
@@ -127,7 +128,7 @@ test('missing harness operations fail closed without invoking provider writes', 
     tenantId: 'mdi-conformance-customer',
   });
   assert.equal(report.passed, false);
-  assert.equal(report.checks.length, 9);
+  assert.equal(report.checks.length, 10);
   assert.equal(report.checks.every(check => !check.passed), true);
 });
 
