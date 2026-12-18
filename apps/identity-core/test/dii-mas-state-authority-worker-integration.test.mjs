@@ -204,7 +204,11 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       expiresAt: Math.floor(Date.now() / 1000) + 120,
     };
     assert.equal(await repository.consumeServiceNonce(nonceCommand), true);
+    assert.equal(witnessState.get('dii.mas.service')?.treeSize, 1,
+      'first-use nonce audit must be advanced to the existing witness');
     assert.equal(await repository.consumeServiceNonce(nonceCommand), false);
+    assert.equal(witnessState.get('dii.mas.service')?.treeSize, 1,
+      'replayed nonce must not append another audit event');
 
     const health = await repository.healthCheck();
     assert.equal(health.status, 'degraded');
