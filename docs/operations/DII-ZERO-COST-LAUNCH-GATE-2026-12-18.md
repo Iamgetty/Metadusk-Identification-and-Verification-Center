@@ -269,3 +269,30 @@ Tests now cover required two-phase ports, transport preflight failure, exact raw
 **Important:** this does not add a cryptographic implementation. The test verifier is a test double, not cryptographic evidence. DII PR #286 exact head `333d760e87ec5405d60406190d473dd43fcaa67b` passed workflow `50280592831` (run 670): full DII test suite, production Compose validation, and production image build/inspection succeeded; publish was skipped. An earlier run on head `0e3ed4c3248cbefba8a8eff6b7e5a2fba1fd9ed9` failed due duplicate helper declarations, which were removed before the passing run. Keep the PR unmerged and the production route unconfigured until exact-head CI, an independently reviewed verifier, durable replay storage, a qualified repository and runtime, and the six launch profiles are complete.
 
 No production route, Worker, tunnel, Access app, token, key, certificate, AWS resource or data was changed.
+
+## 16. RFC 9421 verifier-library integration findings — 2026-12-18
+
+The DII architecture decision and merged MAS PR #10 select `@misskey-dev/node-http-message-signatures@1.1.3` for isolated interoperability testing only. The upstream maintenance fork now has tag `v1.1.3` at commit `3f0e2355c2dd224fa003d42a144d3e055c62d035`, and its source package metadata declares version 1.1.3. Its release notes still describe npm staging as an owner-controlled, single-attempt process and say the package was not publicly published at the 2026-11-15 preflight. Public registry availability/staging status has not been independently confirmed in this work. Therefore DII has **not** added this package as a dependency or generated a lockfile entry. Do not substitute 1.1.2 or install an unverified Git dependency just to proceed.
+
+### Source/API findings for the approved prototype
+
+The upstream source exports the distinct RFC-only APIs:
+- `parseRFC9421RequestOrResponse`
+- `verifyRFC9421Signature`
+- `verifyRFC9530DigestHeader`
+
+The prototype must call these direct APIs, not the generic draft/RFC dispatcher and never the legacy draft parser/verifier. It must pin `alg="ed25519"` itself and pass `algorithms: ["ed25519"]` to signature verification; the library's default verifier allowlist includes several other algorithms.
+
+The digest helper must receive the exact raw body buffer and explicit `algorithms: ["sha-256"]`, with `failOnNoDigest: true` and `verifyAll: true`. Additional strict wrapper checks remain mandatory:
+- Inspect Node `rawHeaders` and reject duplicate security-sensitive fields before library parsing. The current source's flat-header collector keeps the first occurrence and drops later occurrences, so it must not be relied on to detect duplicate `Signature`, `Signature-Input`, `Content-Digest`, `Host` or `Content-Type` fields.
+- Parse the Structured Field `Content-Digest` dictionary strictly and require exactly the single approved `sha-256` member. The helper can ignore unsupported digest algorithms when another accepted digest matches; the wrapper must reject mixed/unsupported digest dictionaries.
+- Require one signature label and matching Signature/Signature-Input entries; explicitly require `alg`, `keyid`, `created`, `expires` and `nonce`. The RFC parser validates provided parameter types/freshness but does not require all profile parameters to be present.
+- Enforce the approved required components (method, authority, target/path, content type and content digest), configured expected authority and exact route target; never reconstruct authority from untrusted forwarded headers.
+- Resolve the key only from an injected service-scoped trust registry; a request's `keyid` is a selector, not proof of identity.
+- Keep mTLS peer validation separate. Verify response signatures and RFC 9421 related-request binding in the MAS client before treating a registration result as trusted.
+
+### Implementation disposition
+
+The next prototype must be isolated and dependency-pinned, use a trusted key resolver and injected clock/freshness policy, and include the complete negative/interoperability suite from the architecture decision. It must not invent numerical freshness values, a replay cache, a new state authority, a PKI issuer, or a key store. Until the approved package artifact and dependency tree are verified and the replay/idempotency authority is selected, the injected verifier remains unimplemented and the DII route remains unconfigured.
+
+No npm package, DII dependency, lockfile, key, certificate, secret, endpoint, AWS/Cloudflare resource, or production setting was changed by this assessment.
