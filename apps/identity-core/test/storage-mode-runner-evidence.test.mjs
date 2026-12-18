@@ -136,3 +136,13 @@ test('delegated registration rejection is not evidence of successful customer-si
     assert.equal(check.passed, false);
   }
 });
+
+
+test('maps session expiry only from an explicit expired-session provider assertion', () => {
+  const valid = normalizeDiiRunnerEvidence([report(['expired-session-rejection'])]);
+  const expiry = valid.checks.find(check => check.id === 'sessions.expiry');
+  assert.equal(expiry.status, 'observed-pass-unverified');
+  assert.equal(expiry.passed, true);
+  const missing = normalizeDiiRunnerEvidence([report([])]);
+  assert.equal(missing.checks.find(check => check.id === 'sessions.expiry').status, 'incomplete');
+});
