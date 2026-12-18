@@ -73,7 +73,7 @@ export async function createDiiDelegatedAuthorityConformanceHarness({ tenantId, 
     throw new Error('TradeMate harness configuration is incomplete or contains unsupported fields.');
   }
 
-  const adminTarget = parseLocalTestUrl(config.adminDatabaseUrl, 'trademate_migrator');
+  const adminTarget = parseLocalTestUrl(config.adminDatabaseUrl, 'postgres');
   const appTarget = parseLocalTestUrl(config.appDatabaseUrl, 'trademate_app');
   const identityTarget = parseLocalTestUrl(config.identityDatabaseUrl, 'trademate_identity_login');
   if ([adminTarget, appTarget, identityTarget].some(target =>
@@ -89,7 +89,7 @@ export async function createDiiDelegatedAuthorityConformanceHarness({ tenantId, 
 
   try {
     const [adminCheck, appCheck, identityCheck] = await Promise.all([
-      adminPool.query('SELECT session_user, current_user, current_database()'),
+      adminPool.query('SELECT session_user, current_user, current_database(), rolsuper FROM pg_roles WHERE rolname = current_user'),
       appPool.query('SELECT session_user, current_user, current_database()'),
       (async () => {
         const client = await connectRole(identityPool, 'trademate_identity');
@@ -97,9 +97,10 @@ export async function createDiiDelegatedAuthorityConformanceHarness({ tenantId, 
         finally { client.release(); }
       })(),
     ]);
-    if (adminCheck.rows[0]?.session_user !== 'trademate_migrator' ||
-        adminCheck.rows[0]?.current_user !== 'trademate_migrator' ||
+    if (adminCheck.rows[0]?.session_user !== 'postgres' ||
+        adminCheck.rows[0]?.current_user !== 'postgres' ||
         adminCheck.rows[0]?.current_database !== DB_NAME ||
+        adminCheck.rows[0]?.rolsuper !== true ||
         appCheck.rows[0]?.session_user !== 'trademate_app' ||
         appCheck.rows[0]?.current_user !== 'trademate_app' ||
         appCheck.rows[0]?.current_database !== DB_NAME ||
@@ -175,8 +176,7 @@ export async function createDiiDelegatedAuthorityConformanceHarness({ tenantId, 
       }
       const subject = randomUUID();
       const hash = passwordHash();
-      const verificationCode = String(randomInt(100000, 1000000));
-      const verificationHash = digest(verificationCode);
+      const verificationHash = digest(randomBytes(32).toString('base64url'));
       const initialSessionToken = randomBytes(32).toString('base64url');
       const initialSessionHash = digest(initialSessionToken);
       const expiresAt = new Date(Date.now() + 60 * 60 * 1000).toISOString();
@@ -210,7 +210,6 @@ export async function createDiiDelegatedAuthorityConformanceHarness({ tenantId, 
         throw new Error('TradeMate synthetic registration failed; inspect the isolated test database logs.');
       } finally {
         client.release();
-        verificationCode.replace(/./g, '0');
       }
     },
     async createSyntheticSession(subject, context) {
@@ -257,23 +256,76 @@ export async function createDiiDelegatedAuthorityConformanceHarness({ tenantId, 
         fixture.status = 'active';
         return true;
       }
-      if (status === 'closed' && fixture.status === 'active') {
+      if (status === 'closed' && fixture.status === 'active' && fixture.lastSessionToken) {
+        const cancellationTokenHash = digest(randomBytes(32).toString('base64url'));
+        const requested = await appPool.query(
+          'SELECT delivery_email FROM trademate_private.request_presented_account_deletion($1, $2, $3)',
+          [digest(fixture.lastSessionToken), fixture.passwordHash, cancellationTokenHash],
+        );
+        if (requested.rowCount !== 1) return false;
+
+        // The 30-day grace period is shortened only inside this disposable
+        // local test database. Finalization runs under the real worker role.
+        const accelerated = await adminPool.query(
+          "UPDATE public.user_deletion_requests SET scheduled_for = now() - interval '1 minute' WHERE user_id = $1 AND cancellation_token_hash = $2 AND cancelled_at IS NULL",
+          [subject, cancellationTokenHash],
+        );
+        if (accelerated.rowCount !== 1) return false;
+
         const client = await adminPool.connect();
         try {
           await client.query('BEGIN');
-          const closedIdentity = await client.query(
-            "UPDATE public.users SET status = 'closed', updated_at = now() WHERE id = $1 AND status = 'active' RETURNING id::text AS id",
+          await client.query('SET LOCAL ROLE trademate_worker');
+          const locked = await client.query(
+            `SELECT u.id
+               FROM public.users u
+               JOIN public.user_deletion_requests d ON d.user_id = u.id
+              WHERE u.id = $1
+                AND u.status = 'deletion_pending'
+                AND d.cancelled_at IS NULL
+                AND d.scheduled_for <= now()
+              FOR UPDATE OF u, d SKIP LOCKED`,
             [subject],
           );
-          if (closedIdentity.rowCount !== 1) {
-            await client.query('ROLLBACK');
-            return false;
-          }
+          if (locked.rowCount !== 1) throw new Error('Synthetic deletion request was not due.');
           await client.query('DELETE FROM public.user_sessions WHERE user_id = $1', [subject]);
+          await client.query('DELETE FROM public.user_credentials WHERE user_id = $1', [subject]);
+          await client.query('DELETE FROM public.user_preferences WHERE user_id = $1', [subject]);
+          await client.query('DELETE FROM public.user_notifications WHERE user_id = $1', [subject]);
+          await client.query(
+            "UPDATE public.support_ticket_messages SET sender_user_id = NULL, sender_type = CASE WHEN sender_type = 'user' THEN 'system' ELSE sender_type END WHERE sender_user_id = $1",
+            [subject],
+          );
+          await client.query('UPDATE public.marketplace_contracts SET accepted_by_user_id = NULL WHERE accepted_by_user_id = $1', [subject]);
+          await client.query(
+            `UPDATE public.users
+                SET email = 'deleted+' || id::text || '@deleted.invalid',
+                    phone_e164 = NULL,
+                    display_name = 'Deleted user ' || left(id::text, 8),
+                    preferred_locale = 'en',
+                    country_code = NULL,
+                    time_zone = NULL,
+                    status = 'closed',
+                    updated_at = now()
+              WHERE id = $1 AND status = 'deletion_pending'`,
+            [subject],
+          );
+          await client.query(
+            'UPDATE public.user_deletion_requests SET cancellation_token_hash = NULL WHERE user_id = $1',
+            [subject],
+          );
+          await client.query(
+            `INSERT INTO public.audit_events
+               (actor_user_id, event_type, entity_type, entity_id, metadata)
+             VALUES (NULL, 'account.deletion_processed', 'user', $1,
+                     '{"method":"anonymised","preserved_commercial_records":true}'::jsonb)`,
+            [subject],
+          );
           await client.query('COMMIT');
           fixture.status = 'closed';
           fixture.initialSessionToken = null;
           fixture.lastSessionToken = null;
+          fixture.cancellationTokenHash = null;
           return true;
         } catch {
           await client.query('ROLLBACK').catch(() => undefined);
