@@ -842,3 +842,15 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
   - DII signer Worker configuration validation `50135141959` — success; bundle validation only, no deployment.
 - The ledger update following these runs is documentation-only and does not change the code/test patch. No new CI result is inferred for that ledger-only commit.
 - PR #279 remains draft/open/unmerged and has no independent review submissions or inline review threads at this check. CI is not independent security review or production qualification. The six-profile matrix remains unqualified and `productionQualified: false`.
+
+
+## 2026-12-18 — MTS GitHub OIDC repository-rename correction
+
+- Main base SHA: `4d1de277cacbd2259e85475a7492bf0ef2cfa58b`.
+- Opened draft PR #295, branch `fix/mts-github-oidc-repo-rename-20261218`, code/documentation head before this ledger update `67ec81892ed41540f608811306bb3d2f3945cc9c`.
+- AWS IAM inspection found `MetaduskMTSProductionArtifactPublisher` still trusts the old OIDC subject repository slug `Iamgetty@157662827/metadusk-identity@1478458729`. The DII publisher and signer-deployment roles already trust the canonical renamed repository identity. The MTS production artifact publisher role was last used at `2026-12-12T21:55:51Z`; the corresponding last successful MTS production artifact workflow run was `49030956987` at `2026-12-12T21:52:57Z`.
+- Updated `infra/aws/mts-production-artifacts/template.yaml` so the `GitHubRepository` parameter default and allowed value use `Iamgetty@157662827/Metadusk-Identification-and-Verification-Center@1478458729`. This prevents a future CloudFormation deployment from restoring the stale trust subject. The live IAM role trust policy was not changed; that mutation requires separate explicit owner approval.
+- Refreshed `infra/aws/mts-production-artifacts/README.md` with the verified 2026-12-18 MTS host, S3 artifact bucket, SSM endpoints, shared Worker/tunnel route and health state. The old 2026-12-12 "no production host deployed" checkpoint is retained as historical, not current.
+- The separate `MetaduskMTSGitHubPersonaSandboxSyncRole` also still trusts the old repository slug and a feature-branch subject. It was last used at `2026-12-11T11:37:11Z`. Its workflow and branch remain present; no policy or workflow was changed in this PR.
+- MTS production EC2, VPC, security group, S3 bucket, SSM endpoints, Cloudflare Worker, VPC Service, tunnel, route and verification state were not modified. MTS verification execution remains disabled.
+- PR #295 is draft/open/unmerged. Exact-head MTS artifact validation and Verification Platform CI must complete before review; no production stack update or release is authorized by this PR.
