@@ -1,3 +1,7 @@
+> **SUPERSEDED — NOT AN APPROVED IMPLEMENTATION PATH (owner decision 2026-12-16).** This runbook describes the rejected external State Authority/Durable Object design. Do not follow its deployment, registration, witness, or configuration steps. Retained for historical reference only. Follow [the current DII architecture decision](../../apps/identity-core/deploy/DII-STANDALONE-PORTABLE-CREDENTIAL-ARCHITECTURE.md).
+
+---
+
 # MAS registration on the existing DII State Authority
 
 Status: implemented in the DII PR branch; not deployed or production-qualified. This document describes the implemented code and remaining operator gates.
