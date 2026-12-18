@@ -94,8 +94,11 @@ test('positive delegated registration and lifecycle execute through the existing
   assert.deepEqual(report.checks.map(check => check.id), [
     'positive-registration-create-readback',
     'registration-authentication',
+    'lifecycle-suspend-authoritative-readback',
     'lifecycle-suspend-session-rejection',
+    'lifecycle-restore-authoritative-readback',
     'lifecycle-restore-fresh-session',
+    'lifecycle-close-authoritative-readback',
     'lifecycle-close-auth-rejection',
     'synthetic-identity-cleanup',
   ]);
@@ -124,7 +127,7 @@ test('missing harness operations fail closed without invoking provider writes', 
     tenantId: 'mdi-conformance-customer',
   });
   assert.equal(report.passed, false);
-  assert.equal(report.checks.length, 6);
+  assert.equal(report.checks.length, 9);
   assert.equal(report.checks.every(check => !check.passed), true);
 });
 
