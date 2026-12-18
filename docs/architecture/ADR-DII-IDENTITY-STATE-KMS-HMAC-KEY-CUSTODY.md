@@ -1,6 +1,6 @@
 # ADR — DII identity-state keyed digest and identifier fingerprint custody
 
-- **Status:** Owner-approved cryptographic direction; AWS resources and runtime activation not approved by this ADR alone.
+- **Status:** Historical owner-approved cryptographic direction; customer-managed KMS key creation and runtime activation are blocked by the newer 2026-12-18 zero-cost infrastructure policy. See [DII zero-cost infrastructure reassessment](../operations/DII-ZERO-COST-INFRASTRUCTURE-REASSESSMENT-2026-12-18.md).
 - **Approval date:** 2026-12-18.
 - **Scope:** Standalone + first-party DII state service only.
 - **Decision:** AWS KMS HMAC_256 keys with state-authority-only MAC operations.
