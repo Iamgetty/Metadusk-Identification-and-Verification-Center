@@ -1,7 +1,7 @@
 # Unified DII + MTS Pull Request Consolidation Ledger
 
 Status: Active consolidation record; not a merge approval
-Repository: Iamgetty/Metadusk-Identification-and-Verification-Center (renamed from Iamgetty/metadusk-identity)
+Repository: Iamgetty/metadusk-identity
 Branch: integration/dii-mts-unified-pr
 Base: main at branch creation; verify exact SHA before each integration
 Created: 2026-12-06
@@ -811,49 +811,226 @@ PR #2 was squash-merged. The dependent PR #3 branch was rebuilt on the resulting
 - Library assessment compared the Misskey-maintained RFC 9421/RFC 9530 implementation with Cloudflare `http-message-sig` and PEAC `@peac/http-signatures`. Candidate wrapper requirements include RFC 9421-only API use, exact Ed25519 allowlisting, SHA-256 Content-Digest over raw bytes, signed request/response binding, injected trust/key providers, and no invented replay store. The package and dependencies still require source/dependency review and independent security review.
 - No runtime code, dependency, lockfile, API path, endpoint, freshness value, replay store, key provider, certificate, service identity, KMS/HSM, database, secret, IAM, AWS, Cloudflare, deployment, MTS or TradeMate change was made. DII zero-database, six-profile gate and MIS storage-only boundary remain intact.
 
-## 2026-12-17 — delegated registration evidence mapping correction
+## 2026-12-17 — MAS–DII HTTP signature prototype started
 
-- Re-read the repository instructions and canonical DII/MTS ownership, endpoint authority, service-boundary and launch-roadmap records before changing code. Re-inspected the Identity Core README, shared conformance contract, runner inventory, normalizer, cell runner, process runner and relevant tests.
-- Main base: `650fa670f26e2f065ceb63c6236a8bba7fd32e13`. Created branch `fix/dii-delegated-registration-evidence-mapping`.
-- Source audit confirmed a mismatch: the runner inventory says delegated `identity-registration-delegation` proves only that DII rejects shadow-account creation and is not a generic registration pass, but `sharedSourcesFor()` still mapped that negative check to a passing `identity.registration` capability for delegated authority.
-- Corrected `apps/identity-core/src/storage-mode-runner-evidence.mjs` so `identity.registration` remains `no-runner-mapping` until a positive authority-specific create/read runner exists. The delegated rejection check remains accepted as a known runner observation but no longer satisfies registration.
-- Updated `apps/identity-core/test/storage-mode-runner-evidence.test.mjs` with a regression test proving that a passing DII rejection observation cannot produce a registration pass.
-- No portable runner wiring was added in this change: its external durable authority and state ownership require a separate explicit profile-boundary review; its current credential issuance check is not the MAS v0.1 person-registration operation. No new state authority was selected.
-- Tests have not yet run; exact-head CI is pending. No independent review is claimed. No runtime route, API, persistence, database, replay store, AWS/Cloudflare/IAM/secrets, MTS, TradeMate or deployment changes were made. No merge is authorized.
+### Merged decision PRs and exact CI evidence
 
-### Exact-head validation update — PR #279
+- DII PR #276 was approved by the owner and merged to `main` at `650fa670f26e2f065ceb63c6236a8bba7fd32e13`. Its latest exact-head Verification Platform run `50113869881` completed successfully; all 12 jobs passed, including Identity Core, service tests, SDK/CLI, parser isolation on x86_64/aarch64, container/Compose, MTS isolated runtime qualification, security/SBOM and production-release gate.
+- MAS PR #10 merged at `d540ff2ac16b8a1361c9232c356e60d8cd9b10c6`; main workflow `50116001452` completed successfully.
+- MAS PR #9 merged at `86aabe3d32ed26f9a28c8c965a0c00782b735eab`; main workflow `50116012074` completed successfully.
+- The owner submitted APPROVED reviews on DII #276 and MAS #9/#10. DII #275 was closed as superseded by #276; it was not merged.
+- No production release, endpoint, key, certificate, secret, IAM, AWS, Cloudflare, database, MTS or TradeMate change was made.
 
-- Code/test head `b320e3a86e9dea77861a32e5a8725ecbaf67614f` was included in the following successful workflows:
-  - Verification platform CI: run `50134770430` — success; all reported jobs completed successfully, including Identity Core unit/PostgreSQL integration tests, service typecheck/tests, SDKs, CLI, parser isolation on x86_64/aarch64, MTS isolated runtime, container/Compose, SBOM/security checks and release-gate verification.
-  - DII provider and VPC qualification: run `50134770326` — success; full Identity Core test suite and qualification script/Compose validations completed.
-  - DII signer Worker configuration validation: run `50134770288` — success; bundle validation only, no deployment.
-  - DII production image publisher: run `50134770268` — success; qualification job built and inspected the production image. No publish/deploy job ran.
-- The final PR ledger commit is documentation-only and changes the PR head to `fb2e579a356364e21de6cef0c47568793d00d266`; exact-head workflows must be re-run for that final head before declaring validation current.
-- PR #279 remains draft/open/unmerged. Review submissions and inline review threads were empty at the last check; independent review is outstanding. The six-profile matrix remains unqualified and `productionQualified: false`.
-- Portable runner wiring remains deferred: its provider is an external durable state authority (it owns credential status, challenge consumption, recovery, revocation, audit and OIDC state), not a passive test fixture. It cannot be wired into standalone/first-party until its authority relationship is explicitly reconciled with the no-fourth-authority and first-party ownership rules. Its portable credential issuance check is not MAS v0.1 person registration.
+### Isolated prototype branches
 
-### Final-head validation result — code/test head `d0f892d1984f0851ec54a8b9a068cb6226f6adf5`
+- DII branch: `feat/dii-mas-http-signature-verifier-prototype`; code and test source head before this ledger append: `580f16ff779c10b63045f6a7d3edf2729104ac57`.
+- MAS branch: `feat/mas-dii-ed25519-http-signatures-prototype`; code and test source head before this ledger append: `37769fe9b85d1a416a9c5191a0a19b235bf8a823`.
+- MAS adds the test-only workspace `packages/http-message-signatures`: MAS outbound request signing and MAS-side DII response verification.
+- DII adds `apps/identity-core/src/dii-mas/http-message-signatures.mjs`: DII inbound MAS request verification and DII response signing with original-request binding. The Identity Core runtime does not import this module.
+- The RFC 9421 candidate `@misskey-dev/node-http-message-signatures@1.1.3` is development/test-only. MAS pins its direct and transitive package versions via exact package versions and root npm overrides. DII pins the test dependency in the Identity Core package lockfile. This does not approve the library for production.
+- Prototype tests cover Ed25519-only policy, mandatory algorithm metadata, RFC 9530 SHA-256 digest over exact raw bytes, injected mTLS peer/key/request-target/verifier/signer/clock/freshness providers, duplicate header rejection, freshness rejection and response `;req` binding.
+- No numeric production freshness policy, mTLS PKI, service identity name, key custody/KMS/HSM, proxy topology, endpoint path, persistence authority or replay store has been selected.
+- The prototype does not implement replay protection. State-changing registration remains unavailable until the selected identity authority's atomic replay/idempotency semantics are selected and qualified.
+- PR workflows for these two prototype branches are pending; do not claim their tests passed until exact-head workflows complete.
+- Independent security review remains mandatory before production use. Owner approval of the algorithm is not independent security review.
 
-- Exact code/test head `d0f892d1984f0851ec54a8b9a068cb6226f6adf5` completed all relevant workflows successfully:
-  - Verification Platform CI `50135141906` — success; all 12 jobs completed, including Identity Core unit/PostgreSQL integration tests, service typecheck/tests, SDKs, CLI, parser isolation x86_64/aarch64, MTS isolated runtime, container/Compose, security/SBOM and release-gate verification.
-  - Identity GitHub-hosted staging runtime smoke `50135141912` — success; synthetic provider HTTP smoke, database-free image build/inspection and first-party PostgreSQL account-security integration passed.
-  - DII provider and VPC qualification `50135141947` — success.
-  - DII production image publisher `50135141938` — success; qualification/build inspection only, no publish or deployment.
-  - DII signer Worker configuration validation `50135141959` — success; bundle validation only, no deployment.
-- The ledger update following these runs is documentation-only and does not change the code/test patch. No new CI result is inferred for that ledger-only commit.
-- PR #279 remains draft/open/unmerged and has no independent review submissions or inline review threads at this check. CI is not independent security review or production qualification. The six-profile matrix remains unqualified and `productionQualified: false`.
+### Scope boundary
+
+No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM policy, secret, key/certificate, DII database, MIS, MTS or TradeMate resource was changed. No new persistence or fourth state authority was introduced.
+
+## 2026-12-17 — Prototype PRs #277 / #11 and exact-head qualification
+
+### PR inventory
+
+- DII PR #277: https://github.com/Iamgetty/Metadusk-Identification-and-Verification-Center/pull/277
+  - Branch `feat/dii-mas-http-signature-verifier-prototype`.
+  - Source code/test/docs head before this ledger update: `591ba540ad3e959f367405c130d97836cbee4c28`.
+  - Adds the DII-side verifier and response signer in `apps/identity-core/src/dii-mas/http-message-signatures.mjs`; Identity Core production routes do not import it.
+- MAS PR #11: https://github.com/Iamgetty/Metadusk-Authentication-System/pull/11
+  - Branch `feat/mas-dii-ed25519-http-signatures-prototype`.
+  - Exact head: `82f04c0765903e3aacbbf371ed9b18be4a22d89c`.
+  - Adds test-only MAS request signing and DII response verification in `packages/http-message-signatures`.
+- Both PRs remain open and unmerged. No independent review submissions have been recorded for either PR. These security-sensitive changes must receive independent review before production use; owner approval of the prior architecture PRs is not an independent security review.
+
+### Exact-head CI evidence
+
+- MAS PR #11 exact-head run `50118232448`: success.
+- DII PR #277 exact-head Verification Platform run `50118568919`: success; all 12 jobs passed, including Identity Core unit + PostgreSQL integration tests, service tests, SDK/CLI, parser seccomp x86_64/aarch64, container/Compose, secret/dependency/SBOM, MTS isolated runtime qualification and production-release-gate verification.
+- DII Identity Core test job `154534586713`: 818 tests passed, 0 failed. Prototype-specific tests passed:
+  - DII verifies MAS request with strict Ed25519, mTLS and exact raw-body digest providers.
+  - DII rejects body tampering, absent algorithm and algorithm downgrade.
+  - DII signs a response with original-request binding.
+  - DII rejects duplicate Signature header values.
+- DII production image publisher qualification `50118568532`: success; publish job skipped.
+- DII provider/VPC qualification `50118568530`: success.
+- DII signer Worker bundle validation `50118568763`: success.
+- DII staging runtime smoke `50118568815`: all three qualification jobs success. This is a CI synthetic qualification, not a production deployment or activation.
+
+### Review findings and fixes during prototype
+
+- Initial digest generation attempted to serialize the library's digest helper return value directly and failed. Replaced digest generation with SHA-256 over the exact raw body bytes using Node crypto; the RFC 9530 verifier independently recomputes and validates the digest.
+- Initial async verification callbacks compared a Promise directly with `true`, causing valid signatures to fail. Both MAS and DII wrappers now await the injected verifier result; exact-head tests pass.
+- The DII identity-core package-lock records the exact candidate package version, its transitive versions and package integrity. The dependency is development-only. MAS uses exact package versions and root npm overrides in its test-only workspace; no production MAS service imports it.
+- The first failed CI runs are superseded by the successful exact-head runs above; they are retained in workflow history and must not be represented as successful.
+
+### Remaining protocol gates
+
+- This is an isolated prototype, not a production transport adapter or endpoint. No Identity Core route or MAS public API is wired to it.
+- The tests use the same selected RFC 9421 library on both sides; they are not yet independent cross-implementation interoperability evidence or an independent security audit.
+- No production freshness numbers, mTLS certificate algorithm/issuer/trust roots, service identity names, KMS/HSM/key custody, proxy topology, endpoint path, token issuer, replay-state authority or persistence provider is selected.
+- The prototype provides no replay protection or authorization. State-changing registration remains unavailable until the selected identity authority's atomic replay/idempotency semantics are defined and qualified.
+- No DII-owned database, MIS, cache, KV, Durable Object, R2, queue or fourth state authority was added.
+- No production route, key/certificate, secret, IAM, AWS/Cloudflare resource, deployment, MTS or TradeMate system was changed.
+
+## 2026-12-17 — Node HTTP adapter compatibility follow-up
+
+- DII PR #277 latest code/test head before this ledger update: `810446685292200141d595ac802449365de2d042`.
+- MAS PR #11 latest code/test head: `e65fdcc6854ab0492e8abd085af63520a2a62879`.
+- Added support for Node HTTP `getHeaders()` / `setHeader()` message objects in both wrappers; MAS and DII tests now exercise those accessors rather than only plain header maps.
+- MAS exact-head PR run `50119160490`: success; signature prototype suite 10 passed, 0 failed.
+- DII latest-head Verification Platform run `50119162582`: Identity Core job passed 818 tests, 0 failed, including the request verifier, body-tampering/algorithm-policy and response-binding tests. All other listed jobs had passed at the time of this ledger entry except MTS isolated runtime qualification, which was still running.
+- DII provider/VPC qualification `50119162533`: success. DII signer Worker bundle validation `50119162607`: success. Identity staging smoke `50119162724`: synthetic provider smoke and database-free image jobs passed; first-party PostgreSQL account-security integration was still running. Production image publisher qualification `50119162637` was still running.
+- PR #277 and PR #11 remain open and unmerged; no independent review submissions or inline review threads have been recorded.
+- No production route imports the prototype. No deployment, key/certificate, secret, IAM, AWS/Cloudflare, database, MTS or TradeMate changes were made. No replay cache or new state authority was introduced.
 
 
-## 2026-12-18 — shared Worker source alignment and GitHub/AWS/Cloudflare connection audit
+## 2026-12-17 — DII/MAS signature component-tampering follow-up
 
-- Canonical repository: `Iamgetty/Metadusk-Identification-and-Verification-Center`; main base SHA `4d1de277cacbd2259e85475a7492bf0ef2cfa58b`.
-- Opened draft PR #294, branch `fix/shared-gateway-signer-isolation-20261218`, code/test head `e3f0e5558c5f975600c390dbe57e2cebdfc7eae5`.
-- Compared the deployed Cloudflare `metadusk-identity` Worker script with `apps/identity-core/src/cloudflare-worker.mjs`. The deployed script omitted the legacy staging Ed25519 signer hook that was still present in GitHub source. The DII remote-signer runbook requires signing to remain on the dedicated `metadusk-dii-signer` Worker, not the shared gateway. PR #294 removes the stale import/dispatch from the shared gateway and replaces the old shared-gateway signer test with a regression test that verifies the path is not intercepted by that helper. Direct signer-helper tests remain.
-- After the PR code change, a fresh read-only comparison confirmed the GitHub branch source and deployed Worker script are byte-for-byte identical (4,831 characters). No Cloudflare Worker deployment or configuration change was made.
-- Cloudflare live configuration at the audit timestamp: Worker deployment `672c4a0c-6af6-440b-9ed1-aaaf6813ceca`, version `2229c5f4-17cf-43ba-a67e-a9d6d6029b26` at 100%; bindings `DII_BACKEND` and `MTS_BACKEND` are present. DII VPC Service `01a24093-3777-7cd0-9dc0-e818b99174e2` maps to `172.22.0.12:8788`; MTS VPC Service `01a24093-3b3f-7492-8339-6ad95914c235` maps to `172.21.0.5:8080`. Both use tunnel `metadusk-identity-vpc` (`2223bd35-8b99-424b-961b-7c1e32d46ffb`), reported healthy with eight active connections across two connector clients. The planned dedicated DII tunnel `metadusk-dii-production-vpc` (`47b5d02d-9106-4357-b6d2-5978cc84a4bb`) remains inactive with zero connections. No tunnel, VPC Service, Worker binding, route or DNS change was made.
-- AWS EC2 and container health evidence from the current operational inventory remains as recorded in the session context: DII and MTS each have their own EC2/VPC; MTS production remains isolated and was not modified. The shared Cloudflare Worker/tunnel does not imply shared backend compute.
-- GitHub-to-AWS OIDC audit: DII artifact-publisher and DII signer-deployment roles trust the canonical renamed repository subject; recent DII workflow runs succeeded. The MTS production artifact-publisher role and MTS Persona sandbox-sync role still trust the old repository slug `metadusk-identity`. MTS artifact publishing last succeeded in workflow run `49030956987` on 2026-12-12, and the publisher role was last used at 2026-12-12T21:55:51Z. The Persona sync role was last used at 2026-12-11T11:37:11Z and remains restricted to its named feature branch. These trust subjects need correction/qualification after the repository rename; no IAM policy was changed because IAM changes require explicit owner approval.
-- GitHub main branch metadata reports `protected=false`. The branch-protection endpoint was not accessible to this integration, so no branch-protection setting was changed or inferred beyond that metadata.
-- No shared-gateway Cloudflare deployment workflow or shared-gateway Wrangler configuration was found in the repository. The deployed Worker is currently source-aligned, but automated GitHub-to-Cloudflare deployment and exact deployed-version verification remain an integration gap; adding a deploy workflow requires a protected Cloudflare API credential and explicit deployment approval.
-- Exact-head CI for PR #294 was started; at the initial code/test head, Verification Platform CI, DII provider/VPC qualification, DII signer Worker validation, staging runtime smoke and production image qualification were queued/in progress. No CI success is claimed until those exact-head runs complete.
-- No AWS IAM, Secrets Manager, EC2, VPC, tunnel, Cloudflare Worker, Worker binding, DNS, MTS runtime, TradeMate resource, provider activation or production deployment was changed. PR #294 remains draft/open/unmerged pending exact-head CI and review.
+- DII PR #277 added table-driven rejection tests for independent mutation of each signed request component: method, authority, path, content type and MAS–DII correlation identifier. The tests deliberately make the application request-target validator permissive so rejection demonstrates the signed-component integrity check rather than only target allow-list rejection.
+- Added malformed signature-byte and additional signature-label/envelope ambiguity rejection tests.
+- Test commit: `d4e47bf4cee98431eb94b0a88cf513f63a29ab9e`.
+- Immediately preceding DII exact-head qualification for ledger head `971a52e222579f8ecde960f8b26e6951d6fb6940): Verification Platform run `50119422795` passed all 11 jobs; production image qualification `50119422836` passed with publish skipped; signer Worker validation `50119422781`, provider/VPC qualification `50119422886`, and staging runtime qualification `50119422942` all passed. The new tampering tests were added after those runs and require fresh exact-head CI.
+- These tests remain within the isolated prototype. They do not provide independent cross-implementation interoperability evidence: MAS and DII still use the same RFC 9421 candidate library for parsing/canonicalization. WebCrypto provides the injected Ed25519 signer/verifier in fixtures, but does not independently validate the HTTP signature-base implementation.
+- PR #277 remains open and unmerged. No independent review submissions or inline review threads were present at the last review check.
+- No production route, API, deployment, key/certificate, secret, IAM, AWS/Cloudflare resource, DII database, MIS, replay store, MTS or TradeMate resource was changed. No fourth state authority was introduced.
+
+
+## 2026-12-17 — Independent Node crypto Ed25519 profile test
+
+- DII PR #277 added a test that constructs a MAS-style request and RFC 9421 Signature-Input independently of the candidate signer library, generates the Ed25519 signature using Node's native `node:crypto` implementation, and asks the DII verifier to validate it.
+- The injected DII verifier callback asserts that the candidate parser's canonical signature base exactly matches a separately reconstructed profile-specific base, then verifies the signature with Node's native Ed25519 verification primitive. This checks both the profile serialization and the cryptographic primitive against an implementation independent of the selected HTTP-signature package.
+- This is a focused interoperability regression test, not a complete independent RFC 9421 implementation or external security audit. DII still uses the candidate package for structured-field parsing and signature-base reconstruction; the independent expected-base construction and Node crypto signature generation/verification are the test oracle.
+- Test commit: `f2857245d6934bb98705084dbd96a8138bf675c6`. Current PR #277 head at ledger update: `f2857245d6934bb98705084dbd96a8138bf675c6`.
+- Exact-head CI is pending and must be checked before claiming this test passes.
+- No production route, runtime import, endpoint, deployment, key/certificate, secret, IAM, AWS/Cloudflare resource, DII database, MIS, replay store, MTS or TradeMate resource was changed. No fourth state authority was introduced.
+
+
+## 2026-12-17 — Independent signature test diagnostic follow-up
+
+- The first exact-head run for the new Node-native Ed25519 test exposed a failure in the new independent DII profile fixture. The Verification Platform run reported 819 passed, 1 failed, 8 skipped in Identity Core tests; the failed case is the new independent-signature test. This is a test failure, not a production or infrastructure failure.
+- The provider/VPC qualification workflow also failed because its qualification job executes the same Identity Core test suite; its log contains the same single test failure. Do not classify this as a Cloudflare/VPC fault.
+- Diagnostic commit: `888adc6b30765dd83dd2bf732026fe3c8a2475a3`; it logs the candidate parser's actual signature base so the independent fixture can be corrected. The diagnostic is temporary and must be removed before the PR is considered ready.
+- Other workflows on the same DII head were still in progress at the time of this note. The preceding code/test commit `f2857245d6934bb98705084dbd96a8138bf675c6` added the native Node crypto fixture; the latest branch head is re-fetched from GitHub rather than inferred from local state.
+- No production route, runtime import, endpoint, deployment, key/certificate, secret, IAM, AWS/Cloudflare resource, DII database, MIS, replay store, MTS or TradeMate resource was changed.
+
+
+## 2026-12-17 — Independent test key-provider compatibility correction
+
+- Initial independent-fixture runs exposed a test-key integration mismatch: the candidate RFC 9421 library expects a WebCrypto Ed25519 CryptoKey with algorithm metadata during its algorithm/key checks; Node `KeyObject` values alone were rejected before the injected verifier callback ran. This is a test-fixture compatibility issue, not evidence of a cryptographic primitive defect.
+- DII and MAS test fixtures now import the generated Node Ed25519 public key as a WebCrypto CryptoKey for the candidate parser's key-resolution contract, while the injected verification callback uses Node's native `node:crypto` Ed25519 verification with the original Node public KeyObject. Signatures are generated using Node's native `node:crypto` implementation.
+- DII test commit: `7b32421acf810d5f8d874ea8ac538d368fc0c2f9`. MAS test commit: `995e5f609f01265b919ca2e0c5191d555d5b5e42`.
+- Prior failed runs: DII Identity Core suite reported 819 passed / 1 failed / 8 skipped; DII provider/VPC qualification failed because its job executes that same failing Identity Core suite. MAS suite reported 10 passed / 1 failed. Both failures came from the independent test fixture's Node KeyObject being incompatible with the candidate library's key metadata check. The fixture has been corrected; exact-head CI is required to establish the result.
+- DII's temporary signature-base diagnostic logging was removed in the correction. Both tests now assert that the candidate parser's reconstructed signature base equals the independently constructed expected base after Node-native Ed25519 verification succeeds.
+- Latest DII PR head at this append: `7b32421acf810d5f8d874ea8ac538d368fc0c2f9`. Latest MAS PR #11 head: `995e5f609f01265b919ca2e0c5191d555d5b5e42`.
+- No production runtime, endpoint, deployment, key/certificate, secret, IAM, AWS/Cloudflare resource, database, MIS, replay store, MTS or TradeMate resource was changed.
+
+
+## 2026-12-17 — Independent Node-native Ed25519 interoperability checks passed
+
+### Exact source heads
+
+- DII PR #277 code/test head: `15306d68c4bfaefab2cbc0e9776e008ae9cd7da8`.
+- MAS PR #11 code/test head: `995e5f609f01265b919ca2e0c5191d555d5b5e42`.
+- Both PRs remain open and unmerged.
+
+### Independent test coverage
+
+- DII accepts a MAS-style request whose Ed25519 signature was generated using Node's native `node:crypto` signer. The test independently reconstructs the expected DII profile signature base, checks that the candidate RFC 9421 parser produces exactly that base, and verifies the signature using Node's native crypto verifier. It then mutates the signature bytes and confirms rejection.
+- MAS accepts a DII-style response signature generated using Node's native `node:crypto` signer. Its test independently reconstructs the response signature base, including `@method`, `@authority`, `@path`, content type, content digest and correlation ID from the original request via RFC 9421 `;req` binding; it checks the parser output and verifies with Node's native crypto verifier.
+- The candidate package still performs structured-field parsing and signature-base reconstruction. These tests provide an independent signer/cryptographic-verifier oracle and explicit expected-base checks; they are not a complete second RFC 9421 implementation, a formal conformance suite or an independent security audit.
+- DII Identity Core suite: **828 passed, 0 failed, 0 skipped**.
+- MAS HTTP signature workspace: **11 passed, 0 failed**. MAS core verification workflow completed successfully.
+
+### Exact-head CI
+
+- DII Verification Platform run `50123417926`: success; all 12 jobs passed, including Identity Core, service tests/typecheck, SDK/CLI, parser seccomp x86_64/aarch64, container/Compose, security/SBOM, MTS isolated runtime qualification and production-release-gate verification.
+- DII signer Worker configuration validation `50123417960`: success; bundle validation only, no deployment.
+- DII provider/VPC qualification `50123417751`: success.
+- DII staging runtime smoke `50123417602`: all 3 jobs passed (synthetic provider HTTP smoke, first-party PostgreSQL account-security integration and database-free image build); synthetic qualification only.
+- DII production image publisher `50123417669`: qualification passed; publish job skipped.
+- MAS core verification `50123230250`: success; includes 11 passing HTTP signature workspace tests.
+- Earlier failed runs caused by Node `KeyObject` incompatibility with the candidate library's CryptoKey metadata check are superseded by these successful exact-code-head runs.
+
+### Review and release boundary
+
+- DII PR #277 and MAS PR #11 review submissions and inline review threads were empty at the latest check; no independent review is claimed.
+- No production route imports the prototype. No production endpoint, transport deployment, key/certificate, secret, IAM, AWS/Cloudflare resource, database, MIS, replay store, MTS or TradeMate resource was changed. No fourth state authority was introduced.
+- PRs remain open and unmerged pending independent review. Production activation remains blocked.
+
+
+## 2026-12-17 — Transport-neutral MAS–DII orchestration prototype
+
+### Implemented boundaries
+
+- MAS PR #11 adds `sendSignedDiiRequest`: preflights all DII response trust providers before sending; signs the exact outbound request body; calls an injected transport callback; requires the callback to return the response, exact raw response bytes and authenticated peer identity; verifies the DII response and original-request binding before returning. The injected transport must use the approved mTLS channel and derive peer identity from its verified TLS peer. No concrete network client, endpoint path, retry policy, replay cache or persistence is included.
+- DII PR #277 adds `processVerifiedMasRequest`: preflights response-signing configuration and response mutability; verifies the incoming MAS request and exact raw body; only then invokes the required `authorizeAndApply` application callback; validates the callback's response descriptor; signs the response with the original request's RFC 9421 `;req` components. It prepares but does not write the response to the network.
+- The DII callback is explicitly responsible for DII authorization and the selected identity authority's atomic replay/idempotency semantics before any state change. Neither adapter implements or owns replay/idempotency state.
+- Tests prove MAS will not invoke the transport when DII response trust is incomplete, DII will not invoke the application handler for invalid request content or incomplete response-signing configuration, and valid request/response orchestration retains raw-byte and request-binding verification.
+- No production route imports either adapter. They remain isolated prototype/test code.
+
+### Source commits and exact heads
+
+- DII PR #277: response-signing preflight `99754201fee182ce663b6486545da4be3273e128`; verified-request pipeline `22c75ea1ca176cd2a157d4407f65ea360878407c`; pipeline and preflight tests `d6244123fdd8b5cdb73cb50001235eaf1e6ba047` (exact code/test head).
+- MAS PR #11: signed transport orchestration `8396edd74ce2cffbdd20e3b7fe1e4a34be91ad66`; orchestration test `7d64a711199359f4d7850f3eb287d50a56292c1c`; response-trust preflight `2294df240f1a5bf2cb003db80eaee7de76c5af5e`; preflight test `98e3165e18d2386696fa9a9d59762e4233746251` (exact code/test head).
+
+### Exact-head CI
+
+- DII Verification Platform run `50124798506`: success; all 12 jobs passed, including Identity Core, service tests/typecheck, SDK/CLI, parser seccomp x86_64/aarch64, container/Compose, security/SBOM, MTS isolated runtime and production-release-gate verification.
+- DII Identity Core: **831 passed, 0 failed**.
+- DII signer Worker configuration validation `50124798321`: success; bundle validation only, no deployment.
+- DII provider/VPC qualification `50124798148`: success.
+- DII staging runtime smoke `50124798153`: all 3 jobs passed (database-free image build, synthetic provider HTTP smoke, first-party PostgreSQL account-security integration); synthetic qualification only.
+- DII production image publisher `50124798434`: qualification passed; publish job skipped.
+- MAS core verification `50124844630`: success; HTTP-signature workspace **13 passed, 0 failed**.
+
+### Review and release boundary
+
+- DII PR #277 and MAS PR #11 remain open and unmerged. Latest review checks returned zero independent review submissions and zero inline review threads for each PR.
+- This is transport-neutral orchestration only, not a production transport, route, endpoint, key/certificate or deployment. No endpoint path, mTLS PKI, freshness values, replay authority, persistence provider or production key custody was selected.
+- No production route, secret, IAM, AWS/Cloudflare resource, database, MIS, replay store, MTS or TradeMate resource was changed. No fourth state authority was introduced.
+- Independent security review remains mandatory before production use.
+
+
+## 2026-12-17 — Transport adapter documentation synchronized
+
+- Updated `docs/architecture/DII-MAS-HTTP-SIGNATURE-PROTOTYPE.md` to describe DII `processVerifiedMasRequest` and MAS `sendSignedDiiRequest`, their injected transport/trust boundaries, and the handler's authorization/atomic idempotency responsibility. DII documentation commit: `2d6c41390198d15ebdd97444e62967fd689f90e1`.
+- Updated `docs/architecture/DII-MAS-TRUSTED-SERVICE-CHANNEL-DECISION.md` with the transport-neutral orchestration status and explicit non-actions. DII documentation commit: `df317c6aa36641bc9b1cf8954f2d68b43e49bd8f`.
+- Updated MAS `packages/http-message-signatures/README.md` and `docs/security/MAS-DII-HTTP-MESSAGE-SIGNATURE-LIBRARY-ASSESSMENT.md` with the transport orchestration and preflight behavior. MAS documentation commits: `dd72aaad19e277e5e62e43c500e44826edd93dfb` and `53b5ba5d957d93d58aa42120c9b99bfbcf91c92d`.
+- Latest PR heads after documentation-only updates: DII #277 `df317c6aa36641bc9b1cf8954f2d68b43e49bd8f`; MAS #11 `53b5ba5d957d93d58aa42120c9b99bfbcf91c92d`. Latest code/test heads remain DII `d6244123fdd8b5cdb73cb50001235eaf1e6ba047` and MAS `98e3165e18d2386696fa9a9d59762e4233746251`; no runtime code changed after the successful exact-head test runs recorded above.
+- Both PRs remain open/unmerged with no independent review submissions or inline review threads at the latest check.
+
+
+## 2026-12-17 — MAS registration readiness audit
+
+- Added `docs/architecture/DII-MAS-REGISTRATION-READINESS-AUDIT.md` (commit `1361904cfe1de61442fec7e8bfd3a0e7a76ae10d`) as a read-only source audit of the merged MAS v0.1 registration contract/service and current DII registration implementation.
+- Confirmed DII main's `POST /v1/identities` still calls `IdentityService.register(body)`; that service requires a password, hashes it locally and sends `passwordHash` to its repository. The current `InMemoryIdentityRepository` is explicitly development/test-only process memory and has no durable `registrationRequestRef` idempotency.
+- Confirmed the MAS v0.1 contract is credential-free and requires request-reference idempotency, while MAS `IdentityRegistrationService` depends on a durable credential repository whose interface has no production adapter. MAS persistence ADR states no persistence authority is selected.
+- Confirmed DII PR #277's `processVerifiedMasRequest` remains test-only and is not imported by the Identity Core HTTP server entry point.
+- The six-profile launch gate still lacks a first-party `identity.registration` runner mapping. Registration integration is therefore blocked; do not wire MAS to the existing password-based route, add a new endpoint, use process memory, or introduce a fourth state authority.
+- Current DII PR #277 head after audit doc: `1361904cfe1de61442fec7e8bfd3a0e7a76ae10d`. The successful code/test head remains `d6244123fdd8b5cdb73cb50001235eaf1e6ba047` with 831 Identity Core tests passed and all exact-head workflows successful; the new audit/ledger commits are documentation-only.
+- No runtime, route, database, provider, IAM, secret, key/certificate, AWS/Cloudflare, MTS or TradeMate changes were made.
+
+
+## 2026-12-17 — MAS registration orchestration documentation synchronized
+
+- MAS PR #11 now also updates `docs/architecture/MAS-DII-REGISTRATION-ORCHESTRATION.md` (commit `2bb5aa24efadb4e39abb09155f27092dd5eb2ddb`) to record the test-only signed transport helper and the confirmed DII/MAS registration blockers.
+- The MAS document now explicitly distinguishes the transport-neutral prototype from a concrete mTLS client, endpoint or production route; it also records the DII password-based route, DII process-memory repository, missing first-party registration runner mapping and unselected MAS persistence authority.
+- Latest PR heads: DII #277 `7ec2de398ef99aa9a416a1866b793d4202865cf5`; MAS #11 `2bb5aa24efadb4e39abb09155f27092dd5eb2ddb`. These latest commits are documentation-only; the latest tested code heads and passing CI results are recorded above.
+
+
+## 2026-12-17 — Registration audit dependency-injection nuance
+
+- Refined DII `DII-MAS-REGISTRATION-READINESS-AUDIT.md` (commit `9ccd1187fcf9cf32a770a559a63893d0676b67c9`) and MAS `MAS-DII-REGISTRATION-ORCHESTRATION.md` (commit `388398a8d13f97ace60a4b2cca0e037a51a3f81d`) to reflect the actual dependency-injected HTTP server boundary.
+- The route forwards its body to the injected `identityService.register`; the built-in `IdentityService.register` is password/hash based, but source alone does not prove which implementation a deployed instance injects. The route does not invoke the new MAS signature pipeline or v0.1 schema validator.
+- The endpoint state-authority matrix allows configured customer-provider and optional customer-database modes; local memory is development/test only and legacy first-party PostgreSQL is non-default. The blocker is the unqualified first-party runner mapping and absence of proof of atomic registration idempotency across required profiles, not a claim that every configured customer provider lacks such capability.
+- Latest PR heads after these documentation updates: DII #277 `9ccd1187fcf9cf32a770a559a63893d0676b67c9`; MAS #11 `388398a8d13f97ace60a4b2cca0e037a51a3f81d`. Code/test heads and successful exact-head CI remain unchanged.
