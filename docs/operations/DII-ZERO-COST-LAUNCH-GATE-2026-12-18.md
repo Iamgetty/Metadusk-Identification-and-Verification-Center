@@ -161,7 +161,7 @@ A fresh read-only architecture inspection of `metadusk-dii-state-authority` conf
 
 ### DII repository contract test suite
 
-DII PR #285 ([test(dii): add durable registration repository contract suite](https://github.com/Iamgetty/Metadusk-Identification-and-Verification-Center/pull/285)) adds a reusable test suite for actual DII registration repository adapters. It exercises atomic create, idempotent retry, changed-payload conflict, client-scope isolation, concurrent single-subject behavior and recovery through a fresh adapter instance. The included shared-map fixture validates only the contract harness; it is explicitly not durable storage and does not qualify any DII launch profile. PR #285 is draft and stacked on PR #284. Its production-image qualification workflow was still running at this status check; no passing result is claimed yet.
+DII PR #285 ([test(dii): add durable registration repository contract suite](https://github.com/Iamgetty/Metadusk-Identification-and-Verification-Center/pull/285)) adds a reusable test suite for actual DII registration repository adapters. It exercises atomic create, idempotent retry, changed-payload conflict, client-scope isolation, concurrent single-subject behavior and recovery through a fresh adapter instance. The included shared-map fixture validates only the contract harness; it is explicitly not durable storage and does not qualify any DII launch profile. PR #285 is draft and stacked on PR #284. Corrected exact head `d9c086e493d6ac55ac9ad5816f7e8437702b774d` completed production-image qualification successfully in workflow run `50277921394`; publish was skipped. The test double still does not qualify a durable provider.
 
 ### MAS main CI failure diagnosed
 
