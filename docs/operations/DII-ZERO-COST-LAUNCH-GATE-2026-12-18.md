@@ -202,3 +202,56 @@ This is **only an injection boundary**. No concrete Cloudflare Access JWT valida
 The new endpoint does not replace existing registration callers. The caller inventory is source-based and does not yet establish every external SDK, deployed client, integration or customer configuration. Keep the legacy route operational until a full caller inventory, coordinated MAS/TradeMate migration, durable DII repository and independently reviewed service channel are complete.
 
 No production code, route, infrastructure, key, secret, database or deployment was changed. No PR was merged.
+
+## 14. MAS-to-DII trusted-channel assessment — 2026-12-18
+
+### Existing protocol decision retained
+
+The current MAS `docs/DII-INTEGRATION-CONTRACT.md` already records the approved transport/integrity baseline: mutual TLS on every hop, RFC 9421 HTTP Message Signatures, RFC 9530 `Content-Digest` over the exact message content, and Ed25519 (`ed25519`) as the only initial HTTP Message Signature algorithm. Do not replace this with a Cloudflare Access service token, a bearer header, a shared HMAC, or a caller-supplied identity claim. The following still require explicit implementation decisions: service identity names, certificate trust roots/issuer and custody, mTLS certificate algorithm and TLS profile, freshness window, nonce/replay storage, proxy topology, rotation/revocation and independent review.
+
+### Current runtime and Cloudflare evidence
+
+- MAS main README states that MAS has no deployable authentication service, durable credential repository adapter, login flow, MFA, session management, token issuer, JWKS endpoint, public API or production infrastructure. `infrastructure/README.md` is currently a repository-layout note, not a deployed runtime definition.
+- MAS main's integration factory uses injected ports; it does not supply a concrete DII HTTP registrar. MAS PR #15 is a branch-only composition correction and does not add a production service.
+- DII PR #286 adds a credential-free route and injected service-channel port, but does not implement TLS peer verification, RFC 9421 verification, RFC 9530 digest verification, key/certificate custody or replay protection.
+- The live Cloudflare account inventory currently lists two Access applications: the DII AWS workload-token endpoint and Persona Template Inspector. The only listed service token is named for the DII AWS email relay. There is no dedicated MAS-to-DII registration Access application or service token in this inventory. Do not reuse the existing email-relay token or the AWS workload-token application for MAS registration.
+- The dedicated `metadusk-dii-production-vpc` tunnel is still inactive with zero connections. The shared `metadusk-identity-vpc` tunnel is healthy, but that does not establish that the dedicated DII origin is live or that the shared Worker is an approved MAS registration origin.
+- Cloudflare Access service tokens are a possible additional edge gate, not the approved message-integrity protocol. Cloudflare's origin guidance requires validation of `Cf-Access-Jwt-Assertion` signature and claims (`iss`, `aud`, `exp`, `nbf`); merely checking for the header is insufficient. Cloudflare Tunnel's `Protect with Access` origin validation must be explicitly enabled where a tunnel is used; a tunnel alone does not validate Access JWTs.
+- Cloudflare publicly advertises a $0 Zero Trust Free plan with a 50-user limit. This public pricing page does not establish this account's current entitlement, whether the exact service-token use is within its included limits, or that any associated infrastructure has zero marginal cost. Verify account billing/plan and applicable limits before selecting it. No paid upgrade is allowed under the current cost rule.
+
+### Important DII PR #286 verifier-boundary gap
+
+The current `POST /v1/mas/identities` route calls `authenticateRequest(requestContext)` before reading the request body. That context contains headers and the remote address, but not the exact raw body bytes. The adapter then passes the parsed request to the registration service. RFC 9421 verification must cover the exact request content via RFC 9530 `Content-Digest`; a verifier that never receives the raw body cannot establish that the signed content is the content being registered. Therefore PR #286 must not be described as implementing or verifying RFC 9421 signatures.
+
+Before the route can be production-wired, split the boundary into two explicit phases:
+
+1. **Transport preflight, before body read:** validate the authenticated TLS peer at the trusted TLS termination boundary and, if Access is enabled, validate the Access assertion's signature, issuer, exact application audience and time claims. Do not trust arbitrary forwarded-certificate headers from an internet-reachable client. The origin must not be reachable through an alternate unprotected path.
+2. **Bounded raw-body verification:** read a strictly size-limited raw byte buffer; verify `Content-Digest` against those exact bytes; verify the RFC 9421 signature over the required method, target URI, digest and content-type components; pin Ed25519; bind `keyid` to the registered MAS service identity; enforce created/expiry bounds and a unique nonce; then parse the JSON and invoke the credential-free registration service. Zero the raw buffer on every exit path.
+
+The adapter contract should expose distinct transport-preflight and signed-request-verification operations. The signed-request verifier must receive the raw body bytes and canonical request target; it must return a trusted caller object only after all checks pass. The route must never derive the trusted caller from JSON, a tenant header, an unverified JWT payload or an unverified certificate header.
+
+### Replay, retry and durable-state requirements
+
+- A valid signature is not replay protection. Enforce a bounded freshness window and durable nonce/replay detection scoped to the authenticated service identity. If no approved durable replay ledger exists, the production channel remains blocked.
+- A MAS retry after an uncertain response should use a fresh signature nonce but the same tenant + client + registration request reference. DII's registration idempotency contract must return the original safe result for the same canonical request and reject a changed payload. Do not make the HTTP signature nonce the registration idempotency key.
+- Certificate rotation must support an explicitly bounded overlap; revoked/expired/untrusted certificates and unknown `keyid` values fail closed. Define revocation propagation and incident rotation procedures before production.
+- Request authentication must be complete before any identity repository mutation. Authentication, digest, signature, scope, schema, replay and repository failures must produce no partial registration.
+
+### Proposed layered deployment shape (not configured)
+
+MAS service runtime (not yet deployable) → dedicated Cloudflare Access application as an optional outer gate → dedicated DII origin path protected by mTLS → DII service-channel adapter verifies RFC 9421/9530 → credential-free DII registration service → an approved durable repository.
+
+Access may reduce public exposure and authenticate the workload at the edge, but it is not a substitute for end-to-end mTLS and the signed request. The existing inactive tunnel is not usable evidence for this path. No existing shared Worker, shared tunnel, AWS email OIDC endpoint or email-relay token is to be repurposed.
+
+### Next implementation sequence
+
+1. Update DII PR #286's adapter contract and HTTP route to use two-phase transport preflight plus raw-body signature verification; add negative tests proving digest mismatch, altered body, invalid signature, wrong issuer/audience, expired/future timestamps, replayed nonce, unknown key ID, untrusted peer and bypass path all fail before repository access.
+2. Add an independently reviewed RFC 9421/9530 verifier adapter, reusing the existing isolated verifier prototype only after checking its exact API and limitations. No hand-rolled JWT/signature parsing.
+3. Define the certificate profile, issuer/trust roots, service identity, key custody, rotation/revocation, freshness and durable replay-ledger contracts jointly in MAS and DII. Do not generate keys or certificates as part of this design step.
+4. Implement the MAS HTTP client only after MAS has a real deployable runtime and a qualified credential repository/audit sink. Its signature must cover the exact serialized bytes sent.
+5. Qualify Cloudflare Access as an optional outer gate only after verifying current account plan/limits and confirming a dedicated origin/tunnel path. Do not create a service token or Access app before explicit approval.
+6. Run cross-repository contract tests and independent security review; only then consider route/runtime wiring and a separately approved production cutover.
+
+**Disposition:** trusted MAS-to-DII transport remains NOT IMPLEMENTED and NOT PRODUCTION-READY. The current PR #286 route is an injection boundary only and requires the two-phase raw-body verifier correction before it can be considered transport-ready.
+
+No Cloudflare configuration, Access application, service token, tunnel, Worker, route, AWS resource, key, certificate, secret, production runtime, MAS or DII data was changed. No PR was merged or deployed.
