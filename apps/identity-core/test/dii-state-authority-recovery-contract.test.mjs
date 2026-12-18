@@ -16,7 +16,7 @@ function databaseFixture() {
     CREATE TABLE idempotency (operation TEXT NOT NULL, idempotency_key TEXT NOT NULL, result_json TEXT NOT NULL, created_at INTEGER NOT NULL, PRIMARY KEY(operation, idempotency_key));
     INSERT INTO tenant_metadata VALUES ('tenant-recovery-test');
     INSERT INTO audit_merkle_state VALUES (1, 1);
-    INSERT INTO audit_events VALUES (1, 'receipt-1', 'credential.issued', NULL, '${"a".repeat(64)}', '${Math.floor(Date.now()/1000)}', 'test-key-v1', '${"A".repeat(86)}', '${Math.floor(Date.now()/1000)}');
+    INSERT INTO audit_events VALUES (1, 'receipt-1', 'credential.issued', NULL, '${"a".repeat(64)}', '${Math.floor(Date.now()/1000)}', 'fixture-key-id', '${"A".repeat(86)}', '${Math.floor(Date.now()/1000)}');
     INSERT INTO audit_merkle_nodes VALUES (0, 0, '${"b".repeat(64)}');
     INSERT INTO state_records VALUES ('credential', 'credential-1', '{"credentialId":"credential-1","status":"active"}', NULL);
     INSERT INTO idempotency VALUES ('registerCredential', 'idempotency-key-1', '{"ok":true}', '${Math.floor(Date.now()/1000)}');
