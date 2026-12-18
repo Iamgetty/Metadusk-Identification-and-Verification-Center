@@ -43,21 +43,26 @@ async function main() {
       fail('BACKUP_MANIFEST_ENTRY_INVALID');
     }
     seen.add(entry.objectId);
-    const file = resolve(root, entry.objectId + '.zip');
+    const encoding = entry.encoding ?? 'zip';
+    if (!['zip', 'base64-gzip'].includes(encoding)) fail('BACKUP_ENCODING_UNSUPPORTED');
+    const extension = encoding === 'base64-gzip' ? '.zip.gz.b64' : '.zip';
+    const file = resolve(root, entry.objectId + extension);
     const rel = relative(root, file);
     if (!rel || rel.startsWith('..' + sep) || isAbsolute(rel)) fail('BACKUP_ARCHIVE_PATH_INVALID');
 
     const bytes = await readFile(file);
     const sha256 = createHash('sha256').update(bytes).digest('hex');
     if (sha256 !== entry.sha256) fail('BACKUP_ARCHIVE_DIGEST_MISMATCH');
-    const key = prefix + '/' + manifest.namespaceId + '/' + entry.objectId + '.zip';
+    const suffix = encoding === 'base64-gzip' ? '.zip.gz.b64' : '.zip';
+    const key = prefix + '/' + manifest.namespaceId + '/' + entry.objectId + suffix;
 
     await aws([
       'put-object', '--bucket', bucket, '--key', key, '--body', file,
       '--server-side-encryption', 'AES256',
       '--object-lock-mode', 'COMPLIANCE',
       '--object-lock-retain-until-date', retainUntil,
-      '--metadata', 'sha256=' + sha256,
+      '--metadata', 'sha256=' + sha256 + (encoding === 'base64-gzip' ? ',encoding=base64,compression=gzip' : ''),
+      ...(encoding === 'base64-gzip' ? ['--content-type', 'text/plain'] : ['--content-type', 'application/zip']),
     ]);
 
     const head = await aws(['head-object', '--bucket', bucket, '--key', key]);
@@ -69,7 +74,7 @@ async function main() {
         head.ContentLength !== bytes.length) {
       fail('BACKUP_OBJECT_LOCK_READBACK_FAILED');
     }
-    verified.push({ key, sha256, size: bytes.length,
+    verified.push({ key, sha256, encoding, size: bytes.length,
       objectLockMode: head.ObjectLockMode, retainUntil: head.ObjectLockRetainUntilDate });
   }
 
