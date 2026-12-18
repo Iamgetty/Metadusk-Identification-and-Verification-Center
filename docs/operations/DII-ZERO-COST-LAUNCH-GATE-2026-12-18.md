@@ -155,3 +155,22 @@ A fresh read-only architecture inspection of `metadusk-dii-state-authority` conf
 - The six storage/authority profiles remain unqualified; the standalone + first-party durability decision and MIS + first-party profile remain unresolved.
 - AWS account inventory/free-tier eligibility and backup/restore evidence remain unavailable because the AWS Organizations SCP denies the required read-only inventory calls.
 - No production route, Worker, tunnel, secret, key, AWS resource, customer database, MAS/DII runtime, MTS or TradeMate configuration was changed. No merge, deployment or provisioning was performed.
+
+
+## 12. Repository contract and MAS CI root-cause follow-up — 2026-12-18
+
+### DII repository contract test suite
+
+DII PR #285 ([test(dii): add durable registration repository contract suite](https://github.com/Iamgetty/Metadusk-Identification-and-Verification-Center/pull/285)) adds a reusable test suite for actual DII registration repository adapters. It exercises atomic create, idempotent retry, changed-payload conflict, client-scope isolation, concurrent single-subject behavior and recovery through a fresh adapter instance. The included shared-map fixture validates only the contract harness; it is explicitly not durable storage and does not qualify any DII launch profile. PR #285 is draft and stacked on PR #284. Its production-image qualification workflow was still running at this status check; no passing result is claimed yet.
+
+### MAS main CI failure diagnosed
+
+The failed MAS main workflow on commit `725d158480575cc4d3db6f7421ad1d8775338da4` was not a behavioral test assertion. Node failed to import:
+
+`packages/authentication/src/dynamodb-enrollment-intent-repository.mjs`
+
+That module is imported by the runtime-composition file already present on MAS main, but the module itself is absent from main. The same incomplete composition also references the Cloudflare binding provider, which is present on the PR #13 branch but absent from main. The job reported 40 passing tests and one test-file import failure; the package's remaining suites passed.
+
+This indicates a partial runtime-composition change on MAS main without its required adapter dependencies. PR #13 contains the missing candidate modules and related tests/configuration, but is a large, divergent draft branch. Do not merge it wholesale solely to repair this failure. The minimal safe repair must be reviewed as a separate change, preserving the $0 constraint and ensuring no provisioning/deployment occurs. The current DynamoDB adapter is only a code candidate; its actual free-tier eligibility, backup/restore, IAM, and runtime readiness are not established.
+
+No MAS files were modified during this diagnosis. No workflow was rerun, no merge was performed, and no infrastructure or production service was changed.
