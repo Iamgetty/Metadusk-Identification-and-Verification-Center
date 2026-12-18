@@ -29,7 +29,7 @@ IMAGE="${image_lines[0]#DII_IMAGE=}"
 mapfile -t bind_lines < <(grep -E '^DII_BIND_ADDRESS=' "$IMAGE_ENV" || true)
 [[ ${#bind_lines[@]} -eq 1 ]] || die "image.env must contain exactly one DII_BIND_ADDRESS entry"
 BIND_ADDRESS="${bind_lines[0]#DII_BIND_ADDRESS=}"
-[[ "$BIND_ADDRESS" == "10.82.7.98" ]] || die "DII_BIND_ADDRESS must match the dedicated DII private ENI"
+[[ "$BIND_ADDRESS" == "10.80.1.64" ]] || die "DII_BIND_ADDRESS must match the dedicated DII private ENI"
 REGEX='^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/metadusk/dii-production@sha256:[a-f0-9]{64}$'
 [[ "$IMAGE" =~ $REGEX ]] || die "DII_IMAGE must be an immutable digest in the dedicated DII ECR repository"
 

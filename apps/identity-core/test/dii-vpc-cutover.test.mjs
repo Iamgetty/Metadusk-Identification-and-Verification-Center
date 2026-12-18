@@ -14,7 +14,7 @@ test('DII VPC cutover target is pinned to the dedicated host and tunnel', () => 
     name: 'metadusk-dii-identity-api',
     http_port: 8788,
     host: {
-      ipv4: '10.82.7.98',
+      ipv4: '10.80.1.64',
       network: { tunnel_id: '47b5d02d-9106-4357-b6d2-5978cc84a4bb' },
     },
   }), true);
@@ -27,7 +27,7 @@ test('DII target rejects old combined tunnel and old container address', () => {
     name: 'metadusk-dii-identity-api',
     http_port: 8788,
     host: {
-      ipv4: '172.22.0.10',
+      ipv4: '172.22.0.12',
       network: { tunnel_id: '2223bd35-8b99-424b-961b-7c1e32d46ffb' },
     },
   }), false);
@@ -41,11 +41,11 @@ test('MTS fingerprint includes exact origin, port and tunnel so cutover can dete
     http_port: 8080,
     host: {
       ipv4: '172.21.0.5',
-      network: { tunnel_id: '2223bd35-8b99-424b-961b-7c1e32d46ffb' },
+      network: { tunnel_id: 'af419555-24b2-4349-ae43-696d2e8d7684' },
     },
   };
   const changed = structuredClone(mts);
-  changed.host.ipv4 = '10.82.7.98';
+  changed.host.ipv4 = '10.80.1.64';
   assert.equal(serviceFingerprint(mts) === serviceFingerprint(changed), false);
 });
 
@@ -57,12 +57,12 @@ test('MTS service must match its existing origin before DII cutover is allowed',
     http_port: 8080,
     host: {
       ipv4: '172.21.0.5',
-      network: { tunnel_id: '2223bd35-8b99-424b-961b-7c1e32d46ffb' },
+      network: { tunnel_id: 'af419555-24b2-4349-ae43-696d2e8d7684' },
     },
   };
   assert.equal(isExpectedMtsService(mts), true);
   assert.equal(isExpectedMtsService({
     ...mts,
-    host: { ipv4: '10.82.7.98', network: { tunnel_id: DII_VPC_CUTOVER.diiTunnelId } },
+    host: { ipv4: '10.80.1.64', network: { tunnel_id: DII_VPC_CUTOVER.diiTunnelId } },
   }), false);
 });

@@ -6,7 +6,7 @@ export const DII_VPC_CUTOVER = Object.freeze({
   diiServiceId: '01a24093-3777-7cd0-9dc0-e818b99174e2',
   mtsServiceId: '01a24093-3b3f-7492-8339-6ad95914c235',
   diiTunnelId: '47b5d02d-9106-4357-b6d2-5978cc84a4bb',
-  diiHost: '10.82.7.98',
+  diiHost: '10.80.1.64',
   diiPort: 8788,
   gateway: 'https://metadusk-identity.metadusk.workers.dev',
 });
@@ -50,7 +50,7 @@ export function isExpectedMtsService(service) {
     service?.name === 'metadusk-mts-verification-api' &&
     service?.http_port === 8080 &&
     service?.host?.ipv4 === '172.21.0.5' &&
-    service?.host?.network?.tunnel_id === '2223bd35-8b99-424b-961b-7c1e32d46ffb';
+    service?.host?.network?.tunnel_id === 'af419555-24b2-4349-ae43-696d2e8d7684';
 }
 
 async function cloudflareRequest(path, { method = 'GET', body, token, fetchImpl }) {

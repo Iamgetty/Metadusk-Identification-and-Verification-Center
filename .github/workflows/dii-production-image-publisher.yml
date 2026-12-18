@@ -51,7 +51,7 @@ jobs:
         working-directory: apps/identity-core
         env:
           DII_IMAGE: 661406600284.dkr.ecr.eu-north-1.amazonaws.com/metadusk/dii-production@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-          DII_BIND_ADDRESS: 10.82.7.98
+          DII_BIND_ADDRESS: 10.80.1.64
         run: |
           sudo install -d -m 0750 /etc/metadusk-dii
           sudo install -m 0600 /dev/null /etc/metadusk-dii/identity.env
