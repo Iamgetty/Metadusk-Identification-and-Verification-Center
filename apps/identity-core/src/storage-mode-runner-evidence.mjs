@@ -9,6 +9,11 @@ import { DII_REQUIRED_CONFORMANCE_CHECKS } from './storage-mode-conformance.mjs'
 export const DII_RUNNER_EVIDENCE_VERSION = '1.0.0';
 
 const RUNNER_CHECKS = Object.freeze({
+  'audit-history': Object.freeze([
+    'isolated-test-write-authorization', 'audit-fixture-created', 'audit-actor-subject-linkage',
+    'audit-tenant-isolation', 'audit-append-only', 'audit-tamper-detection',
+    'audit-sensitive-data-redaction', 'audit-fixture-cleanup',
+  ]),
   'identity-provider': Object.freeze([
     'isolated-test-write-authorization', 'provider-contract', 'provider-health',
     'identity-registration-delegation', 'credential-authentication', 'invalid-credential-rejection',
@@ -115,7 +120,11 @@ const SHARED_CHECK_SOURCES = Object.freeze({
     ['metadata', ['consent-roundtrip', 'oidc-state-nonce-binding', 'pkce-challenge-binding', 'pending-consent-single-use', 'pending-consent-expiry', 'authorization-code-single-use', 'authorization-code-expiry', 'token-revocation-persistence', 'consent-revocation-cascade']],
     ['oidc-provider', ['authorization-code', 'pkce-s256', 'state-single-use', 'nonce', 'id-token-signature']],
   ],
-  'audit.history': [],
+  'audit.history': [
+    ['audit-history', ['audit-fixture-created', 'audit-actor-subject-linkage',
+      'audit-tenant-isolation', 'audit-append-only', 'audit-tamper-detection',
+      'audit-sensitive-data-redaction', 'audit-fixture-cleanup']],
+  ],
   'privacy.export': [],
   'privacy.deletion': [],
   'tenant.isolation': [
