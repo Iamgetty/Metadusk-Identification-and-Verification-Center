@@ -121,3 +121,14 @@ Exact head `0749d09eabbb2d1e2afad462a6f3d28baa7a259f` completed both reported un
 5. The shared six-profile conformance matrix remains unqualified. v0.2 person-registration applicability is not universal: delegated profiles remain customer-authoritative, customer-owned first-party needs a qualified adapter, and MIS + first-party remains unresolved.
 
 No production route, worker, tunnel, key, secret, AWS resource, DII/MAS runtime, MTS service or TradeMate service was changed. No merge or deployment was performed.
+
+
+## 10. Exact-head status refresh — 2026-12-18
+
+- DII PR #284 current head `6a8b0c09b6df9e36349de91433db5ce77fc097d9`: all 18 reported checks passed; publish was skipped; the production-release gate passed. The PR remains draft/unmerged.
+- MAS PR #13 current head `ca8abc32073659ad0e9f4b8b6e83b567233bcce5`: both reported unit-test runs passed, including the local DynamoDB integration. The PR remains draft/unmerged.
+- MAS PR #14 current head `b49f9de69020a1648a91bb8d42a1f2ad6c42cc71`: runtime composition environment variable corrected to `MAS_BINDING_ENDPOINT`; both CI runs were still in progress at this refresh. It remains draft/unmerged and stacked on PR #13.
+- The DII registrar service and MAS runtime composition remain separate injected boundaries. There is still no production DII HTTP adapter, no approved configured service identity/key/certificate set, and no production registrar repository implementation.
+- Passing PR checks do not qualify the six DII storage/authority profiles, AWS/Cloudflare free-tier eligibility, backup/recovery, the dedicated DII tunnel, or production deployment.
+
+All changes remain branch-only. No production route, runtime, secret, key, AWS resource, Cloudflare configuration, MTS service or TradeMate service was modified.
