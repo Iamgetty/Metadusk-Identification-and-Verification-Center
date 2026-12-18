@@ -17,7 +17,7 @@ The runtime provider contract remains version 2.0.0. Do not add registration or 
 - `createSyntheticIdentity({ runId, tenantId, email, displayName }, context)` creates one disposable identity through the customer's own registration path and returns only its opaque subject.
 - `setSyntheticIdentityStatus(subject, status, context)` uses TradeMate's real account-deletion request and cancellation functions for the reversible suspended/restored states, then runs the actual account-deletion worker transaction under `trademate_worker` to reach the closed state. The 30-day schedule is accelerated only in the disposable local test database.
 - `createSyntheticSession(subject, context)` issues an opaque, short-lived session for the disposable identity entirely inside the isolated customer test harness. This avoids sending passwords or credential verifiers through DII for this scenario.
-- `deleteSyntheticIdentity(subject, context)` removes the disposable fixture after evidence capture, subject to the customer's own cleanup policy.
+- `deleteSyntheticIdentity(subject, context)` finalizes the disposable account through TradeMate's account-deletion worker, scrubs remaining one-time verifier rows, and verifies anonymization. The user row and immutable audit history are intentionally retained because TradeMate preserves referential integrity and does not permit mutation of audit events.
 - `getIdentity`, `verifySession`, and `revokeSession` remain the existing runtime provider operations exercised through the DII adapter. The runner must not invoke password authentication.
 
 These harness methods are not exposed on DII HTTP routes, are not part of the runtime provider contract, and must never be enabled by production runtime configuration. The conformance CLI must fail closed if the harness is absent or if its provider factory is not running against an explicitly reserved synthetic tenant.
@@ -41,9 +41,9 @@ A passing negative assertion that DII refuses to register a delegated identity r
 4. Transition the same fixture back to active and verify only a newly issued customer session authenticates.
 5. Request deletion again, accelerate only the disposable test row's due date, execute the customer deletion-worker transaction under `trademate_worker`, and assert the anonymised closed identity cannot authenticate.
 6. Assert that the DII adapter's own status-mutation method remains rejected with the delegated-authority boundary error.
-7. Delete the disposable fixture using customer-owned cleanup; record cleanup outcome without including PII or tokens in the report.
+7. Delete the disposable fixture using customer-owned deletion-worker anonymization; record cleanup outcome without including PII or tokens in the report.
 
-The harness must prove the customer authority's own registration, deletion-request, cancellation and worker-finalization paths, plus the DII adapter's enforcement of the resulting authoritative status. It does not claim that TradeMate currently exposes a separate general-purpose account-suspension endpoint; the pending-deletion state is conservatively mapped to DII `suspended` because TradeMate revokes all sessions while the cancellation window is open.
+The harness must prove the customer authority's own registration, deletion-request, cancellation and worker-finalization paths, plus the DII adapter's enforcement of the resulting authoritative status. It must not issue a direct DELETE against `users`: the immutable audit-event foreign key intentionally preserves the anonymized user row. It does not claim that TradeMate currently exposes a separate general-purpose account-suspension endpoint; the pending-deletion state is conservatively mapped to DII `suspended` because TradeMate revokes all sessions while the cancellation window is open.
 
 ## Required safety properties
 
@@ -52,7 +52,7 @@ The harness must prove the customer authority's own registration, deletion-reque
 - The harness module path is absolute and allow-listed. Its configuration is loaded from a separate owner-only, non-symlink file (mode 0400/0600); the delegated runner child receives no other provider credentials or unrelated environment settings. Provider-side secrets remain inside the isolated harness and are cleared after execution.
 - The child process receives only allow-listed environment values; write authorization is explicit and is never enabled by the runner.
 - Reports contain check IDs, pass/fail, opaque run ID and source-run metadata only. No email, subject, tenant ID, credentials, session tokens, provider exception messages or raw claims.
-- Cleanup is mandatory and its failure makes the run fail.
+- Cleanup is mandatory and its failure makes the run fail. TradeMate's anonymized user row and immutable audit history are retained by design; no live PII or authentication secrets may remain.
 - No fake provider, in-memory fixture, manually authored report or mocked lifecycle call can qualify a customer-owned profile.
 - The runner remains evidence-only: `evidenceAuthenticated=false` and `productionQualified=false`.
 
