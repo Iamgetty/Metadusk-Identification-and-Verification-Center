@@ -120,7 +120,7 @@ test('standalone first-party rejects the superseded external authority runner', 
     'audit.history', 'privacy.export', 'privacy.deletion',
   ]) {
     const check = result.checks.find(item => item.id === id);
-    assert.equal(check.status, 'no-runner-mapping', id);
+    assert.equal(check.status, id === 'audit.history' ? 'incomplete' : 'no-runner-mapping', id);
     assert.equal(check.passed, false, id);
   }
   const expiry = result.checks.find(item => item.id === 'sessions.expiry');
