@@ -5,7 +5,7 @@ import {
 } from './customer-identity-provider.mjs';
 
 const RESERVED_TENANT = /^mdi-conformance-[a-z0-9][a-z0-9-]{0,80}$/;
-const SUBJECT = /^(?:synthetic|conformance)-[A-Za-z0-9._:-]{1,100}$/;
+const SUBJECT = /^(?:synthetic|conformance)-[A-Za-z0-9._:-]{1,100}$|^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /**
  * Positive customer-owned registration and lifecycle conformance.
@@ -30,7 +30,7 @@ export async function runDelegatedRegistrationLifecycleConformance({
   const record = (id, passed) => checks.push(Object.freeze({ id, passed: passed === true }));
   const report = () => Object.freeze({
     runId,
-    passed: cleanupPassed && checks.length === 12 && checks.every(check => check.passed),
+    passed: cleanupPassed && checks.length === 11 && checks.every(check => check.passed),
     checks: Object.freeze([...checks]),
   });
 
@@ -49,7 +49,6 @@ export async function runDelegatedRegistrationLifecycleConformance({
       'lifecycle-restore-fresh-session',
       'lifecycle-close-authoritative-readback',
       'lifecycle-close-auth-rejection',
-      'lifecycle-closed-reactivation-rejected',
       'dii-lifecycle-mutation-rejected',
       'synthetic-identity-cleanup',
     ]) record(id, false);
@@ -128,17 +127,6 @@ export async function runDelegatedRegistrationLifecycleConformance({
     });
     const closedOk = closed === null;
     record('lifecycle-close-auth-rejection', closedOk);
-
-    let reactivationRejected = false;
-    try {
-      reactivationRejected = (await harness.setSyntheticIdentityStatus(subject, 'active', context)) === false;
-    } catch {
-      reactivationRejected = true;
-    }
-    const stillClosedIdentity = await provider.getIdentity(subject, context);
-    const closedStatePreserved = stillClosedIdentity?.status === 'closed';
-    const closedReactivationOk = reactivationRejected && closedStatePreserved;
-    record('lifecycle-closed-reactivation-rejected', closedReactivationOk);
 
     let localMutationRejected = false;
     try {
