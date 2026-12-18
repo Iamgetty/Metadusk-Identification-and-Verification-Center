@@ -46,7 +46,7 @@ The rate limiter must be distributed when required by the selected runtime.
    release ID so provider qualification cannot authorize a release.
 6. Create `/etc/metadusk-dii/image.env` from `deploy/image.env.example`.
    Set `DII_IMAGE` to the immutable ECR digest and retain
-   `DII_BIND_ADDRESS=10.82.7.98`. Keep it root-owned, mode 0600. Port 8788
+   `DII_BIND_ADDRESS=10.80.1.64`. Keep it root-owned, mode 0600. Port 8788
    must bind only to this private ENI; do not expose it publicly.
 7. After an immutable image is published, run the live provider qualification:
    `sudo bash deploy/scripts/qualify-dii-production-providers.sh`.
@@ -150,27 +150,47 @@ https://metadusk-identity.metadusk.workers.dev
 
 The gateway keeps its existing DII_BACKEND and MTS_BACKEND bindings. The
 DII_BACKEND binding refers to VPC service
-01a24093-3777-7cd0-9dc0-e818b99174e2. That service must be moved from the old
-combined DII/MTS tunnel to the dedicated DII tunnel
-47b5d02d-9106-4357-b6d2-5978cc84a4bb, targeting the dedicated DII host's
-private address 10.82.7.98 on HTTP port 8788.
+`01a24093-3777-7cd0-9dc0-e818b99174e2`.
+
+Live AWS/Cloudflare inventory on 2026-12-18 confirms the DII host is EC2
+`i-0ecdbd413082e2c08` in VPC `vpc-07d8cf9f4f9a6ea1f`
+(`10.80.0.0/16`), subnet `subnet-00cd6eedd1ae2dcbe`, private ENI
+`10.80.1.64`. Its security group has no ingress rules. The current DII VPC
+Service still targets the launch-candidate container at `172.22.0.12:8788`
+through the old shared tunnel `2223bd35-8b99-424b-961b-7c1e32d46ffb`;
+that container is a staging-main image and must not be treated as the production
+origin.
+
+After a reviewed immutable production image is deployed and the host-bound
+readiness endpoint returns HTTP 200, move the DII VPC Service to the dedicated
+DII tunnel `47b5d02d-9106-4357-b6d2-5978cc84a4bb`, targeting the DII host's
+private address `10.80.1.64:8788`. The deployment helper and Compose files
+are pinned to this verified host address. The dedicated DII tunnel was
+inactive at inspection; its remote configuration has now been sanitized to
+a single catch-all `http_status:404` rule, with no public hostname ingress
+and WARP routing disabled.
 
 The MTS_BACKEND binding and its VPC service
-01a24093-3b3f-7492-8339-6ad95914c235 must not be changed. MTS remains on its
-existing tunnel and origin. Do not change the Worker hostname, create another
-customer-facing hostname, or add a public ingress route for DII.
+`01a24093-3b3f-7492-8339-6ad95914c235` must not be changed. Its current
+read-only baseline is host `172.21.0.5:8080` through tunnel
+`af419555-24b2-4349-ae43-696d2e8d7684`. The cutover helper fingerprints and
+re-checks this exact current baseline before and after the DII-only change.
+Do not change the Worker hostname, create another customer-facing hostname,
+or add a public ingress route for DII.
 
-The dedicated DII tunnel has no customer-facing hostname ingress; its remote
-ingress remains a catch-all 404. It exists only as the private transport used
-by the DII Workers VPC Service. Start its connector only after the DII runtime
-is healthy and its credential has been installed. Before updating the DII VPC
-Service, verify the dedicated tunnel is healthy and the new origin readiness
-endpoint returns HTTP 200. After the DII service update, verify the shared
-gateway's DII health and OIDC discovery endpoints and verify MTS health and
-representative routes both before and after. The automated cutover helper
-preserves and re-checks the exact MTS VPC service configuration and rolls
-back only the DII VPC service if DII smoke tests fail. Run it from a host that
-can reach the DII private ENI and has a narrowly scoped Cloudflare API token:
+The dedicated DII tunnel remains private-only: its remote ingress is a
+catch-all 404. Its connector runs as a hardened Docker container using the
+already-present pinned cloudflared image digest; the credential is fetched
+from the exact AWS Secrets Manager secret at service start and written
+root-only. Start the connector only after the reviewed DII runtime is healthy.
+Before updating the DII VPC Service, verify the dedicated tunnel is healthy
+and the new origin readiness endpoint returns HTTP 200. After the DII service
+update, verify the shared gateway's DII health and OIDC discovery endpoints
+and verify MTS health and representative routes both before and after. The
+automated cutover helper preserves and re-checks the exact MTS VPC service
+configuration and rolls back only the DII VPC service if DII smoke tests fail.
+Run it from a host that can reach the DII private ENI and has a narrowly scoped
+Cloudflare API token:
 
     CLOUDFLARE_API_TOKEN=... npm run qualify:vpc-cutover -- --check
 
