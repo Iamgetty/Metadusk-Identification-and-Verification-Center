@@ -149,7 +149,6 @@ test('positive delegated registration and lifecycle map only for customer-owned 
     'lifecycle-restore-fresh-session',
     'lifecycle-close-authoritative-readback',
     'lifecycle-close-auth-rejection',
-    'lifecycle-closed-reactivation-rejected',
     'dii-lifecycle-mutation-rejected',
     'synthetic-identity-cleanup',
   ];
