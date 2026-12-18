@@ -36,7 +36,8 @@
     "conformance:storage-mode-profile": "node scripts/run-storage-mode-profile-conformance.mjs",
     "conformance:identity-registration-lifecycle": "node scripts/run-customer-identity-registration-lifecycle-conformance.mjs",
     "conformance:dii-state-authority": "node scripts/run-portable-identity-authority-conformance.mjs",
-    "backup:verify": "node scripts/verify-dii-state-authority-backup.mjs"
+    "backup:verify": "node scripts/verify-dii-state-authority-backup.mjs",
+    "backup:upload": "node scripts/upload-dii-state-authority-backup.mjs"
   },
   "optionalDependencies": {
     "pg": "8.23.1"
