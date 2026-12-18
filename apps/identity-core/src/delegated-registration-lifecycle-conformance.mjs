@@ -99,8 +99,7 @@ export async function runDelegatedRegistrationLifecycleConformance({
     if (!restoredOk) throw new Error('Restored identity could not authenticate with a fresh session.');
 
     await harness.setSyntheticIdentityStatus(subject, 'closed', context);
-    const closedSession = await harness.createSyntheticSession(subject, context);
-    const closed = await services.authenticationService.authenticate(closedSession?.sessionToken, {
+    const closed = await services.authenticationService.authenticate(restoredSession?.sessionToken, {
       purpose: 'dii-delegated-registration-lifecycle-conformance',
     });
     const closedOk = closed === null;
