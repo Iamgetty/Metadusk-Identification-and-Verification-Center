@@ -63,3 +63,25 @@ test('DII rejects unsupported fields and malformed request scope', () => {
     identity: { email: 'person@example.com', displayName: 'Person' },
   }));
 });
+
+
+test('DII passes every shared v0.2 accepted conformance vector', () => {
+  for (const vector of fixture.conformanceVectors.acceptance) {
+    const frame = encodeDiiMasRegistrationRequestFrame({
+      tenantId: vector.tenantId,
+      clientId: vector.clientId,
+      registrationRequestRef: vector.registrationRequestRef,
+      identity: vector.identity,
+    });
+    assert.equal(frame.toString('hex'), vector.canonicalHex, vector.name);
+  }
+});
+
+test('DII rejects every shared v0.2 identity and scope negative vector', () => {
+  for (const vector of fixture.conformanceVectors.rejection) {
+    assert.throws(() => encodeDiiMasRegistrationRequestFrame(vector), undefined, vector.name);
+  }
+  for (const vector of fixture.conformanceVectors.scopeRejection) {
+    assert.throws(() => encodeDiiMasRegistrationRequestFrame(vector), undefined, vector.name);
+  }
+});
