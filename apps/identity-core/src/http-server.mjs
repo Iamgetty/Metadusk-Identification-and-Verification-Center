@@ -39,7 +39,7 @@ export function createIdentityHttpServer({identityService,authenticationService,
  if(!identityService||!authenticationService)throw new TypeError('Identity services are required.');
  if(typeof logger!=='function')throw new TypeError('HTTP request logger must be a function.');
  const authorize=async(identityId,orgId,permission)=>Boolean(authorizationService&&(await authorizationService.decide({identityId,organisationId:orgId,permission})).allowed);
- return createServer(async(req,res)=>{
+ const handler=async(req,res)=>{
  const method=req.method??'GET',requestUrl=new URL(req.url??'/','http://localhost'),path=requestUrl.pathname;
  const requestId=randomUUID(),started=performance.now();
  res.setHeader('x-request-id',requestId);
@@ -136,7 +136,7 @@ export function createIdentityHttpServer({identityService,authenticationService,
   if(method==='GET'&&path==='/health/ready'){let ready=false;try{ready=(await readinessCheck())===true;}catch{}return ready?send(res,200,{status:'ready',service:'metadusk-identity-core'}):send(res,503,{status:'not_ready',service:'metadusk-identity-core'});}
   if(method==='POST'&&path==='/v1/mas/identities'){
    if(!diiMasRegistrationHttpAdapter)return send(res,503,{error:{code:'registration_not_configured',message:'MAS registration is not configured.'}});
-   if(typeof diiMasRegistrationHttpAdapter.authenticateTransport!=='function'||typeof diiMasRegistrationHttpAdapter.verifySignedRequest!=='function'||typeof diiMasRegistrationHttpAdapter.registerIdentity!=='function')return send(res,503,{error:{code:'registration_not_configured',message:'MAS registration is not configured.'}});
+   if(typeof diiMasRegistrationHttpAdapter.authenticateTransport!=='function'||typeof diiMasRegistrationHttpAdapter.verifySignedRequest!=='function'||typeof diiMasRegistrationHttpAdapter.registerIdentity!=='function'||typeof diiMasRegistrationHttpAdapter.signResponse!=='function')return send(res,503,{error:{code:'registration_not_configured',message:'MAS registration is not configured.'}});
    const socket=req.socket;const peerCertificate=socket?.encrypted===true&&typeof socket.getPeerCertificate==='function'?socket.getPeerCertificate(true):null;const requestContext={method:req.method,requestTarget:req.url,authority:typeof req.headers.host==='string'?req.headers.host:null,headers:req.headers,rawHeaders:Array.isArray(req.rawHeaders)?Object.freeze([...req.rawHeaders]):Object.freeze([]),remoteAddress:typeof socket?.remoteAddress==='string'?socket.remoteAddress:null,transport:{encrypted:socket?.encrypted===true,authorized:socket?.authorized===true,authorizationError:socket?.authorizationError??null,peerCertificate:peerCertificate&&Object.keys(peerCertificate).length?peerCertificate:null}};
    await diiMasRegistrationHttpAdapter.authenticateTransport(requestContext);
    try{assertNoDuplicateDiiMasSecurityHeaders(requestContext.rawHeaders)}catch(error){req.resume();throw error}
@@ -145,11 +145,13 @@ export function createIdentityHttpServer({identityService,authenticationService,
     const trustedCaller=await diiMasRegistrationHttpAdapter.verifySignedRequest({requestContext,rawBody});
     const request=parseJsonBody(rawBody);
     const result=await diiMasRegistrationHttpAdapter.registerIdentity({trustedCaller,request});
-    if(result.status==='created')return send(res,201,{registration:result});
-    if(result.status==='already_processed')return send(res,200,{registration:result});
-    if(result.status==='conflict')return send(res,409,{registration:result});
-    if(result.status==='rejected')return send(res,400,{registration:result});
-    throw Object.assign(new Error('DII registration result is invalid.'),{code:'DII_REGISTRATION_INVALID_RESULT'});
+    const responseStatus=result.status==='created'?201:result.status==='already_processed'?200:result.status==='conflict'?409:result.status==='rejected'?400:null;
+    if(responseStatus===null)throw Object.assign(new Error('DII registration result is invalid.'),{code:'DII_REGISTRATION_INVALID_RESULT'});
+    const responseBody=Buffer.from(JSON.stringify({registration:result}),'utf8');
+    const responseHeaders=await diiMasRegistrationHttpAdapter.signResponse({requestContext,status:responseStatus,body:responseBody});
+    res.writeHead(responseStatus,{...responseHeaders,'content-length':responseBody.length,'x-content-type-options':'nosniff'});
+    res.end(responseBody);
+    return;
    }finally{rawBody.fill(0)}
   }
   if(method==='POST'&&path==='/v1/identities'){const body=await readBody(req);if(!await limitAccountSecurity('identity_registration',rateLimitSubject(body.email)))return;const identity=await identityService.register(body);let emailVerification={status:'not_configured',retryable:false};if(accountSecurityService){try{await accountSecurityService.requestEmailVerification(identity.id);emailVerification={status:'sent',retryable:false}}catch(error){if(error?.code!=='ACCOUNT_SECURITY_UNAVAILABLE')throw error;emailVerification={status:'temporarily_unavailable',retryable:true}}}return send(res,201,{identity,emailVerification});}
@@ -287,5 +289,6 @@ export function createIdentityHttpServer({identityService,authenticationService,
   if(m&&method==='DELETE'){if(!await authorize(actor,m[1],'service-identities:manage'))return denied(res);return await serviceIdentityRegistry.revoke(m[2],m[1])?send(res,204,{}):send(res,404,{error:{code:'service_identity_not_found',message:'Service identity not found.'}})}
   return send(res,404,{error:{code:'not_found',message:'The requested endpoint does not exist.'}});
  }catch(error){const code=error?.code??'request_failed';if(path.startsWith('/oauth2/')||path==='/.well-known/openid-configuration'){const status=error?.status??({INVALID_CLIENT:401,UNAUTHORIZED_CLIENT:400,INVALID_SCOPE:400,INVALID_AUDIENCE:400,INVALID_REDIRECT_URI:400,INVALID_STATE:400,INVALID_NONCE:400,INVALID_PKCE:400,INVALID_GRANT:400,INVALID_IDENTITY:401,INVALID_CONSENT:400,INVALID_TOKEN:401,INVALID_TOKEN_TYPE:400,INVALID_TARGET:400,INVALID_RESOURCE_NAME:400,INVALID_RESOURCE_AUDIENCE:400,INVALID_RESOURCE_OWNER:400,INVALID_RESOURCE_CLIENTS:400,INVALID_RESOURCE_SCOPES:400,RESOURCE_AUDIENCE_EXISTS:409,INVALID_TARGET:400,UNAUTHORIZED_CLIENT:400,INVALID_SUBJECT_TOKEN:401}[code]??500);return send(res,status,{error:status>=500?'server_error':code.toLowerCase(),error_description:status>=500?'The token request could not be completed.':error.message})}const status=error?.status??({IDENTITY_EXISTS:409,INVALID_EMAIL:400,INVALID_DISPLAY_NAME:400,INVALID_PASSWORD:400,INVALID_CREDENTIALS:401,PASSWORD_REUSE:409,INVALID_STATUS:400,INVALID_APPLICATION_NAME:400,INVALID_APPLICATION_TYPE:400,INVALID_REDIRECT_URIS:400,INVALID_APPLICATION_SCOPES:400,INVALID_ORGANISATION_NAME:400,INVALID_MEMBER_ROLE:400,INVALID_SERVICE_IDENTITY_NAME:400,INVALID_SERVICE_SCOPES:400,INVALID_ORGANISATION_ID:400,MEMBERSHIP_EXISTS:409,OWNER_ROLE_PROTECTED:409,IDENTITY_NOT_FOUND:404,INVALID_CUSTOMER_IDENTITY:502,INVALID_CUSTOMER_SESSION:502,CUSTOMER_IDENTITY_PROVIDER_UNAVAILABLE:503,ACCOUNT_SECURITY_UNAVAILABLE:503,MFA_METHOD_NOT_SUPPORTED:501,MFA_ALREADY_ENABLED:409,INVALID_MFA_RESPONSE:401,INVALID_RECOVERY_REQUEST:400,ACCOUNT_DELETION_OWNERSHIP_BLOCKED:409,ACCOUNT_DELETION_GRACE_EXPIRED:409,IDENTITY_NOT_ACTIVE:409,DII_SERVICE_AUTH_REQUIRED:401,DII_SERVICE_OPERATION_FORBIDDEN:403,INVALID_DII_REGISTRATION_REQUEST:400,DII_REGISTRATION_UNAVAILABLE:503,DII_REGISTRATION_INVALID_RESULT:502}[code]??500);return send(res,status,{error:{code:status>=500?'internal_error':code.toLowerCase(),message:status>=500?'The request could not be completed.':error.message}})}
- });
+ };
+ return createServer(handler);
 }

@@ -68,3 +68,30 @@ test('credential challenge and lifecycle paths use durable SQLite state', () => 
   ]) assert.ok(worker.includes(`case '${operation}'`), operation);
   assert.match(worker, /transactionSync/);
 });
+
+test('MAS registration and replay protection reuse the existing tenant Durable Object state', () => {
+  assert.match(worker, /'registerMasIdentity','consumeMasServiceNonce'/);
+  assert.match(worker, /case 'registerMasIdentity'/);
+  assert.match(worker, /case 'consumeMasServiceNonce'/);
+  assert.match(worker, /transactionSync\(\(\) => \{/);
+  assert.match(worker, /'mas-identity'/);
+  assert.match(worker, /'mas-service-nonce'/);
+  assert.match(worker, /MAS_SERVICE_NONCE_INVALID/);
+  assert.match(worker, /MAS_IDENTITY_REGISTRATION_INVALID/);
+  assert.match(worker, /identityDigest/);
+  assert.match(worker, /_commitAudit\(preparedAudit\)/);
+  assert.doesNotMatch(worker, /passwordHash|passwordVerifier|passkeyPrivateKey|mfaSecret/);
+});
+
+
+test('MAS identity email validator accepts ordinary addresses and rejects whitespace or malformed domains', () => {
+  const identityEmailGuard = worker.indexOf('identity.email.length > 254');
+  const validatorStart = worker.indexOf('!/^', identityEmailGuard);
+  const validatorEnd = worker.indexOf('/.test(identity.email)', validatorStart);
+  assert.ok(identityEmailGuard >= 0 && validatorStart > identityEmailGuard && validatorEnd > validatorStart,
+    'MAS identity email validator must exist after the email length checks');
+  const emailPattern = new RegExp(worker.slice(validatorStart + 2, validatorEnd));
+  assert.match('person@example.com', emailPattern);
+  assert.doesNotMatch('person name@example.com', emailPattern);
+  assert.doesNotMatch('person@example', emailPattern);
+});

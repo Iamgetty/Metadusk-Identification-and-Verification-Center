@@ -72,6 +72,21 @@ export class DiiMasRegistrationService {
     this.registrationRepository = registrationRepository;
   }
 
+  async consumeServiceNonce({ scope, keyId, nonce, expiresAt, correlationId } = {}) {
+    if (typeof this.registrationRepository.consumeServiceNonce !== 'function') {
+      throw new Error('DII registration authority does not provide durable service-nonce consumption.');
+    }
+    if (scope !== 'dii.mas.registration' || typeof keyId !== 'string' ||
+        typeof nonce !== 'string' || typeof correlationId !== 'string' ||
+        !Number.isSafeInteger(expiresAt)) {
+      throw new TypeError('DII service-nonce command is invalid.');
+    }
+    const consumed = await this.registrationRepository.consumeServiceNonce({
+      scope, keyId, nonce, expiresAt, correlationId,
+    });
+    return consumed === true;
+  }
+
   async registerIdentity({ trustedCaller, request } = {}) {
     if (!trustedCaller || typeof trustedCaller.assertOperationAllowed !== 'function') {
       const error = new Error('Authenticated DII service caller is required.');

@@ -173,6 +173,51 @@ async function loadSigningKeyStore({ ephemeralPreview = false } = {}) {
   return new ManagedEd25519SigningKeyStore(provider);
 }
 
+
+async function loadDiiMasRegistrationRuntime() {
+  if (process.env.IDENTITY_MAS_REGISTRATION_ENABLED !== 'true') return null;
+  const modulePath = process.env.IDENTITY_MAS_REGISTRATION_RUNTIME_MODULE;
+  if (!modulePath) throw new Error('MAS registration requires IDENTITY_MAS_REGISTRATION_RUNTIME_MODULE.');
+  const loaded = modulePath === 'builtin:dii-state-authority'
+    ? await import('./dii-mas-state-authority-runtime-provider.mjs')
+    : await loadTrustedOperatorModule(modulePath, 'IDENTITY_MAS_REGISTRATION_RUNTIME_MODULE');
+  const factory = loaded.createDiiMasRegistrationRuntimeProvider ?? loaded.default;
+  if (typeof factory !== 'function') throw new Error('MAS registration runtime module must export createDiiMasRegistrationRuntimeProvider().');
+  const provider = await factory({ env: process.env });
+  if (!provider || typeof provider.healthCheck !== 'function') {
+    throw new Error('MAS registration runtime provider must expose healthCheck().');
+  }
+  if (!provider.tlsOptions || !provider.registrationService || !provider.resolvePeerCertificate ||
+      !provider.resolveMasPublicKey || typeof provider.registrationService.consumeServiceNonce !== 'function' || !provider.diiSigningKeyProvider ||
+      typeof provider.expectedAuthority !== 'string') {
+    throw new Error('MAS registration runtime provider is missing required trust, identity or replay authorities.');
+  }
+  const { createDiiMasRegistrationHttpRuntime, createDiiMasRegistrationHttpServer } =
+    await import('./dii-mas-registration-http-runtime.mjs');
+  const runtime = createDiiMasRegistrationHttpRuntime({
+    registrationService: provider.registrationService,
+    expectedAuthority: provider.expectedAuthority,
+    resolvePeerCertificate: provider.resolvePeerCertificate,
+    resolveMasPublicKey: provider.resolveMasPublicKey,
+    diiSigningKeyProvider: provider.diiSigningKeyProvider,
+    freshness: provider.freshness,
+  });
+  const server = createDiiMasRegistrationHttpServer({ adapter: runtime.adapter, tlsOptions: provider.tlsOptions });
+  const port = Number(process.env.IDENTITY_MAS_REGISTRATION_PORT);
+  const host = process.env.IDENTITY_MAS_REGISTRATION_HOST;
+  if (!Number.isInteger(port) || port < 1 || port > 65535 || typeof host !== 'string' || isIP(host) === 0) {
+    throw new Error('MAS registration requires an explicit valid host and port.');
+  }
+  return {
+    server, host, port,
+    healthCheck: provider.healthCheck,
+    close: async () => {
+      if (server.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+      if (typeof provider.close === 'function') await provider.close();
+    },
+  };
+}
+
 async function main() {
   if (process.env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK === 'true') {
     const preflight = validateSelfHostedEnvironment(process.env, process.versions.node, process.getuid?.() ?? 0);
@@ -382,6 +427,8 @@ async function main() {
     throw new Error('Standalone production requires the bundled bounded rate limiter.');
   }
   const readinessChecks = [];
+  const diiMasRegistrationRuntime = await loadDiiMasRegistrationRuntime();
+  if (diiMasRegistrationRuntime) readinessChecks.push(() => diiMasRegistrationRuntime.healthCheck());
   if (customerServices?.healthCheck) readinessChecks.push(customerServices.healthCheck);
   if (firstPartyAccountSecurity) readinessChecks.push(() => firstPartyAccountSecurity.healthCheck());
   if (customerMetadata?.healthCheck) readinessChecks.push(customerMetadata.healthCheck);
@@ -472,7 +519,7 @@ async function main() {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be a valid TCP port.');
   if (typeof host !== 'string' || isIP(host) === 0) throw new Error('HOST must be a valid IPv4 or IPv6 address.');
   if (standaloneProduction) process.stdout.write('DII standalone mode: single-instance and non-durable; process restart clears local identity, session, application and organisation state. OAuth/OIDC token issuance and federation are disabled until durable shared persistence is configured.\n');
-  const shutdown = createGracefulShutdown({ server, pool, closeDependencies: [customerServices?.close, customerMetadata?.close, accountSecurityRateLimiter?.close, typeof signingKeys.close === 'function' ? signingKeys.close.bind(signingKeys) : null].filter(close => typeof close === 'function') });
+  const shutdown = createGracefulShutdown({ server, pool, closeDependencies: [customerServices?.close, customerMetadata?.close, accountSecurityRateLimiter?.close, diiMasRegistrationRuntime?.close, typeof signingKeys.close === 'function' ? signingKeys.close.bind(signingKeys) : null].filter(close => typeof close === 'function') });
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => {
       shutdown().catch(() => {
@@ -482,6 +529,10 @@ async function main() {
     });
   }
   server.listen(port, host, () => process.stdout.write(`Metadusk Identity Core listening on ${port} (persistence: ${mode}, customer auth mode: ${customerAuthMode})\n`));
+  if (diiMasRegistrationRuntime) {
+    diiMasRegistrationRuntime.server.listen(diiMasRegistrationRuntime.port, diiMasRegistrationRuntime.host, () =>
+      process.stdout.write('Metadusk DII MAS mTLS registration listener ready on ' + diiMasRegistrationRuntime.host + ':' + diiMasRegistrationRuntime.port + '\\n'));
+  }
 }
 
 main().catch(error => { process.stderr.write('Metadusk Identity startup failed (' + safeStartupErrorCode(error) + ').\n'); process.exitCode = 1; });

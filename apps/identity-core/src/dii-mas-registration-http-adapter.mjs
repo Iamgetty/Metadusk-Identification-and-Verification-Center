@@ -2,7 +2,7 @@
 export class DiiMasRegistrationHttpAdapter {
   constructor({ registrationService, serviceChannel }) {
     if (!registrationService || typeof registrationService.registerIdentity !== 'function') throw new TypeError('A DII MAS registration service is required.');
-    if (!serviceChannel || typeof serviceChannel.authenticateTransport !== 'function' || typeof serviceChannel.verifySignedRequest !== 'function') throw new TypeError('A two-phase authenticated MAS service-channel adapter is required.');
+    if (!serviceChannel || typeof serviceChannel.authenticateTransport !== 'function' || typeof serviceChannel.verifySignedRequest !== 'function' || typeof serviceChannel.signResponse !== 'function') throw new TypeError('A complete authenticated MAS service-channel adapter is required.');
     this.registrationService = registrationService;
     this.serviceChannel = serviceChannel;
   }
@@ -22,6 +22,14 @@ export class DiiMasRegistrationHttpAdapter {
       throw error;
     }
     return trustedCaller;
+  }
+  async signResponse({ requestContext, status, body } = {}) {
+    const headers = await this.serviceChannel.signResponse({ requestContext, status, body });
+    if (!headers || typeof headers.signature !== 'string' || typeof headers['signature-input'] !== 'string' ||
+        typeof headers['content-digest'] !== 'string' || typeof headers['x-dii-mas-correlation-id'] !== 'string') {
+      throw new Error('DII response signature is unavailable.');
+    }
+    return Object.freeze({ ...headers });
   }
   async registerIdentity({ trustedCaller, request } = {}) {
     return this.registrationService.registerIdentity({ trustedCaller, request });

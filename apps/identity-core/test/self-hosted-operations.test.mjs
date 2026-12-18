@@ -49,7 +49,8 @@ test('self-hosted environment example selects delegated staging and loopback', (
 });
 
 test('PostgreSQL remains optional for delegated self-hosted runtime installs', () => {
-  assert.equal(packageJson.dependencies, undefined);
+  assert.equal(packageJson.dependencies['@misskey-dev/node-http-message-signatures'], '1.1.3', 'The approved HTTP signature implementation must be pinned.');
+  assert.equal(packageJson.dependencies.pg, undefined);
   assert.equal(typeof packageJson.optionalDependencies.pg, 'string', 'PostgreSQL driver must remain an optional dependency');
   assert.equal(packageJson.scripts.preflight, 'node scripts/self-hosted-preflight.mjs');
 });

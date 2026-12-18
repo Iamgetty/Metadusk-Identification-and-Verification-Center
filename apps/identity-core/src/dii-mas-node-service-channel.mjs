@@ -1,0 +1,195 @@
+import { randomBytes, createHash, sign as cryptoSign, verify as cryptoVerify } from 'node:crypto';
+import {
+  signAsRFC9421ToRequestOrResponse,
+  parseRFC9421RequestOrResponse,
+  verifyRFC9421Signature,
+  verifyRFC9530DigestHeader,
+} from '@misskey-dev/node-http-message-signatures';
+
+const REQUEST_COMPONENTS = Object.freeze([
+  '@method', '@authority', '@path', 'content-type', 'content-digest',
+  'x-dii-mas-correlation-id',
+]);
+const RESPONSE_COMPONENTS = Object.freeze([
+  '@status', 'content-type', 'content-digest', 'x-dii-mas-correlation-id',
+  ['@method', new Map([['req', true]])],
+  ['@authority', new Map([['req', true]])],
+  ['@path', new Map([['req', true]])],
+  ['content-digest', new Map([['req', true]])],
+  ['x-dii-mas-correlation-id', new Map([['req', true]])],
+]);
+const MAX_AGE_SECONDS = 60;
+
+function assert(condition, message) {
+  if (!condition) throw new TypeError(message);
+}
+function makeDigest(body) {
+  return 'sha-256=:' + createHash('sha256').update(body).digest('base64') + ':';
+}
+function requireDigest(headers) {
+  const value = headers['content-digest'];
+  assert(typeof value === 'string' && /^sha-256=:[A-Za-z0-9+/]{43}=:$/.test(value),
+    'A single SHA-256 Content-Digest is required.');
+}
+function makeRequestLike(context, rawBody) {
+  return {
+    method: context.method,
+    url: 'https://' + context.authority + context.requestTarget,
+    headers: { ...context.headers },
+    rawHeaders: [...context.rawHeaders],
+    body: rawBody,
+  };
+}
+function makeSigningKey({ keyId, privateKey }) {
+  assert(typeof keyId === 'string' && keyId.length > 0, 'DII service signing key ID is required.');
+  assert(privateKey?.asymmetricKeyType === 'ed25519', 'DII service signing key must be Ed25519.');
+  return {
+    keyId,
+    algorithm: { name: 'Ed25519' },
+    signatureAlgorithm: 'ed25519',
+    signer: async ({ signingString }) => cryptoSign(null, Buffer.from(signingString, 'utf8'), privateKey),
+  };
+}
+function signatureMetadata(parsed, now, freshness) {
+  assert(parsed?.version === 'rfc9421' && parsed.value.length === 1,
+    'Exactly one RFC 9421 signature is required.');
+  const [, item] = parsed.value[0];
+  assert(item.algorithm === 'ed25519', 'Only Ed25519 signatures are accepted.');
+  assert(typeof item.keyid === 'string' && item.keyid.length > 0, 'Signature key ID is required.');
+  assert(Number.isSafeInteger(item.created) && Number.isSafeInteger(item.expires),
+    'Signature creation and expiry are required.');
+  assert(typeof item.nonce === 'string' && /^[A-Za-z0-9_-]{32,128}$/.test(item.nonce),
+    'A unique signature nonce is required.');
+  const seconds = Math.floor(now() / 1000);
+  assert(item.created <= seconds + freshness.maxFutureSkewSeconds, 'Signature is future-dated.');
+  assert(item.created >= seconds - freshness.maxAgeSeconds, 'Signature is stale.');
+  assert(item.expires >= seconds && item.expires > item.created, 'Signature has expired.');
+  assert(item.expires - item.created <= freshness.maxAgeSeconds, 'Signature lifetime exceeds policy.');
+  return item;
+}
+
+/**
+ * Concrete DII side of the MAS service channel.
+ * All trust/key/replay authorities are explicit injected ports. It creates no
+ * database, cache, Durable Object, queue or other replay-state authority.
+ */
+export function createDiiMasNodeServiceChannel({
+  expectedAuthority,
+  resolvePeerCertificate,
+  resolveMasPublicKey,
+  replayLedger,
+  diiSigningKeyProvider,
+  freshness = { maxAgeSeconds: MAX_AGE_SECONDS, maxFutureSkewSeconds: 5 },
+  now = Date.now,
+}) {
+  assert(typeof expectedAuthority === 'string' && expectedAuthority.length > 0 && expectedAuthority.trim() === expectedAuthority, 'The exact DII service authority is required.');
+  assert(typeof resolvePeerCertificate === 'function', 'A certificate trust resolver is required.');
+  assert(typeof resolveMasPublicKey === 'function', 'A trusted MAS signing-key resolver is required.');
+  assert(replayLedger && typeof replayLedger.consume === 'function',
+    'A durable replay ledger backed by the approved identity authority is required.');
+  assert(typeof diiSigningKeyProvider === 'function', 'An active DII Ed25519 signing-key provider is required.');
+  assert(Number.isSafeInteger(freshness.maxAgeSeconds) && freshness.maxAgeSeconds > 0 &&
+    Number.isSafeInteger(freshness.maxFutureSkewSeconds) && freshness.maxFutureSkewSeconds >= 0,
+  'An explicit freshness policy is required.');
+
+  async function authenticateTransport(context) {
+    const transport = context?.transport;
+    const certificate = transport?.peerCertificate;
+    if (transport?.encrypted !== true || transport?.authorized !== true ||
+        !certificate?.fingerprint256 || !certificate?.raw) return false;
+    const peer = await resolvePeerCertificate({
+      fingerprint256: certificate.fingerprint256,
+      subjectAltName: certificate.subjectaltname ?? '',
+      validFrom: certificate.valid_from,
+      validTo: certificate.valid_to,
+    });
+    return peer?.active === true && peer.serviceIdentity === 'mas';
+  }
+
+  async function verifySignedRequest({ requestContext, rawBody }) {
+    assert(Buffer.isBuffer(rawBody) && rawBody.length > 0 && rawBody.length <= 16 * 1024,
+      'The exact bounded request body is required.');
+    assert(requestContext.authority === expectedAuthority, 'The DII request authority is incorrect.');
+    assert(await authenticateTransport(requestContext), 'An authorized MAS mTLS peer is required.');
+    const request = makeRequestLike(requestContext, rawBody);
+    requireDigest(request.headers);
+    assert(await verifyRFC9530DigestHeader(request, rawBody, {
+      algorithms: ['sha-256'], verifyAll: true, failOnNoDigest: true,
+    }) === true, 'Exact request-body digest verification failed.');
+    const correlationId = request.headers['x-dii-mas-correlation-id'];
+    assert(typeof correlationId === 'string' && /^[A-Za-z0-9_-]{24,128}$/.test(correlationId),
+      'A valid correlation identifier is required.');
+    const parsed = parseRFC9421RequestOrResponse(request, {
+      requiredComponents: { rfc9421: REQUEST_COMPONENTS },
+      clockSkew: {
+        now: new Date(now()),
+        forward: freshness.maxFutureSkewSeconds * 1000,
+        delay: freshness.maxAgeSeconds * 1000,
+      },
+    });
+    const meta = signatureMetadata(parsed, now, freshness);
+    const trustedKey = await resolveMasPublicKey({ keyId: meta.keyid, algorithm: meta.algorithm });
+    assert(trustedKey?.active === true && trustedKey.serviceIdentity === 'mas' &&
+      trustedKey.publicKey?.asymmetricKeyType === 'ed25519',
+    'The MAS signing key is unknown, inactive or not Ed25519.');
+    assert(await verifyRFC9421Signature(parsed.value, {
+      algorithms: ['ed25519'],
+      verifyAll: true,
+      verifier: async ({ signingString, signature }) =>
+        cryptoVerify(null, Buffer.from(signingString, 'utf8'), trustedKey.publicKey, signature),
+    }) === true, 'MAS HTTP Message Signature verification failed.');
+    assert(await replayLedger.consume({
+      scope: 'dii.mas.registration',
+      keyId: meta.keyid,
+      nonce: meta.nonce,
+      expiresAt: meta.expires,
+      correlationId,
+    }) === true, 'MAS request replay detected.');
+    return Object.freeze({
+      serviceIdentity: 'mas',
+      async assertOperationAllowed(operation) {
+        assert(operation === 'dii.identity.register', 'MAS is not authorized for this DII operation.');
+      },
+    });
+  }
+
+  async function signResponse({ requestContext, status, body }) {
+    assert(Number.isInteger(status) && status >= 200 && status <= 599, 'HTTP response status is invalid.');
+    assert(Buffer.isBuffer(body) && body.length > 0 && body.length <= 16 * 1024,
+      'Exact response bytes are required.');
+    const request = makeRequestLike(requestContext, Buffer.alloc(0));
+    const correlationId = request.headers['x-dii-mas-correlation-id'];
+    assert(typeof correlationId === 'string' && /^[A-Za-z0-9_-]{24,128}$/.test(correlationId),
+      'A valid request correlation identifier is required.');
+    const headers = {
+      'content-type': 'application/json; charset=utf-8',
+      'content-digest': makeDigest(body),
+      'x-dii-mas-correlation-id': correlationId,
+      'cache-control': 'no-store',
+    };
+    const keyMaterial = await diiSigningKeyProvider({ audience: requestContext.authority });
+    assert(keyMaterial?.active === true, 'The DII response signing key is not active.');
+    const signingKey = makeSigningKey(keyMaterial);
+    const response = { req: request, statusCode: status, headers, body };
+    const created = Math.floor(now() / 1000);
+    await signAsRFC9421ToRequestOrResponse(response, {
+      dii: {
+        key: signingKey,
+        identifiers: RESPONSE_COMPONENTS,
+        created,
+        expiresAfter: freshness.maxAgeSeconds,
+        nonce: randomBytes(24).toString('base64url'),
+      },
+    }, { scheme: 'https', request });
+    return Object.freeze({
+      'content-type': headers['content-type'],
+      'content-digest': headers['content-digest'],
+      'x-dii-mas-correlation-id': correlationId,
+      'cache-control': 'no-store',
+      'signature-input': headers['Signature-Input'] ?? headers['signature-input'],
+      signature: headers.Signature ?? headers.signature,
+    });
+  }
+
+  return Object.freeze({ authenticateTransport, verifySignedRequest, signResponse });
+}
