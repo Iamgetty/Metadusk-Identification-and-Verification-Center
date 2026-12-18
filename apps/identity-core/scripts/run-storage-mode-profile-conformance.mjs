@@ -1,6 +1,5 @@
 import { constants as fsConstants, closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
-import { resolve } from 'node:path';
 import {
   DII_IDENTITY_AUTHORITIES,
   DII_STORAGE_MODES,
@@ -74,7 +73,7 @@ async function main() {
     evidenceAuthenticated: false,
     productionQualified: false,
   });
-  process.stdout.write(JSON.stringify(report, null, 2) + '\\n');
+  process.stdout.write(JSON.stringify(report, null, 2) + '\n');
   if (report.status !== 'coverage-complete-unverified' ||
       report.passedChecks !== report.requiredChecks) {
     process.exitCode = 1;
@@ -82,6 +81,6 @@ async function main() {
 }
 
 main().catch(() => {
-  process.stderr.write('Single-profile DII conformance failed closed. Verify the protected synthetic staging configuration and inspect the redacted report.\\n');
+  process.stderr.write('Single-profile DII conformance failed closed. Verify the protected synthetic staging configuration and inspect the redacted report.\n');
   process.exitCode = 1;
 });
