@@ -8,7 +8,7 @@
 
 The current customer identity-provider runner starts with a pre-existing synthetic subject. It proves that the adapter can authenticate and resolve that subject, and that DII rejects local registration and status mutation. Those are useful boundary checks, but they do not prove that the customer application can create an identity or execute lifecycle transitions.
 
-The shared evidence normalizer must therefore continue to leave `identity.registration` and `identity.lifecycle` unmapped until positive, authority-owned scenarios exist. Do not map a DII rejection, a profile update, or a service shutdown to either check.
+The evidence normalizer now has profile-scoped mappings for the new positive runner, but both checks remain incomplete until that process-backed runner executes against the real isolated customer-owned provider harness. Do not treat a DII rejection, a profile update, a service shutdown, or these unit tests as provider-backed evidence.
 
 ## Test harness boundary
 
@@ -26,7 +26,7 @@ These harness methods are not exposed on DII HTTP routes, are not part of the ru
 
 1. Verify explicit operator authorization, staging/test mode, reserved tenant, and a unique run ID.
 2. Invoke the customer's own synthetic-registration harness; do not call `identityService.register` to create the account.
-3. Read the returned subject through the provider and assert the identity exists, is active, and is scoped to the selected tenant.
+3. Read the returned subject through the provider and assert the identity exists, is active, and is scoped to the selected tenant; verify the same subject cannot be read under a second synthetic tenant.
 4. Issue an opaque synthetic session inside the test-only customer harness, then verify it through the existing DII adapter and assert the resulting DII identity ID encodes the same tenant and subject. No password or credential verifier is supplied to DII.
 5. Verify no password, password hash, recovery secret, MFA seed, or customer session persistence has crossed into DII.
 6. Clean up the disposable identity in a `finally` path; report cleanup failure as a failed check requiring operator attention.
@@ -67,12 +67,12 @@ The exact check IDs must be fixed in the runner allow-list and covered by unit t
 
 ## Implementation sequence
 
-1. Implement the isolated harness contract and schema validation in the provider integration kit.
+1. Implement the customer-specific isolated harness module and its provider-side schema/authorization validation; this repository supplies the harness interface and runner, not the customer's database integration.
 2. Extend the CLI to require the harness and execute positive registration/lifecycle scenarios.
 3. Add tests for authorization failure, wrong tenant, duplicate subject, invalid transitions, stale-session rejection, cleanup success/failure and secret redaction.
 4. Add only the harness module/config-file selectors to the process runner allow-list; launch the delegated runner with an isolated child environment and read provider secrets from the protected harness config file.
 5. Add exact evidence mappings only for checks emitted by the new runner.
-6. Run the real customer-owned delegated staging cell with an explicitly authorized synthetic tenant and provider-side test configuration. Until that run exists, leave the shared checks incomplete and the profile unqualified.
+6. Run the real customer-owned delegated staging cell with an explicitly authorized synthetic tenant and provider-side test configuration. Until that run exists, the shared checks remain incomplete and the profile unqualified.
 
 ## Explicit non-goals
 
