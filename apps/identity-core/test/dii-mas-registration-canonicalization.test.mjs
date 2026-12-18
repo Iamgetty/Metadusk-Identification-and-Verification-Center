@@ -34,10 +34,10 @@ test('DII and MAS v0.2 normalization preserves the approved compatibility behavi
 
 test('DII rejects controls and malformed Unicode before canonical encoding', () => {
   for (const identity of [
-    { email: 'person\\u0000@example.com', displayName: 'Person' },
-    { email: 'person@example.com', displayName: 'Person\\u007f' },
-    { email: 'person\\n@example.com', displayName: 'Person' },
-    { email: '\\ud800@example.com', displayName: 'Person' },
+    { email: 'person\u0000@example.com', displayName: 'Person' },
+    { email: 'person@example.com', displayName: 'Person\u007f' },
+    { email: 'person\n@example.com', displayName: 'Person' },
+    { email: '\ud800@example.com', displayName: 'Person' },
   ]) {
     assert.throws(() => normalizeDiiMasRegistrationIdentity(identity));
   }
