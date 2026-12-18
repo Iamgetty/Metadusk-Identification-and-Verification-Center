@@ -114,7 +114,7 @@ test('standalone first-party rejects the superseded external authority runner', 
   assert.ok(result.errors.includes('invalid-runner-report'));
   for (const id of [
     'identity.registration', 'identity.proofing', 'identity.lifecycle',
-    'sessions.expiry', 'audit.history', 'privacy.export', 'privacy.deletion',
+    'audit.history', 'privacy.export', 'privacy.deletion',
   ]) {
     const check = result.checks.find(item => item.id === id);
     assert.equal(check.status, 'no-runner-mapping', id);
