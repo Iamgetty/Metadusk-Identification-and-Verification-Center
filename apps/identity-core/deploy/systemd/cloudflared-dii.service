@@ -13,17 +13,18 @@ Group=root
 UMask=0077
 ExecStartPre=/usr/bin/bash /opt/metadusk-dii/release/apps/identity-core/deploy/scripts/install-cloudflare-tunnel-credential.sh
 ExecStartPre=-/usr/bin/docker rm -f metadusk-dii-production-vpc-cloudflared
-ExecStart=/usr/bin/docker run --rm --name metadusk-dii-production-vpc-cloudflared --network host --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m --cap-drop ALL --security-opt no-new-privileges:true --pids-limit 64 --memory 128m --memory-swap 128m --cpus 0.25 --log-driver json-file --log-opt max-size=5m --log-opt max-file=2 --user 0:0 --mount type=bind,source=/etc/cloudflared-dii/token,target=/run/secrets/token,readonly cloudflare/cloudflared@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254 tunnel --no-autoupdate run --token-file /run/secrets/token
+ExecStart=/usr/bin/docker run --rm --name metadusk-dii-production-vpc-cloudflared --network metadusk-dii-ipv6-egress --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=16m --cap-drop ALL --security-opt no-new-privileges:true --pids-limit 64 --memory 128m --memory-swap 128m --cpus 0.25 --log-driver json-file --log-opt max-size=5m --log-opt max-file=2 --user 0:0 --volume /etc/cloudflared-dii:/run/secrets:ro,Z cloudflare/cloudflared@sha256:cfe98613e211b393c5dd7dfd7adc4d302a16d87d7601b5f193edf343cc1e0254 tunnel --edge-ip-version 6 --no-autoupdate run --token-file /run/secrets/token
+ExecStartPost=/opt/metadusk-dii/release/apps/identity-core/deploy/scripts/attach-dii-cloudflared-private-network.sh
 ExecStop=/usr/bin/docker stop --time 10 metadusk-dii-production-vpc-cloudflared
 ExecStopPost=-/usr/bin/docker rm -f metadusk-dii-production-vpc-cloudflared
 Restart=on-failure
 RestartSec=5
-TimeoutStartSec=30
+TimeoutStartSec=60
 TimeoutStopSec=30
 KillSignal=SIGTERM
-NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=full
+ReadWritePaths=/etc/cloudflared-dii
 ProtectHome=true
 ProtectProc=invisible
 ProcSubset=pid
