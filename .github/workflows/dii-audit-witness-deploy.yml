@@ -28,6 +28,10 @@ jobs:
       AWS_REGION: eu-north-1
       SAM_ARTIFACT_BUCKET: metadusk-dii-kms-signer-artifacts-661406600284-eu-north-1
       AUDIT_RETENTION_DAYS: "365"
+      AUDIT_CHECKPOINT_TABLE_NAME: metadusk-dii-audit-witness-v2
+      AUDIT_CHECKPOINT_ARCHIVE_BUCKET_NAME: metadusk-dii-audit-checkpoints-v2-661406600284-eu-north-1
+      AUDIT_ARCHIVE_KMS_KEY_ARN: arn:aws:kms:eu-north-1:661406600284:key/b1a4c5cb-8f14-494c-88e2-234b23644a45
+      AUDIT_WITNESS_TOKEN_SECRET_ARN: arn:aws:secretsmanager:eu-north-1:661406600284:secret:/metadusk/dii/production/audit-witness-token-v2-ZQqd6B
       AUDIT_PUBLIC_KEYS_JSON: '[{"keyId":"970d63ca-900f-444e-a32e-054533811195","publicJwk":{"kty":"OKP","crv":"Ed25519","x":"lIJu0aD0zvOkzFA7GRZrvoKsvhjdvQJke4eLTZuJyu4"}},{"keyId":"5cda247f-a56c-40e4-bcdf-e071b0742d45","publicJwk":{"kty":"OKP","crv":"Ed25519","x":"a7ARz5gfC4sHvO5V4WMmjbK6EqjkiKCftAfssDry28k"}}]'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -61,13 +65,17 @@ jobs:
           AUDIT_PUBLIC_KEYS_BASE64="$(printf '%s' "$AUDIT_PUBLIC_KEYS_JSON" | base64 -w0)"
           sam deploy \
             --template-file .aws-sam/build/template.yaml \
-            --stack-name metadusk-dii-audit-witness-v2 \
+            --stack-name metadusk-dii-audit-witness-v3 \
             --s3-bucket "$SAM_ARTIFACT_BUCKET" \
             --region "$AWS_REGION" \
             --capabilities CAPABILITY_NAMED_IAM \
             --no-confirm-changeset \
             --no-fail-on-empty-changeset \
             --parameter-overrides \
+              AuditCheckpointTableName="$AUDIT_CHECKPOINT_TABLE_NAME" \
+              AuditCheckpointArchiveBucketName="$AUDIT_CHECKPOINT_ARCHIVE_BUCKET_NAME" \
+              AuditArchiveKmsKeyArn="$AUDIT_ARCHIVE_KMS_KEY_ARN" \
+              AuditWitnessTokenSecretArn="$AUDIT_WITNESS_TOKEN_SECRET_ARN" \
               AuditPublicKeysJson="$AUDIT_PUBLIC_KEYS_BASE64" \
               AuditRetentionDays="$AUDIT_RETENTION_DAYS" \
             --tags Project=MetaduskIdentity Workload=DII-Audit-Witness Environment=production ManagedBy=SAM
@@ -75,8 +83,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          API_ENDPOINT="$(aws cloudformation describe-stacks --stack-name metadusk-dii-audit-witness-v2 --query "Stacks[0].Outputs[?OutputKey=='AuditWitnessApiEndpoint'].OutputValue" --output text)"
-          SECRET_ARN="$(aws cloudformation describe-stacks --stack-name metadusk-dii-audit-witness-v2 --query "Stacks[0].Outputs[?OutputKey=='AuditWitnessTokenSecretArn'].OutputValue" --output text)"
+          API_ENDPOINT="$(aws cloudformation describe-stacks --stack-name metadusk-dii-audit-witness-v3 --query "Stacks[0].Outputs[?OutputKey=='AuditWitnessApiEndpoint'].OutputValue" --output text)"
+          SECRET_ARN="$(aws cloudformation describe-stacks --stack-name metadusk-dii-audit-witness-v3 --query "Stacks[0].Outputs[?OutputKey=='AuditWitnessTokenSecretArn'].OutputValue" --output text)"
           WITNESS_TOKEN="$(aws secretsmanager get-secret-value --secret-id "$SECRET_ARN" --query SecretString --output text | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(JSON.parse(s).token));")"
           test -n "$API_ENDPOINT"
           test -n "$WITNESS_TOKEN"
