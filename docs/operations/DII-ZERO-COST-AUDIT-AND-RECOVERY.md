@@ -69,8 +69,22 @@ The recovery test tenant contained no audit events, so signature verification, n
 - DII remains fail-closed for audited production mutations until signer/witness qualification and a successful isolated restore/import test are evidenced.
 - Do not describe the archive as immutable or recovery-ready until at least one real backup object has verified per-object COMPLIANCE retention and a real isolated restore has passed.
 
-## Independent witness checkpoint contract — implementation added, service not provisioned
+## Independent witness checkpoint service — deployed; Cloudflare integration and full recovery requalification pending
 
 `apps/identity-core/src/dii-witness-checkpoint-contract.mjs` now provides a pure checkpoint-advance contract. It verifies the checkpoint digest, tenant binding, genesis linkage, monotonic audit tree size, equal-size root consistency, previous-checkpoint linkage, and non-decreasing witness time. Regression tests cover valid genesis/advance, rollback rejection, equal-size conflict, broken chain linkage, and digest tampering.
 
-This is application-level validation only. It does not persist a checkpoint, sign or authenticate a witness response, or establish operational independence. The witness service and its durable storage remain unprovisioned. The contract must be integrated with a separately operated witness before production recovery can be qualified. No AWS or Cloudflare resources were created by this change.
+This is application-level validation only. It does not persist a checkpoint, sign or authenticate a witness response, or establish operational independence. The separate AWS witness is now provisioned as described below, but the Cloudflare State Authority Worker is not yet configured with its witness URL/token and its inbound service token is also not provisioned. The worker-to-witness integration and a valid signed-checkpoint restore drill remain release blockers.
+
+
+## Independent AWS witness deployment — 2026-12-19
+
+- CloudFormation stack: `metadusk-dii-audit-witness-v3` in `eu-north-1`.
+- Runtime: Lambda `metadusk-dii-audit-witness-v3` behind a dedicated API Gateway HTTP API at `https://pmzhwvuz1a.execute-api.eu-north-1.amazonaws.com/prod`.
+- Checkpoint table: `metadusk-dii-audit-witness-v2`; point-in-time recovery is enabled.
+- Immutable archive: `metadusk-dii-audit-checkpoints-v2-661406600284-eu-north-1`; bucket versioning, KMS encryption, public-access blocking, HTTPS-only policy and 365-day COMPLIANCE default retention are enabled.
+- Archive KMS key: `b1a4c5cb-8f14-494c-88e2-234b23644a45`. The two existing DII Ed25519 public verification keys are pinned in the runtime configuration; no new production signing key was created.
+- The deployment workflow's live health qualification passed for atomic checkpoint capability, PITR, archive consistency, and immutable retention. The follow-up negative test rejects a malformed/invalid synthetic checkpoint signature and confirms that the synthetic tenant remains unchanged.
+- The bearer token remains in AWS Secrets Manager and is retrieved only by the deployment workflow for authenticated health/drill calls. It is not stored in GitHub source or printed in logs.
+- The deployed Cloudflare Worker `metadusk-dii-state-authority` still lacks `DII_AUDIT_WITNESS_URL` and `DII_AUDIT_WITNESS_TOKEN` bindings. Its `DII_STATE_AUTHORITY_TOKEN` binding is also absent. The AWS witness is therefore independently healthy but not yet connected to live State Authority operations.
+- The previous failed first stack attempt left an unused empty DynamoDB table, one unused KMS key, and one unused generated Secrets Manager secret retained outside CloudFormation. They were not deleted or repurposed; cleanup requires a separate explicit destructive-resource approval. The second attempt's durable resources are the ones reused by the live v3 stack.
+- The negative test is not a full recovery drill: it proves invalid signatures fail closed and do not mutate state. A valid signed checkpoint advance, archive write/readback, monotonic rollback rejection, and isolated restore/import against a non-empty synthetic tenant are still required before State Authority can be production-qualified.
