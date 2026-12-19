@@ -15,8 +15,8 @@ aws secretsmanager get-secret-value \
 python3 - "$temporary" <<'PY'
 import pathlib, sys
 path = pathlib.Path(sys.argv[1])
-value = path.read_bytes().rstrip(b"\\r\\n")
-if not (100 <= len(value) <= 8192) or any(byte in value for byte in b"\\r\\n\\t "):
+value = path.read_bytes().rstrip(b"\r\n")
+if not (100 <= len(value) <= 8192) or any(byte in value for byte in b"\r\n\t "):
     raise SystemExit("Tunnel credential is missing or malformed; no value was printed.")
 path.write_bytes(value)
 PY
