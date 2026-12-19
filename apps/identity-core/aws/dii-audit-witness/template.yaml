@@ -21,6 +21,13 @@ Resources:
     Properties:
       Description: DII audit checkpoint archive encryption key
       EnableKeyRotation: true
+      Tags:
+        - Key: Project
+          Value: MetaduskIdentity
+        - Key: Workload
+          Value: DII-Audit-Witness
+        - Key: Environment
+          Value: production
       KeyPolicy:
         Version: '2012-10-17'
         Statement:
