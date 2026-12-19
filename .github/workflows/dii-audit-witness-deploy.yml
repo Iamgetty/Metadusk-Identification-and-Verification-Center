@@ -1,4 +1,5 @@
 name: DII independent audit witness deployment
+# Deploy only after the separately provisioned DII durable witness resources pass preflight.
 
 on:
   workflow_dispatch:
