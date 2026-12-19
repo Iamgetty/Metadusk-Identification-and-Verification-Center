@@ -1,8 +1,20 @@
 AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
-Description: DII-only independent audit checkpoint witness. Does not modify MTS or shared identity infrastructure.
+Description: DII-only audit checkpoint witness runtime. Uses the separately provisioned, independently verified DII checkpoint table, Object Lock archive, KMS key and token secret.
 
 Parameters:
+  AuditCheckpointTableName:
+    Type: String
+    Description: Existing DII-only DynamoDB checkpoint table with point-in-time recovery enabled.
+  AuditCheckpointArchiveBucketName:
+    Type: String
+    Description: Existing DII-only S3 archive bucket with versioning, KMS encryption and 365-day COMPLIANCE default retention.
+  AuditArchiveKmsKeyArn:
+    Type: String
+    Description: Existing DII-only KMS key ARN used by the immutable archive bucket.
+  AuditWitnessTokenSecretArn:
+    Type: String
+    Description: Existing DII-only Secrets Manager ARN containing the generated witness bearer token.
   AuditPublicKeysJson:
     Type: String
     NoEcho: false
@@ -11,127 +23,13 @@ Parameters:
     Type: Number
     MinValue: 1
     MaxValue: 3650
-    Description: Immutable audit checkpoint archive retention in days. Select according to approved retention policy.
+    Description: Immutable audit checkpoint archive retention in days. Must match the archive bucket's COMPLIANCE default retention.
 
 Resources:
-  AuditArchiveKey:
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-    Type: AWS::KMS::Key
-    Properties:
-      Description: DII audit checkpoint archive encryption key
-      EnableKeyRotation: true
-      Tags:
-        - Key: Project
-          Value: MetaduskIdentity
-        - Key: Workload
-          Value: DII-Audit-Witness
-        - Key: Environment
-          Value: production
-      KeyPolicy:
-        Version: '2012-10-17'
-        Statement:
-          - Sid: EnableAccountAdministration
-            Effect: Allow
-            Principal:
-              AWS: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:root
-            Action: kms:*
-            Resource: '*'
-  AuditArchiveKeyAlias:
-    Type: AWS::KMS::Alias
-    Properties:
-      AliasName: alias/metadusk-dii-audit-archive-v2
-      TargetKeyId: !Ref AuditArchiveKey
-
-  AuditCheckpointTable:
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-    Type: AWS::DynamoDB::Table
-    Properties:
-      TableName: metadusk-dii-audit-witness-v2
-      BillingMode: PAY_PER_REQUEST
-      AttributeDefinitions:
-        - AttributeName: tenantId
-          AttributeType: S
-      KeySchema:
-        - AttributeName: tenantId
-          KeyType: HASH
-      PointInTimeRecoverySpecification:
-        PointInTimeRecoveryEnabled: true
-      SSESpecification:
-        SSEEnabled: true
-
-  AuditCheckpointArchive:
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-    Type: AWS::S3::Bucket
-    Properties:
-      BucketName: !Sub metadusk-dii-audit-checkpoints-v2-${AWS::AccountId}-${AWS::Region}
-      ObjectLockEnabled: true
-      ObjectLockConfiguration:
-        ObjectLockEnabled: Enabled
-        Rule:
-          DefaultRetention:
-            Mode: COMPLIANCE
-            Days: !Ref AuditRetentionDays
-      VersioningConfiguration:
-        Status: Enabled
-      PublicAccessBlockConfiguration:
-        BlockPublicAcls: true
-        BlockPublicPolicy: true
-        IgnorePublicAcls: true
-        RestrictPublicBuckets: true
-      BucketEncryption:
-        ServerSideEncryptionConfiguration:
-          - ServerSideEncryptionByDefault:
-              SSEAlgorithm: aws:kms
-              KMSMasterKeyID: !GetAtt AuditArchiveKey.Arn
-            BucketKeyEnabled: true
-      OwnershipControls:
-        Rules:
-          - ObjectOwnership: BucketOwnerEnforced
-      LifecycleConfiguration:
-        Rules:
-          - Id: AbortIncompleteUploads
-            Status: Enabled
-            AbortIncompleteMultipartUpload:
-              DaysAfterInitiation: 7
-
-  AuditCheckpointArchivePolicy:
-    Type: AWS::S3::BucketPolicy
-    Properties:
-      Bucket: !Ref AuditCheckpointArchive
-      PolicyDocument:
-        Version: '2012-10-17'
-        Statement:
-          - Sid: DenyInsecureTransport
-            Effect: Deny
-            Principal: '*'
-            Action: s3:*
-            Resource:
-              - !GetAtt AuditCheckpointArchive.Arn
-              - !Sub ${AuditCheckpointArchive.Arn}/*
-            Condition:
-              Bool:
-                aws:SecureTransport: false
-
-  AuditWitnessToken:
-    DeletionPolicy: Retain
-    UpdateReplacePolicy: Retain
-    Type: AWS::SecretsManager::Secret
-    Properties:
-      Name: /metadusk/dii/production/audit-witness-token-v2
-      Description: DII-only bearer credential shared with the dedicated DII state-authority Worker.
-      GenerateSecretString:
-        SecretStringTemplate: '{}'
-        GenerateStringKey: token
-        PasswordLength: 64
-        ExcludePunctuation: true
-
   AuditWitnessRole:
     Type: AWS::IAM::Role
     Properties:
-      RoleName: MetaduskDIIProductionAuditWitnessRole
+      RoleName: MetaduskDIIProductionAuditWitnessRoleV3
       AssumeRolePolicyDocument:
         Version: '2012-10-17'
         Statement:
@@ -152,7 +50,7 @@ Resources:
                   - dynamodb:UpdateItem
                   - dynamodb:DescribeTable
                   - dynamodb:DescribeContinuousBackups
-                Resource: !GetAtt AuditCheckpointTable.Arn
+                Resource: !Sub arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${AuditCheckpointTableName}
               - Effect: Allow
                 Action:
                   - s3:PutObject
@@ -165,18 +63,18 @@ Resources:
                   - s3:PutObjectRetention
                   - s3:GetBucketLocation
                 Resource:
-                  - !GetAtt AuditCheckpointArchive.Arn
-                  - !Sub ${AuditCheckpointArchive.Arn}/*
+                  - !Sub arn:${AWS::Partition}:s3:::${AuditCheckpointArchiveBucketName}
+                  - !Sub arn:${AWS::Partition}:s3:::${AuditCheckpointArchiveBucketName}/*
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
-                Resource: !Ref AuditWitnessToken
+                Resource: !Ref AuditWitnessTokenSecretArn
               - Effect: Allow
                 Action:
                   - kms:Encrypt
                   - kms:GenerateDataKey
                   - kms:Decrypt
                   - kms:DescribeKey
-                Resource: !GetAtt AuditArchiveKey.Arn
+                Resource: !Ref AuditArchiveKmsKeyArn
 
   WitnessApi:
     Type: AWS::Serverless::HttpApi
@@ -186,7 +84,7 @@ Resources:
   AuditWitnessFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: metadusk-dii-audit-witness-v2
+      FunctionName: metadusk-dii-audit-witness-v3
       Runtime: nodejs24.x
       Handler: handler.handler
       CodeUri: .
@@ -195,10 +93,10 @@ Resources:
       MemorySize: 256
       Environment:
         Variables:
-          DII_AUDIT_WITNESS_TABLE: !Ref AuditCheckpointTable
-          DII_AUDIT_ARCHIVE_BUCKET: !Ref AuditCheckpointArchive
-          DII_AUDIT_ARCHIVE_KMS_KEY_ARN: !GetAtt AuditArchiveKey.Arn
-          DII_AUDIT_WITNESS_TOKEN_SECRET_ARN: !Ref AuditWitnessToken
+          DII_AUDIT_WITNESS_TABLE: !Ref AuditCheckpointTableName
+          DII_AUDIT_ARCHIVE_BUCKET: !Ref AuditCheckpointArchiveBucketName
+          DII_AUDIT_ARCHIVE_KMS_KEY_ARN: !Ref AuditArchiveKmsKeyArn
+          DII_AUDIT_WITNESS_TOKEN_SECRET_ARN: !Ref AuditWitnessTokenSecretArn
           DII_AUDIT_PUBLIC_KEYS_JSON: !Ref AuditPublicKeysJson
           DII_AUDIT_RETENTION_DAYS: !Ref AuditRetentionDays
       Events:
@@ -214,9 +112,9 @@ Outputs:
     Description: DII-only API Gateway endpoint for the audit checkpoint witness.
     Value: !Sub https://${WitnessApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}/prod
   AuditWitnessTokenSecretArn:
-    Description: Store the generated token in the dedicated DII Worker secret binding after an approved deployment.
-    Value: !Ref AuditWitnessToken
+    Description: Existing generated token secret ARN to install on the dedicated DII State Authority Worker.
+    Value: !Ref AuditWitnessTokenSecretArn
   AuditWitnessTableName:
-    Value: !Ref AuditCheckpointTable
+    Value: !Ref AuditCheckpointTableName
   AuditWitnessArchiveBucket:
-    Value: !Ref AuditCheckpointArchive
+    Value: !Ref AuditCheckpointArchiveBucketName
