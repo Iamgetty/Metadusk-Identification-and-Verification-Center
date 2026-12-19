@@ -209,13 +209,15 @@ test('rejects unauthorized callers and cross-tenant checkpoints', async () => {
 });
 
 test('AWS witness template is isolated, encrypted, and immutable by retention policy', () => {
-  assert.match(template, /TableName: metadusk-dii-audit-witness/);
-  assert.match(template, /ObjectLockEnabled: true/);
-  assert.match(template, /Mode: COMPLIANCE/);
-  assert.match(template, /PointInTimeRecoveryEnabled: true/);
-  assert.match(template, /ServerSideEncryptionByDefault:/);
+  assert.match(template, /AuditCheckpointTableName:/);
+  assert.match(template, /AuditCheckpointArchiveBucketName:/);
+  assert.match(template, /AuditArchiveKmsKeyArn:/);
+  assert.match(template, /AuditWitnessTokenSecretArn:/);
+  assert.match(template, /365-day COMPLIANCE default retention/);
+  assert.match(template, /point-in-time recovery enabled/);
+  assert.match(template, /KMS encryption/);
   assert.match(template, /Runtime: nodejs24.x/);
-  assert.match(template, /metadusk-dii-audit-witness/);
+  assert.match(template, /metadusk-dii-audit-witness-v3/);
   assert.doesNotMatch(template, /metadusk-identity-vpc|metadusk-identity-worker/);
 });
 
@@ -226,14 +228,16 @@ test('read returns the current checkpoint without inventing one', async () => {
   assert.deepEqual(await body(response), { ok: true, result: null });
 });
 
-test('AWS API is an explicit DII-only HTTP API stage', () => {
+test('AWS API is an explicit DII-only HTTP API stage and references durable resources without recreating them', () => {
   assert.match(template, /WitnessApi:/);
   assert.match(template, /ApiId: !Ref WitnessApi/);
   assert.match(template, /StageName: prod/);
   assert.match(template, /AuditRetentionDays:/);
   for (const resource of ['AuditArchiveKey', 'AuditCheckpointTable', 'AuditCheckpointArchive', 'AuditWitnessToken']) {
-    assert.match(template, new RegExp('  ' + resource + ':\\n    DeletionPolicy: Retain\\n    UpdateReplacePolicy: Retain'));
+    assert.doesNotMatch(template, new RegExp('^  ' + resource + ':', 'm'));
   }
+  assert.match(template, /AuditWitnessRole:/);
+  assert.match(template, /AuditWitnessFunction:/);
 });
 
 test('rejects a checkpoint fork or malformed consistency path before archive write', async () => {

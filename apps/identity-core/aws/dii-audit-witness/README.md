@@ -23,9 +23,14 @@ The Lambda verifies Ed25519 signatures over the exact canonical checkpoint tuple
 - The archive stores checkpoint metadata only. It does not store credential records, identity attributes, proofing documents, holder keys or raw audit events.
 - DynamoDB point-in-time recovery and S3 versioning/Object Lock are enabled by the template. The KMS key, witness table, archive bucket and generated token secret all have CloudFormation `DeletionPolicy` and `UpdateReplacePolicy` set to `Retain`.
 
+## Provisioned durable resources
+
+The checkpoint table, archive bucket, KMS key and bearer-token secret are provisioned and verified independently before the Lambda/API runtime stack is deployed. The runtime stack references these existing resources and does not create, replace or delete them. The archive bucket must have versioning, KMS encryption, a 365-day COMPLIANCE default retention rule, and public access blocked; the DynamoDB table must have point-in-time recovery enabled.
+
 ## Required deployment inputs
 
 The SAM template deliberately has no default for:
+- `AuditCheckpointTableName`, `AuditCheckpointArchiveBucketName`, `AuditArchiveKmsKeyArn`, and `AuditWitnessTokenSecretArn`: exact identifiers for the provisioned DII-only resources.
 - `AuditPublicKeysJson`: base64-encoded JSON for DII's trusted Ed25519 audit verification public-key set.
 - `AuditRetentionDays`: approved retention period for COMPLIANCE Object Lock. Once objects are locked, retention cannot be shortened.
 
