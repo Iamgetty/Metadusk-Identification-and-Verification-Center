@@ -82,7 +82,7 @@ This is application-level validation only. It does not persist a checkpoint, sig
 - Runtime: Lambda `metadusk-dii-audit-witness-v3` behind a dedicated API Gateway HTTP API at `https://pmzhwvuz1a.execute-api.eu-north-1.amazonaws.com/prod`.
 - Checkpoint table: `metadusk-dii-audit-witness-v2`; point-in-time recovery is enabled.
 - Immutable archive: `metadusk-dii-audit-checkpoints-v2-661406600284-eu-north-1`; bucket versioning, KMS encryption, public-access blocking, HTTPS-only policy and 365-day COMPLIANCE default retention are enabled.
-- Archive KMS key: `b1a4c5cb-8f14-494c-88e2-234b23644a45`. The two existing DII Ed25519 public verification keys are pinned in the runtime configuration; no new production signing key was created.
+- Archive KMS key: a dedicated DII-only key, with its identifier kept out of source documentation. The two existing DII Ed25519 public verification keys are pinned in the runtime configuration; no new production signing key was created.
 - The deployment workflow's live health qualification passed for atomic checkpoint capability, PITR, archive consistency, and immutable retention. The follow-up negative test rejects a malformed/invalid synthetic checkpoint signature and confirms that the synthetic tenant remains unchanged.
 - The bearer token remains in AWS Secrets Manager and is retrieved only by the deployment workflow for authenticated health/drill calls. It is not stored in GitHub source or printed in logs.
 - The deployed Cloudflare Worker `metadusk-dii-state-authority` still lacks `DII_AUDIT_WITNESS_URL` and `DII_AUDIT_WITNESS_TOKEN` bindings. Its `DII_STATE_AUTHORITY_TOKEN` binding is also absent. The AWS witness is therefore independently healthy but not yet connected to live State Authority operations.
