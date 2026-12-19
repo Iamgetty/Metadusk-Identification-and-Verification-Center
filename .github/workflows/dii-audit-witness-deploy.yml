@@ -107,7 +107,8 @@ jobs:
                   envelope.result.immutableArchive === true && envelope.result.pointInTimeRecovery === true &&
                   envelope.result.archiveConsistent === true) {
                 process.stdout.write('DII independent audit witness is ready: DynamoDB CAS, PITR, encrypted COMPLIANCE archive, and archive consistency.\\n');
-                process.exit(0);
+                lastError = null;
+                break;
               }
               lastError = 'witness health returned a degraded or invalid readiness envelope';
             } catch (error) {
@@ -115,5 +116,38 @@ jobs:
             }
             await sleep(5000);
           }
-          throw new Error('DII independent audit witness health qualification failed: ' + lastError);
+          if (lastError !== null) throw new Error('DII independent audit witness health qualification failed: ' + lastError);
+
+          const post = async (operation, body) => {
+            const response = await fetch(process.env.API_ENDPOINT + '/v1/dii/audit-witness/' + operation, {
+              method: 'POST',
+              headers: { authorization: 'Bearer ' + process.env.WITNESS_TOKEN, 'content-type': 'application/json' },
+              body: JSON.stringify(body),
+              redirect: 'error',
+            });
+            const envelope = await response.json();
+            if (!response.ok || envelope?.ok !== true) throw new Error('DII witness ' + operation + ' request failed.');
+            return envelope.result;
+          };
+          // Negative integrity smoke only; it never substitutes for a valid signed restore/import drill.
+          const tenantId = 'dii-recovery-drill-' + (process.env.GITHUB_RUN_ID ?? 'manual');
+          const before = await post('read', { tenantId });
+          if (before !== null) throw new Error('Synthetic recovery tenant was not empty before the negative test.');
+          const invalidCheckpoint = {
+            version: 1,
+            keyId: '970d63ca-900f-444e-a32e-054533811195',
+            tenantId,
+            treeSize: 1,
+            rootHash: '0'.repeat(64),
+            issuedAt: Math.floor(Date.now() / 1000),
+            signature: 'A'.repeat(86),
+          };
+          const rejected = await post('advance', {
+            tenantId, expectedTreeSize: 0, expectedRootHash: null,
+            checkpoint: invalidCheckpoint, consistencyPath: [],
+          });
+          if (rejected?.advanced !== false) throw new Error('Witness accepted an invalid synthetic checkpoint signature.');
+          const after = await post('read', { tenantId });
+          if (after !== null) throw new Error('Rejected checkpoint changed the synthetic witness state.');
+          process.stdout.write('DII witness negative recovery drill passed: invalid signature rejected and synthetic tenant remained unchanged.\\n');
           NODE
