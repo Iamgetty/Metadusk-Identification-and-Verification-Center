@@ -1,0 +1,98 @@
+name: DII independent audit witness deployment
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+    paths:
+      - "apps/identity-core/aws/dii-audit-witness/**"
+      - ".github/workflows/dii-audit-witness-deploy.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dii-audit-witness-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: dii-production-release
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AWS_REGION: eu-north-1
+      SAM_ARTIFACT_BUCKET: metadusk-dii-kms-signer-artifacts-661406600284-eu-north-1
+      AUDIT_RETENTION_DAYS: "365"
+      AUDIT_PUBLIC_KEYS_JSON: '[{"keyId":"970d63ca-900f-444e-a32e-054533811195","publicJwk":{"kty":"OKP","crv":"Ed25519","x":"lIJu0aD0zvOkzFA7GRZrvoKsvhjdvQJke4eLTZuJyu4"}},{"keyId":"5cda247f-a56c-40e4-bcdf-e071b0742d45","publicJwk":{"kty":"OKP","crv":"Ed25519","x":"a7ARz5gfC4sHvO5V4WMmjbK6EqjkiKCftAfssDry28k"}}]'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Configure AWS credentials using DII-only deployment role
+        uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::661406600284:role/MetaduskDIIKmsSignerDeploymentRole
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: dii-audit-witness-${{ github.run_id }}
+      - name: Install AWS SAM CLI
+        run: |
+          python3 -m pip install --user --disable-pip-version-check aws-sam-cli
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/sam" --version
+      - name: Install witness runtime dependencies
+        working-directory: apps/identity-core/aws/dii-audit-witness
+        run: npm install --omit=dev --no-audit --no-fund
+      - name: Build independent witness
+        working-directory: apps/identity-core/aws/dii-audit-witness
+        run: sam build --template-file template.yaml
+      - name: Deploy DII-only immutable audit witness
+        working-directory: apps/identity-core/aws/dii-audit-witness
+        env:
+          AUDIT_PUBLIC_KEYS_JSON: ${{ env.AUDIT_PUBLIC_KEYS_JSON }}
+          AUDIT_RETENTION_DAYS: ${{ env.AUDIT_RETENTION_DAYS }}
+        run: |
+          set -euo pipefail
+          sam deploy \
+            --template-file .aws-sam/build/template.yaml \
+            --stack-name metadusk-dii-audit-witness \
+            --s3-bucket "$SAM_ARTIFACT_BUCKET" \
+            --region "$AWS_REGION" \
+            --capabilities CAPABILITY_NAMED_IAM \
+            --no-confirm-changeset \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides \
+              AuditPublicKeysJson="$AUDIT_PUBLIC_KEYS_JSON" \
+              AuditRetentionDays="$AUDIT_RETENTION_DAYS" \
+            --tags Project=MetaduskIdentity Workload=DII-Audit-Witness Environment=production ManagedBy=SAM
+      - name: Verify immutable witness health
+        shell: bash
+        run: |
+          set -euo pipefail
+          API_ENDPOINT="$(aws cloudformation describe-stacks --stack-name metadusk-dii-audit-witness --query "Stacks[0].Outputs[?OutputKey=='AuditWitnessApiEndpoint'].OutputValue" --output text)"
+          SECRET_ARN="$(aws cloudformation describe-stacks --stack-name metadusk-dii-audit-witness --query "Stacks[0].Outputs[?OutputKey=='AuditWitnessTokenSecretArn'].OutputValue" --output text)"
+          WITNESS_TOKEN="$(aws secretsmanager get-secret-value --secret-id "$SECRET_ARN" --query SecretString --output text | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>process.stdout.write(JSON.parse(s).token));")"
+          test -n "$API_ENDPOINT"
+          test -n "$WITNESS_TOKEN"
+          echo "::add-mask::$WITNESS_TOKEN"
+          export API_ENDPOINT WITNESS_TOKEN
+          node --input-type=module <<'NODE'
+          const response = await fetch(process.env.API_ENDPOINT + '/v1/dii/audit-witness/health', {
+            method: 'POST',
+            headers: { authorization: 'Bearer ' + process.env.WITNESS_TOKEN, 'content-type': 'application/json' },
+            body: JSON.stringify({ tenantId: 'metadusk-first-party' }),
+            redirect: 'error',
+          });
+          const envelope = await response.json();
+          if (!response.ok || envelope?.ok !== true || envelope?.result?.status !== 'ready' ||
+              envelope.result.immutableArchive !== true || envelope.result.pointInTimeRecovery !== true ||
+              envelope.result.archiveConsistent !== true) {
+            throw new Error('DII independent audit witness health qualification failed.');
+          }
+          process.stdout.write('DII independent audit witness is ready: DynamoDB CAS, PITR, encrypted COMPLIANCE archive, and archive consistency.\\n');
+          NODE
