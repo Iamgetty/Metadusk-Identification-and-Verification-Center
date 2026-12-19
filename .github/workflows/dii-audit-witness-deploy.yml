@@ -129,6 +129,7 @@ jobs:
             if (!response.ok || envelope?.ok !== true) throw new Error('DII witness ' + operation + ' request failed.');
             return envelope.result;
           };
+          // Negative integrity smoke only; it never substitutes for a valid signed restore/import drill.
           const tenantId = 'dii-recovery-drill-' + (process.env.GITHUB_RUN_ID ?? 'manual');
           const before = await post('read', { tenantId });
           if (before !== null) throw new Error('Synthetic recovery tenant was not empty before the negative test.');
