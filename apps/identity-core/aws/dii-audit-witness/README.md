@@ -26,7 +26,7 @@ The Lambda verifies Ed25519 signatures over the exact canonical checkpoint tuple
 ## Required deployment inputs
 
 The SAM template deliberately has no default for:
-- `AuditPublicKeysJson`: DII's trusted Ed25519 audit verification public-key set.
+- `AuditPublicKeysJson`: base64-encoded JSON for DII's trusted Ed25519 audit verification public-key set.
 - `AuditRetentionDays`: approved retention period for COMPLIANCE Object Lock. Once objects are locked, retention cannot be shortened.
 
 The template creates a random bearer token in Secrets Manager. After a separately approved deployment, that token must be installed as a secret on the dedicated DII State Authority Worker. Do not put it in source, TOML, a plain-text variable, or a shared Worker.

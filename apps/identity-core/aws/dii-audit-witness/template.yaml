@@ -6,7 +6,7 @@ Parameters:
   AuditPublicKeysJson:
     Type: String
     NoEcho: false
-    Description: JSON array of DII checkpoint verification keys [{keyId,publicJwk}].
+    Description: Base64-encoded JSON array of DII checkpoint verification keys [{keyId,publicJwk}].
   AuditRetentionDays:
     Type: Number
     MinValue: 1
@@ -40,7 +40,7 @@ Resources:
   AuditArchiveKeyAlias:
     Type: AWS::KMS::Alias
     Properties:
-      AliasName: alias/metadusk-dii-audit-archive
+      AliasName: alias/metadusk-dii-audit-archive-v2
       TargetKeyId: !Ref AuditArchiveKey
 
   AuditCheckpointTable:
@@ -48,7 +48,7 @@ Resources:
     UpdateReplacePolicy: Retain
     Type: AWS::DynamoDB::Table
     Properties:
-      TableName: metadusk-dii-audit-witness
+      TableName: metadusk-dii-audit-witness-v2
       BillingMode: PAY_PER_REQUEST
       AttributeDefinitions:
         - AttributeName: tenantId
@@ -66,7 +66,7 @@ Resources:
     UpdateReplacePolicy: Retain
     Type: AWS::S3::Bucket
     Properties:
-      BucketName: !Sub metadusk-dii-audit-checkpoints-${AWS::AccountId}-${AWS::Region}
+      BucketName: !Sub metadusk-dii-audit-checkpoints-v2-${AWS::AccountId}-${AWS::Region}
       ObjectLockEnabled: true
       ObjectLockConfiguration:
         ObjectLockEnabled: Enabled
@@ -120,7 +120,7 @@ Resources:
     UpdateReplacePolicy: Retain
     Type: AWS::SecretsManager::Secret
     Properties:
-      Name: /metadusk/dii/production/audit-witness-token
+      Name: /metadusk/dii/production/audit-witness-token-v2
       Description: DII-only bearer credential shared with the dedicated DII state-authority Worker.
       GenerateSecretString:
         SecretStringTemplate: '{}'
@@ -186,7 +186,7 @@ Resources:
   AuditWitnessFunction:
     Type: AWS::Serverless::Function
     Properties:
-      FunctionName: metadusk-dii-audit-witness
+      FunctionName: metadusk-dii-audit-witness-v2
       Runtime: nodejs24.x
       Handler: handler.handler
       CodeUri: .

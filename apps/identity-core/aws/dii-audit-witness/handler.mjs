@@ -142,7 +142,13 @@ function verifyConsistency(oldCheckpoint, newCheckpoint, consistencyPath, public
 
 function publicKeyMap(raw) {
   let values;
-  try { values = JSON.parse(raw ?? 'null'); } catch { values = null; }
+  try {
+    const encoded = typeof raw === 'string' ? raw.trim() : '';
+    const decoded = encoded.startsWith('[')
+      ? encoded
+      : Buffer.from(encoded, 'base64').toString('utf8');
+    values = JSON.parse(decoded);
+  } catch { values = null; }
   if (!Array.isArray(values) || values.length === 0 || values.length > 12) {
     throw new Error('DII audit verification key set is not configured.');
   }
