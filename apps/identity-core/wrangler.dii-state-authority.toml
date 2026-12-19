@@ -28,6 +28,9 @@ service = "metadusk-dii-signer"
 tag = "v1"
 new_sqlite_classes = ["DiiTenantState"]
 
+[vars]
+DII_AUDIT_WITNESS_URL = "https://pmzhwvuz1a.execute-api.eu-north-1.amazonaws.com/prod"
+
 [observability]
 enabled = true
 
