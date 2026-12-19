@@ -68,3 +68,9 @@ The recovery test tenant contained no audit events, so signature verification, n
 - A witness on the existing DII EC2 host is not independent of the AWS account, EC2 host, or AWS control plane.
 - DII remains fail-closed for audited production mutations until signer/witness qualification and a successful isolated restore/import test are evidenced.
 - Do not describe the archive as immutable or recovery-ready until at least one real backup object has verified per-object COMPLIANCE retention and a real isolated restore has passed.
+
+## Independent witness checkpoint contract — implementation added, service not provisioned
+
+`apps/identity-core/src/dii-witness-checkpoint-contract.mjs` now provides a pure checkpoint-advance contract. It verifies the checkpoint digest, tenant binding, genesis linkage, monotonic audit tree size, equal-size root consistency, previous-checkpoint linkage, and non-decreasing witness time. Regression tests cover valid genesis/advance, rollback rejection, equal-size conflict, broken chain linkage, and digest tampering.
+
+This is application-level validation only. It does not persist a checkpoint, sign or authenticate a witness response, or establish operational independence. The witness service and its durable storage remain unprovisioned. The contract must be integrated with a separately operated witness before production recovery can be qualified. No AWS or Cloudflare resources were created by this change.
