@@ -204,6 +204,8 @@ export async function verifyMasRequest({
     algorithm: DII_MAS_SIGNATURE_ALGORITHM,
     keyId: signature.keyid,
     correlationId,
+    signatureCreated: signature.created,
+    signatureExpires: signature.expires,
   });
 }
 
