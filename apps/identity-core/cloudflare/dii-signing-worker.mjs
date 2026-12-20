@@ -15,6 +15,9 @@ function decode(value) {
     return b64url(bytes) === value ? bytes : null;
   } catch { return null; }
 }
+function validKid(value) {
+  return typeof value === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(value);
+}
 function validInput(input, kid) {
   if (typeof input !== 'string' || input.length < 20 || input.length > 32768) return false;
   const parts = input.split('.');
@@ -29,24 +32,43 @@ function validInput(input, kid) {
       claims && typeof claims === 'object' && !Array.isArray(claims);
   } catch { return false; }
 }
-function baseUrl(env) {
-  if (typeof env.DII_KMS_SIGNER_URL !== 'string') throw new Error('KMS signer URL missing');
-  const url = new URL(env.DII_KMS_SIGNER_URL);
-  if (url.protocol !== 'https:' || !url.hostname.endsWith('.execute-api.eu-north-1.amazonaws.com') ||
-      url.username || url.password || url.search || url.hash) throw new Error('KMS signer URL is not the approved AWS endpoint');
-  return url.toString().replace(/\/$/, '');
+function loadKeySet(env) {
+  if (typeof env.MDI_SIGNING_KEYS_JSON !== 'string' || env.MDI_SIGNING_KEYS_JSON.length > 5000) {
+    throw new Error('signing configuration unavailable');
+  }
+  const config = JSON.parse(env.MDI_SIGNING_KEYS_JSON);
+  if (!validKid(config?.activeKid) || !Array.isArray(config.keys) || config.keys.length < 1 || config.keys.length > 12) {
+    throw new Error('invalid signing configuration');
+  }
+  const ids = new Set();
+  const keys = config.keys.map(record => {
+    const pub = record?.publicJwk, priv = record?.privateJwk;
+    if (!validKid(record?.kid) || ids.has(record.kid) || pub?.kty !== 'OKP' ||
+        pub?.crv !== 'Ed25519' || pub?.kid !== record.kid ||
+        typeof pub?.x !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(pub.x) ||
+        priv?.kty !== 'OKP' || priv?.crv !== 'Ed25519' || priv?.kid !== record.kid ||
+        priv?.x !== pub.x || typeof priv?.d !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(priv.d) ||
+        Object.keys(pub).some(k => !['kty','crv','x','use','alg','kid'].includes(k)) ||
+        Object.keys(priv).some(k => !['kty','crv','x','d','use','alg','kid'].includes(k))) {
+      throw new Error('invalid signing key record');
+    }
+    ids.add(record.kid);
+    return { kid: record.kid,
+      publicJwk: { kty:'OKP', crv:'Ed25519', x:pub.x, use:'sig', alg:'EdDSA', kid:record.kid },
+      privateJwk: { kty:'OKP', crv:'Ed25519', x:priv.x, d:priv.d, use:'sig', alg:'EdDSA', kid:record.kid } };
+  });
+  if (!ids.has(config.activeKid)) throw new Error('active signing key missing');
+  return { activeKid: config.activeKid, keys };
 }
-async function callApi(env, path, body) {
-  const url = baseUrl(env) + '/internal/signing/v1/' + path;
-  const headers = { 'x-dii-kms-signer-authorization': env.DII_KMS_SIGNER_AUTHORIZATION };
-  const init = { method: body ? 'POST' : 'GET', headers, signal: AbortSignal.timeout(8000) };
-  if (body) { headers['content-type'] = 'application/json'; init.body = JSON.stringify(body); }
-  const response = await fetch(url, init);
-  if (!response.ok) throw new Error('KMS signer API unavailable');
-  return response.json();
+async function loadSigningKey(env) {
+  const config = loadKeySet(env);
+  const active = config.keys.find(key => key.kid === config.activeKid);
+  const key = await crypto.subtle.importKey('jwk', active.privateJwk,
+    { name: 'Ed25519' }, false, ['sign']);
+  return { config, key };
 }
 async function authorized(request, env) {
-  const expected = env.DII_STATE_AUTHORITY_SHARED_SECRET;
+  const expected = env.MDI_SIGNER_SHARED_SECRET;
   const supplied = request.headers.get('x-mdi-signer-authorization') || '';
   if (typeof expected !== 'string' || expected.length < 32 || supplied.length !== expected.length) return false;
   const a = await crypto.subtle.digest('SHA-256', encoder.encode(supplied));
@@ -60,11 +82,19 @@ async function handle(request, env, path) {
   if (!await authorized(request, env)) return json({ error: 'unauthorized' }, 401);
   if (path.endsWith('/health')) {
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
-    try { return json(await callApi(env, 'health')); } catch { return json({ error: 'signer_not_ready' }, 503); }
+    try {
+      const { config } = await loadSigningKey(env);
+      return json({ status: 'ready', activeKid: config.activeKid,
+        keyIds: config.keys.map(key => key.kid).sort() });
+    } catch { return json({ error: 'signer_not_ready' }, 503); }
   }
   if (path.endsWith('/keys')) {
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
-    try { return json(await callApi(env, 'keys')); } catch { return json({ error: 'signer_not_ready' }, 503); }
+    try {
+      const config = loadKeySet(env);
+      return json({ activeKid: config.activeKid,
+        keys: config.keys.map(({ kid, publicJwk }) => ({ kid, publicJwk })) });
+    } catch { return json({ error: 'signer_not_ready' }, 503); }
   }
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
   let body;
@@ -73,21 +103,11 @@ async function handle(request, env, path) {
     return json({ error: 'invalid_signing_request' }, 400);
   }
   try {
-    const [keys, result] = await Promise.all([
-      callApi(env, 'keys'),
-      callApi(env, 'sign', body),
-    ]);
-    const record = keys.keys?.find(item => item.kid === result.kid);
-    const signature = decode(result.signature);
-    if (!record || result.kid !== body.kid || !signature || signature.length !== 64) {
-      return json({ error: 'invalid_signer_response' }, 503);
-    }
-    const publicKey = await crypto.subtle.importKey('jwk', record.publicJwk,
-      { name: 'Ed25519' }, false, ['verify']);
-    const valid = await crypto.subtle.verify({ name: 'Ed25519' }, publicKey,
-      signature, encoder.encode(body.signingInput));
-    if (!valid) return json({ error: 'signature_verification_failed' }, 503);
-    return json(result);
+    const { config, key } = await loadSigningKey(env);
+    if (body.kid !== config.activeKid) return json({ error: 'unknown_signing_key' }, 400);
+    const signature = await crypto.subtle.sign({ name: 'Ed25519' }, key, encoder.encode(body.signingInput));
+    if (signature.byteLength !== 64) return json({ error: 'invalid_signature' }, 503);
+    return json({ kid: config.activeKid, signature: b64url(signature) });
   } catch { return json({ error: 'signing_unavailable' }, 503); }
 }
 export default {
