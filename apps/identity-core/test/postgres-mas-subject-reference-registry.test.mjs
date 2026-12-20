@@ -56,7 +56,7 @@ test('resolves an active person only within tenant and configured MAS authority'
   assert.equal(result.status, 'active');
   assert.equal(result.identityId, 'mdi_identity_a');
   const query = pool.calls.find(call => call.sql.includes('FROM mas_subject_identity_links l'));
-  assert.match(query.sql, /tenant_id=\$1 AND mas_authority_id=\$2 AND mas_subject_ref=\$3/);
+  assert.match(query.sql, /l\.tenant_id=\$1 AND l\.mas_authority_id=\$2 AND l\.mas_subject_ref=\$3/);
   assert.deepEqual(query.values, ['tenant-a', authorityId, request.subjectRef]);
 });
 
@@ -90,7 +90,7 @@ test('rejects implicit/email-only linking and inactive DII principals', async ()
   const registry = new PostgresMasSubjectReferenceRegistry(poolFor({ identityExists: false }), { authorityId });
   await assert.rejects(() => registry.link({ ...request, email: 'person@example.com' }), /Exactly one DII identityId/);
   await assert.rejects(() => registry.link({ ...request, identityId: 'mdi_identity_a' }), /authenticated DII linking actor/);
-  await assert.rejects(() => registry.link({ ...request, identityId: 'mdi_identity_missing' }), { code: 'DII_IDENTITY_NOT_ACTIVE' });
+  await assert.rejects(() => registry.link({ ...request, identityId: 'mdi_identity_missing', linkedByIdentityId: 'mdi_admin_a', evidenceRef: 'case-001' }), { code: 'DII_IDENTITY_NOT_ACTIVE' });
 });
 
 test('health check reports schema availability without falling back to memory', async () => {
