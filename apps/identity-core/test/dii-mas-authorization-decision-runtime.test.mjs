@@ -151,10 +151,12 @@ test('first-party PostgreSQL composition refuses missing durable registry provid
 
 test('replay guard consumes only cryptographically verified requests and rejects duplicate correlations', async () => {
   const { runtime } = fixture();
-  const verified = { verified: true, keyId: 'mas-key-1', correlationId: 'corr-1' };
+  const verified = {
+    verified: true, keyId: 'mas-key-1', correlationId: 'corr-1',
+    signatureCreated: 1797768000, signatureExpires: 1797768120,
+  };
   const input = {
     verified, rawBody: new TextEncoder().encode('{"signed":true}'),
-    signatureCreated: 1797768000, signatureExpires: 1797768120,
   };
   assert.equal(await runtime.consumeVerifiedRequest(input), true);
   assert.equal(await runtime.consumeVerifiedRequest(input), false);
