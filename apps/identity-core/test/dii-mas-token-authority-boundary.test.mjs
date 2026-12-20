@@ -1,0 +1,41 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createIdentityHttpServer } from '../src/http-server.mjs';
+
+test('first-party token boundary disables DII-owned OAuth and OIDC routes before invoking legacy services',async()=>{
+ let calls=0;
+ const server=createIdentityHttpServer({
+  identityService:{async register(){calls++;}},authenticationService:{async authenticate(){calls++;}},
+  applicationRegistry:{async find(){calls++;},async authenticate(){calls++;}},
+  serviceIdentityRegistry:{async find(){calls++;},async authenticate(){calls++;}},
+  oauthServer:{async issueClientCredentials(){calls++;},async introspectAsync(){calls++;},async revokeAsync(){calls++;},metadata(){calls++;return{};},keys:{jwks(){calls++;return{keys:[]}}}},
+  oidcServer:{async exchangeCode(){calls++;},async exchangeRefreshToken(){calls++;},async beginAuthorization(){calls++;},async completeConsent(){calls++;},async userInfo(){calls++;},metadata(){calls++;return{};},keys:{jwks(){calls++;return{keys:[]}}}},
+  federationService:{async exchange(){calls++;},async revokeAsync(){calls++;},metadata(){calls++;return{};},keys:{jwks(){calls++;return{keys:[]}}}},
+  disableLegacyTokenFlows:true,logger(){},
+ });
+ await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
+ try{
+  const origin='http://127.0.0.1:'+server.address().port;
+  const requests=[
+   ['GET','/.well-known/oauth-authorization-server'],
+   ['GET','/.well-known/openid-configuration'],
+   ['GET','/oauth2/authorize?response_type=code'],
+   ['POST','/oauth2/authorize'],
+   ['POST','/oauth2/token'],
+   ['POST','/oauth2/revoke'],
+   ['POST','/oauth2/introspect'],
+   ['POST','/oauth2/consent'],
+   ['GET','/oauth2/consents'],
+   ['POST','/oauth2/consent/revoke'],
+   ['GET','/oauth2/userinfo'],
+   ['POST','/oauth2/userinfo'],
+   ['POST','/oauth2/federation/revoke'],
+  ];
+  for(const [method,path] of requests){
+   const response=await fetch(origin+path,{method,headers:{'content-type':'application/x-www-form-urlencoded'},body:method==='POST'?'grant_type=client_credentials':undefined});
+   assert.equal(response.status,410,path);
+   assert.equal((await response.json()).error.code,'token_authority_moved',path);
+  }
+  assert.equal(calls,0);
+ }finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()))}
+});
