@@ -28,9 +28,9 @@ function validateReference({ tenantId, authorityId, subjectRef }) {
   }
 }
 
-function validateLinkInput(input) {
+function validateLinkInput(input, authorityId) {
   const { identityId, serviceIdentityId, linkedByIdentityId, evidenceRef } = input;
-  validateReference(input);
+  validateReference({ ...input, authorityId });
   if ((typeof identityId === 'string') === (typeof serviceIdentityId === 'string')) {
     throw new TypeError('Exactly one DII identityId or serviceIdentityId must be supplied.');
   }
@@ -70,10 +70,10 @@ export class PostgresMasSubjectReferenceRegistry {
   }
 
   async link(input) {
-    validateLinkInput(input ?? {});
+    validateLinkInput(input ?? {}, this.authorityId);
     const { tenantId, subjectRef, identityId = null, serviceIdentityId = null,
-      linkedByIdentityId = null, evidenceRef = null } = input;
-      const client = await this.pool.connect();
+      linkedByIdentityId, evidenceRef } = input;
+    const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       if (identityId) {
@@ -86,10 +86,8 @@ export class PostgresMasSubjectReferenceRegistry {
         );
         if (!principal.rows[0]) throw fail('An active DII service identity is required for MAS subject linking.', 'DII_SERVICE_IDENTITY_NOT_ACTIVE');
       }
-      if (linkedByIdentityId) {
-        const actor = await client.query("SELECT id FROM identities WHERE id=$1 AND status='active' FOR SHARE", [linkedByIdentityId]);
-        if (!actor.rows[0]) throw fail('The linking actor must be an active DII identity.', 'DII_LINK_ACTOR_NOT_ACTIVE');
-      }
+      const actor = await client.query("SELECT id FROM identities WHERE id=$1 AND status='active' FOR SHARE", [linkedByIdentityId]);
+      if (!actor.rows[0]) throw fail('The linking actor must be an active DII identity.', 'DII_LINK_ACTOR_NOT_ACTIVE');
       const id = 'mdi_maslink_' + randomBytes(16).toString('hex');
       const inserted = await client.query(
         `INSERT INTO mas_subject_identity_links
@@ -156,14 +154,19 @@ export class PostgresMasSubjectReferenceRegistry {
     });
   }
 
-  async revoke({ tenantId, subjectRef, actorIdentityId = null, reasonCode } = {}) {
+  async revoke({ tenantId, subjectRef, actorIdentityId, reasonCode } = {}) {
     validateReference({ tenantId, authorityId: this.authorityId, subjectRef });
+    if (typeof actorIdentityId !== 'string' || !actorIdentityId.length || actorIdentityId.length > 256) {
+      throw new TypeError('An authenticated DII revocation actor is required.');
+    }
     if (typeof reasonCode !== 'string' || !/^[a-z][a-z0-9._-]{1,63}$/.test(reasonCode)) {
       throw new TypeError('A bounded revocation reason code is required.');
     }
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      const actor = await client.query("SELECT id FROM identities WHERE id=$1 AND status='active' FOR SHARE", [actorIdentityId]);
+      if (!actor.rows[0]) throw fail('The revocation actor must be an active DII identity.', 'DII_LINK_ACTOR_NOT_ACTIVE');
       const { rows } = await client.query(
         `UPDATE mas_subject_identity_links
             SET status='revoked',revoked_at=COALESCE(revoked_at,now()),updated_at=now()
@@ -172,10 +175,6 @@ export class PostgresMasSubjectReferenceRegistry {
         [tenantId, this.authorityId, subjectRef],
       );
       if (!rows[0]) { await client.query('COMMIT'); return false; }
-      if (actorIdentityId) {
-        const actor = await client.query("SELECT id FROM identities WHERE id=$1 AND status='active' FOR SHARE", [actorIdentityId]);
-        if (!actor.rows[0]) throw fail('The revocation actor must be an active DII identity.', 'DII_LINK_ACTOR_NOT_ACTIVE');
-      }
       await client.query(
         `INSERT INTO identity_audit_events(actor_identity_id,event_type,subject_type,subject_id,metadata)
          VALUES($1,'mas.subject_reference.revoked','mas_subject_reference',$2,$3::jsonb)`,
