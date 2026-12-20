@@ -431,6 +431,9 @@ async function main() {
   const readinessChecks = [];
   const diiMasRegistrationRuntime = await loadDiiMasRegistrationRuntime();
   if (diiMasRegistrationRuntime) readinessChecks.push(() => diiMasRegistrationRuntime.healthCheck());
+  if (persistence?.masSubjectReferenceRegistry) {
+    readinessChecks.push(() => persistence.masSubjectReferenceRegistry.healthCheck());
+  }
   if (customerServices?.healthCheck) readinessChecks.push(customerServices.healthCheck);
   if (firstPartyAccountSecurity) readinessChecks.push(() => firstPartyAccountSecurity.healthCheck());
   if (customerMetadata?.healthCheck) readinessChecks.push(customerMetadata.healthCheck);
