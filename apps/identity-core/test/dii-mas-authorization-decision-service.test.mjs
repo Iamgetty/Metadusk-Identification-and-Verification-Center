@@ -19,6 +19,7 @@ const windowPolicy = ({ now }) => ({
 const activeContext = {
   status: 'active',
   tenantId: 'tenant-a',
+  subjectRef: 'subject-opaque',
   clientId: 'client-a',
   audience: 'audience-a',
   resource: 'resource-a',
@@ -37,7 +38,7 @@ function makeService({ context = activeContext, allowed = true } = {}) {
       catalogue: () => ({ policyVersion: 'policy-7' }),
       decide: async (input) => {
         calls.push(['decide', input]);
-        return { allowed };
+        return { allowed, policyVersion: 'policy-7' };
       },
     },
     createDecisionWindow: windowPolicy,
@@ -65,7 +66,7 @@ test('denies without granting scopes when one requested permission is denied', a
 });
 
 test('fails closed for missing, inactive, or cross-tenant subject context', async () => {
-  for (const context of [null, { ...activeContext, status: 'inactive' }, { ...activeContext, tenantId: 'tenant-b' }]) {
+  for (const context of [null, { ...activeContext, status: 'inactive' }, { ...activeContext, tenantId: 'tenant-b' }, { ...activeContext, subjectRef: 'subject-other' }]) {
     const { service, calls } = makeService({ context });
     const result = await service.decide(request);
     assert.equal(result.decision, 'deny');
@@ -83,7 +84,7 @@ test('rejects malformed requests before resolving identity context', async () =>
 test('requires an explicit validity policy and rejects invalid decision windows', async () => {
   assert.throws(() => createDiiMasAuthorizationDecisionService({
     resolveAuthorizationContext: async () => activeContext,
-    authorizationService: { catalogue: () => ({ policyVersion: '1' }), decide: async () => ({ allowed: true }) },
+    authorizationService: { catalogue: () => ({ policyVersion: '1' }), decide: async () => ({ allowed: true, policyVersion: '1' }) },
   }), /validity policy/);
   const { service } = makeService();
   const invalid = createDiiMasAuthorizationDecisionService({
