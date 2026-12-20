@@ -428,6 +428,9 @@ async function main() {
   }
   const readinessChecks = [];
   const diiMasRegistrationRuntime = await loadDiiMasRegistrationRuntime();
+  if (firstPartyProduction && !diiMasRegistrationRuntime) {
+    throw new Error('First-party production requires the authenticated MAS registration runtime; legacy DII credential flows remain disabled.');
+  }
   if (diiMasRegistrationRuntime) readinessChecks.push(() => diiMasRegistrationRuntime.healthCheck());
   if (customerServices?.healthCheck) readinessChecks.push(customerServices.healthCheck);
   if (firstPartyAccountSecurity) readinessChecks.push(() => firstPartyAccountSecurity.healthCheck());
