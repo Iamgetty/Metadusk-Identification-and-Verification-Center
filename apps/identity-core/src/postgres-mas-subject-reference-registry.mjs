@@ -169,7 +169,7 @@ export class PostgresMasSubjectReferenceRegistry {
             SET status='revoked',revoked_at=COALESCE(revoked_at,now()),updated_at=now()
           WHERE tenant_id=$1 AND mas_authority_id=$2 AND mas_subject_ref=$3 AND status='active'
           RETURNING id,identity_id,service_identity_id`,
-        [tenantId, masIssuer, subjectRef],
+        [tenantId, this.authorityId, subjectRef],
       );
       if (!rows[0]) { await client.query('COMMIT'); return false; }
       if (actorIdentityId) {
