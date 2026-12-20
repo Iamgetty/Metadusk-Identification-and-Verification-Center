@@ -367,7 +367,9 @@ async function main() {
       pool = await createPostgresPool();
       await migrate(pool);
     }
-    persistence = createPostgresPersistence(pool);
+    persistence = createPostgresPersistence(pool, {
+      masAuthorityId: process.env.IDENTITY_MAS_AUTHORITY_ID,
+    });
   }
 
   const identityRepository = delegatedProduction ? null : (persistence?.identityRepository ?? new InMemoryIdentityRepository());
