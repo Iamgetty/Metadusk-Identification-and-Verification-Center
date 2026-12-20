@@ -40,11 +40,11 @@ function validateLinkInput(input) {
   if (serviceIdentityId !== undefined && serviceIdentityId !== null && (typeof serviceIdentityId !== 'string' || !serviceIdentityId.length || serviceIdentityId.length > 256)) {
     throw new TypeError('serviceIdentityId is invalid.');
   }
-  if (linkedByIdentityId !== undefined && linkedByIdentityId !== null && (typeof linkedByIdentityId !== 'string' || !linkedByIdentityId.length || linkedByIdentityId.length > 256)) {
-    throw new TypeError('linkedByIdentityId is invalid.');
+  if (typeof linkedByIdentityId !== 'string' || !linkedByIdentityId.length || linkedByIdentityId.length > 256) {
+    throw new TypeError('An authenticated DII linking actor is required.');
   }
-  if (evidenceRef !== undefined && evidenceRef !== null && (typeof evidenceRef !== 'string' || !evidenceRef.length || evidenceRef.length > 512)) {
-    throw new TypeError('evidenceRef must be a bounded, non-empty reference.');
+  if (typeof evidenceRef !== 'string' || !evidenceRef.length || evidenceRef.length > 512) {
+    throw new TypeError('A verified account-link evidence reference is required.');
   }
 }
 
