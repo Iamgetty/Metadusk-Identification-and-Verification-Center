@@ -4,7 +4,7 @@ const fail = (message, code) => Object.assign(new Error(message), { code });
 const mappingFromRow = (row) => row ? Object.freeze({
   id: row.id,
   tenantId: row.tenant_id,
-  masIssuer: row.mas_issuer,
+  authorityId: row.mas_authority_id,
   subjectRef: row.mas_subject_ref,
   identityId: row.identity_id ?? null,
   serviceIdentityId: row.service_identity_id ?? null,
@@ -16,21 +16,21 @@ const mappingFromRow = (row) => row ? Object.freeze({
   revokedAt: row.revoked_at ? new Date(row.revoked_at).toISOString() : null,
 }) : null;
 
-function validateInput({ tenantId, masIssuer, subjectRef, identityId, serviceIdentityId, linkedByIdentityId, evidenceRef }) {
+function validateReference({ tenantId, authorityId, subjectRef }) {
   for (const [name, value, max] of [
     ['tenantId', tenantId, 256],
-    ['masIssuer', masIssuer, 512],
+    ['authorityId', authorityId, 128],
     ['subjectRef', subjectRef, 512],
   ]) {
     if (typeof value !== 'string' || value.length < 1 || value.length > max || value.trim() !== value) {
       throw new TypeError(name + ' must be a bounded, non-empty canonical string.');
     }
   }
-  let issuer;
-  try { issuer = new URL(masIssuer); } catch { throw new TypeError('masIssuer must be an absolute HTTPS issuer URI.'); }
-  if (issuer.protocol !== 'https:' || issuer.username || issuer.password || issuer.search || issuer.hash || issuer.toString() !== masIssuer) {
-    throw new TypeError('masIssuer must be a canonical HTTPS issuer URI without credentials, query or fragment.');
-  }
+}
+
+function validateLinkInput(input) {
+  const { identityId, serviceIdentityId, linkedByIdentityId, evidenceRef } = input;
+  validateReference(input);
   if ((typeof identityId === 'string') === (typeof serviceIdentityId === 'string')) {
     throw new TypeError('Exactly one DII identityId or serviceIdentityId must be supplied.');
   }
@@ -49,11 +49,15 @@ function validateInput({ tenantId, masIssuer, subjectRef, identityId, serviceIde
 }
 
 export class PostgresMasSubjectReferenceRegistry {
-  constructor(pool) {
+  constructor(pool, { authorityId } = {}) {
     if (!pool || typeof pool.query !== 'function' || typeof pool.connect !== 'function') {
       throw new TypeError('A PostgreSQL pool with query() and connect() is required.');
     }
+    if (typeof authorityId !== 'string' || authorityId.length < 1 || authorityId.length > 128 || authorityId.trim() !== authorityId) {
+      throw new TypeError('A configured MAS authorityId is required; no issuer or authority is inferred.');
+    }
     this.pool = pool;
+    this.authorityId = authorityId;
   }
 
   async healthCheck() {
@@ -66,8 +70,8 @@ export class PostgresMasSubjectReferenceRegistry {
   }
 
   async link(input) {
-    validateInput(input ?? {});
-    const { tenantId, masIssuer, subjectRef, identityId = null, serviceIdentityId = null,
+    validateLinkInput(input ?? {});
+    const { tenantId, subjectRef, identityId = null, serviceIdentityId = null,
       linkedByIdentityId = null, evidenceRef = null } = input;
     const principalId = identityId ?? serviceIdentityId;
     const client = await this.pool.connect();
@@ -90,15 +94,15 @@ export class PostgresMasSubjectReferenceRegistry {
       const id = 'mdi_maslink_' + randomBytes(16).toString('hex');
       const inserted = await client.query(
         `INSERT INTO mas_subject_identity_links
-          (id,tenant_id,mas_issuer,mas_subject_ref,identity_id,service_identity_id,linked_by_identity_id,evidence_ref)
+          (id,tenant_id,mas_authority_id,mas_subject_ref,identity_id,service_identity_id,linked_by_identity_id,evidence_ref)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8)
          ON CONFLICT DO NOTHING RETURNING *`,
-        [id, tenantId, masIssuer, subjectRef, identityId, serviceIdentityId, linkedByIdentityId, evidenceRef],
+        [id, tenantId, this.authorityId, subjectRef, identityId, serviceIdentityId, linkedByIdentityId, evidenceRef],
       );
       if (!inserted.rows[0]) {
         const existing = await client.query(
-          'SELECT * FROM mas_subject_identity_links WHERE tenant_id=$1 AND mas_issuer=$2 AND mas_subject_ref=$3 FOR UPDATE',
-          [tenantId, masIssuer, subjectRef],
+          'SELECT * FROM mas_subject_identity_links WHERE tenant_id=$1 AND mas_authority_id=$2 AND mas_subject_ref=$3 FOR UPDATE',
+          [tenantId, this.authorityId, subjectRef],
         );
         const row = existing.rows[0];
         if (!row || row.status !== 'active' || row.identity_id !== identityId || row.service_identity_id !== serviceIdentityId) {
@@ -111,7 +115,7 @@ export class PostgresMasSubjectReferenceRegistry {
       await client.query(
         `INSERT INTO identity_audit_events(actor_identity_id,event_type,subject_type,subject_id,metadata)
          VALUES($1,'mas.subject_reference.linked','mas_subject_reference',$2,$3::jsonb)`,
-        [linkedByIdentityId, row.id, JSON.stringify({ tenantId, masIssuer, principalType: identityId ? 'person' : 'service' })],
+        [linkedByIdentityId, row.id, JSON.stringify({ tenantId, authorityId: this.authorityId, principalType: identityId ? 'person' : 'service' })],
       );
       await client.query('COMMIT');
       return mappingFromRow(row);
@@ -126,10 +130,10 @@ export class PostgresMasSubjectReferenceRegistry {
     }
   }
 
-  async resolve({ tenantId, masIssuer, subjectRef } = {}) {
-    validateInput({ tenantId, masIssuer, subjectRef, identityId: 'placeholder' });
+  async resolve({ tenantId, subjectRef } = {}) {
+    validateReference({ tenantId, authorityId: this.authorityId, subjectRef });
     const { rows } = await this.pool.query(
-      `SELECT l.tenant_id,l.mas_issuer,l.mas_subject_ref,l.identity_id,l.service_identity_id,l.status AS link_status,
+      `SELECT l.tenant_id,l.mas_authority_id,l.mas_subject_ref,l.identity_id,l.service_identity_id,l.status AS link_status,
               i.status AS identity_status,s.status AS service_status,o.status AS organisation_status
          FROM mas_subject_identity_links l
          LEFT JOIN identities i ON i.id=l.identity_id
@@ -153,8 +157,8 @@ export class PostgresMasSubjectReferenceRegistry {
     });
   }
 
-  async revoke({ tenantId, masIssuer, subjectRef, actorIdentityId = null, reasonCode } = {}) {
-    validateInput({ tenantId, masIssuer, subjectRef, identityId: 'placeholder' });
+  async revoke({ tenantId, subjectRef, actorIdentityId = null, reasonCode } = {}) {
+    validateReference({ tenantId, authorityId: this.authorityId, subjectRef });
     if (typeof reasonCode !== 'string' || !/^[a-z][a-z0-9._-]{1,63}$/.test(reasonCode)) {
       throw new TypeError('A bounded revocation reason code is required.');
     }
@@ -164,7 +168,7 @@ export class PostgresMasSubjectReferenceRegistry {
       const { rows } = await client.query(
         `UPDATE mas_subject_identity_links
             SET status='revoked',revoked_at=COALESCE(revoked_at,now()),updated_at=now()
-          WHERE tenant_id=$1 AND mas_issuer=$2 AND mas_subject_ref=$3 AND status='active'
+          WHERE tenant_id=$1 AND mas_authority_id=$2 AND mas_subject_ref=$3 AND status='active'
           RETURNING id,identity_id,service_identity_id`,
         [tenantId, masIssuer, subjectRef],
       );
@@ -176,7 +180,7 @@ export class PostgresMasSubjectReferenceRegistry {
       await client.query(
         `INSERT INTO identity_audit_events(actor_identity_id,event_type,subject_type,subject_id,metadata)
          VALUES($1,'mas.subject_reference.revoked','mas_subject_reference',$2,$3::jsonb)`,
-        [actorIdentityId, rows[0].id, JSON.stringify({ tenantId, masIssuer, reasonCode })],
+        [actorIdentityId, rows[0].id, JSON.stringify({ tenantId, authorityId: this.authorityId, reasonCode })],
       );
       await client.query('COMMIT');
       return true;
