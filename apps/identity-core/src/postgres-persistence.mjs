@@ -5,6 +5,7 @@ import { isAbsolute } from 'node:path';
 import { createIdentityId } from './identity-id.mjs';
 import { PostgresAccountDeletionService } from './account-deletion-service.mjs';
 import { PostgresMasSubjectReferenceRegistry } from './postgres-mas-subject-reference-registry.mjs';
+import { PostgresMasClientResourceRegistry } from './postgres-mas-client-resource-registry.mjs';
 const digest=value=>createHash('sha256').update(value,'utf8').digest();
 const identityFromRow=row=>row?({id:row.id,email:row.email_normalized,displayName:row.display_name,passwordHash:row.password_hash,status:row.status,createdAt:new Date(row.created_at).toISOString(),updatedAt:new Date(row.updated_at).toISOString(),emailVerifiedAt:row.email_verified_at?new Date(row.email_verified_at).toISOString():null}):null;
 export class PostgresIdentityRepository {
@@ -380,9 +381,13 @@ export function createPostgresPersistence(pool, { masAuthorityId } = {}) {
   const masSubjectReferenceRegistry = masAuthorityId
     ? new PostgresMasSubjectReferenceRegistry(pool, { authorityId: masAuthorityId })
     : null;
+  const masClientResourceRegistry = masAuthorityId
+    ? new PostgresMasClientResourceRegistry(pool, { authorityId: masAuthorityId })
+    : null;
   return Object.freeze({
     identityRepository:new PostgresIdentityRepository(pool),
     masSubjectReferenceRegistry,
+    masClientResourceRegistry,
     sessions:new PostgresSessionService(pool),
     applicationRegistry:new PostgresApplicationRegistry(pool),
     organisationRegistry:new PostgresOrganisationRegistry(pool),
