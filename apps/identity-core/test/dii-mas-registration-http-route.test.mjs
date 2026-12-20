@@ -78,6 +78,7 @@ test('first-party credential authority blocks legacy DII password registration, 
    ['/v1/account/password',{currentPassword:'x',newPassword:'y'}],
    ['/v1/account-recovery/requests',{email:'alice@example.com'}],
    ['/v1/account-recovery/complete',{token:'opaque',newPassword:'y'}],
+   ['/v1/account-deletion/cancel',{email:'alice@example.com',password:'not-for-dii'}],
   ]){
    const response=await fetch(origin+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
    assert.equal(response.status,410,path);
