@@ -97,15 +97,15 @@ export function createDiiMasAuthorizationDecisionRuntime({
     }
   };
 
-  const consumeVerifiedRequest = async ({ verified, rawBody, signatureCreated, signatureExpires } = {}) => {
+  const consumeVerifiedRequest = async ({ verified, rawBody } = {}) => {
     if (!verified || verified.verified !== true) {
       throw Object.assign(new Error('A cryptographically verified MAS request is required before replay consumption.'), { code: 'DII_MAS_REQUEST_NOT_VERIFIED' });
     }
     return requestReplayRegistry.consume({
       keyId: verified.keyId,
       correlationId: verified.correlationId,
-      signatureCreated,
-      signatureExpires,
+      signatureCreated: verified.signatureCreated,
+      signatureExpires: verified.signatureExpires,
       rawBody,
     });
   };
