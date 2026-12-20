@@ -89,6 +89,7 @@ test('links an explicitly selected active DII identity and writes an audit event
 test('rejects implicit/email-only linking and inactive DII principals', async () => {
   const registry = new PostgresMasSubjectReferenceRegistry(poolFor({ identityExists: false }), { authorityId });
   await assert.rejects(() => registry.link({ ...request, email: 'person@example.com' }), /Exactly one DII identityId/);
+  await assert.rejects(() => registry.link({ ...request, identityId: 'mdi_identity_a' }), /authenticated DII linking actor/);
   await assert.rejects(() => registry.link({ ...request, identityId: 'mdi_identity_missing' }), { code: 'DII_IDENTITY_NOT_ACTIVE' });
 });
 
