@@ -1,6 +1,6 @@
 name = "metadusk-dii-signer"
 main = "./cloudflare/dii-signing-worker.mjs"
-compatibility_date = "2026-12-08"
+compatibility_date = "2026-12-18"
 workers_dev = true
 
 # Provision MDI_SIGNING_KEYS_JSON and MDI_SIGNER_SHARED_SECRET as Worker
