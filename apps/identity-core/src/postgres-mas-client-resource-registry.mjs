@@ -75,10 +75,11 @@ export class PostgresMasClientResourceRegistry {
       );
       if (!authority.rows[0]) throw fail('An active DII application client is required.', 'MAS_BINDING_CLIENT_INACTIVE');
       const memberships = await client.query(
-        `SELECT identity_id, role FROM organisation_memberships
-          WHERE organisation_id=$1 AND status='active'
-            AND identity_id = ANY($2::text[])
-          ORDER BY identity_id FOR SHARE`,
+        `SELECT m.identity_id, m.role FROM organisation_memberships m
+          JOIN identities i ON i.id=m.identity_id AND i.status='active'
+          WHERE m.organisation_id=$1 AND m.status='active'
+            AND m.identity_id = ANY($2::text[])
+          ORDER BY m.identity_id FOR SHARE OF m, i`,
         [organisationId, [actorIdentityId, authority.rows[0].owner_identity_id]],
       );
       const actor = memberships.rows.find(row => row.identity_id === actorIdentityId);
