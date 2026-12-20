@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDiiMasAuthorizationDecisionRuntime } from '../src/dii-mas-authorization-decision-runtime.mjs';
+import { createDiiMasAuthorizationDecisionRuntime, createDiiMasAuthorizationDecisionRuntimeFromPostgresPersistence } from '../src/dii-mas-authorization-decision-runtime.mjs';
 
 const request = {
   contractVersion: '0.1', tenantId: 'tenant-a', subjectRef: 'subject-opaque',
@@ -103,4 +103,35 @@ test('refuses process-local registries without explicit durable health checks', 
     serviceIdentityRegistry: { find: async () => null, healthCheck: async () => true },
     createDecisionWindow: () => ({ evaluatedAt: '2026-12-20T12:00:00.000Z', expiresAt: '2026-12-20T12:00:30.000Z' }),
   }), /healthCheck/);
+});
+
+
+test('first-party PostgreSQL composition wires subject, client/resource, organisation and service registries', async () => {
+  const persistence = {
+    masSubjectReferenceRegistry: { ...ready, resolve: async () => activeSubject },
+    masClientResourceRegistry: { ...ready, resolve: async () => activeClient },
+    organisationRegistry: {
+      ...ready,
+      find: async id => ({ id, status: 'active' }),
+      membership: async () => ({ status: 'active', role: 'member' }),
+    },
+    serviceIdentityRegistry: { ...ready, find: async () => null },
+  };
+  const runtime = createDiiMasAuthorizationDecisionRuntimeFromPostgresPersistence({
+    persistence,
+    createDecisionWindow: ({ now }) => ({
+      evaluatedAt: now.toISOString(),
+      expiresAt: new Date(now.getTime() + 30_000).toISOString(),
+    }),
+    now: () => new Date('2026-12-20T12:00:00.000Z'),
+  });
+  assert.equal((await runtime.service.decide(request)).decision, 'allow');
+  assert.equal(await runtime.healthCheck(), true);
+});
+
+test('first-party PostgreSQL composition refuses missing durable registry providers', () => {
+  assert.throws(() => createDiiMasAuthorizationDecisionRuntimeFromPostgresPersistence({
+    persistence: { masSubjectReferenceRegistry: null },
+    createDecisionWindow: () => ({ evaluatedAt: '2026-12-20T12:00:00.000Z', expiresAt: '2026-12-20T12:00:30.000Z' }),
+  }), /Subject-reference authority must provide resolve/);
 });
