@@ -16,7 +16,7 @@ const activeClient = {
   audience: 'audience-a', resource: 'resource-a', organisationId: 'org-a',
 };
 const ready = { healthCheck: async () => true };
-function fixture({ subject = activeSubject, client = activeClient, membership = { status: 'active' } } = {}) {
+function fixture({ subject = activeSubject, client = activeClient, membership = { status: 'active', role: 'member' }, serviceIdentity = null } = {}) {
   const calls = [];
   const organisationRegistry = {
     ...ready,
@@ -25,7 +25,7 @@ function fixture({ subject = activeSubject, client = activeClient, membership = 
   };
   const serviceIdentityRegistry = {
     ...ready,
-    find: async () => null,
+    find: async () => serviceIdentity,
   };
   const runtime = createDiiMasAuthorizationDecisionRuntime({
     resolveSubjectReference: { ...ready, resolve: async input => { calls.push(['subject', input]); return subject; } },
@@ -48,6 +48,23 @@ test('composes a tenant-scoped active person decision through durable registry p
   assert.deepEqual(result.grantedScopes, ['identity:read']);
   assert.equal(calls.some(([kind]) => kind === 'membership'), true);
   assert.equal(await runtime.healthCheck(), true);
+});
+
+
+test('composes a tenant-scoped active service-identity decision through durable registry ports', async () => {
+  const serviceIdentity = {
+    id: 'service-a', status: 'active', organisationId: 'org-a',
+    scopes: ['identity:read'],
+  };
+  const serviceSubject = {
+    status: 'active', tenantId: 'tenant-a', subjectRef: 'subject-opaque',
+    identityId: null, serviceIdentityId: 'service-a',
+  };
+  const { runtime, calls } = fixture({ subject: serviceSubject, serviceIdentity });
+  const result = await runtime.service.decide(request);
+  assert.equal(result.decision, 'allow');
+  assert.deepEqual(result.grantedScopes, ['identity:read']);
+  assert.equal(calls.some(([kind]) => kind === 'membership'), false);
 });
 
 test('fails closed when subject reference does not resolve exactly', async () => {
