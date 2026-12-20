@@ -96,6 +96,8 @@ test('binds only when an active organisation admin and active application owner 
   });
   assert.equal(result.tenantId, tuple.tenantId);
   assert.equal(result.organisationId, 'mdi_org_a');
+  const adminQuery = pool.calls.find(call => call.sql.includes('FROM organisation_memberships'));
+  assert.match(adminQuery.sql, /JOIN identities i ON i.id=m.identity_id AND i.status='active'/);
   assert.equal(pool.calls.some(call => call.sql.includes('INSERT INTO identity_audit_events')), true);
   assert.equal(pool.calls.at(-2).sql, 'COMMIT');
 });
