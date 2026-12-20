@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createDiiMasAuthorizationDecisionRuntime } from '../src/dii-mas-authorization-decision-runtime.mjs';
+
+const request = {
+  contractVersion: '0.1', tenantId: 'tenant-a', subjectRef: 'subject-opaque',
+  clientId: 'client-a', audience: 'audience-a', resource: 'resource-a',
+  requestedScopes: ['identity:read'],
+};
+const activeSubject = {
+  status: 'active', tenantId: 'tenant-a', subjectRef: 'subject-opaque',
+  identityId: 'identity-a', serviceIdentityId: null,
+};
+const activeClient = {
+  status: 'active', tenantId: 'tenant-a', clientId: 'client-a',
+  audience: 'audience-a', resource: 'resource-a', organisationId: 'org-a',
+};
+const ready = { healthCheck: async () => true };
+function fixture({ subject = activeSubject, client = activeClient, membership = { status: 'active' } } = {}) {
+  const calls = [];
+  const organisationRegistry = {
+    ...ready,
+    find: async (id) => ({ id, status: 'active' }),
+    membership: async (org, identity) => { calls.push(['membership', org, identity]); return membership; },
+  };
+  const serviceIdentityRegistry = {
+    ...ready,
+    find: async () => null,
+  };
+  const runtime = createDiiMasAuthorizationDecisionRuntime({
+    resolveSubjectReference: { ...ready, resolve: async input => { calls.push(['subject', input]); return subject; } },
+    resolveClientResourceContext: { ...ready, resolve: async input => { calls.push(['client', input]); return client; } },
+    organisationRegistry,
+    serviceIdentityRegistry,
+    createDecisionWindow: ({ now }) => ({
+      evaluatedAt: now.toISOString(),
+      expiresAt: new Date(now.getTime() + 30_000).toISOString(),
+    }),
+    now: () => new Date('2026-12-20T12:00:00.000Z'),
+  });
+  return { runtime, calls };
+}
+
+test('composes a tenant-scoped active person decision through durable registry ports', async () => {
+  const { runtime, calls } = fixture();
+  const result = await runtime.service.decide(request);
+  assert.equal(result.decision, 'allow');
+  assert.deepEqual(result.grantedScopes, ['identity:read']);
+  assert.equal(calls.some(([kind]) => kind === 'membership'), true);
+  assert.equal(await runtime.healthCheck(), true);
+});
+
+test('fails closed when subject reference does not resolve exactly', async () => {
+  const { runtime } = fixture({ subject: { ...activeSubject, subjectRef: 'other-subject' } });
+  const result = await runtime.service.decide(request);
+  assert.equal(result.decision, 'deny');
+  assert.deepEqual(result.grantedScopes, []);
+});
+
+test('fails closed when tenant or client/resource context differs', async () => {
+  for (const client of [
+    { ...activeClient, tenantId: 'tenant-b' },
+    { ...activeClient, clientId: 'other-client' },
+    { ...activeClient, audience: 'other-audience' },
+    { ...activeClient, resource: 'other-resource' },
+  ]) {
+    const { runtime } = fixture({ client });
+    const result = await runtime.service.decide(request);
+    assert.equal(result.decision, 'deny');
+  }
+});
+
+test('fails closed when organisation membership is missing or inactive', async () => {
+  for (const membership of [null, { status: 'revoked' }]) {
+    const { runtime } = fixture({ membership });
+    const result = await runtime.service.decide(request);
+    assert.equal(result.decision, 'deny');
+  }
+});
+
+test('refuses process-local registries without explicit durable health checks', () => {
+  assert.throws(() => createDiiMasAuthorizationDecisionRuntime({
+    resolveSubjectReference: { resolve: async () => null, healthCheck: async () => true },
+    resolveClientResourceContext: { resolve: async () => null, healthCheck: async () => true },
+    organisationRegistry: { find: async () => null, membership: async () => null },
+    serviceIdentityRegistry: { find: async () => null, healthCheck: async () => true },
+    createDecisionWindow: () => ({ evaluatedAt: '2026-12-20T12:00:00.000Z', expiresAt: '2026-12-20T12:00:30.000Z' }),
+  }), /healthCheck/);
+});
