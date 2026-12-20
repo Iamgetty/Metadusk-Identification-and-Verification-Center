@@ -104,3 +104,26 @@ export function createDiiMasAuthorizationDecisionRuntime({
     healthCheck,
   });
 }
+
+/**
+ * First-party composition: connect the two PostgreSQL MAS registries and the
+ * existing PostgreSQL identity/organisation authorities without process-local
+ * fallbacks. The persistence factory must receive an explicit MAS authority ID.
+ */
+export function createDiiMasAuthorizationDecisionRuntimeFromPostgresPersistence({
+  persistence,
+  createDecisionWindow,
+  now,
+} = {}) {
+  if (!persistence || typeof persistence !== 'object') {
+    throw new TypeError('DII PostgreSQL persistence is required.');
+  }
+  return createDiiMasAuthorizationDecisionRuntime({
+    resolveSubjectReference: persistence.masSubjectReferenceRegistry,
+    resolveClientResourceContext: persistence.masClientResourceRegistry,
+    organisationRegistry: persistence.organisationRegistry,
+    serviceIdentityRegistry: persistence.serviceIdentityRegistry,
+    createDecisionWindow,
+    ...(now ? { now } : {}),
+  });
+}
