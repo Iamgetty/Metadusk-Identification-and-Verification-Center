@@ -1,0 +1,106 @@
+import { AuthorizationService } from './authorization-service.mjs';
+import { createDiiMasAuthorizationDecisionService } from './dii-mas-authorization-decision-service.mjs';
+
+function requirePort(value, method, name) {
+  if (!value || typeof value[method] !== 'function') {
+    throw new TypeError(name + ' must provide ' + method + '().');
+  }
+}
+function requireHealthChecked(value, name) {
+  requirePort(value, 'healthCheck', name);
+}
+
+/**
+ * Production composition for MAS authorization decisions.
+ * All identity, client/resource and policy registries must be durable,
+ * tenant-scoped providers with health checks. No process-local fallback.
+ */
+export function createDiiMasAuthorizationDecisionRuntime({
+  resolveSubjectReference,
+  resolveClientResourceContext,
+  organisationRegistry,
+  serviceIdentityRegistry,
+  createDecisionWindow,
+  now,
+} = {}) {
+  requirePort(resolveSubjectReference, 'resolve', 'Subject-reference authority');
+  requirePort(resolveSubjectReference, 'healthCheck', 'Subject-reference authority');
+  requirePort(resolveClientResourceContext, 'resolve', 'Client/resource authority');
+  requirePort(resolveClientResourceContext, 'healthCheck', 'Client/resource authority');
+  requireHealthChecked(organisationRegistry, 'Organisation registry');
+  requirePort(organisationRegistry, 'find', 'Organisation registry');
+  requirePort(organisationRegistry, 'membership', 'Organisation registry');
+  requireHealthChecked(serviceIdentityRegistry, 'Service-identity registry');
+  requirePort(serviceIdentityRegistry, 'find', 'Service-identity registry');
+
+  const authorizationService = new AuthorizationService({
+    organisationRegistry,
+    serviceIdentityRegistry,
+  });
+  const resolveAuthorizationContext = async (request) => {
+    const [subject, clientResource] = await Promise.all([
+      resolveSubjectReference.resolve(request),
+      resolveClientResourceContext.resolve(request),
+    ]);
+    if (!subject || subject.status !== 'active' ||
+        subject.tenantId !== request.tenantId ||
+        subject.subjectRef !== request.subjectRef ||
+        (typeof subject.identityId === 'string') === (typeof subject.serviceIdentityId === 'string')) {
+      return null;
+    }
+    if (!clientResource || clientResource.status !== 'active' ||
+        clientResource.tenantId !== request.tenantId ||
+        clientResource.clientId !== request.clientId ||
+        clientResource.audience !== request.audience ||
+        clientResource.resource !== request.resource ||
+        typeof clientResource.organisationId !== 'string' ||
+        clientResource.organisationId.length === 0) return null;
+
+    if (typeof subject.identityId === 'string') {
+      const membership = await organisationRegistry.membership(
+        clientResource.organisationId, subject.identityId,
+      );
+      if (!membership || membership.status !== 'active') return null;
+    } else {
+      const service = await serviceIdentityRegistry.find(subject.serviceIdentityId);
+      if (!service || service.status !== 'active' ||
+          service.organisationId !== clientResource.organisationId) return null;
+    }
+    return {
+      status: 'active',
+      tenantId: request.tenantId,
+      subjectRef: request.subjectRef,
+      clientId: request.clientId,
+      audience: request.audience,
+      resource: request.resource,
+      organisationId: clientResource.organisationId,
+      identityId: subject.identityId ?? null,
+      serviceIdentityId: subject.serviceIdentityId ?? null,
+    };
+  };
+
+  const healthCheck = async () => {
+    try {
+      const checks = await Promise.all([
+        resolveSubjectReference.healthCheck(),
+        resolveClientResourceContext.healthCheck(),
+        organisationRegistry.healthCheck(),
+        serviceIdentityRegistry.healthCheck(),
+      ]);
+      return checks.every((result) => result === true || result?.status === 'ready');
+    } catch {
+      return false;
+    }
+  };
+
+  return Object.freeze({
+    service: createDiiMasAuthorizationDecisionService({
+      resolveAuthorizationContext,
+      authorizationService,
+      createDecisionWindow,
+      ...(now ? { now } : {}),
+    }),
+    authorizationService,
+    healthCheck,
+  });
+}
