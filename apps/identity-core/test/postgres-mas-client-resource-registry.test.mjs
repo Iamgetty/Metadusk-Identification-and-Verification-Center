@@ -57,12 +57,12 @@ function poolFor({ resolvedRow = {
   return pool;
 }
 
-test('requires explicit MAS authority and canonical HTTPS audience/resource tuple', () => {
+test('requires explicit MAS authority and canonical HTTPS audience/resource tuple', async () => {
   const pool = poolFor();
   assert.throws(() => new PostgresMasClientResourceRegistry(pool), /authorityId is required/);
   const registry = new PostgresMasClientResourceRegistry(pool, { authorityId });
-  assert.rejects(registry.resolve({ ...tuple, audience: 'http://api.example.test' }), /absolute HTTPS URL/);
-  assert.rejects(registry.resolve({ ...tuple, resource: 'https://user:pass@api.example.test/path' }), /without credentials or fragments/);
+  await assert.rejects(registry.resolve({ ...tuple, audience: 'http://api.example.test' }), /absolute HTTPS URL/);
+  await assert.rejects(registry.resolve({ ...tuple, resource: 'https://user:pass@api.example.test/path' }), /without credentials or fragments/);
 });
 
 test('resolves exact tenant, authority, client, audience and resource to an active organisation', async () => {
