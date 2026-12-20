@@ -73,8 +73,7 @@ export class PostgresMasSubjectReferenceRegistry {
     validateLinkInput(input ?? {});
     const { tenantId, subjectRef, identityId = null, serviceIdentityId = null,
       linkedByIdentityId = null, evidenceRef = null } = input;
-    const principalId = identityId ?? serviceIdentityId;
-    const client = await this.pool.connect();
+      const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       if (identityId) {
@@ -122,7 +121,7 @@ export class PostgresMasSubjectReferenceRegistry {
     } catch (error) {
       await client.query('ROLLBACK');
       if (error?.code === '23505') {
-        throw fail('This DII principal is already linked to another MAS subject in this tenant and issuer.', 'MAS_SUBJECT_LINK_CONFLICT');
+        throw fail('This DII principal is already linked to another MAS subject in this tenant and authority.', 'MAS_SUBJECT_LINK_CONFLICT');
       }
       throw error;
     } finally {
@@ -139,9 +138,9 @@ export class PostgresMasSubjectReferenceRegistry {
          LEFT JOIN identities i ON i.id=l.identity_id
          LEFT JOIN service_identities s ON s.id=l.service_identity_id
          LEFT JOIN organisations o ON o.id=s.organisation_id
-        WHERE l.tenant_id=$1 AND l.mas_issuer=$2 AND l.mas_subject_ref=$3
+        WHERE l.tenant_id=$1 AND l.mas_authority_id=$2 AND l.mas_subject_ref=$3
         LIMIT 1`,
-      [tenantId, masIssuer, subjectRef],
+      [tenantId, this.authorityId, subjectRef],
     );
     const row = rows[0];
     if (!row) return null;
