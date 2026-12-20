@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS mas_subject_identity_links (
   id text PRIMARY KEY,
   tenant_id text NOT NULL CHECK (length(tenant_id) BETWEEN 1 AND 256),
-  mas_authority_id text NOT NULL CHECK (length(mas_authority_id) BETWEEN 1 AND 512),
+  mas_authority_id text NOT NULL CHECK (length(mas_authority_id) BETWEEN 1 AND 128),
   mas_subject_ref text NOT NULL CHECK (length(mas_subject_ref) BETWEEN 1 AND 512),
   identity_id text REFERENCES identities(id) ON DELETE RESTRICT,
   service_identity_id text REFERENCES service_identities(id) ON DELETE RESTRICT,
