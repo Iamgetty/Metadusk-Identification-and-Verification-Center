@@ -20,6 +20,7 @@ export function createDiiMasAuthorizationDecisionRuntime({
   resolveClientResourceContext,
   organisationRegistry,
   serviceIdentityRegistry,
+  requestReplayRegistry,
   createDecisionWindow,
   now,
 } = {}) {
@@ -32,6 +33,8 @@ export function createDiiMasAuthorizationDecisionRuntime({
   requirePort(organisationRegistry, 'membership', 'Organisation registry');
   requireHealthChecked(serviceIdentityRegistry, 'Service-identity registry');
   requirePort(serviceIdentityRegistry, 'find', 'Service-identity registry');
+  requireHealthChecked(requestReplayRegistry, 'MAS request replay registry');
+  requirePort(requestReplayRegistry, 'consume', 'MAS request replay registry');
 
   const authorizationService = new AuthorizationService({
     organisationRegistry,
@@ -86,11 +89,25 @@ export function createDiiMasAuthorizationDecisionRuntime({
         resolveClientResourceContext.healthCheck(),
         organisationRegistry.healthCheck(),
         serviceIdentityRegistry.healthCheck(),
+        requestReplayRegistry.healthCheck(),
       ]);
       return checks.every((result) => result === true || result?.status === 'ready');
     } catch {
       return false;
     }
+  };
+
+  const consumeVerifiedRequest = async ({ verified, rawBody, signatureCreated, signatureExpires } = {}) => {
+    if (!verified || verified.verified !== true) {
+      throw Object.assign(new Error('A cryptographically verified MAS request is required before replay consumption.'), { code: 'DII_MAS_REQUEST_NOT_VERIFIED' });
+    }
+    return requestReplayRegistry.consume({
+      keyId: verified.keyId,
+      correlationId: verified.correlationId,
+      signatureCreated,
+      signatureExpires,
+      rawBody,
+    });
   };
 
   return Object.freeze({
@@ -101,6 +118,7 @@ export function createDiiMasAuthorizationDecisionRuntime({
       ...(now ? { now } : {}),
     }),
     authorizationService,
+    consumeVerifiedRequest,
     healthCheck,
   });
 }
@@ -123,6 +141,7 @@ export function createDiiMasAuthorizationDecisionRuntimeFromPostgresPersistence(
     resolveClientResourceContext: persistence.masClientResourceRegistry,
     organisationRegistry: persistence.organisationRegistry,
     serviceIdentityRegistry: persistence.serviceIdentityRegistry,
+    requestReplayRegistry: persistence.masRequestReplayRegistry,
     createDecisionWindow,
     ...(now ? { now } : {}),
   });
