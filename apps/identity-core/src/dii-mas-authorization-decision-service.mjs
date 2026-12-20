@@ -34,6 +34,7 @@ export function createDiiMasAuthorizationDecisionService({
 
       if (!context || context.status !== 'active' ||
           context.tenantId !== request.tenantId ||
+          context.subjectRef !== request.subjectRef ||
           context.clientId !== request.clientId ||
           context.audience !== request.audience ||
           context.resource !== request.resource ||
@@ -55,7 +56,9 @@ export function createDiiMasAuthorizationDecisionService({
           organisationId: context.organisationId,
           permission,
         });
-        if (result?.allowed !== true) return response(request, false, [], catalogue.policyVersion, window);
+        if (result?.allowed !== true || result.policyVersion !== catalogue.policyVersion) {
+          return response(request, false, [], catalogue.policyVersion, window);
+        }
         granted.push(permission);
       }
       return response(request, true, granted, catalogue.policyVersion, window);
