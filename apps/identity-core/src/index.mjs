@@ -492,7 +492,7 @@ async function main() {
       sessionRevocation: typeof authenticationService?.logout === 'function' ||
         accountSecurityCapability('revokeSession', typeof activeAccountSecurityService?.revokeSession === 'function') ||
         accountSecurityCapability('revokeAllSessions', typeof activeAccountSecurityService?.revokeAllSessions === 'function'),
-      oidc: Boolean(oidcServer),
+      oidc: firstPartyProduction ? false : Boolean(oidcServer),
       auditHistory: false,
       privacyExport: false,
       privacyDeletion: accountDeletionService?.capabilities
@@ -510,7 +510,7 @@ async function main() {
     applicationRegistry, organisationRegistry, organisationService, serviceIdentityRegistry,
     readinessCheck,
     capabilityDocument,
-    disableLegacyPasswordFlows: firstPartyProduction,
+    disableLegacyPasswordFlows: firstPartyProduction,\n    disableLegacyTokenFlows: firstPartyProduction,
     accountSecurityService: activeAccountSecurityService,
     accountDeletionService,
     accountSecurityRateLimiter,
