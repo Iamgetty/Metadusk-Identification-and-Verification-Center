@@ -97,6 +97,8 @@ test('DII verifies MAS request with strict Ed25519, mTLS and raw-byte digest pro
   assert.equal(result.verified, true);
   assert.equal(result.algorithm, 'ed25519');
   assert.equal(result.correlationId, 'corr-dii-test-01');
+  assert.equal(result.signatureCreated, nowSeconds);
+  assert.equal(result.signatureExpires, nowSeconds + 120);
 });
 
 test('DII rejects body tampering, absent algorithm and algorithm downgrade', async (t) => {
