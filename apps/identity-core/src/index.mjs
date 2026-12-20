@@ -474,9 +474,9 @@ async function main() {
     authority,
     profile: process.env.IDENTITY_RUNTIME_PROFILE ?? (process.env.NODE_ENV === 'production' ? 'production' : 'development'),
     services: {
-      registration: typeof identityService?.register === 'function',
+      registration: firstPartyProduction ? Boolean(diiMasRegistrationRuntime) : typeof identityService?.register === 'function',
       proofing: false,
-      authentication: typeof authenticationService?.authenticate === 'function',
+      authentication: firstPartyProduction ? false : typeof authenticationService?.authenticate === 'function',
       lifecycle: typeof identityService?.updateProfile === 'function' && typeof identityService?.setStatus === 'function',
       mfaEnrollment: accountSecurityCapability('beginMfaEnrollment', typeof activeAccountSecurityService?.beginMfaEnrollment === 'function') &&
         accountSecurityCapability('confirmMfaEnrollment', typeof activeAccountSecurityService?.confirmMfaEnrollment === 'function'),
@@ -507,6 +507,7 @@ async function main() {
     applicationRegistry, organisationRegistry, organisationService, serviceIdentityRegistry,
     readinessCheck,
     capabilityDocument,
+    disableLegacyPasswordFlows: firstPartyProduction,
     accountSecurityService: activeAccountSecurityService,
     accountDeletionService,
     accountSecurityRateLimiter,
