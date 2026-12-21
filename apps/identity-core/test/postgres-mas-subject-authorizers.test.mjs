@@ -11,7 +11,7 @@ function fixture({ binding = { tenantId: 'tenant-a', authorityId: 'mas-authority
   actor = { id: 'admin-a', status: 'active' }, actorMembership = { status: 'active', role: 'admin' },
   principal = { id: 'identity-a', status: 'active' }, principalMembership = { status: 'active', role: 'member' },
   evidence = { verified: true, tenantId: 'tenant-a', authorityId: 'mas-authority-a', subjectRef: 'opaque-subject-a',
-    identityId: 'identity-a', serviceIdentityId: null, evidenceRef: 'evidence-case-a' } } = {}) {
+    identityId: 'identity-a', serviceIdentityId: null, evidenceRef: 'evidence-case-a', actorIdentityId: 'admin-a', organisationId: 'org-a' } } = {}) {
   const calls = [];
   const authorizers = createPostgresMasSubjectAuthorizers({
     tenantOrganisationRegistry: {
@@ -19,6 +19,7 @@ function fixture({ binding = { tenantId: 'tenant-a', authorityId: 'mas-authority
       async healthCheck() { return true; },
     },
     organisationRegistry: {
+      async healthCheck() { return true; },
       async find(id) { calls.push(['organisation', id]); return { id, status: 'active' }; },
       async membership(org, identity) {
         calls.push(['membership', org, identity]);
@@ -28,7 +29,7 @@ function fixture({ binding = { tenantId: 'tenant-a', authorityId: 'mas-authority
     identityRepository: {
       async findById(id) { calls.push(['identity', id]); return id === 'admin-a' ? actor : principal; },
     },
-    serviceIdentityRegistry: { async find() { return null; } },
+    serviceIdentityRegistry: { async find() { return null; }, async healthCheck() { return true; } },
     evidenceVerifier: {
       async verifyMasSubjectLink(request) { calls.push(['evidence', request]); return evidence; },
       async healthCheck() { return true; },
@@ -73,14 +74,16 @@ test('authorizes service identities only when active in the tenant-bound organis
   const authorizers = createPostgresMasSubjectAuthorizers({
     tenantOrganisationRegistry: { resolve: async () => ({ tenantId:'tenant-a',authorityId:'mas-authority-a',organisationId:'org-a',status:'active' }), healthCheck: async()=>true },
     organisationRegistry: {
+      healthCheck: async()=>true,
       find: async id => ({ id, status:'active' }),
       membership: async (_org,id) => id === 'admin-a' ? { status:'active',role:'owner' } : null,
     },
     identityRepository: { findById: async id => id === 'admin-a' ? { id,status:'active' } : null },
-    serviceIdentityRegistry: { find: async () => ({ id:'service-a',status:'active',organisationId:'org-a' }) },
+    serviceIdentityRegistry: { find: async () => ({ id:'service-a',status:'active',organisationId:'org-a' }), healthCheck: async()=>true },
     evidenceVerifier: {
       verifyMasSubjectLink: async request => ({ verified:true,tenantId:request.tenantId,authorityId:request.authorityId,
-        subjectRef:request.subjectRef,identityId:request.identityId,serviceIdentityId:request.serviceIdentityId,evidenceRef:request.evidenceRef }),
+        subjectRef:request.subjectRef,identityId:request.identityId,serviceIdentityId:request.serviceIdentityId,
+        evidenceRef:request.evidenceRef,actorIdentityId:request.actorIdentityId,organisationId:request.organisationId }),
       healthCheck: async()=>true,
     },
   });
