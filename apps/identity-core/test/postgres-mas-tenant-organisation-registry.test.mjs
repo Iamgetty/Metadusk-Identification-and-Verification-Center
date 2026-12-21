@@ -35,6 +35,7 @@ function poolFor({ existing = null, actorRole = 'admin', organisationActive = tr
   return pool;
 }
 const verifier = async input => ({ verified:true,...input });
+verifier.healthCheck = async () => true;
 
 test('tenant binding requires explicit configured authority and trusted evidence verifier', async()=>{
   const pool=poolFor();
@@ -68,7 +69,7 @@ test('tenant resolution is scoped to the configured authority and requires activ
   const existing={id:'binding-a',tenant_id:'tenant-a',mas_authority_id:'mas-authority-a',organisation_id:'org-a',
     status:'active',bound_by_identity_id:'admin-a',evidence_ref:'tenant-proof-a',
     created_at:new Date('2026-12-21T12:00:00.000Z'),updated_at:new Date('2026-12-21T12:00:00.000Z'),revoked_at:null};
-  const registry=new PostgresMasTenantOrganisationRegistry(poolFor({existing}),{authorityId:'mas-authority-a',verifyBindingEvidence:verifier});
+  const registry=new PostgresMasTenantOrganisationRegistry(poolFor({existing}),{authorityId:'mas-authority-a',verifyBindingEvidence:verifier,verifyBindingEvidenceHealthCheck:verifier.healthCheck});
   const result=await registry.resolve({tenantId:'tenant-a'});
   assert.equal(result.status,'active');
   const call=registry.pool.calls.find(c=>c.sql.includes('FROM mas_tenant_organisation_bindings b'));
@@ -86,6 +87,7 @@ test('tenant binding resolution fails closed when its evidence verifier is absen
   const stale=new PostgresMasTenantOrganisationRegistry(poolFor({existing}),{
     authorityId:'mas-authority-a',
     verifyBindingEvidence:async input=>({...input,verified:false}),
+    verifyBindingEvidenceHealthCheck:async()=>true,
   });
   assert.equal((await stale.resolve({tenantId:'tenant-a'})).status,'inactive');
 });
