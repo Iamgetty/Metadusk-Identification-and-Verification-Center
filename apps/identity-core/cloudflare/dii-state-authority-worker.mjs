@@ -163,7 +163,7 @@ export class DiiTenantState extends DurableObject {
     const headers = { 'x-mdi-signer-authorization': secret };
     const healthResponse = await signer.fetch(new Request(
       'https://metadusk-dii-signer/internal/signing/v1/health',
-      { method: 'GET', headers, redirect: 'error' },
+      { method: 'GET', headers, redirect: 'manual' },
     ));
     if (!healthResponse.ok) throw new Error('AUDIT_SIGNER_UNAVAILABLE');
     const health = await readBoundedJsonResponse(healthResponse, 8192);
@@ -190,7 +190,7 @@ export class DiiTenantState extends DurableObject {
         method: 'POST',
         headers: { ...headers, 'content-type': 'application/json' },
         body: json({ kid: keyId, signingInput }),
-        redirect: 'error',
+        redirect: 'manual',
       },
     ));
     if (!signResponse.ok) throw new Error('AUDIT_SIGNER_UNAVAILABLE');
@@ -223,7 +223,7 @@ export class DiiTenantState extends DurableObject {
         'cache-control': 'no-store',
       },
       body: json(input),
-      redirect: 'error',
+      redirect: 'manual',
       signal: AbortSignal.timeout(5000),
     });
     if (!response.ok) {
