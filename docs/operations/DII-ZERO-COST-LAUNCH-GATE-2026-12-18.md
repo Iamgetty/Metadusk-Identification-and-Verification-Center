@@ -219,3 +219,12 @@ MAS PR #15 ([fix(mas): restore runtime composition with explicit adapter injecti
 - AWS account inventory/Cost Explorer remains unverified because the prior AWS read-only inventory attempt failed. Do not infer absent resources or zero charges.
 
 This read-only check made no Cloudflare or AWS changes.
+
+
+## 2026-12-21 DII–MAS registration source recheck
+
+A fresh read of DII `main` confirms that the signed MAS registration adapter path exists and performs transport authentication, signed-request verification, credential-free JSON registration and signed response handling. However, the legacy public `POST /v1/identities` route remains active in the same HTTP server and passes its request body directly to `identityService.register()`. The current `IdentityService.register()` validates a password, hashes it inside DII and persists the resulting password hash through the identity repository.
+
+This is a concrete unresolved violation of the target ownership boundary. Passing MAS PR #27 tests does not close it. Before first-party registration can qualify, DII must remove or permanently disable the legacy password-bearing route, retain only the authenticated MAS registration path for first-party enrollment, and add negative tests proving that DII never accepts, hashes, logs or persists password/verifier material. Existing external/federated identity flows must be checked separately and must not be broken by a blanket route removal. Until the route-level migration and tests are merged and qualified, first-party registration remains **NO-GO**.
+
+This was a read-only source inspection. No route, code, runtime, secret, database, infrastructure or customer data was changed by the inspection.
