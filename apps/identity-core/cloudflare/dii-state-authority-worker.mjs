@@ -1125,7 +1125,7 @@ export default {
         return Response.json({ ok: true, result }, { headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
       } catch (error) {
         const diagnosticMatch = typeof error?.message === 'string'
-          ? error.message.match(/^SIGNER_DIAGNOSTIC_(native_binding_missing|native_http_401|native_http_403|native_http_404|native_http_5xx|native_invalid_content_type|native_response_oversized|native_upstream_error)$/)
+          ? error.message.match(/^SIGNER_DIAGNOSTIC_(native_binding_missing|native_http_401|native_http_403|native_http_404|native_http_5xx|native_invalid_content_type|native_response_oversized|native_upstream_error|qualification_auth_rejected|qualification_configuration_invalid)$/)
           : null;
         return Response.json({ ok: false, error: 'SIGNER_QUALIFICATION_FAILED',
           ...(diagnosticMatch ? { diagnostic: diagnosticMatch[1] } : {}) }, {

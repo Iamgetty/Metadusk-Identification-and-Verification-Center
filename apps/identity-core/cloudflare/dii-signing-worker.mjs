@@ -78,8 +78,12 @@ async function nativeRequest(env, path, method = 'GET', body) {
 }
 async function handle(request, env, path) {
   if (!['/internal/signing/v1/health', '/internal/signing/v1/keys', '/internal/signing/v1/sign'].includes(path)) return null;
+  const qualificationAttempt = ['/internal/signing/v1/health', '/internal/signing/v1/keys',
+    '/internal/signing/v1/sign'].includes(path) &&
+    request.headers.has('x-dii-qualification-authorization');
   const authMode = await authorized(request, env, path);
-  if (!authMode) return json({ error: 'unauthorized' }, 401);
+  if (!authMode) return json({ error: 'unauthorized',
+    ...(qualificationAttempt ? { diagnostic: 'qualification_auth_rejected' } : {}) }, 401);
   if (path.endsWith('/health') || path.endsWith('/keys')) {
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
     try { return json(await nativeRequest(env, path)); }
