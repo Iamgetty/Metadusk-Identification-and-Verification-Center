@@ -228,3 +228,12 @@ A fresh read of DII `main` confirms that the signed MAS registration adapter pat
 This is a concrete unresolved violation of the target ownership boundary. Passing MAS PR #27 tests does not close it. Before first-party registration can qualify, DII must remove or permanently disable the legacy password-bearing route, retain only the authenticated MAS registration path for first-party enrollment, and add negative tests proving that DII never accepts, hashes, logs or persists password/verifier material. Existing external/federated identity flows must be checked separately and must not be broken by a blanket route removal. Until the route-level migration and tests are merged and qualified, first-party registration remains **NO-GO**.
 
 This was a read-only source inspection. No route, code, runtime, secret, database, infrastructure or customer data was changed by the inspection.
+
+
+## 2026-12-21 exact-head PR #317 requalification
+
+The current PR #317 head was re-fetched as `6872e775b4c0c8cd735aef4d68d7b9d6c9ae290d`. All five recorded pull-request workflow runs for that exact head are completed successfully: DII signer Worker configuration validation, Verification Platform CI, GitHub-hosted staging runtime smoke, DII provider/VPC qualification, and DII production-image publisher workflow. The publisher workflow's successful conclusion is not evidence of publication or deployment; the PR remains draft and unmerged.
+
+The PR description still cites an older head in its original verification section. A review comment requests refreshing that stale SHA and adding runtime-composition tests proving the actual first-party production profile passes both legacy-flow disable flags and refuses startup without the authenticated MAS registration runtime. It also requests a separate non-first-party/federated regression test. These are review follow-ups, not yet verified as implemented.
+
+The current DII `main` source still contains the password-bearing `POST /v1/identities` handler. Therefore the main-branch exposure remains until PR #317 is approved, merged and production profile behavior is verified. No merge, deployment, publication, route change or infrastructure change was performed.
