@@ -374,11 +374,15 @@ export class PostgresMaintenanceService {
   }
 }
 
-export function createPostgresPersistence(pool, { masAuthorityId } = {}) {
+export function createPostgresPersistence(pool, { masAuthorityId, authorizeMasSubjectLink, authorizeMasSubjectRevoke } = {}) {
   if(!pool||typeof pool.query!=='function')throw new TypeError('A PostgreSQL pool is required.');
   const oauthStateStore=new PostgresOAuthStateStore(pool);
   const masSubjectReferenceRegistry = masAuthorityId
-    ? new PostgresMasSubjectReferenceRegistry(pool, { authorityId: masAuthorityId })
+    ? new PostgresMasSubjectReferenceRegistry(pool, {
+        authorityId: masAuthorityId,
+        authorizeLink: authorizeMasSubjectLink,
+        authorizeRevoke: authorizeMasSubjectRevoke,
+      })
     : null;
   return Object.freeze({
     identityRepository:new PostgresIdentityRepository(pool),
