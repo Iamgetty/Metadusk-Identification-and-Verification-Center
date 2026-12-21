@@ -1,3 +1,13 @@
+> **CURRENT ARCHITECTURE OVERRIDE — 2026-12-21.** The 2026-12-18 decision in `apps/identity-core/deploy/DII-STANDALONE-PORTABLE-CREDENTIAL-ARCHITECTURE.md` supersedes the older three-storage-mode/two-authority wording and all historical launch notes below where they conflict. Current scope is four explicit storage/state arrangements (standalone, customer-owned database, MIS, DII State Authority) crossed with first-party and delegated identity authority: **eight profiles**. The DII State Authority is an explicit architecture option, not a universal dependency or hidden fallback. This does not qualify any profile or approve a particular provider.
+>
+> **Binding owner cost constraint — 2026-12-21:** sustained infrastructure cost must be exactly USD 0.00. No paid AWS/Cloudflare service, usage overage, temporary credit, trial, automatic paid fallback or unverified free-tier allowance is permitted. Existing infrastructure and backup storage may still incur charges; inaccessible billing is unknown, not zero. Keep production release, deployment and customer routing disabled until cost and all security/conformance gates are proven.
+>
+> The current credential boundary is DII identity policy/lifecycle authority and MAS authentication authority (password verifiers, passkeys, MFA, challenges, sessions, refresh tokens, token issuance/validation/revocation and JWKS). The legacy password-bearing DII route is not an acceptable MAS registrar. First-party production remains fail-closed until the joint DII–MAS registration, session/token and authorization contracts are implemented and qualified.
+>
+> The current launch gate is eight profiles × 18 capabilities (up to 144 profile/check combinations). No profile is qualified by documentation, mocks, source presence, local replay, or CI alone. See [the reconciled zero-cost launch gate](DII-ZERO-COST-LAUNCH-GATE-2026-12-18.md) for current dispositions and required cost evidence.
+>
+> ---
+>
 # Finalization and launch roadmap
 
 ## Governing owner-approved architecture — 2026-12-14
