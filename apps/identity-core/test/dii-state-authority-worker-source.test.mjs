@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 const root = resolve(import.meta.dirname, '..');
 const worker = await readFile(resolve(root, 'cloudflare/dii-state-authority-worker.mjs'), 'utf8');
 const config = await readFile(resolve(root, 'wrangler.dii-state-authority.toml'), 'utf8');
+const qualification = await readFile(resolve(root, 'cloudflare/dii-signer-qualification.mjs'), 'utf8');
 
 test('DII state authority uses a SQLite-backed tenant-partitioned Durable Object', () => {
   assert.match(worker, /import \{ DurableObject \} from 'cloudflare:workers'/);
@@ -94,4 +95,23 @@ test('MAS identity email validator accepts ordinary addresses and rejects whites
   assert.match('person@example.com', emailPattern);
   assert.doesNotMatch('person name@example.com', emailPattern);
   assert.doesNotMatch('person@example', emailPattern);
+});
+
+
+test('read-only signer qualification bypasses Durable Object state and requires service-token authentication', () => {
+  assert.match(worker, /import \{ qualifyDiiSigner \} from '\.\/dii-signer-qualification\.mjs'/);
+  assert.match(worker, /url\.pathname === '\/internal\/qualification\/signer'/);
+  assert.match(worker, /request\.method !== 'GET'/);
+  assert.ok(worker.includes("constantTimeEqual(request.headers.get('authorization') ?? '', 'Bearer ' + serviceToken)"));
+  assert.match(worker, /const result = await qualifyDiiSigner\(env\)/);
+  assert.match(qualification, /historicalKmsKeyContinuity: 'not_checked'/);
+  for (const diagnostic of ['signer_transport_error', 'signer_response_invalid', 'signer_response_oversized',
+    'signer_response_read_error', 'signer_upstream_unclassified', 'signer_key_discovery_invalid',
+    'signer_signature_invalid', 'signer_qualification_internal_error']) {
+    assert.ok(worker.includes(diagnostic), `qualification route must allow safe diagnostic ${diagnostic}`);
+  }
+  const routeStart = worker.indexOf("url.pathname === '/internal/qualification/signer'");
+  const portableRoute = worker.indexOf("url.pathname.startsWith('/v1/dii/portable-identity/')");
+  assert.ok(routeStart >= 0 && portableRoute > routeStart);
+  assert.doesNotMatch(worker.slice(routeStart, portableRoute), /TENANT_STATE|idFromName|state\.execute/);
 });

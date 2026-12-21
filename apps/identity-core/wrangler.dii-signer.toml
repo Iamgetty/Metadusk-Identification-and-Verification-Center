@@ -1,7 +1,11 @@
 name = "metadusk-dii-signer"
 main = "./cloudflare/dii-signing-worker.mjs"
-compatibility_date = "2026-12-08"
+compatibility_date = "2026-12-18"
 workers_dev = true
 
-# Provision MDI_SIGNING_KEYS_JSON and MDI_SIGNER_SHARED_SECRET as Worker
-# secrets in this Worker only. Do not add MTS service bindings or routes.
+# This edge Worker delegates signing to the isolated native DII signer.
+# Provision DII_NATIVE_SIGNER_AUTHORIZATION as a Worker secret; retain the
+# existing DII state-authority authentication secret for the incoming binding.
+[[services]]
+binding = "DII_NATIVE_SIGNER"
+service = "metadusk-dii-signer-canary"

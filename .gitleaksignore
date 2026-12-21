@@ -59,3 +59,11 @@ a96ebc73fe17703cf8f3b817e9a3020df5fe306b:apps/identity-core/test/portable-identi
 24fd2cfe29e600ed8c38ffe56842c40875b0d878:apps/identity-core/test/native-identity-provider.test.mjs:generic-api-key:19
 # Exact reviewed historical false positive: synthetic idempotency fixture key in recovery-contract test; not a credential.
 a87ac9795e1f6e96b0f1e04813c1061a7399bd40:apps/identity-core/test/dii-state-authority-recovery-contract.test.mjs:generic-api-key:22
+
+# Exact reviewed false positives: public KMS key identifiers and a non-secret test alias from the MAS/DII trust-provider docs.
+59a6f6f5767379cb82dbdac6c0b45b51548a2a58:docs/security/mas-dii-authorization-trust-provider-contract.md:generic-api-key:145
+ac6a48308d0968f6cd4249fd60f6e557b0113669:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:82
+ac6a48308d0968f6cd4249fd60f6e557b0113669:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:83
+66eae902ac5e1f401e24bc30945a927ec09bdf1e:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:42
+66eae902ac5e1f401e24bc30945a927ec09bdf1e:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:43
+3234ae1a15c4abdae5d2fa546412d10a50d6bee8:apps/identity-core/test/dii-mas-production-trust-provider.test.mjs:generic-api-key:33
