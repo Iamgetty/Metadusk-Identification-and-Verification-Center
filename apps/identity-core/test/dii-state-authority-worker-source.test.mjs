@@ -6,6 +6,7 @@ import { resolve } from 'node:path';
 const root = resolve(import.meta.dirname, '..');
 const worker = await readFile(resolve(root, 'cloudflare/dii-state-authority-worker.mjs'), 'utf8');
 const config = await readFile(resolve(root, 'wrangler.dii-state-authority.toml'), 'utf8');
+const qualification = await readFile(resolve(root, 'cloudflare/dii-signer-qualification.mjs'), 'utf8');
 
 test('DII state authority uses a SQLite-backed tenant-partitioned Durable Object', () => {
   assert.match(worker, /import \{ DurableObject \} from 'cloudflare:workers'/);
@@ -103,7 +104,7 @@ test('read-only signer qualification bypasses Durable Object state and requires 
   assert.match(worker, /request\.method !== 'GET'/);
   assert.match(worker, /constantTimeEqual\(request\.headers\.get\('authorization' \?\? ''\), 'Bearer ' \+ serviceToken\)/);
   assert.match(worker, /const result = await qualifyDiiSigner\(env\)/);
-  assert.match(worker, /historicalKmsKeyContinuity: 'not_checked'/);
+  assert.match(qualification, /historicalKmsKeyContinuity: 'not_checked'/);
   const routeStart = worker.indexOf("url.pathname === '/internal/qualification/signer'");
   const portableRoute = worker.indexOf("url.pathname.startsWith('/v1/dii/portable-identity/')");
   assert.ok(routeStart >= 0 && portableRoute > routeStart);
