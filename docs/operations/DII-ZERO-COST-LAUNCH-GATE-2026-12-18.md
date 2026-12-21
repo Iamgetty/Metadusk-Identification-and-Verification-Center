@@ -1,3 +1,28 @@
+> **AUTHORITATIVE RECONCILIATION — 2026-12-21.** This addendum supersedes conflicting profile counts, storage-authority exclusions and historical status statements below. The current architecture decision in `apps/identity-core/deploy/DII-STANDALONE-PORTABLE-CREDENTIAL-ARCHITECTURE.md` defines **four storage/state arrangements × two identity-authority models = eight launch profiles**. The six-profile matrix below is historical and must not be used as the current launch scope.
+>
+> **Binding cost decision:** the owner requires sustained infrastructure spend of exactly **USD 0.00**. This is stricter than “no new monthly paid infrastructure.” No paid service, paid usage, paid overage, temporary credit, free trial, automatic paid fallback, or unverified free-tier allowance is acceptable. No AWS or Cloudflare resource may be provisioned, resized, activated, or routed as part of this zero-cost work.
+>
+> **Eight-profile matrix (current scope):**
+>
+> | Storage/state arrangement | First-party authority | Delegated authority | $0 disposition |
+> |---|---|---|---|
+> | Standalone | Unqualified | Unqualified | No DII/MIS/State Authority persistence; only safe stateless capabilities may be considered after explicit conformance. |
+> | Customer-owned database | Unqualified | Unqualified | Customer may pay and operate its own database, but DII runtime, network, signing and support costs still require a verified $0 operating model. |
+> | MIS | Unqualified | Unqualified | MIS is not production-qualified; no dependency may be enabled until its own sustained $0 cost and controls are proven. |
+> | DII State Authority | Unqualified | Unqualified | Architecturally valid as an explicit fourth arrangement, but no provider/runtime is approved under the $0 rule. |
+>
+> **State Authority clarification:** the 2026-12-18 architecture reinstates DII State Authority as an explicit fourth arrangement and requires eight profiles. That supersedes the older six-cell description and older blanket exclusion. It does **not** approve the deployed Durable Object/SQLite Worker, its S3 backup, or any AWS/Cloudflare service for production. Existing resources must remain isolated and unused for customer identity traffic until account plan, actual usage, sustained pricing, isolation, atomicity, audit, privacy deletion, recovery, key custody and operational controls are independently proven at exactly $0. The backup evidence merged in PR #341 proves snapshot integrity only; it does not establish a zero-cost, production-capable restore design.
+>
+> **Credential boundary:** DII remains the logical identity/policy authority; MAS owns passwords/verifiers, passkeys, MFA factors, authentication challenges, sessions, refresh tokens, token issuance/validation/revocation and JWKS. DII first-party production must fail closed while the authenticated MAS registration, session/token and authorization contracts are incomplete. Do not restore legacy DII password/token flows as a shortcut.
+>
+> **Current disposition:** NOT READY FOR PRODUCTION. No profile is marked qualified by this document. The eight profiles × 18 capabilities represent up to 144 profile/check combinations, but actual provider/runtime execution and exact-head evidence are required; source presence, mocks, synthetic reports and local replay tests do not qualify production. Keep production release, image publication, deployment, customer routing and live identity processing disabled.
+>
+> **Cost evidence required before reconsideration:** read-only Cloudflare plan/usage and billing evidence plus AWS Organizations-authorized resource/Cost Explorer evidence for every account, region, resource, storage object, request, transfer and retained backup. The current AWS Organizations SCP blocks the required inventory, so current AWS spend and free-tier eligibility are unknown. Do not infer $0 from inaccessible billing data.
+>
+> **Safe work allowed under this decision:** repository-only implementation, local synthetic tests, architecture/security documentation and read-only checks that cannot activate paid usage. Preserve the existing MTS and shared tunnel topology. No production mutation is authorized by this addendum.
+>
+> ---
+>
 # DII zero-cost launch gate — verified position
 
 **Review date:** 2026-12-18  
