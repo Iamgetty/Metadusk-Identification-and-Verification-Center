@@ -12,12 +12,12 @@ function fixture({ tamperSignature = false, wrongKey = false } = {}) {
   return {
     calls,
     env: {
-      DII_SIGNER_SHARED_SECRET: secret,
+      DII_QUALIFICATION_SHARED_SECRET: secret,
       DII_SIGNER: {
         fetch: async request => {
           const url = new URL(request.url);
           calls.push({ path: url.pathname, method: request.method });
-          assert.equal(request.headers.get('x-mdi-signer-authorization'), secret);
+          assert.equal(request.headers.get('x-dii-qualification-authorization'), secret);
           if (url.pathname.endsWith('/health')) {
             return Response.json({
               status: 'ready',
@@ -70,6 +70,6 @@ test('read-only DII signer qualification rejects a signature that does not verif
 
 test('read-only DII signer qualification fails closed when signer authorization is absent', async () => {
   const { env } = fixture();
-  delete env.DII_SIGNER_SHARED_SECRET;
+  delete env.DII_QUALIFICATION_SHARED_SECRET;
   await assert.rejects(() => qualifyDiiSigner(env), /SIGNER_AUTH_NOT_CONFIGURED/);
 });
