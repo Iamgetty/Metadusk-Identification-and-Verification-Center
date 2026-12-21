@@ -32,6 +32,7 @@ import { validateSelfHostedEnvironment } from '../scripts/self-hosted-preflight.
 import { assertProductionStorageBoundary } from './production-storage-boundary.mjs';
 import { createEphemeralAccountSecurityRateLimiter } from './ephemeral-account-security-rate-limiter.mjs';
 import { createRuntimeCapabilityDocument } from './runtime-capabilities.mjs';
+import { resolveCredentialAuthorityBoundary } from './credential-authority-boundary.mjs';
 
 async function loadCustomerIdentityServices(metadataStore = null) {
   const modulePath = process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE;
@@ -428,6 +429,10 @@ async function main() {
   }
   const readinessChecks = [];
   const diiMasRegistrationRuntime = await loadDiiMasRegistrationRuntime();
+  const credentialAuthorityBoundary = resolveCredentialAuthorityBoundary({
+    profile: process.env.IDENTITY_RUNTIME_PROFILE,
+    masRegistrationRuntime: diiMasRegistrationRuntime,
+  });
   if (diiMasRegistrationRuntime) readinessChecks.push(() => diiMasRegistrationRuntime.healthCheck());
   if (customerServices?.healthCheck) readinessChecks.push(customerServices.healthCheck);
   if (firstPartyAccountSecurity) readinessChecks.push(() => firstPartyAccountSecurity.healthCheck());
@@ -474,9 +479,9 @@ async function main() {
     authority,
     profile: process.env.IDENTITY_RUNTIME_PROFILE ?? (process.env.NODE_ENV === 'production' ? 'production' : 'development'),
     services: {
-      registration: typeof identityService?.register === 'function',
+      registration: firstPartyProduction ? Boolean(diiMasRegistrationRuntime) : typeof identityService?.register === 'function',
       proofing: false,
-      authentication: typeof authenticationService?.authenticate === 'function',
+      authentication: firstPartyProduction ? false : typeof authenticationService?.authenticate === 'function',
       lifecycle: typeof identityService?.updateProfile === 'function' && typeof identityService?.setStatus === 'function',
       mfaEnrollment: accountSecurityCapability('beginMfaEnrollment', typeof activeAccountSecurityService?.beginMfaEnrollment === 'function') &&
         accountSecurityCapability('confirmMfaEnrollment', typeof activeAccountSecurityService?.confirmMfaEnrollment === 'function'),
@@ -489,7 +494,7 @@ async function main() {
       sessionRevocation: typeof authenticationService?.logout === 'function' ||
         accountSecurityCapability('revokeSession', typeof activeAccountSecurityService?.revokeSession === 'function') ||
         accountSecurityCapability('revokeAllSessions', typeof activeAccountSecurityService?.revokeAllSessions === 'function'),
-      oidc: Boolean(oidcServer),
+      oidc: firstPartyProduction ? false : Boolean(oidcServer),
       auditHistory: false,
       privacyExport: false,
       privacyDeletion: accountDeletionService?.capabilities
@@ -507,6 +512,8 @@ async function main() {
     applicationRegistry, organisationRegistry, organisationService, serviceIdentityRegistry,
     readinessCheck,
     capabilityDocument,
+    disableLegacyPasswordFlows: credentialAuthorityBoundary.disableLegacyPasswordFlows,
+    disableLegacyTokenFlows: credentialAuthorityBoundary.disableLegacyTokenFlows,
     accountSecurityService: activeAccountSecurityService,
     accountDeletionService,
     accountSecurityRateLimiter,
