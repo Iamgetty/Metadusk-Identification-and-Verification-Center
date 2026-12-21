@@ -5,7 +5,7 @@ const encodeBase64Url = value => {
   const bytes = typeof value === 'string' ? encoder.encode(value) : value;
   let binary = '';
   for (const byte of bytes) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 };
 
 function decodeBase64Url(value, expectedBytes) {
@@ -22,9 +22,9 @@ function decodeBase64Url(value, expectedBytes) {
 async function readJson(response, maxBytes = 8192) {
   if (!response.ok) throw new Error('SIGNER_UPSTREAM_UNAVAILABLE');
   const contentType = response.headers.get('content-type') || '';
-  if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) throw new Error('SIGNER_RESPONSE_INVALID');
+  if (!/^application\/json(?:\s*;|$)/i.test(contentType)) throw new Error('SIGNER_RESPONSE_INVALID');
   const declared = response.headers.get('content-length');
-  if (declared && (!/^\\d+$/.test(declared) || Number(declared) > maxBytes)) {
+  if (declared && (!/^\d+$/.test(declared) || Number(declared) > maxBytes)) {
     await response.body?.cancel();
     throw new Error('SIGNER_RESPONSE_TOO_LARGE');
   }
