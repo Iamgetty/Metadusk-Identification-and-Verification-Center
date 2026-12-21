@@ -102,7 +102,7 @@ test('read-only signer qualification bypasses Durable Object state and requires 
   assert.match(worker, /import \{ qualifyDiiSigner \} from '\.\/dii-signer-qualification\.mjs'/);
   assert.match(worker, /url\.pathname === '\/internal\/qualification\/signer'/);
   assert.match(worker, /request\.method !== 'GET'/);
-  assert.match(worker, /constantTimeEqual\(request\.headers\.get\('authorization' \?\? ''\), 'Bearer ' \+ serviceToken\)/);
+  assert.ok(worker.includes("constantTimeEqual(request.headers.get('authorization') ?? '', 'Bearer ' + serviceToken)"));
   assert.match(worker, /const result = await qualifyDiiSigner\(env\)/);
   assert.match(qualification, /historicalKmsKeyContinuity: 'not_checked'/);
   const routeStart = worker.indexOf("url.pathname === '/internal/qualification/signer'");
