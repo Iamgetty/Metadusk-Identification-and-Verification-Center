@@ -95,3 +95,17 @@ test('MAS identity email validator accepts ordinary addresses and rejects whites
   assert.doesNotMatch('person name@example.com', emailPattern);
   assert.doesNotMatch('person@example', emailPattern);
 });
+
+
+test('read-only signer qualification bypasses Durable Object state and requires service-token authentication', () => {
+  assert.match(worker, /import \{ qualifyDiiSigner \} from '\.\/dii-signer-qualification\.mjs'/);
+  assert.match(worker, /url\.pathname === '\/internal\/qualification\/signer'/);
+  assert.match(worker, /request\.method !== 'GET'/);
+  assert.match(worker, /constantTimeEqual\(request\.headers\.get\('authorization' \?\? ''\), 'Bearer ' \+ serviceToken\)/);
+  assert.match(worker, /const result = await qualifyDiiSigner\(env\)/);
+  assert.match(worker, /historicalKmsKeyContinuity: 'not_checked'/);
+  const routeStart = worker.indexOf("url.pathname === '/internal/qualification/signer'");
+  const portableRoute = worker.indexOf("url.pathname.startsWith('/v1/dii/portable-identity/')");
+  assert.ok(routeStart >= 0 && portableRoute > routeStart);
+  assert.doesNotMatch(worker.slice(routeStart, portableRoute), /TENANT_STATE|idFromName|state\.execute/);
+});
