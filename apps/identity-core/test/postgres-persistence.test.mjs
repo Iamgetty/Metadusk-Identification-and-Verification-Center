@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, writeFileSync, rmSync, symlinkSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PostgresIdentityRepository, PostgresSessionService, PostgresMaintenanceService } from '../src/postgres-persistence.mjs';
+import { createPostgresPersistence, PostgresIdentityRepository, PostgresSessionService, PostgresMaintenanceService } from '../src/postgres-persistence.mjs';
 
 test('PostgreSQL identity repository uses parameterized inserts and maps persisted identity fields', async () => {
   const calls=[];
@@ -185,4 +185,32 @@ test('customer PostgreSQL TLS safely loads a CA bundle from a root-controlled fi
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+
+test('PostgreSQL persistence wires MAS authorizers only when explicit evidence trust ports are supplied', () => {
+  const pool = {
+    async query() { return { rows: [] }; },
+    async connect() { return { async query() { return { rows: [] }; }, release() {} }; },
+  };
+  const unavailable = createPostgresPersistence(pool, { masAuthorityId: 'mas-authority-a' });
+  assert.equal(unavailable.masTenantOrganisationRegistry.authorityId, 'mas-authority-a');
+  assert.equal(unavailable.masSubjectReferenceRegistry.authorizeLink, undefined);
+  assert.equal(unavailable.masSubjectReferenceRegistry.authorizeRevoke, undefined);
+  assert.equal(unavailable.masSubjectAuthorizers, null);
+
+  const evidenceVerifier = {
+    async verifyMasSubjectLink() { return { verified: false }; },
+    async healthCheck() { return true; },
+  };
+  const configured = createPostgresPersistence(pool, {
+    masAuthorityId: 'mas-authority-a',
+    verifyTenantBindingEvidence: async () => ({ verified: false }),
+    evidenceVerifier,
+  });
+  assert.equal(typeof configured.masTenantOrganisationRegistry.bind, 'function');
+  assert.equal(typeof configured.masSubjectAuthorizers.authorizeLink, 'function');
+  assert.equal(typeof configured.masSubjectAuthorizers.authorizeRevoke, 'function');
+  assert.equal(configured.masSubjectReferenceRegistry.authorizeLink, configured.masSubjectAuthorizers.authorizeLink);
+  assert.equal(configured.masSubjectReferenceRegistry.authorizeRevoke, configured.masSubjectAuthorizers.authorizeRevoke);
 });
