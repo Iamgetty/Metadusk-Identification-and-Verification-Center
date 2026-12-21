@@ -71,5 +71,5 @@ test('read-only DII signer qualification rejects a signature that does not verif
 test('read-only DII signer qualification fails closed when signer authorization is absent', async () => {
   const { env } = fixture();
   delete env.DII_QUALIFICATION_SHARED_SECRET;
-  await assert.rejects(() => qualifyDiiSigner(env), /SIGNER_AUTH_NOT_CONFIGURED/);
+  await assert.rejects(() => qualifyDiiSigner(env), /SIGNER_DIAGNOSTIC_qualification_configuration_invalid/);
 });
