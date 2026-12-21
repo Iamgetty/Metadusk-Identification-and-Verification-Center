@@ -51,16 +51,36 @@ jobs:
             process.exit(1);
           }
 
-          if (!response.ok) {
-            process.stderr.write('FAIL: qualification endpoint returned HTTP ' + response.status + '. Response content was suppressed.\n');
-            process.exit(1);
-          }
-
           let result;
           try {
             result = await response.json();
           } catch {
-            process.stderr.write('FAIL: qualification endpoint returned invalid JSON. Response content was suppressed.\n');
+            process.stderr.write('FAIL: qualification endpoint returned HTTP ' + response.status + ' with invalid JSON. Response content was suppressed.\n');
+            process.exit(1);
+          }
+
+          if (!response.ok) {
+            const allowedDiagnostics = new Set([
+              'native_binding_missing',
+              'native_http_401',
+              'native_http_403',
+              'native_http_404',
+              'native_http_5xx',
+              'native_invalid_content_type',
+              'native_response_oversized',
+              'native_upstream_error',
+            ]);
+            const diagnostic = allowedDiagnostics.has(result?.diagnostic)
+              ? result.diagnostic
+              : 'unavailable';
+            process.stdout.write(JSON.stringify({
+              httpStatus: response.status,
+              error: result?.error === 'SIGNER_QUALIFICATION_FAILED'
+                ? result.error
+                : 'qualification_failed',
+              diagnostic,
+            }) + '\\n');
+            process.stderr.write('FAIL: protected qualification endpoint returned a non-success status. Only allowlisted diagnostics were emitted.\\n');
             process.exit(1);
           }
 
