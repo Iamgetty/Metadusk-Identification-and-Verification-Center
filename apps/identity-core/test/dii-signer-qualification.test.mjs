@@ -4,7 +4,7 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { qualifyDiiSigner } from '../cloudflare/dii-signer-qualification.mjs';
 
 
-function fixture({ tamperSignature = false, wrongKey = false } = {}) {
+function fixture({ tamperSignature = false, wrongKey = false, transportError = false, invalidResponse = false, genericUpstreamFailure = false } = {}) {
   const pair = generateKeyPairSync('ed25519');
   const publicJwk = { ...pair.publicKey.export({ format: 'jwk' }), kid: 'dii-test-ed25519' };
   const calls = [];
@@ -18,6 +18,9 @@ function fixture({ tamperSignature = false, wrongKey = false } = {}) {
           const url = new URL(request.url);
           calls.push({ path: url.pathname, method: request.method });
           assert.equal(request.headers.get('x-dii-qualification-authorization'), secret);
+          if (transportError) throw new Error('synthetic transport failure');
+          if (invalidResponse) return new Response('not-json', { status: 200, headers: { 'content-type': 'text/plain' } });
+          if (genericUpstreamFailure) return Response.json({ error: 'unavailable' }, { status: 503 });
           if (url.pathname.endsWith('/health')) {
             return Response.json({
               status: 'ready',
@@ -60,16 +63,31 @@ test('read-only DII signer qualification performs authenticated discovery and ve
 
 test('read-only DII signer qualification rejects an invalid public key', async () => {
   const { env } = fixture({ wrongKey: true });
-  await assert.rejects(() => qualifyDiiSigner(env), /SIGNER_KEY_DISCOVERY_INVALID/);
+  await assert.rejects(() => qualifyDiiSigner(env), /SIGNER_DIAGNOSTIC_signer_key_discovery_invalid/);
 });
 
 test('read-only DII signer qualification rejects a signature that does not verify', async () => {
   const { env } = fixture({ tamperSignature: true });
-  await assert.rejects(() => qualifyDiiSigner(env), /SIGNER_SIGNATURE_INVALID/);
+  await assert.rejects(() => qualifyDiiSigner(env), /SIGNER_DIAGNOSTIC_signer_signature_invalid/);
 });
 
 test('read-only DII signer qualification fails closed when signer authorization is absent', async () => {
   const { env } = fixture();
   delete env.DII_QUALIFICATION_SHARED_SECRET;
   await assert.rejects(() => qualifyDiiSigner(env), /SIGNER_DIAGNOSTIC_qualification_configuration_invalid/);
+});
+
+test('read-only DII signer qualification classifies a service-binding transport failure without exposing details', async () => {
+  const { env } = fixture({ transportError: true });
+  await assert.rejects(() => qualifyDiiSigner(env), /SIGNER_DIAGNOSTIC_signer_transport_error/);
+});
+
+test('read-only DII signer qualification classifies an invalid signer response safely', async () => {
+  const { env } = fixture({ invalidResponse: true });
+  await assert.rejects(() => qualifyDiiSigner(env), /SIGNER_DIAGNOSTIC_signer_response_invalid/);
+});
+
+test('read-only DII signer qualification classifies an upstream failure without a trusted diagnostic', async () => {
+  const { env } = fixture({ genericUpstreamFailure: true });
+  await assert.rejects(() => qualifyDiiSigner(env), /SIGNER_DIAGNOSTIC_signer_upstream_unclassified/);
 });
