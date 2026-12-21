@@ -47,7 +47,7 @@ function createDatabase({ withKv = false, kvRows = 0 } = {}) {
 
 function createTargetStorage() {
   const db = createDatabase();
-  db.exec('DELETE FROM tenant_metadata; DELETE FROM state_records; DELETE FROM idempotency;');
+  db.exec('DELETE FROM tenant_metadata; DELETE FROM state_records; DELETE FROM idempotency; DELETE FROM audit_merkle_state;');
   const sql = {
     exec(statement, ...args) {
       const trimmed = statement.trim();
