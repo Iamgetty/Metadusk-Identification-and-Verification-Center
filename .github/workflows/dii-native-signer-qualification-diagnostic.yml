@@ -1,0 +1,64 @@
+name: DII native signer qualification diagnostic
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/dii-native-signer-qualification-diagnostic.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  qualify:
+    runs-on: ubuntu-latest
+    environment:
+      name: dii-staging-remote-signer
+    timeout-minutes: 5
+    steps:
+      - name: Run protected read-only signer qualification
+        env:
+          DII_STATE_AUTHORITY_TOKEN: ${{ secrets.DII_STATE_AUTHORITY_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          const token = process.env.DII_STATE_AUTHORITY_TOKEN;
+          if (!token || token.length < 32 || token.length > 4096) {
+            process.stderr.write('BLOCKED: protected qualification token unavailable.\n');
+            process.exit(2);
+          }
+          const endpoint = 'https://metadusk-identity.metadusk.workers.dev/internal/dii-state-authority/internal/qualification/signer';
+          const response = await fetch(endpoint, {
+            method: 'GET',
+            headers: { authorization: 'Bearer ' + token, accept: 'application/json', 'cache-control': 'no-store' },
+            redirect: 'error',
+            signal: AbortSignal.timeout(20000),
+          });
+          let payload;
+          try { payload = await response.json(); } catch {
+            process.stdout.write(JSON.stringify({ httpStatus: response.status, diagnostic: 'invalid_json' }) + '\n');
+            process.exit(1);
+          }
+          const allowed = new Set([
+            'native_binding_missing','native_http_401','native_http_403','native_http_404',
+            'native_http_5xx','native_invalid_content_type','native_response_oversized',
+            'native_upstream_error','qualification_auth_rejected','qualification_configuration_invalid',
+            'signer_transport_error','signer_response_invalid','signer_response_oversized',
+            'signer_response_read_error','signer_upstream_unclassified','signer_key_discovery_invalid',
+            'signer_signature_invalid','signer_qualification_internal_error'
+          ]);
+          if (!response.ok) {
+            const diagnostic = allowed.has(payload?.diagnostic) ? payload.diagnostic : 'unclassified';
+            process.stdout.write(JSON.stringify({ httpStatus: response.status, error: payload?.error === 'SIGNER_QUALIFICATION_FAILED' ? payload.error : 'qualification_failed', diagnostic }) + '\n');
+            process.exit(1);
+          }
+          const result = payload?.result;
+          const safe = {
+            httpStatus: response.status,
+            status: result?.status === 'ready' ? 'ready' : 'failed',
+            signatureVerified: result?.signatureVerified === true,
+            keyCount: Array.isArray(result?.keyIds) ? result.keyIds.length : 0,
+            historicalKmsKeyContinuity: result?.historicalKmsKeyContinuity === 'not_checked' ? 'not_checked' : 'unexpected'
+          };
+          process.stdout.write(JSON.stringify(safe) + '\n');
+          if (safe.status !== 'ready' || !safe.signatureVerified || safe.keyCount < 1) process.exit(1);
+          NODE
