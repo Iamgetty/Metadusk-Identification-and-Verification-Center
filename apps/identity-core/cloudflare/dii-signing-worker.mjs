@@ -29,7 +29,23 @@ function validSigningInput(input, kid) {
       claims && typeof claims === 'object' && !Array.isArray(claims);
   } catch { return false; }
 }
-async function authorized(request, env) {
+async function authorized(request, env, path) {
+  const qualificationPaths = [
+    '/internal/signing/v1/health',
+    '/internal/signing/v1/keys',
+    '/internal/signing/v1/sign',
+  ];
+  const qualificationSecret = env.DII_QUALIFICATION_SHARED_SECRET;
+  const qualificationSupplied = request.headers.get('x-dii-qualification-authorization') || '';
+  if (qualificationPaths.includes(path) &&
+      typeof qualificationSecret === 'string' && qualificationSecret.length >= 32 &&
+      qualificationSupplied.length >= 32 && qualificationSupplied.length <= 512) {
+    const suppliedDigest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(qualificationSupplied)));
+    const expectedDigest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(qualificationSecret)));
+    let difference = 0;
+    for (let i = 0; i < suppliedDigest.length; i++) difference |= suppliedDigest[i] ^ expectedDigest[i];
+    if (difference === 0) return true;
+  }
   const expectedSecrets = [env.DII_STATE_AUTHORITY_SHARED_SECRET, env.MDI_SIGNER_SHARED_SECRET]
     .filter(value => typeof value === 'string' && value.length >= 32);
   const supplied = request.headers.get('x-mdi-signer-authorization') || '';
@@ -62,7 +78,7 @@ async function nativeRequest(env, path, method = 'GET', body) {
 }
 async function handle(request, env, path) {
   if (!['/internal/signing/v1/health', '/internal/signing/v1/keys', '/internal/signing/v1/sign'].includes(path)) return null;
-  if (!await authorized(request, env)) return json({ error: 'unauthorized' }, 401);
+  if (!await authorized(request, env, path)) return json({ error: 'unauthorized' }, 401);
   if (path.endsWith('/health') || path.endsWith('/keys')) {
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
     try { return json(await nativeRequest(env, path)); }
