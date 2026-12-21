@@ -80,3 +80,5 @@ ed53f42c68379a17b6248e4265c9da231fa5ab7c:apps/identity-core/test/dii-mas-product
 # Exact historical fingerprints: the same reviewed public AWS algorithm identifiers were flagged in the trust-profile commit.
 5b02cbac9e813cd071c8870e9e38d49f224d6c90:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:84
 5b02cbac9e813cd071c8870e9e38d49f224d6c90:apps/identity-core/test/dii-mas-production-trust-provider.test.mjs:generic-api-key:33
+# Exact historical false positive: public AWS KMS key-spec enum in the MAS request-key profile; not secret material.
+8bce8eea8e900d9687e8ef0d41f31240a85921aa:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:84
