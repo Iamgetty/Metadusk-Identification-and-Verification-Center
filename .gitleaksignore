@@ -59,17 +59,14 @@ a96ebc73fe17703cf8f3b817e9a3020df5fe306b:apps/identity-core/test/portable-identi
 24fd2cfe29e600ed8c38ffe56842c40875b0d878:apps/identity-core/test/native-identity-provider.test.mjs:generic-api-key:19
 # Exact reviewed historical false positive: synthetic idempotency fixture key in recovery-contract test; not a credential.
 a87ac9795e1f6e96b0f1e04813c1061a7399bd40:apps/identity-core/test/dii-state-authority-recovery-contract.test.mjs:generic-api-key:22
-
 # Exact reviewed false positives: public AWS KMS key identifiers in the DII/MAS trust profile; identifiers only, not credentials or key material.
 66eae902ac5e1f401e24bc30945a927ec09bdf1e:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:42
 66eae902ac5e1f401e24bc30945a927ec09bdf1e:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:43
-
 # Exact reviewed false positives: public AWS KMS identifiers and test fixture labels; not credentials or private key material.
 59a6f6f5767379cb82dbdac6c0b45b51548a2a58:docs/security/mas-dii-authorization-trust-provider-contract.md:generic-api-key:145
 3234ae1a15c4abdae5d2fa546412d10a50d6bee8:apps/identity-core/test/dii-mas-production-trust-provider.test.mjs:generic-api-key:33
 ac6a48308d0968f6cd4249fd60f6e557b0113669:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:82
 ac6a48308d0968f6cd4249fd60f6e557b0113669:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:83
-
 # Exact reviewed false positives inherited from the MAS/DII trust-profile documentation and synthetic trust-provider test.
 # KMS UUIDs, public SSM paths, synthetic test-only values, and a fixed certificate-fingerprint fixture; exact historical fingerprints only.
 # Exact reviewed false positives from the rebased MAS/DII trust-profile history: public KMS resource identifiers and a synthetic test fingerprint only.
@@ -80,8 +77,8 @@ ed53f42c68379a17b6248e4265c9da231fa5ab7c:apps/identity-core/test/dii-mas-product
 # Exact historical fingerprints: the same reviewed public AWS algorithm identifiers were flagged in the trust-profile commit.
 5b02cbac9e813cd071c8870e9e38d49f224d6c90:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:84
 5b02cbac9e813cd071c8870e9e38d49f224d6c90:apps/identity-core/test/dii-mas-production-trust-provider.test.mjs:generic-api-key:33
+# Exact historical false positive: public AWS KMS key-spec enum in the MAS request-key profile; not secret material.
+8bce8eea8e900d9687e8ef0d41f31240a85921aa:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:84
 # Exact reviewed false positives: public AWS KMS key identifiers in earlier commits and a non-secret test alias.
 # Exact reviewed false positive: public KMS key identifier in the trust-profile documentation; not credential or key material.
 # Exact reviewed false positive: synthetic certificate fingerprint fixture in provider unit tests; test-only value.
-# Exact historical false positive: public AWS KMS key-spec enum in the MAS request-key profile; not secret material.
-8bce8eea8e900d9687e8ef0d41f31240a85921aa:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:84
