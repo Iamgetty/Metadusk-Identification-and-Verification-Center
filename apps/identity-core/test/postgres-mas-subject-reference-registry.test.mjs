@@ -133,3 +133,12 @@ test('rejects tenant, actor, permission, or evidence claims not verified by trus
     }), { code: 'DII_MAS_LINK_AUTHORIZATION_REJECTED' });
   }
 });
+
+
+test('revocation fails closed without trusted tenant-scoped authorization', async () => {
+  const registry = new PostgresMasSubjectReferenceRegistry(poolFor(), { authorityId });
+  await assert.rejects(() => registry.revoke({
+    tenantId: 'tenant-a', subjectRef: 'mas-subject-opaque',
+    actorIdentityId: 'mdi_admin_a', reasonCode: 'security.review',
+  }), { code: 'DII_MAS_REVOKE_AUTHORIZER_REQUIRED' });
+});
