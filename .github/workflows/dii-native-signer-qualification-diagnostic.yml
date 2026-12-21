@@ -1,6 +1,7 @@
 name: DII native signer qualification diagnostic
 
 on:
+  workflow_dispatch:
   push:
     branches: [main]
     paths:
