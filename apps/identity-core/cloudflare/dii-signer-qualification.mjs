@@ -70,6 +70,34 @@ async function readJson(response, maxBytes = 8192) {
   }
 }
 
+
+const QUALIFICATION_DIAGNOSTICS = new Set([
+  'native_binding_missing', 'native_http_401', 'native_http_403', 'native_http_404',
+  'native_http_5xx', 'native_invalid_content_type', 'native_response_oversized',
+  'native_upstream_error', 'qualification_auth_rejected', 'qualification_configuration_invalid',
+  'signer_transport_error', 'signer_response_invalid', 'signer_response_oversized',
+  'signer_response_read_error', 'signer_upstream_unclassified', 'signer_key_discovery_invalid',
+  'signer_signature_invalid', 'signer_qualification_internal_error',
+]);
+
+function diagnosticError(code) {
+  return new Error(`SIGNER_DIAGNOSTIC_${code}`);
+}
+
+function mapQualificationDiagnostic(error) {
+  const message = typeof error?.message === 'string' ? error.message : '';
+  const existing = message.match(/^SIGNER_DIAGNOSTIC_([a-z0-9_]+)$/);
+  if (existing && QUALIFICATION_DIAGNOSTICS.has(existing[1])) return error;
+  const mapped = {
+    SIGNER_RESPONSE_INVALID: 'signer_response_invalid',
+    SIGNER_RESPONSE_TOO_LARGE: 'signer_response_oversized',
+    SIGNER_UPSTREAM_UNAVAILABLE: 'signer_upstream_unclassified',
+    SIGNER_KEY_DISCOVERY_INVALID: 'signer_key_discovery_invalid',
+    SIGNER_SIGNATURE_INVALID: 'signer_signature_invalid',
+  }[message] || 'signer_qualification_internal_error';
+  return diagnosticError(mapped);
+}
+
 async function signerRequest(env, path, method = 'GET', body) {
   const secret = env.DII_QUALIFICATION_SHARED_SECRET;
   if (!env.DII_SIGNER || typeof secret !== 'string' || secret.length < 32 || secret.length > 512) {
@@ -77,13 +105,23 @@ async function signerRequest(env, path, method = 'GET', body) {
   }
   const headers = { 'x-dii-qualification-authorization': secret, 'cache-control': 'no-store' };
   if (body !== undefined) headers['content-type'] = 'application/json';
-  return readJson(await env.DII_SIGNER.fetch(new Request(SIGNER_BASE + path, {
-    method,
-    headers,
-    ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
-    redirect: 'error',
-    signal: AbortSignal.timeout(8000),
-  })));
+  let response;
+  try {
+    response = await env.DII_SIGNER.fetch(new Request(SIGNER_BASE + path, {
+      method,
+      headers,
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      redirect: 'error',
+      signal: AbortSignal.timeout(8000),
+    }));
+  } catch {
+    throw diagnosticError('signer_transport_error');
+  }
+  try {
+    return await readJson(response);
+  } catch (error) {
+    throw mapQualificationDiagnostic(error);
+  }
 }
 
 function validPublicJwk(jwk, kid) {
@@ -97,6 +135,7 @@ function validPublicJwk(jwk, kid) {
 }
 
 export async function qualifyDiiSigner(env) {
+  try {
   const [health, keySet] = await Promise.all([
     signerRequest(env, '/health'),
     signerRequest(env, '/keys'),
@@ -151,4 +190,7 @@ export async function qualifyDiiSigner(env) {
     signatureVerified: true,
     historicalKmsKeyContinuity: 'not_checked',
   };
+  } catch (error) {
+    throw mapQualificationDiagnostic(error);
+  }
 }
