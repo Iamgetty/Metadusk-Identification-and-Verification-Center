@@ -59,3 +59,30 @@ test('validly signed but malformed JSON is rejected before registration',async()
  await withServer(adapter,async url=>{const response=await fetch(url+'/v1/mas/identities',{method:'POST',headers:{'content-type':'application/json'},body});assert.equal(response.status,400)});
  assert.equal(registrationCalls,0);
 });
+
+
+test('first-party credential authority blocks legacy DII password registration, login and recovery routes',async()=>{
+ const server=createIdentityHttpServer({
+  identityService:{async register(){throw Error('legacy registration must not run')}},
+  authenticationService:{async login(){throw Error('legacy password login must not run')}},
+  accountSecurityService:{async requestPasswordReset(){throw Error('legacy recovery must not run')},async completePasswordReset(){throw Error('legacy recovery must not run')},async changePassword(){throw Error('legacy password change must not run')}},
+  disableLegacyPasswordFlows:true,
+  logger(){},
+ });
+ await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
+ try{
+  const origin='http://127.0.0.1:'+server.address().port;
+  for(const [path,body] of [
+   ['/v1/identities',{email:'alice@example.com',password:'not-for-dii'}],
+   ['/v1/sessions',{email:'alice@example.com',password:'not-for-dii'}],
+   ['/v1/account/password',{currentPassword:'x',newPassword:'y'}],
+   ['/v1/account-recovery/requests',{email:'alice@example.com'}],
+   ['/v1/account-recovery/complete',{token:'opaque',newPassword:'y'}],
+   ['/v1/account-deletion/cancel',{email:'alice@example.com',password:'not-for-dii'}],
+  ]){
+   const response=await fetch(origin+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});
+   assert.equal(response.status,410,path);
+   assert.equal((await response.json()).error.code,'credential_authority_moved',path);
+  }
+ }finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()))}
+});
