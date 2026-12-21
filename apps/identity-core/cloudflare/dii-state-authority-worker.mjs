@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers';
-import { createPortableAuditMerkleIndex } from './portable-audit-merkle-index.mjs';
+import { createPortableAuditMerkleIndex } from '../src/portable-audit-merkle-index.mjs';
 import { qualifyDiiSigner } from './dii-signer-qualification.mjs';
 
 const CONTRACT_VERSION = '1.2.0';
