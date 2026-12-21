@@ -88,3 +88,17 @@ This is application-level validation only. It does not persist a checkpoint, sig
 - The deployed Cloudflare Worker `metadusk-dii-state-authority` has the non-secret `DII_AUDIT_WITNESS_URL` binding set to the AWS API endpoint. Its `DII_AUDIT_WITNESS_TOKEN` and `DII_STATE_AUTHORITY_TOKEN` secret bindings remain absent. The existing DII signer service binding, signer secret binding, and Durable Object namespace were preserved. The AWS witness is therefore independently healthy but not yet authenticated/connected to live State Authority operations.
 - The previous failed first stack attempt left an unused empty DynamoDB table, one unused KMS key, and one unused generated Secrets Manager secret retained outside CloudFormation. They were not deleted or repurposed; cleanup requires a separate explicit destructive-resource approval. The second attempt's durable resources are the ones reused by the live v3 stack.
 - The negative test is not a full recovery drill: it proves invalid signatures fail closed and do not mutate state. A valid signed checkpoint advance, archive write/readback, monotonic rollback rejection, and isolated restore/import against a non-empty synthetic tenant are still required before State Authority can be production-qualified.
+
+## Current production namespace backup — 2026-12-21 (export only; restore not performed)
+
+A read-only inventory of the deployed production Durable Object namespace `fc94a3669af941759cf9b0c1ae2ae259` found two objects with stored data. Both were exported through Cloudflare's native Durable Object export endpoint and persisted to the existing signer-artifacts bucket. This is a production snapshot, distinct from the isolated qualification-tenant exercise above.
+
+- S3 prefix: `s3://metadusk-dii-kms-signer-artifacts-661406600284-eu-north-1/dii-state-authority-backups/fc94a3669af941759cf9b0c1ae2ae259/`.
+- Manifest SHA-256: `63ebda7de0616da1bba8088bb73eb016c282746e264875a45cea8b0db549b37f`.
+- Manifest records exactly two object IDs, their SHA-256 digests over the gzip-compressed export payloads, and the Cloudflare recovery bookmarks.
+- Exported ZIP64 archives were checked for central-directory consistency, all three entry CRCs and sizes, the SQLite file header, `main.sqlite`, `main.sqlite-wal`, `BOOKMARK.txt`, and absence of `INCOMPLETE.txt`.
+- Both S3 objects were downloaded again. Their base64/gzip transport digests matched the manifest; decompression, ZIP entry CRC/size checks, SQLite header and bookmark comparisons passed.
+- Both archive objects and the manifest use AES256 server-side encryption and per-object S3 Object Lock COMPLIANCE retention. Archive retention is through approximately 2027-01-20 14:54–14:55 UTC; manifest retention is through 2027-01-20 14:56:32 UTC.
+- The existing bucket lifecycle expires objects after 30 days. The per-object COMPLIANCE retention protects this snapshot for the recorded retention period; this is not a permanent backup strategy.
+
+This operation did not create infrastructure, change production Durable Objects, rotate secrets, or alter Worker bindings. It is an export and verified S3 readback only. A SQLite `PRAGMA integrity_check`, authenticated restore/import, comparison against the independent witness, and isolated restore drill for these production objects have **not** been performed. Do not treat this snapshot as proof of production recovery readiness. The next recovery step must use a reserved isolated target and the approved fail-closed restore procedure; never import into the live production objects.
