@@ -84,6 +84,11 @@ export async function processMasAuthorizationExchange({
     reject('MAS authorization request must be a JSON object.', 'DII_MAS_BODY_INVALID');
   }
 
+  if (typeof tenantContext?.tenantId !== 'string' || tenantContext.tenantId.length < 1 ||
+      authorizationRequest.tenantId !== tenantContext.tenantId) {
+    reject('The signed authorization request tenant must match the authenticated transport tenant.', 'DII_MAS_TENANT_CONTEXT_MISMATCH');
+  }
+
   const decision = await runtime.service.decide(authorizationRequest);
   const responseBody = new TextEncoder().encode(JSON.stringify(decision));
   response.statusCode = decision.decision === 'allow' ? 200 : 403;
