@@ -12,6 +12,7 @@ const digest=value=>createHash('sha256').update(value,'utf8').digest();
 const identityFromRow=row=>row?({id:row.id,email:row.email_normalized,displayName:row.display_name,passwordHash:row.password_hash,status:row.status,createdAt:new Date(row.created_at).toISOString(),updatedAt:new Date(row.updated_at).toISOString(),emailVerifiedAt:row.email_verified_at?new Date(row.email_verified_at).toISOString():null}):null;
 export class PostgresIdentityRepository {
  constructor(pool){if(!pool||typeof pool.query!=='function')throw new TypeError('A PostgreSQL pool is required.');this.pool=pool}
+ async healthCheck(){try{await this.pool.query('SELECT 1 FROM identities LIMIT 1');return true}catch{return false}}
  async create({email,displayName,passwordHash}){try{const{rows}=await this.pool.query('INSERT INTO identities(id,email,email_normalized,display_name,password_hash) VALUES($1,$2,$2,$3,$4) RETURNING *',[createIdentityId(),email,displayName,passwordHash]);return identityFromRow(rows[0])}catch(error){if(error?.code==='23505')throw Object.assign(new Error('An identity already exists for this email address.'),{code:'IDENTITY_EXISTS'});throw error}}
  async findByEmail(email){const{rows}=await this.pool.query('SELECT * FROM identities WHERE email_normalized=$1 LIMIT 1',[email]);return identityFromRow(rows[0])}
  async findById(id){const{rows}=await this.pool.query('SELECT * FROM identities WHERE id=$1 LIMIT 1',[id]);return identityFromRow(rows[0])}
