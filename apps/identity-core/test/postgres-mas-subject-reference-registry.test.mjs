@@ -25,6 +25,7 @@ function poolFor({ resolvedRow = personRow, identityExists = true } = {}) {
         async query(sql, values = []) {
           calls.push({ scope: 'client', sql, values });
           if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
+          if (sql.includes('FROM mas_tenant_organisation_bindings')) return { rows: [{ tenant_id: values[0] }] };
           if (sql.includes('FROM organisations WHERE')) return { rows: [{ id: values[0] }] };
           if (sql.includes('FROM identities i') && sql.includes('organisation_memberships m')) {
             if (values[0] === 'mdi_admin_a') return { rows: [{ id: values[0], role: 'admin' }] };
