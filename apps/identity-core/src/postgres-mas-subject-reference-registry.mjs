@@ -49,7 +49,7 @@ function validateLinkInput(input, authorityId) {
 }
 
 export class PostgresMasSubjectReferenceRegistry {
-  constructor(pool, { authorityId } = {}) {
+  constructor(pool, { authorityId, authorizeLink } = {}) {
     if (!pool || typeof pool.query !== 'function' || typeof pool.connect !== 'function') {
       throw new TypeError('A PostgreSQL pool with query() and connect() is required.');
     }
@@ -58,6 +58,7 @@ export class PostgresMasSubjectReferenceRegistry {
     }
     this.pool = pool;
     this.authorityId = authorityId;
+    this.authorizeLink = authorizeLink;
   }
 
   async healthCheck() {
@@ -88,6 +89,26 @@ export class PostgresMasSubjectReferenceRegistry {
       }
       const actor = await client.query("SELECT id FROM identities WHERE id=$1 AND status='active' FOR SHARE", [linkedByIdentityId]);
       if (!actor.rows[0]) throw fail('The linking actor must be an active DII identity.', 'DII_LINK_ACTOR_NOT_ACTIVE');
+      if (typeof this.authorizeLink !== 'function') {
+        throw fail('A trusted tenant-scoped subject-link authorization port is required.', 'DII_MAS_LINK_AUTHORIZER_REQUIRED');
+      }
+      const authorization = await this.authorizeLink(Object.freeze({
+        tenantId, authorityId: this.authorityId, subjectRef,
+        identityId, serviceIdentityId, linkedByIdentityId, evidenceRef,
+      }));
+      const authorizationMatches = authorization?.authorized === true &&
+        authorization.tenantId === tenantId && authorization.authorityId === this.authorityId &&
+        authorization.subjectRef === subjectRef && authorization.identityId === identityId &&
+        authorization.serviceIdentityId === serviceIdentityId &&
+        authorization.linkedByIdentityId === linkedByIdentityId &&
+        authorization.evidenceRef === evidenceRef &&
+        authorization.principalTenantBindingVerified === true &&
+        authorization.actorTenantMembershipVerified === true &&
+        authorization.actorPermissionVerified === true &&
+        authorization.evidenceVerified === true;
+      if (!authorizationMatches) {
+        throw fail('Tenant binding, actor permission, and evidence must be verified by the trusted provisioning authority.', 'DII_MAS_LINK_AUTHORIZATION_REJECTED');
+      }
       const id = 'mdi_maslink_' + randomBytes(16).toString('hex');
       const inserted = await client.query(
         `INSERT INTO mas_subject_identity_links
