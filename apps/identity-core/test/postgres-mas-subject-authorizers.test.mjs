@@ -27,6 +27,7 @@ function fixture({ binding = { tenantId: 'tenant-a', authorityId: 'mas-authority
       },
     },
     identityRepository: {
+      async healthCheck() { return true; },
       async findById(id) { calls.push(['identity', id]); return id === 'admin-a' ? actor : principal; },
     },
     serviceIdentityRegistry: { async find() { return null; }, async healthCheck() { return true; } },
@@ -80,7 +81,7 @@ test('authorizes service identities only when active in the tenant-bound organis
       find: async id => ({ id, status:'active' }),
       membership: async (_org,id) => id === 'admin-a' ? { status:'active',role:'owner' } : null,
     },
-    identityRepository: { findById: async id => id === 'admin-a' ? { id,status:'active' } : null },
+    identityRepository: { findById: async id => id === 'admin-a' ? { id,status:'active' } : null, healthCheck: async()=>true },
     serviceIdentityRegistry: { find: async () => ({ id:'service-a',status:'active',organisationId:'org-a' }), healthCheck: async()=>true },
     evidenceVerifier: {
       verifyMasSubjectLink: async request => ({ verified:true,tenantId:request.tenantId,authorityId:request.authorityId,
