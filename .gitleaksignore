@@ -83,3 +83,5 @@ ed53f42c68379a17b6248e4265c9da231fa5ab7c:apps/identity-core/test/dii-mas-product
 # Exact reviewed false positives: public AWS KMS key identifiers in earlier commits and a non-secret test alias.
 # Exact reviewed false positive: public KMS key identifier in the trust-profile documentation; not credential or key material.
 # Exact reviewed false positive: synthetic certificate fingerprint fixture in provider unit tests; test-only value.
+# Exact historical false positive: public AWS KMS key-spec enum in the MAS request-key profile; not secret material.
+8bce8eea8e900d9687e8ef0d41f31240a85921aa:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:84
