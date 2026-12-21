@@ -208,3 +208,14 @@ The DII PR #285 head `fa5de099f5e793fadbd3f55b1b9045ba0f0050ef` completed its pr
 ### MAS composition repair PR
 
 MAS PR #15 ([fix(mas): restore runtime composition with explicit adapter injection](https://github.com/Iamgetty/Metadusk-Authentication-System/pull/15)) is now open as a draft against MAS main. It removes imports of the missing DynamoDB/Cloudflare modules and aligns the factory with the actual main-branch `IdentityRegistrationService` constructor, requiring explicit DII registrar, MAS credential repository and audit sink ports. It does not select or provision infrastructure and does not create a process-memory fallback. Its GitHub Actions unit-test workflow was queued at the latest check; no passing result is claimed yet. PR #15 is unmerged and production remains unchanged.
+
+
+## 2026-12-21 live Cloudflare cost-evidence check
+
+- Cloudflare account API successfully returned the account's Worker script inventory. DII-related scripts present include `metadusk-dii-email-relay`, `metadusk-dii-signer`, `metadusk-dii-signer-canary`, `metadusk-dii-state-authority` and `metadusk-identity`; their usage model is reported as `standard`. This is inventory evidence, not proof of a free plan or zero usage cost.
+- The D1 usage-insights endpoint returned an empty database list for the queried window. This does not prove that no D1 database exists or that no other Cloudflare product is billable.
+- The DII signer and DII State Authority Worker inventory reports persistent invocation logs/traces enabled. Their current plan, ingestion/retention charges and account-level usage are not available from this connection; do not disable security telemetry as a cost shortcut.
+- Cloudflare subscription and billing-history reads returned HTTP 403 because the connected API authorization lacks `billing:read`. Therefore Cloudflare plan/subscription status and actual billed spend remain **unknown**, not zero. Obtain owner-authorized read-only billing visibility before making any $0 claim.
+- AWS account inventory/Cost Explorer remains unverified because the prior AWS read-only inventory attempt failed. Do not infer absent resources or zero charges.
+
+This read-only check made no Cloudflare or AWS changes.
