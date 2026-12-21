@@ -28,7 +28,7 @@ function fixture({ tamperSignature = false, wrongKey = false } = {}) {
           }
           if (url.pathname.endsWith('/keys')) {
             return Response.json({
-              keys: [{ kid: 'dii-test-ed25519', publicJwk: wrongKey ? { ...publicJwk, x: 'A'.repeat(43) } : publicJwk }],
+              keys: [{ kid: 'dii-test-ed25519', publicJwk: wrongKey ? { ...publicJwk, x: 'A'.repeat(42) + 'B' } : publicJwk }],
             });
           }
           const body = await request.json();
