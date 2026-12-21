@@ -1,5 +1,6 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createPortableAuditMerkleIndex } from '../src/portable-audit-merkle-index.mjs';
+import { qualifyDiiSigner } from './dii-signer-qualification.mjs';
 
 const CONTRACT_VERSION = '1.2.0';
 const AUDITED_OPERATIONS = new Set([
@@ -1101,6 +1102,33 @@ async function readBoundedJson(request) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname === '/internal/qualification/signer') {
+      if (url.search) return new Response('Not Found', { status: 404 });
+      if (request.method !== 'GET') {
+        return Response.json({ ok: false, error: 'METHOD_NOT_ALLOWED' }, {
+          status: 405, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
+        });
+      }
+      const serviceToken = env.DII_STATE_AUTHORITY_TOKEN;
+      if (typeof serviceToken !== 'string' || serviceToken.length < 32 || serviceToken.length > 4096) {
+        return Response.json({ ok: false, error: 'SERVICE_AUTH_NOT_CONFIGURED' }, {
+          status: 503, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
+        });
+      }
+      if (!constantTimeEqual(request.headers.get('authorization') ?? '', 'Bearer ' + serviceToken)) {
+        return Response.json({ ok: false, error: 'UNAUTHORIZED' }, {
+          status: 401, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
+        });
+      }
+      try {
+        const result = await qualifyDiiSigner(env);
+        return Response.json({ ok: true, result }, { headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+      } catch {
+        return Response.json({ ok: false, error: 'SIGNER_QUALIFICATION_FAILED' }, {
+          status: 503, headers: { 'cache-control': 'no-store' },
+        });
+      }
+    }
     if (request.method !== 'POST' || !url.pathname.startsWith('/v1/dii/portable-identity/')) {
       return new Response('Not Found', { status: 404 });
     }

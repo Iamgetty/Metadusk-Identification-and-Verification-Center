@@ -48,7 +48,8 @@ export default {
   // Worker service binding. The authority enforces its own bearer-token check;
   // browser cookies are never forwarded to this boundary.
   if(url.pathname===DII_STATE_AUTHORITY_PREFIX||url.pathname.startsWith(DII_STATE_AUTHORITY_PREFIX+"/")){
-    if(request.method!=="POST"||url.search)return json({error:"not_found"},404);
+    const signerQualificationPath = url.pathname === DII_STATE_AUTHORITY_PREFIX + "/internal/qualification/signer";
+    if((signerQualificationPath ? request.method!=="GET" : request.method!=="POST")||url.search)return json({error:"not_found"},404);
     const authority=binding(env,"DII_STATE_AUTHORITY");
     if(!authority)return json({service:"metadusk-identity-edge",status:"not_ready",reason:"dii_state_authority_binding_missing"},503);
     try{

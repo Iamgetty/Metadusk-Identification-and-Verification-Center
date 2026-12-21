@@ -302,3 +302,45 @@ test("DII state-authority route rejects non-POST and query-string requests", asy
   }
   assert.equal(called, false);
 });
+
+
+test("read-only signer qualification GET is forwarded only through the dedicated state-authority binding", async () => {
+  let observed;
+  let diiCalled = false;
+  let mtsCalled = false;
+  const token = "synthetic-state-authority-service-token";
+  const env = {
+    DII_BACKEND: { fetch: async () => { diiCalled = true; return new Response("wrong backend"); } },
+    MTS_BACKEND: { fetch: async () => { mtsCalled = true; return new Response("wrong backend"); } },
+    DII_STATE_AUTHORITY: { fetch: async request => {
+      observed = request;
+      return Response.json({ ok: true, result: { status: "ready", signatureVerified: true } });
+    } },
+  };
+  const response = await worker.fetch(new Request("https://identity.example/internal/dii-state-authority/internal/qualification/signer", {
+    method: "GET",
+    headers: { authorization: "Bearer " + token, cookie: "__Host-mdi_session=must-not-cross" },
+  }), env);
+  assert.equal(response.status, 200);
+  assert.equal(new URL(observed.url).origin, "http://metadusk-dii-state-authority.internal");
+  assert.equal(new URL(observed.url).pathname, "/internal/qualification/signer");
+  assert.equal(observed.method, "GET");
+  assert.equal(observed.headers.get("authorization"), "Bearer " + token);
+  assert.equal(observed.headers.has("cookie"), false);
+  assert.equal(diiCalled, false);
+  assert.equal(mtsCalled, false);
+  assert.deepEqual(await response.json(), { ok: true, result: { status: "ready", signatureVerified: true } });
+});
+
+test("read-only signer qualification cannot be invoked with POST or a query string", async () => {
+  let called = false;
+  const env = { DII_STATE_AUTHORITY: { fetch: async () => { called = true; return new Response("unexpected"); } } };
+  for (const request of [
+    new Request("https://identity.example/internal/dii-state-authority/internal/qualification/signer", { method: "POST", body: "{}" }),
+    new Request("https://identity.example/internal/dii-state-authority/internal/qualification/signer?tenant=other"),
+  ]) {
+    const response = await worker.fetch(request, env);
+    assert.equal(response.status, 404);
+  }
+  assert.equal(called, false);
+});
