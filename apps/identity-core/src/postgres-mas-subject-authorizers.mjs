@@ -6,14 +6,16 @@ function requireMethod(value, method, name) {
   }
 }
 
-function exactEvidence(evidence, input) {
+function exactEvidence(evidence, input, actorIdentityId, organisationId) {
   return evidence?.verified === true &&
     evidence.tenantId === input.tenantId &&
     evidence.authorityId === input.authorityId &&
     evidence.subjectRef === input.subjectRef &&
     evidence.identityId === input.identityId &&
     evidence.serviceIdentityId === input.serviceIdentityId &&
-    evidence.evidenceRef === input.evidenceRef;
+    evidence.evidenceRef === input.evidenceRef &&
+    evidence.actorIdentityId === actorIdentityId &&
+    evidence.organisationId === organisationId;
 }
 
 /**
@@ -74,7 +76,7 @@ export function createPostgresMasSubjectAuthorizers({
         evidenceRef: input.evidenceRef,
         organisationId: binding.organisationId,
       }));
-      if (!exactEvidence(evidence, input)) return null;
+      if (!exactEvidence(evidence, input, actor.id, binding.organisationId)) return null;
     }
 
     return { organisationId: binding.organisationId, actor };
@@ -129,6 +131,8 @@ export function createPostgresMasSubjectAuthorizers({
       const checks = await Promise.all([
         tenantOrganisationRegistry.healthCheck(),
         evidenceVerifier.healthCheck(),
+        organisationRegistry.healthCheck(),
+        serviceIdentityRegistry.healthCheck(),
       ]);
       return checks.every(value => value === true || value?.status === 'ready');
     } catch { return false; }
