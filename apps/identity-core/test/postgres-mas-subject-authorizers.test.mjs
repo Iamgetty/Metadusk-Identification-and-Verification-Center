@@ -60,6 +60,8 @@ test('fails closed for absent/cross-tenant binding, inactive actor or principal,
     { principalMembership: { status: 'revoked', role: 'member' } },
     { evidence: { verified: false } },
     { evidence: { verified: true, tenantId: 'tenant-b' } },
+    { evidence: { verified: true, actorIdentityId: 'other-admin' } },
+    { evidence: { verified: true, organisationId: 'other-org' } },
   ];
   for (const variant of variants) {
     const { authorizers } = fixture(variant);
