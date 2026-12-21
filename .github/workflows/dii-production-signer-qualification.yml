@@ -1,0 +1,84 @@
+name: DII production signer read-only qualification
+
+on:
+  push:
+    branches:
+      - feat/dii-production-signer-qualification-runner
+    paths:
+      - .github/workflows/dii-production-signer-qualification.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dii-production-signer-readonly-qualification
+  cancel-in-progress: false
+
+jobs:
+  qualify:
+    name: Invoke protected qualification endpoint
+    runs-on: ubuntu-latest
+    environment:
+      name: dii-production-signer-qualification
+    timeout-minutes: 3
+    steps:
+      - name: Authenticate and run read-only qualification
+        env:
+          DII_STATE_AUTHORITY_TOKEN: ${{ secrets.DII_STATE_AUTHORITY_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          const token = process.env.DII_STATE_AUTHORITY_TOKEN;
+          if (!token || token.length < 32 || token.length > 4096) {
+            process.stderr.write('BLOCKED: DII_STATE_AUTHORITY_TOKEN is not configured in the protected GitHub environment. No request was sent.\n');
+            process.exit(2);
+          }
+
+          const endpoint = 'https://metadusk-identity.metadusk.workers.dev/internal/dii-state-authority/internal/qualification/signer';
+          let response;
+          try {
+            response = await fetch(endpoint, {
+              method: 'GET',
+              headers: {
+                authorization: 'Bearer ' + token,
+                accept: 'application/json',
+                'cache-control': 'no-store',
+              },
+              redirect: 'error',
+              signal: AbortSignal.timeout(20000),
+            });
+          } catch (error) {
+            process.stderr.write('FAIL: qualification endpoint network/TLS request failed. No credentials or response content were printed.\n');
+            process.exit(1);
+          }
+
+          if (!response.ok) {
+            process.stderr.write('FAIL: qualification endpoint returned HTTP ' + response.status + '. Response content was suppressed.\n');
+            process.exit(1);
+          }
+
+          let result;
+          try {
+            result = await response.json();
+          } catch {
+            process.stderr.write('FAIL: qualification endpoint returned invalid JSON. Response content was suppressed.\n');
+            process.exit(1);
+          }
+
+          const safe = {
+            status: result?.status === 'ready' ? 'ready' : 'failed',
+            signatureVerified: result?.signatureVerified === true,
+            historicalKmsKeyContinuity: result?.historicalKmsKeyContinuity === 'not_checked'
+              ? 'not_checked'
+              : 'unexpected',
+            keyCount: Array.isArray(result?.keyIds) ? result.keyIds.length : 0,
+          };
+
+          if (safe.status !== 'ready' || safe.signatureVerified !== true ||
+              safe.historicalKmsKeyContinuity !== 'not_checked' || safe.keyCount < 1) {
+            process.stdout.write(JSON.stringify(safe) + '\n');
+            process.stderr.write('FAIL: live signer qualification did not satisfy all expected checks.\n');
+            process.exit(1);
+          }
+
+          process.stdout.write('PASS: ' + JSON.stringify(safe) + '\n');
+          NODE
