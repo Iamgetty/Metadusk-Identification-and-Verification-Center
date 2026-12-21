@@ -430,14 +430,62 @@ export class DiiTenantState extends DurableObject {
     if (bound && bound.tenant_id !== input.tenantId) throw new Error('TENANT_ISOLATION_VIOLATION');
     if (!bound) this.ctx.storage.sql.exec('INSERT INTO tenant_metadata(tenant_id) VALUES(?)', input.tenantId);
     switch (operation) {
-      case 'healthCheck':
+      case 'healthCheck': {
+        let signerReady = false;
+        const signer = this.env.DII_SIGNER;
+        const signerSecret = this.env.DII_SIGNER_SHARED_SECRET;
+        if (signer && typeof signerSecret === 'string' &&
+            signerSecret.length >= 32 && signerSecret.length <= 512) {
+          try {
+            const response = await signer.fetch(new Request(
+              'https://metadusk-dii-signer/internal/signing/v1/health',
+              { method: 'GET', headers: { 'x-mdi-signer-authorization': signerSecret }, redirect: 'manual' },
+            ));
+            if (response.ok) {
+              const health = await readBoundedJsonResponse(response, 8192);
+              signerReady = health?.status === 'ready' &&
+                typeof health.activeKid === 'string' &&
+                /^[A-Za-z0-9._-]{1,128}$/.test(health.activeKid);
+            } else {
+              await response.body?.cancel();
+            }
+          } catch {
+            signerReady = false;
+          }
+        }
+
+        let witnessHealth = null;
+        try {
+          witnessHealth = await this._callWitness('health', { tenantId: input.tenantId });
+        } catch {
+          witnessHealth = null;
+        }
+        const witnessReady = validObject(witnessHealth) && witnessHealth.status === 'ready' &&
+          witnessHealth.tenantIsolation === true && witnessHealth.durable === true &&
+          witnessHealth.atomicCompareAndSet === true && witnessHealth.immutableArchive === true &&
+          witnessHealth.encryptedArchive === true && witnessHealth.pointInTimeRecovery === true &&
+          witnessHealth.encryptedTable === true && witnessHealth.archiveConsistent === true;
+        const blockers = [];
+        if (!signerReady || !witnessReady) {
+          blockers.push('signer-and-witness-runtime-not-configured-or-qualified');
+        }
+        blockers.push('backup-and-restore-not-qualified',
+          'full-portable-authority-conformance-pending', 'independent-security-assessment-pending');
         return {
-          status: 'degraded',
+          status: blockers.length === 0 ? 'ready' : 'degraded',
           contractVersion: CONTRACT_VERSION,
-          guarantees: {},
-          blockers: ['signer-and-witness-runtime-not-configured-or-qualified', 'backup-and-restore-not-qualified',
-            'full-portable-authority-conformance-pending', 'independent-security-assessment-pending'],
+          guarantees: {
+            signerRuntime: signerReady,
+            independentWitness: witnessReady,
+            witnessTenantIsolation: witnessReady,
+            immutableArchive: witnessReady && witnessHealth.immutableArchive,
+            encryptedArchive: witnessReady && witnessHealth.encryptedArchive,
+            pointInTimeRecovery: witnessReady && witnessHealth.pointInTimeRecovery,
+            archiveConsistent: witnessReady && witnessHealth.archiveConsistent,
+          },
+          blockers,
         };
+      }
 
       case 'registerCredential': {
         const cached = this._idempotent(operation, input.idempotencyKey);

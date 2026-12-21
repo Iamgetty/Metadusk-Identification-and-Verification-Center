@@ -28,9 +28,12 @@ test('state authority endpoint requires bearer authentication and bounded JSON i
   assert.match(worker, /'cache-control': 'no-store'/);
 });
 
-test('production readiness remains closed until audit signing and independent witness qualify', () => {
-  assert.match(worker, /status: 'degraded'/);
+test('production readiness probes live signer and independent witness before reporting runtime guarantees', () => {
+  assert.match(worker, /signer\.fetch\(new Request\([\s\S]*?\/internal\/signing\/v1\/health/);
+  assert.match(worker, /_callWitness\('health', \{ tenantId: input\.tenantId \}\)/);
   assert.match(worker, /signer-and-witness-runtime-not-configured-or-qualified/);
+  assert.match(worker, /witnessHealth\.archiveConsistent === true/);
+  assert.match(worker, /signerRuntime: signerReady/);
   assert.match(worker, /backup-and-restore-not-qualified/);
   assert.match(worker, /DII_SIGNER_SHARED_SECRET/);
   assert.match(worker, /DII_AUDIT_WITNESS_URL/);
@@ -54,7 +57,7 @@ test('production readiness remains closed until audit signing and independent wi
   assert.match(config, /\[observability\.logs\][\s\S]*enabled = true/);
   assert.match(worker, /dii_state_authority_failure/);
   assert.doesNotMatch(worker, /state\.verifyAuditReceipt\(tenantId, receiptId\)/);
-  assert.doesNotMatch(worker, /status: 'ready'/);
+  assert.match(worker, /status: blockers\.length === 0 \? 'ready' : 'degraded'/);
   assert.doesNotMatch(worker, /AUDIT_TREE_CAPACITY_EXCEEDED/);
 });
 
