@@ -49,7 +49,7 @@ function validateLinkInput(input, authorityId) {
 }
 
 export class PostgresMasSubjectReferenceRegistry {
-  constructor(pool, { authorityId } = {}) {
+  constructor(pool, { authorityId, authorizeLink, authorizeRevoke } = {}) {
     if (!pool || typeof pool.query !== 'function' || typeof pool.connect !== 'function') {
       throw new TypeError('A PostgreSQL pool with query() and connect() is required.');
     }
@@ -58,6 +58,8 @@ export class PostgresMasSubjectReferenceRegistry {
     }
     this.pool = pool;
     this.authorityId = authorityId;
+    this.authorizeLink = authorizeLink;
+    this.authorizeRevoke = authorizeRevoke;
   }
 
   async healthCheck() {
@@ -73,21 +75,64 @@ export class PostgresMasSubjectReferenceRegistry {
     validateLinkInput(input ?? {}, this.authorityId);
     const { tenantId, subjectRef, identityId = null, serviceIdentityId = null,
       linkedByIdentityId, evidenceRef } = input;
+    if (typeof this.authorizeLink !== 'function') {
+      throw fail('A trusted tenant-scoped subject-link authorization port is required.', 'DII_MAS_LINK_AUTHORIZER_REQUIRED');
+    }
+    const authorization = await this.authorizeLink(Object.freeze({
+      tenantId, authorityId: this.authorityId, subjectRef,
+      identityId, serviceIdentityId, linkedByIdentityId, evidenceRef,
+    }));
+    const authorizationMatches = authorization?.authorized === true &&
+      authorization.tenantId === tenantId && authorization.authorityId === this.authorityId &&
+      authorization.subjectRef === subjectRef && authorization.identityId === identityId &&
+      authorization.serviceIdentityId === serviceIdentityId &&
+      authorization.linkedByIdentityId === linkedByIdentityId &&
+      authorization.evidenceRef === evidenceRef &&
+      typeof authorization.organisationId === 'string' && authorization.organisationId.length > 0 &&
+      authorization.principalTenantBindingVerified === true &&
+      authorization.actorTenantMembershipVerified === true &&
+      authorization.actorPermissionVerified === true &&
+      authorization.evidenceVerified === true;
+    if (!authorizationMatches) {
+      throw fail('Tenant binding, actor permission, and evidence must be verified by the trusted provisioning authority.', 'DII_MAS_LINK_AUTHORIZATION_REJECTED');
+    }
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      const organisation = await client.query(
+        "SELECT id FROM organisations WHERE id=$1 AND status='active' FOR SHARE",
+        [authorization.organisationId],
+      );
+      if (!organisation.rows[0]) throw fail('The tenant-bound DII organisation must remain active.', 'DII_ORGANISATION_NOT_ACTIVE');
+      const actor = await client.query(
+        `SELECT i.id,m.role FROM identities i
+          JOIN organisation_memberships m ON m.identity_id=i.id
+         WHERE i.id=$1 AND i.status='active' AND m.organisation_id=$2 AND m.status='active'
+         FOR SHARE OF i,m`,
+        [linkedByIdentityId, authorization.organisationId],
+      );
+      if (!actor.rows[0] || !['owner', 'admin'].includes(actor.rows[0].role)) {
+        throw fail('The linking actor must remain an active organisation owner or admin.', 'DII_LINK_ACTOR_NOT_AUTHORIZED');
+      }
       if (identityId) {
-        const principal = await client.query("SELECT id FROM identities WHERE id=$1 AND status='active' FOR SHARE", [identityId]);
-        if (!principal.rows[0]) throw fail('An active DII identity is required for MAS subject linking.', 'DII_IDENTITY_NOT_ACTIVE');
+        const principal = await client.query(
+          `SELECT i.id FROM identities i
+            JOIN organisation_memberships m ON m.identity_id=i.id
+           WHERE i.id=$1 AND i.status='active' AND m.organisation_id=$2 AND m.status='active'
+           FOR SHARE OF i,m`,
+          [identityId, authorization.organisationId],
+        );
+        if (!principal.rows[0]) throw fail('The linked identity must remain active in the tenant-bound organisation.', 'DII_IDENTITY_NOT_ACTIVE_IN_TENANT');
       } else {
         const principal = await client.query(
-          "SELECT s.id FROM service_identities s JOIN organisations o ON o.id=s.organisation_id WHERE s.id=$1 AND s.status='active' AND o.status='active' FOR SHARE OF s,o",
-          [serviceIdentityId],
+          `SELECT s.id FROM service_identities s
+            JOIN organisations o ON o.id=s.organisation_id
+           WHERE s.id=$1 AND s.organisation_id=$2 AND s.status='active' AND o.status='active'
+           FOR SHARE OF s,o`,
+          [serviceIdentityId, authorization.organisationId],
         );
-        if (!principal.rows[0]) throw fail('An active DII service identity is required for MAS subject linking.', 'DII_SERVICE_IDENTITY_NOT_ACTIVE');
+        if (!principal.rows[0]) throw fail('The service identity must remain active in the tenant-bound organisation.', 'DII_SERVICE_IDENTITY_NOT_ACTIVE_IN_TENANT');
       }
-      const actor = await client.query("SELECT id FROM identities WHERE id=$1 AND status='active' FOR SHARE", [linkedByIdentityId]);
-      if (!actor.rows[0]) throw fail('The linking actor must be an active DII identity.', 'DII_LINK_ACTOR_NOT_ACTIVE');
       const id = 'mdi_maslink_' + randomBytes(16).toString('hex');
       const inserted = await client.query(
         `INSERT INTO mas_subject_identity_links
@@ -112,7 +157,7 @@ export class PostgresMasSubjectReferenceRegistry {
       await client.query(
         `INSERT INTO identity_audit_events(actor_identity_id,event_type,subject_type,subject_id,metadata)
          VALUES($1,'mas.subject_reference.linked','mas_subject_reference',$2,$3::jsonb)`,
-        [linkedByIdentityId, row.id, JSON.stringify({ tenantId, authorityId: this.authorityId, principalType: identityId ? 'person' : 'service' })],
+        [linkedByIdentityId, row.id, JSON.stringify({ tenantId, authorityId: this.authorityId, organisationId: authorization.organisationId, principalType: identityId ? 'person' : 'service' })],
       );
       await client.query('COMMIT');
       return mappingFromRow(row);
@@ -162,11 +207,33 @@ export class PostgresMasSubjectReferenceRegistry {
     if (typeof reasonCode !== 'string' || !/^[a-z][a-z0-9._-]{1,63}$/.test(reasonCode)) {
       throw new TypeError('A bounded revocation reason code is required.');
     }
+    if (typeof this.authorizeRevoke !== 'function') {
+      throw fail('A trusted tenant-scoped subject-link revocation authorization port is required.', 'DII_MAS_REVOKE_AUTHORIZER_REQUIRED');
+    }
+    const authorization = await this.authorizeRevoke(Object.freeze({
+      tenantId, authorityId: this.authorityId, subjectRef, actorIdentityId, reasonCode,
+    }));
+    if (authorization?.authorized !== true || authorization.tenantId !== tenantId ||
+        authorization.authorityId !== this.authorityId || authorization.subjectRef !== subjectRef ||
+        authorization.actorIdentityId !== actorIdentityId || authorization.reasonCode !== reasonCode ||
+        typeof authorization.organisationId !== 'string' || authorization.organisationId.length === 0 ||
+        authorization.actorTenantMembershipVerified !== true ||
+        authorization.actorPermissionVerified !== true) {
+      throw fail('Tenant membership and revocation permission must be verified by the trusted authority.', 'DII_MAS_REVOKE_AUTHORIZATION_REJECTED');
+    }
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      const actor = await client.query("SELECT id FROM identities WHERE id=$1 AND status='active' FOR SHARE", [actorIdentityId]);
-      if (!actor.rows[0]) throw fail('The revocation actor must be an active DII identity.', 'DII_LINK_ACTOR_NOT_ACTIVE');
+      const actor = await client.query(
+        `SELECT i.id,m.role FROM identities i
+          JOIN organisation_memberships m ON m.identity_id=i.id
+         WHERE i.id=$1 AND i.status='active' AND m.organisation_id=$2 AND m.status='active'
+         FOR SHARE OF i,m`,
+        [actorIdentityId, authorization.organisationId],
+      );
+      if (!actor.rows[0] || !['owner', 'admin'].includes(actor.rows[0].role)) {
+        throw fail('The revocation actor must remain an active organisation owner or admin.', 'DII_LINK_ACTOR_NOT_AUTHORIZED');
+      }
       const { rows } = await client.query(
         `UPDATE mas_subject_identity_links
             SET status='revoked',revoked_at=COALESCE(revoked_at,now()),updated_at=now()
@@ -178,7 +245,7 @@ export class PostgresMasSubjectReferenceRegistry {
       await client.query(
         `INSERT INTO identity_audit_events(actor_identity_id,event_type,subject_type,subject_id,metadata)
          VALUES($1,'mas.subject_reference.revoked','mas_subject_reference',$2,$3::jsonb)`,
-        [actorIdentityId, rows[0].id, JSON.stringify({ tenantId, authorityId: this.authorityId, reasonCode })],
+        [actorIdentityId, rows[0].id, JSON.stringify({ tenantId, authorityId: this.authorityId, organisationId: authorization.organisationId, reasonCode })],
       );
       await client.query('COMMIT');
       return true;
