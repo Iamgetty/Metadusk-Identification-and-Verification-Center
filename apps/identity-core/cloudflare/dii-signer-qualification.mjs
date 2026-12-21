@@ -28,9 +28,35 @@ async function readJson(response, maxBytes = 8192) {
     await response.body?.cancel();
     throw new Error('SIGNER_RESPONSE_TOO_LARGE');
   }
-  const text = await response.text();
-  if (text.length > maxBytes) throw new Error('SIGNER_RESPONSE_TOO_LARGE');
-  try { return JSON.parse(text); } catch { throw new Error('SIGNER_RESPONSE_INVALID'); }
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('SIGNER_RESPONSE_INVALID');
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        throw new Error('SIGNER_RESPONSE_TOO_LARGE');
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    try {
+      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    } catch {
+      throw new Error('SIGNER_RESPONSE_INVALID');
+    } finally {
+      bytes.fill(0);
+    }
+  } finally {
+    for (const chunk of chunks) chunk.fill(0);
+    try { reader.releaseLock(); } catch {}
+  }
 }
 
 async function signerRequest(env, path, method = 'GET', body) {
