@@ -13,7 +13,7 @@ jobs:
   qualify:
     runs-on: ubuntu-latest
     environment:
-      name: dii-staging-remote-signer
+      name: dii-production-signer-qualification
     timeout-minutes: 5
     steps:
       - name: Run protected read-only signer qualification
@@ -63,4 +63,4 @@ jobs:
           if (safe.status !== 'ready' || !safe.signatureVerified || safe.keyCount < 1) process.exit(1);
           NODE
 
-# Diagnostic workflow activation.
+# Uses the production qualification environment secret; never prints it.
