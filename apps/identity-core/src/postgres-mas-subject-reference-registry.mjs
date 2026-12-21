@@ -99,6 +99,13 @@ export class PostgresMasSubjectReferenceRegistry {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      const tenantBinding = await client.query(
+        `SELECT tenant_id FROM mas_tenant_organisation_bindings
+          WHERE tenant_id=$1 AND mas_authority_id=$2 AND organisation_id=$3 AND status='active'
+          FOR SHARE`,
+        [tenantId, this.authorityId, authorization.organisationId],
+      );
+      if (!tenantBinding.rows[0]) throw fail('The verified MAS tenant-to-organisation binding changed before the subject link could be committed.', 'DII_MAS_TENANT_BINDING_CHANGED');
       const organisation = await client.query(
         "SELECT id FROM organisations WHERE id=$1 AND status='active' FOR SHARE",
         [authorization.organisationId],
@@ -224,6 +231,13 @@ export class PostgresMasSubjectReferenceRegistry {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
+      const tenantBinding = await client.query(
+        `SELECT tenant_id FROM mas_tenant_organisation_bindings
+          WHERE tenant_id=$1 AND mas_authority_id=$2 AND organisation_id=$3 AND status='active'
+          FOR SHARE`,
+        [tenantId, this.authorityId, authorization.organisationId],
+      );
+      if (!tenantBinding.rows[0]) throw fail('The verified MAS tenant-to-organisation binding changed before subject revocation could be committed.', 'DII_MAS_TENANT_BINDING_CHANGED');
       const actor = await client.query(
         `SELECT i.id,m.role FROM identities i
           JOIN organisation_memberships m ON m.identity_id=i.id
