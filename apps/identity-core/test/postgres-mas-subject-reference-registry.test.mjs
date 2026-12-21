@@ -73,7 +73,10 @@ test('returns null for an unknown subject and inactive for a revoked or disabled
 
 test('links an explicitly selected active DII identity and writes an audit event atomically', async () => {
   const pool = poolFor();
-  const registry = new PostgresMasSubjectReferenceRegistry(pool, { authorityId });
+  const registry = new PostgresMasSubjectReferenceRegistry(pool, { authorityId, authorizeLink: async input => ({
+    authorized: true, ...input, principalTenantBindingVerified: true,
+    actorTenantMembershipVerified: true, actorPermissionVerified: true, evidenceVerified: true,
+  }) });
   const result = await registry.link({
     ...request, identityId: 'mdi_identity_a', linkedByIdentityId: 'mdi_admin_a',
     evidenceRef: 'verified-link-case-001',
@@ -87,7 +90,7 @@ test('links an explicitly selected active DII identity and writes an audit event
 });
 
 test('rejects implicit/email-only linking and inactive DII principals', async () => {
-  const registry = new PostgresMasSubjectReferenceRegistry(poolFor({ identityExists: false }), { authorityId });
+  const registry = new PostgresMasSubjectReferenceRegistry(poolFor({ identityExists: false }), { authorityId, authorizeLink: async input => ({ authorized: true, ...input, principalTenantBindingVerified: true, actorTenantMembershipVerified: true, actorPermissionVerified: true, evidenceVerified: true }) });
   await assert.rejects(() => registry.link({ ...request, email: 'person@example.com' }), /Exactly one DII identityId/);
   await assert.rejects(() => registry.link({ ...request, identityId: 'mdi_identity_a' }), /authenticated DII linking actor/);
   await assert.rejects(() => registry.link({ ...request, identityId: 'mdi_identity_missing', linkedByIdentityId: 'mdi_admin_a', evidenceRef: 'case-001' }), { code: 'DII_IDENTITY_NOT_ACTIVE' });
@@ -96,4 +99,37 @@ test('rejects implicit/email-only linking and inactive DII principals', async ()
 test('health check reports schema availability without falling back to memory', async () => {
   const registry = new PostgresMasSubjectReferenceRegistry(poolFor(), { authorityId });
   assert.equal(await registry.healthCheck(), true);
+});
+
+
+test('fails closed when trusted tenant-scoped subject-link authorization is not configured', async () => {
+  const registry = new PostgresMasSubjectReferenceRegistry(poolFor(), { authorityId });
+  await assert.rejects(() => registry.link({
+    ...request, identityId: 'mdi_identity_a', linkedByIdentityId: 'mdi_admin_a',
+    evidenceRef: 'verified-link-case-001',
+  }), { code: 'DII_MAS_LINK_AUTHORIZER_REQUIRED' });
+});
+
+test('rejects tenant, actor, permission, or evidence claims not verified by trusted provisioning port', async () => {
+  const invalidResults = [
+    { authorized: true, tenantId: 'tenant-b' },
+    { authorized: true, actorPermissionVerified: false },
+    { authorized: true, evidenceVerified: false },
+    { authorized: true, principalTenantBindingVerified: false },
+    { authorized: true, actorTenantMembershipVerified: false },
+  ];
+  for (const partial of invalidResults) {
+    const registry = new PostgresMasSubjectReferenceRegistry(poolFor(), {
+      authorityId,
+      authorizeLink: async input => ({
+        authorized: true, ...input, principalTenantBindingVerified: true,
+        actorTenantMembershipVerified: true, actorPermissionVerified: true, evidenceVerified: true,
+        ...partial,
+      }),
+    });
+    await assert.rejects(() => registry.link({
+      ...request, identityId: 'mdi_identity_a', linkedByIdentityId: 'mdi_admin_a',
+      evidenceRef: 'verified-link-case-001',
+    }), { code: 'DII_MAS_LINK_AUTHORIZATION_REJECTED' });
+  }
 });
