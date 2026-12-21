@@ -31,6 +31,7 @@ function poolFor({ resolvedRow = personRow, identityExists = true } = {}) {
             return { rows: identityExists ? [{ id: values[0], role: 'member' }] : [] };
           }
           if (sql.includes('FROM service_identities s')) return { rows: identityExists ? [{ id: values[0] }] : [] };
+          if (sql.includes('UPDATE mas_subject_identity_links')) return { rows: [] };
           if (sql.includes('INSERT INTO mas_subject_identity_links')) return { rows: [{
             id: values[0], tenant_id: values[1], mas_authority_id: values[2],
             mas_subject_ref: values[3], identity_id: values[4], service_identity_id: values[5],
