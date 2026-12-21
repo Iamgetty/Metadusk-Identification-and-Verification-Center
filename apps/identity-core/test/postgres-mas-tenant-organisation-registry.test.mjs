@@ -74,3 +74,18 @@ test('tenant resolution is scoped to the configured authority and requires activ
   const call=registry.pool.calls.find(c=>c.sql.includes('FROM mas_tenant_organisation_bindings b'));
   assert.deepEqual(call.values,['tenant-a','mas-authority-a']);
 });
+
+ 
+test('tenant binding resolution fails closed when its evidence verifier is absent or stale',async()=>{
+  const existing={id:'binding-a',tenant_id:'tenant-a',mas_authority_id:'mas-authority-a',organisation_id:'org-a',
+    status:'active',bound_by_identity_id:'admin-a',evidence_ref:'tenant-proof-a',
+    created_at:new Date('2026-12-21T12:00:00.000Z'),updated_at:new Date('2026-12-21T12:00:00.000Z'),revoked_at:null};
+  const withoutVerifier=new PostgresMasTenantOrganisationRegistry(poolFor({existing}),{authorityId:'mas-authority-a'});
+  assert.equal((await withoutVerifier.resolve({tenantId:'tenant-a'})).status,'inactive');
+  assert.equal(await withoutVerifier.healthCheck(),false);
+  const stale=new PostgresMasTenantOrganisationRegistry(poolFor({existing}),{
+    authorityId:'mas-authority-a',
+    verifyBindingEvidence:async input=>({...input,verified:false}),
+  });
+  assert.equal((await stale.resolve({tenantId:'tenant-a'})).status,'inactive');
+});
