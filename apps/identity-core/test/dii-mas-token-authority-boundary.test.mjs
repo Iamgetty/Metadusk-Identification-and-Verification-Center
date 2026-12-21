@@ -40,3 +40,32 @@ test('first-party token boundary disables DII-owned OAuth and OIDC routes before
   assert.equal(calls,0);
  }finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()))}
 });
+
+ 
+test('first-party password authority blocks legacy MFA, email verification, deletion recovery and federated OIDC login',async()=>{
+ let calls=0;
+ const server=createIdentityHttpServer({
+  identityService:{async register(){calls++;}},authenticationService:{async login(){calls++;},async completeMfaLogin(){calls++;},async cancelPendingDeletion(){calls++;}},
+  accountSecurityService:{async completeEmailVerification(){calls++;}},
+  accountDeletionService:{},oidcLoginProvider:{async beginLogin(){calls++;},async completeLogin(){calls++;}},
+  disableLegacyPasswordFlows:true,logger(){},
+ });
+ await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve)});
+ try{
+  const origin='http://127.0.0.1:'+server.address().port;
+  const requests=[
+   ['POST','/v1/sessions/mfa'],
+   ['POST','/v1/sessions/mfa/verify'],
+   ['POST','/v1/account-deletion/cancel'],
+   ['POST','/v1/email-verification/complete'],
+   ['POST','/v1/oidc/authorize'],
+   ['GET','/v1/oidc/callback?code=legacy&state=legacy'],
+  ];
+  for(const [method,path] of requests){
+   const response=await fetch(origin+path,{method,headers:{'content-type':'application/json'},body:method==='POST'?'{}':undefined});
+   assert.equal(response.status,410,path);
+   assert.equal((await response.json()).error.code,'credential_authority_moved',path);
+  }
+  assert.equal(calls,0);
+ }finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()))}
+});
