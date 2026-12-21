@@ -87,3 +87,89 @@ No certificate, key, tenant, authority, URL, TTL, clock-skew allowance, or
 production environment value is defined by this contract. A missing or
 unhealthy dependency must keep the listener unavailable. Do not enable this
 listener in production solely because CI passes.
+
+
+## Reference production provider configuration
+
+The repository's reference operator provider is
+`apps/identity-core/src/dii-mas-production-trust-provider.mjs`. It is
+loaded only when the authorization feature flag is explicitly enabled and
+must be copied to an approved, root/runtime-owned deployment path before use.
+It does not create or issue any certificate or key.
+
+The reference provider requires these explicit environment values:
+
+- `AWS_REGION`
+- `IDENTITY_MAS_AUTHORIZATION_RESPONSE_KMS_KEY_ID` (AWS KMS alias/key selector)
+- `IDENTITY_MAS_AUTHORIZATION_RESPONSE_KEY_ID` (stable RFC 9421 signature key ID)
+- `IDENTITY_MAS_AUTHORIZATION_MAS_PEER_ID`
+- `IDENTITY_MAS_AUTHORIZATION_TENANT_ID`
+- `IDENTITY_MAS_AUTHORIZATION_MAS_KEY_ID`
+- `IDENTITY_MAS_AUTHORIZATION_MAS_URI_SAN`
+- `IDENTITY_MAS_AUTHORIZATION_MAS_CERT_SHA256`
+- `IDENTITY_MAS_AUTHORIZATION_EXPECTED_AUTHORITY`
+- `IDENTITY_MAS_AUTHORIZATION_TLS_KEY_FILE`
+- `IDENTITY_MAS_AUTHORIZATION_TLS_CERT_FILE`
+- `IDENTITY_MAS_AUTHORIZATION_TLS_CLIENT_CA_FILE`
+- `IDENTITY_MAS_AUTHORIZATION_MAS_PUBLIC_KEY_FILE`
+
+The TLS private-key file and MAS public-key file must be canonical absolute
+paths without symlink traversal. The DII TLS private key must not be readable
+by group or other users. The MAS public key is an Ed25519 PEM key. The
+configured MAS certificate fingerprint and SPIFFE URI SAN must match the
+actual TLS peer certificate exactly. The provider rejects cross-tenant
+bindings, unknown key IDs, invalid certificates, and unapproved authorities.
+
+The response signer calls AWS KMS with the DII workload's temporary IAM
+credentials; long-lived static AWS access keys are not required. It signs the
+exact RFC 9421 signing-string bytes using `ED25519_SHA_512` and independently
+verifies the returned signature against the KMS public key before use.
+
+The reference profile fixes parser clock tolerance at 5 seconds forward and
+60 seconds delayed-message tolerance; it accepts signatures created within
+the preceding 60 seconds, with at most a 60-second signed lifetime. DII
+decisions expire 30 seconds after evaluation. These are initial operational
+limits, not user-session or access-token lifetimes.
+
+This reference provider remains unconfigured until MAS production identity,
+tenant binding, public signing key, certificate fingerprint, DII TLS
+certificate, private-key paths and internal authority are independently
+confirmed. A missing or mismatched value is a startup/verification failure.
+
+
+## Provisioned MAS request-signing key
+
+A dedicated production MAS request-signing key now exists independently from the
+DII response-signing key:
+
+- KMS alias: `alias/metadusk-mas-dii-auth-request-active`
+- Stable RFC 9421 signature key ID: `mas-dii-request-ed25519-v1`
+- Public key parameter: `/metadusk/mas/production/dii-authorization/request-public-key-pem`
+- Stable signature key ID parameter: `/metadusk/mas/production/dii-authorization/request-key-id`
+- Prepared IAM policy: `MetaduskMASDiiAuthorizationRequestSigning`
+
+The IAM policy is intentionally unattached until the MAS production runtime role
+is identified. The DII provider's `IDENTITY_MAS_AUTHORIZATION_MAS_KEY_ID` must
+be configured to `mas-dii-request-ed25519-v1` after the MAS peer and tenant
+are registered. The KMS alias is configured separately in the MAS runtime as
+`MAS_DII_REQUEST_SIGNING_KMS_KEY_ID`. Do not substitute the DII response key or a staging key.
+
+
+## MAS public-key installation on DII
+
+The DII repository includes
+`apps/identity-core/deploy/install-mas-dii-public-key.sh` for installing the
+MAS public verification key from Parameter Store after the DII instance role
+has the scoped `ssm:GetParameter` permissions. Run it as root with an absolute
+target path and the expected immutable RFC 9421 signature key ID:
+
+```sh
+AWS_REGION=eu-north-1 bash apps/identity-core/deploy/install-mas-dii-public-key.sh \
+  /etc/metadusk-identity/mas-dii/mas-request-public.pem \
+  mas-dii-request-ed25519-v1
+```
+
+The script checks the SSM key ID and algorithm, validates the PEM with OpenSSL,
+confirms the key is Ed25519, rejects symlinked target paths, and atomically
+installs a root-owned public-key file. It does not install client certificates,
+change the listener, or enable the authorization feature flag.

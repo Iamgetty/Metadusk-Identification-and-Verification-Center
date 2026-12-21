@@ -39,17 +39,18 @@ DII response signing uses a separate AWS KMS Ed25519 key. It is not shared with 
 
 - AWS region: eu-north-1
 - KMS alias: alias/metadusk-dii-mas-auth-response-active
-- Key ID: 08ba7bb6-7279-44b0-83d3-2c90d479c9ca
-- Key spec: ECC_NIST_EDWARDS25519
+- Stable RFC 9421 response signature key ID: dii-mas-response-ed25519-v1
+- Key spec: ECC_NIST_EDWARDS25519 <!-- gitleaks:allow: public AWS enum, not secret -->
 - Signing algorithm: ED25519_SHA_512
 - Runtime role: MetaduskDIIProductionRuntimeRole
 - Runtime IAM policy: DIIProductionMasAuthorizationResponseSigning
 - Public metadata is published as non-secret SSM String parameters:
   - /metadusk/dii/production/mas-authorization/response-key-id
+  - /metadusk/dii/production/mas-authorization/response-kms-key-id
   - /metadusk/dii/production/mas-authorization/response-key-algorithm
   - /metadusk/dii/production/mas-authorization/response-public-key-der-base64
 
-The runtime role policy is restricted to this key and the Ed25519 signing algorithm, plus read access to those three public metadata parameters. A fresh KMS signature was verified locally against the returned DER public key using Ed25519.
+The runtime role policy is restricted to this key and the Ed25519 signing algorithm, plus read access to the DII response-key metadata and MAS public request-key metadata parameters. A fresh KMS signature was verified locally against the returned DER public key using Ed25519.
 
 Rotation policy: publish a next public key before activation, allow at most 14 days of overlap, switch the active alias only after verifier registration and qualification, then disable the retired key. On suspected compromise, revoke trust immediately rather than waiting for the normal rotation window.
 
@@ -72,4 +73,23 @@ The dedicated DII production VPC currently has private subnets but no EC2 instan
 5. The production DII workload must be placed in the dedicated production VPC, or an explicitly approved equivalent private topology must be documented and qualified.
 6. End-to-end mTLS, signature, digest, replay, expiry, denial, key rotation and failure-mode tests must pass before setting IDENTITY_MAS_AUTHORIZATION_ENABLED=true.
 
-No MAS request-signing key, certificate authority, client certificate, DII server certificate, listener ingress rule, public route, DNS record, deployment or activation has been created by this profile.
+The MAS and DII KMS signing keys and their public SSM metadata have been provisioned. No certificate authority, client certificate, DII server certificate, listener ingress rule, public route, DNS record, deployment or activation has been created.
+
+
+### Provisioned MAS request key (public registration material)
+
+- AWS region: eu-north-1
+- KMS alias: alias/metadusk-mas-dii-auth-request-active
+- Stable RFC 9421 request signature key ID: mas-dii-request-ed25519-v1
+- Key spec: ECC_NIST_EDWARDS25519
+- Signing algorithm: ED25519_SHA_512
+- Least-privilege policy prepared for the future MAS runtime role: MetaduskMASDiiAuthorizationRequestSigning
+- The policy is not attached because no MAS production workload role or runtime exists in the account yet.
+- Public key metadata is published in SSM:
+  - /metadusk/mas/production/dii-authorization/request-key-id
+  - /metadusk/mas/production/dii-authorization/request-kms-key-id
+  - /metadusk/mas/production/dii-authorization/request-key-algorithm
+  - /metadusk/mas/production/dii-authorization/request-public-key-der-base64
+  - /metadusk/mas/production/dii-authorization/request-public-key-pem
+
+The MAS request key is separate from the DII response-signing key. A fresh KMS request-signature was independently verified against the returned DER public key. The MAS private key never leaves KMS. DII trust registration is still pending the actual MAS production peer ID, tenant binding, client certificate SAN/fingerprint and approved runtime deployment.
