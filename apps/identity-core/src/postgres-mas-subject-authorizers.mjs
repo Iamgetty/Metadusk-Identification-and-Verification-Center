@@ -99,6 +99,7 @@ export function createPostgresMasSubjectAuthorizers({
       serviceIdentityId: input.serviceIdentityId,
       linkedByIdentityId: input.linkedByIdentityId,
       evidenceRef: input.evidenceRef,
+      organisationId: resolved.organisationId,
       principalTenantBindingVerified: true,
       actorTenantMembershipVerified: true,
       actorPermissionVerified: true,
@@ -121,6 +122,7 @@ export function createPostgresMasSubjectAuthorizers({
       subjectRef: input.subjectRef,
       actorIdentityId: input.actorIdentityId,
       reasonCode: input.reasonCode,
+      organisationId: resolved.organisationId,
       actorTenantMembershipVerified: true,
       actorPermissionVerified: true,
     });
