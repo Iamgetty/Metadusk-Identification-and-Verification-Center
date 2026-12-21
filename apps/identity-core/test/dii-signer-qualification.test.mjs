@@ -1,9 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, sign, webcrypto } from 'node:crypto';
+import { generateKeyPairSync, sign } from 'node:crypto';
 import { qualifyDiiSigner } from '../cloudflare/dii-signer-qualification.mjs';
 
-globalThis.crypto = webcrypto;
 
 function fixture({ tamperSignature = false, wrongKey = false } = {}) {
   const pair = generateKeyPairSync('ed25519');
