@@ -44,7 +44,7 @@ async function authorized(request, env, path) {
     const expectedDigest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(qualificationSecret)));
     let difference = 0;
     for (let i = 0; i < suppliedDigest.length; i++) difference |= suppliedDigest[i] ^ expectedDigest[i];
-    if (difference === 0) return true;
+    if (difference === 0) return 'qualification';
   }
   const expectedSecrets = [env.DII_STATE_AUTHORITY_SHARED_SECRET, env.MDI_SIGNER_SHARED_SECRET]
     .filter(value => typeof value === 'string' && value.length >= 32);
@@ -55,13 +55,13 @@ async function authorized(request, env, path) {
     const candidate = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(expected)));
     let difference = 0;
     for (let i = 0; i < digest.length; i++) difference |= digest[i] ^ candidate[i];
-    if (difference === 0) return true;
+    if (difference === 0) return 'production';
   }
   return false;
 }
 async function nativeRequest(env, path, method = 'GET', body) {
   if (!env.DII_NATIVE_SIGNER || typeof env.DII_NATIVE_SIGNER_AUTHORIZATION !== 'string' ||
-      env.DII_NATIVE_SIGNER_AUTHORIZATION.length < 32) throw new Error('native signer unavailable');
+      env.DII_NATIVE_SIGNER_AUTHORIZATION.length < 32) throw Object.assign(new Error('native signer unavailable'), { code: 'native_binding_missing' });
   const headers = { 'x-mdi-signer-authorization': env.DII_NATIVE_SIGNER_AUTHORIZATION,
     'cache-control': 'no-store' };
   if (body !== undefined) headers['content-type'] = 'application/json';
@@ -69,20 +69,20 @@ async function nativeRequest(env, path, method = 'GET', body) {
     'https://metadusk-dii-signer-native.internal' + path,
     { method, headers, ...(body !== undefined ? { body: JSON.stringify(body) } : {}) },
   ));
-  if (!response.ok) throw new Error('native signer request failed');
+  if (!response.ok) throw Object.assign(new Error('native signer request failed'), { code: `native_http_${response.status}` });
   const contentType = response.headers.get('content-type') || '';
-  if (!/^application\/json(?:\s*;|$)/i.test(contentType)) throw new Error('invalid native signer response');
+  if (!/^application\/json(?:\s*;|$)/i.test(contentType)) throw Object.assign(new Error('invalid native signer response'), { code: 'native_invalid_content_type' });
   const text = await response.text();
-  if (text.length > 8192) throw new Error('oversized native signer response');
+  if (text.length > 8192) throw Object.assign(new Error('oversized native signer response'), { code: 'native_response_oversized' });
   return JSON.parse(text);
 }
 async function handle(request, env, path) {
   if (!['/internal/signing/v1/health', '/internal/signing/v1/keys', '/internal/signing/v1/sign'].includes(path)) return null;
-  if (!await authorized(request, env, path)) return json({ error: 'unauthorized' }, 401);
+  const authMode = await authorized(request, env, path);\n  if (!authMode) return json({ error: 'unauthorized' }, 401);
   if (path.endsWith('/health') || path.endsWith('/keys')) {
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
     try { return json(await nativeRequest(env, path)); }
-    catch { return json({ error: 'signer_not_ready' }, 503); }
+    catch (error) {\n      const response = { error: 'signer_not_ready' };\n      if (authMode === 'qualification') response.diagnostic =\n        ['native_binding_missing', 'native_http_401', 'native_http_403', 'native_http_404',\n          'native_http_5xx', 'native_invalid_content_type', 'native_response_oversized'].includes(error?.code)\n          ? (error.code === 'native_http_5xx' ? error.code : error.code)\n          : (typeof error?.code === 'string' && /^native_http_\\d{3}$/.test(error.code)\n            ? (Number(error.code.slice(-3)) >= 500 ? 'native_http_5xx' : error.code)\n            : 'native_upstream_error');\n      return json(response, 503);\n    }
   }
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
   if (!(request.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) {
@@ -115,7 +115,7 @@ async function handle(request, env, path) {
       return json({ error: 'signature_verification_failed' }, 503);
     }
     return json(signed);
-  } catch { return json({ error: 'signing_unavailable' }, 503); }
+  } catch (error) {\n    const response = { error: 'signing_unavailable' };\n    if (authMode === 'qualification') response.diagnostic =\n      typeof error?.code === 'string' && /^native_http_\\d{3}$/.test(error.code)\n        ? (Number(error.code.slice(-3)) >= 500 ? 'native_http_5xx' : error.code)\n        : (['native_binding_missing', 'native_invalid_content_type', 'native_response_oversized'].includes(error?.code)\n          ? error.code : 'native_upstream_error');\n    return json(response, 503);\n  }
 }
 export default {
   async fetch(request, env) {
