@@ -89,7 +89,7 @@ async function handle(request, env, path) {
         ['native_binding_missing', 'native_http_401', 'native_http_403', 'native_http_404',
           'native_http_5xx', 'native_invalid_content_type', 'native_response_oversized'].includes(error?.code)
           ? (error.code === 'native_http_5xx' ? error.code : error.code)
-          : (typeof error?.code === 'string' && /^native_http_\\d{3}$/.test(error.code)
+          : (typeof error?.code === 'string' && /^native_http_\d{3}$/.test(error.code)
             ? (Number(error.code.slice(-3)) >= 500 ? 'native_http_5xx' : error.code)
             : 'native_upstream_error');
       return json(response, 503);
@@ -129,7 +129,7 @@ async function handle(request, env, path) {
   } catch (error) {
     const response = { error: 'signing_unavailable' };
     if (authMode === 'qualification') response.diagnostic =
-      typeof error?.code === 'string' && /^native_http_\\d{3}$/.test(error.code)
+      typeof error?.code === 'string' && /^native_http_\d{3}$/.test(error.code)
         ? (Number(error.code.slice(-3)) >= 500 ? 'native_http_5xx' : error.code)
         : (['native_binding_missing', 'native_invalid_content_type', 'native_response_oversized'].includes(error?.code)
           ? error.code : 'native_upstream_error');
