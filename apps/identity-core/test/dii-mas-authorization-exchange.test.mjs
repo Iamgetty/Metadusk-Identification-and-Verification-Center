@@ -113,3 +113,14 @@ test('consumes a verified correlation before parsing malformed JSON, preventing 
   await assert.rejects(processMasAuthorizationExchange(f.input), error => error.code === 'DII_MAS_BODY_INVALID');
   assert.deepEqual(f.calls.map(call => call.action), ['verify', 'consume']);
 });
+
+
+test('rejects a signed body tenant that differs from authenticated transport tenant before authorization', async () => {
+  const f = fixture();
+  f.input.tenantContext = { tenantId: 'tenant-b' };
+  await assert.rejects(
+    processMasAuthorizationExchange(f.input),
+    error => error.code === 'DII_MAS_TENANT_CONTEXT_MISMATCH',
+  );
+  assert.deepEqual(f.calls.map(call => call.action), ['verify', 'consume']);
+});
