@@ -46,22 +46,23 @@ async function readJson(response, maxBytes = 8192) {
     const bytes = new Uint8Array(size);
     let offset = 0;
     for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    let payload;
     try {
-      const payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-      if (upstreamFailed) {
-        const allowed = ['native_binding_missing', 'native_http_401', 'native_http_403',
-          'native_http_404', 'native_http_5xx', 'native_invalid_content_type',
-          'native_response_oversized', 'native_upstream_error'];
-        const diagnostic = payload && typeof payload.diagnostic === 'string' && allowed.includes(payload.diagnostic)
-          ? payload.diagnostic : null;
-        throw new Error(diagnostic ? `SIGNER_DIAGNOSTIC_${diagnostic}` : 'SIGNER_UPSTREAM_UNAVAILABLE');
-      }
-      return payload;
+      payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
     } catch {
       throw new Error('SIGNER_RESPONSE_INVALID');
     } finally {
       bytes.fill(0);
     }
+    if (upstreamFailed) {
+      const allowed = ['native_binding_missing', 'native_http_401', 'native_http_403',
+        'native_http_404', 'native_http_5xx', 'native_invalid_content_type',
+        'native_response_oversized', 'native_upstream_error'];
+      const diagnostic = payload && typeof payload.diagnostic === 'string' && allowed.includes(payload.diagnostic)
+        ? payload.diagnostic : null;
+      throw new Error(diagnostic ? `SIGNER_DIAGNOSTIC_${diagnostic}` : 'SIGNER_UPSTREAM_UNAVAILABLE');
+    }
+    return payload;
   } finally {
     for (const chunk of chunks) chunk.fill(0);
     try { reader.releaseLock(); } catch {}
