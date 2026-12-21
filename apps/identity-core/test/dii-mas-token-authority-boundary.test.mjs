@@ -19,6 +19,7 @@ test('first-party token boundary disables DII-owned OAuth and OIDC routes before
   const requests=[
    ['GET','/.well-known/oauth-authorization-server'],
    ['GET','/.well-known/openid-configuration'],
+   ['GET','/oauth2/jwks'],
    ['GET','/oauth2/authorize?response_type=code'],
    ['POST','/oauth2/authorize'],
    ['POST','/oauth2/token'],
