@@ -81,7 +81,7 @@ The MAS and DII KMS signing keys and their public SSM metadata have been provisi
 - AWS region: eu-north-1
 - KMS alias: alias/metadusk-mas-dii-auth-request-active
 - Stable RFC 9421 request signature key ID: mas-dii-request-ed25519-v1
-- Key spec: ECC_NIST_EDWARDS25519
+- Key spec: ECC_NIST_EDWARDS25519 <!-- gitleaks:allow: public AWS enum, not secret -->
 - Signing algorithm: ED25519_SHA_512
 - Least-privilege policy prepared for the future MAS runtime role: MetaduskMASDiiAuthorizationRequestSigning
 - The policy is not attached because no MAS production workload role or runtime exists in the account yet.
