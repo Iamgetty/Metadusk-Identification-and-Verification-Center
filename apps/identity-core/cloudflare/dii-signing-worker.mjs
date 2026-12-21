@@ -78,11 +78,22 @@ async function nativeRequest(env, path, method = 'GET', body) {
 }
 async function handle(request, env, path) {
   if (!['/internal/signing/v1/health', '/internal/signing/v1/keys', '/internal/signing/v1/sign'].includes(path)) return null;
-  const authMode = await authorized(request, env, path);\n  if (!authMode) return json({ error: 'unauthorized' }, 401);
+  const authMode = await authorized(request, env, path);
+  if (!authMode) return json({ error: 'unauthorized' }, 401);
   if (path.endsWith('/health') || path.endsWith('/keys')) {
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
     try { return json(await nativeRequest(env, path)); }
-    catch (error) {\n      const response = { error: 'signer_not_ready' };\n      if (authMode === 'qualification') response.diagnostic =\n        ['native_binding_missing', 'native_http_401', 'native_http_403', 'native_http_404',\n          'native_http_5xx', 'native_invalid_content_type', 'native_response_oversized'].includes(error?.code)\n          ? (error.code === 'native_http_5xx' ? error.code : error.code)\n          : (typeof error?.code === 'string' && /^native_http_\\d{3}$/.test(error.code)\n            ? (Number(error.code.slice(-3)) >= 500 ? 'native_http_5xx' : error.code)\n            : 'native_upstream_error');\n      return json(response, 503);\n    }
+    catch (error) {
+      const response = { error: 'signer_not_ready' };
+      if (authMode === 'qualification') response.diagnostic =
+        ['native_binding_missing', 'native_http_401', 'native_http_403', 'native_http_404',
+          'native_http_5xx', 'native_invalid_content_type', 'native_response_oversized'].includes(error?.code)
+          ? (error.code === 'native_http_5xx' ? error.code : error.code)
+          : (typeof error?.code === 'string' && /^native_http_\\d{3}$/.test(error.code)
+            ? (Number(error.code.slice(-3)) >= 500 ? 'native_http_5xx' : error.code)
+            : 'native_upstream_error');
+      return json(response, 503);
+    }
   }
   if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
   if (!(request.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) {
@@ -115,7 +126,15 @@ async function handle(request, env, path) {
       return json({ error: 'signature_verification_failed' }, 503);
     }
     return json(signed);
-  } catch (error) {\n    const response = { error: 'signing_unavailable' };\n    if (authMode === 'qualification') response.diagnostic =\n      typeof error?.code === 'string' && /^native_http_\\d{3}$/.test(error.code)\n        ? (Number(error.code.slice(-3)) >= 500 ? 'native_http_5xx' : error.code)\n        : (['native_binding_missing', 'native_invalid_content_type', 'native_response_oversized'].includes(error?.code)\n          ? error.code : 'native_upstream_error');\n    return json(response, 503);\n  }
+  } catch (error) {
+    const response = { error: 'signing_unavailable' };
+    if (authMode === 'qualification') response.diagnostic =
+      typeof error?.code === 'string' && /^native_http_\\d{3}$/.test(error.code)
+        ? (Number(error.code.slice(-3)) >= 500 ? 'native_http_5xx' : error.code)
+        : (['native_binding_missing', 'native_invalid_content_type', 'native_response_oversized'].includes(error?.code)
+          ? error.code : 'native_upstream_error');
+    return json(response, 503);
+  }
 }
 export default {
   async fetch(request, env) {
