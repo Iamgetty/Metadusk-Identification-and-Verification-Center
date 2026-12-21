@@ -116,6 +116,14 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     const path = new URL(request.url).pathname;
     const operation = path.split('/').at(-1);
     const body = await request.json();
+    if (operation === 'health') {
+      return Response.json({ ok: true, result: {
+        status: 'ready', tenantId: body.tenantId, atomicCompareAndSet: true,
+        tenantIsolation: true, durable: true, immutableArchive: true,
+        encryptedArchive: true, pointInTimeRecovery: true, encryptedTable: true,
+        archiveConsistent: true,
+      } });
+    }
     if (operation === 'read') {
       return Response.json({ ok: true, result: witnessState.get(body.tenantId) ?? null });
     }
@@ -224,7 +232,11 @@ test('Node repository adapter executes the real DII State Authority Worker and D
 
     const health = await repository.healthCheck();
     assert.equal(health.status, 'degraded');
-    assert.ok(health.blockers.includes('signer-and-witness-runtime-not-configured-or-qualified'));
+    assert.equal(health.guarantees.signerRuntime, true);
+    assert.equal(health.guarantees.independentWitness, true);
+    assert.equal(health.guarantees.archiveConsistent, true);
+    assert.ok(!health.blockers.includes('signer-and-witness-runtime-not-configured-or-qualified'));
+    assert.ok(health.blockers.includes('backup-and-restore-not-qualified'));
   } finally {
     globalThis.fetch = originalFetch;
     binding?.close();
