@@ -382,6 +382,7 @@ export class PostgresMaintenanceService {
 export function createPostgresPersistence(pool, {
   masAuthorityId,
   verifyTenantBindingEvidence,
+  verifyTenantBindingEvidenceHealthCheck,
   evidenceVerifier,
 } = {}) {
   if(!pool||typeof pool.query!=='function')throw new TypeError('A PostgreSQL pool is required.');
@@ -393,6 +394,7 @@ export function createPostgresPersistence(pool, {
     ? new PostgresMasTenantOrganisationRegistry(pool, {
         authorityId: masAuthorityId,
         verifyBindingEvidence: verifyTenantBindingEvidence,
+        verifyBindingEvidenceHealthCheck: verifyTenantBindingEvidenceHealthCheck,
       })
     : null;
   const subjectAuthorizers = masAuthorityId && evidenceVerifier
