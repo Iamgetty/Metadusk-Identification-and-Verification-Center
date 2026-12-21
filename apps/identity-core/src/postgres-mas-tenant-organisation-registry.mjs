@@ -38,6 +38,7 @@ export class PostgresMasTenantOrganisationRegistry {
   }
 
   async healthCheck() {
+    if (typeof this.verifyBindingEvidence !== 'function') return false;
     try {
       await this.pool.query('SELECT 1 FROM mas_tenant_organisation_bindings LIMIT 1');
       return true;
@@ -57,10 +58,23 @@ export class PostgresMasTenantOrganisationRegistry {
     );
     const row = rows[0];
     if (!row) return null;
+    let evidenceValid = false;
+    if (typeof this.verifyBindingEvidence === 'function' && row.status === 'active' &&
+        row.organisation_status === 'active' && row.owner_status === 'active') {
+      try {
+        const evidence = await this.verifyBindingEvidence(Object.freeze({
+          tenantId, authorityId: this.authorityId, organisationId: row.organisation_id,
+          actorIdentityId: row.bound_by_identity_id, evidenceRef: row.evidence_ref,
+          operation: 'resolve',
+        }));
+        evidenceValid = evidence?.verified === true && evidence.tenantId === tenantId &&
+          evidence.authorityId === this.authorityId && evidence.organisationId === row.organisation_id &&
+          evidence.actorIdentityId === row.bound_by_identity_id && evidence.evidenceRef === row.evidence_ref;
+      } catch { evidenceValid = false; }
+    }
     return Object.freeze({
       ...resultFromRow(row),
-      status: row.status === 'active' && row.organisation_status === 'active' && row.owner_status === 'active'
-        ? 'active' : 'inactive',
+      status: evidenceValid ? 'active' : 'inactive',
     });
   }
 
@@ -122,7 +136,7 @@ export class PostgresMasTenantOrganisationRegistry {
           [tenantId, this.authorityId],
         );
         const row = existing.rows[0];
-        if (!row || row.status !== 'active' || row.organisation_id !== organisationId) {
+        if (!row || row.status !== 'active' || row.organisation_id !== organisationId || row.evidence_ref !== evidenceRef || row.bound_by_identity_id !== actorIdentityId) {
           throw fail('A conflicting or revoked tenant binding already exists; an explicit recovery process is required.', 'DII_MAS_TENANT_BINDING_CONFLICT');
         }
         await client.query('COMMIT');
