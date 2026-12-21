@@ -71,6 +71,7 @@ async function signerRequest(env, path, method = 'GET', body) {
     headers,
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
     redirect: 'error',
+    signal: AbortSignal.timeout(8000),
   })));
 }
 
