@@ -60,11 +60,11 @@ async function readJson(response, maxBytes = 8192) {
 }
 
 async function signerRequest(env, path, method = 'GET', body) {
-  const secret = env.DII_SIGNER_SHARED_SECRET;
+  const secret = env.DII_QUALIFICATION_SHARED_SECRET;
   if (!env.DII_SIGNER || typeof secret !== 'string' || secret.length < 32 || secret.length > 512) {
     throw new Error('SIGNER_AUTH_NOT_CONFIGURED');
   }
-  const headers = { 'x-mdi-signer-authorization': secret, 'cache-control': 'no-store' };
+  const headers = { 'x-dii-qualification-authorization': secret, 'cache-control': 'no-store' };
   if (body !== undefined) headers['content-type'] = 'application/json';
   return readJson(await env.DII_SIGNER.fetch(new Request(SIGNER_BASE + path, {
     method,
