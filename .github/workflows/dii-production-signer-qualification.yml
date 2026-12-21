@@ -69,6 +69,8 @@ jobs:
               'native_invalid_content_type',
               'native_response_oversized',
               'native_upstream_error',
+              'qualification_auth_rejected',
+              'qualification_configuration_invalid',
             ]);
             const diagnostic = allowedDiagnostics.has(result?.diagnostic)
               ? result.diagnostic
