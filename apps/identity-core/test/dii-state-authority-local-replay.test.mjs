@@ -33,8 +33,15 @@ function createDatabase({ withKv = false, kvRows = 0 } = {}) {
     );
     INSERT INTO tenant_metadata VALUES ('local-replay-tenant');
     INSERT INTO state_records VALUES ('identity', 'record-1', '{"status":"active"}', NULL);
-    INSERT INTO audit_merkle_state VALUES (1, 0);
-    INSERT INTO idempotency VALUES ('createIdentity', 'idempotency-key-1', '{"created":true}', 1760000000);
+    INSERT INTO audit_events VALUES
+      (1, 'receipt-1', 'identity.created', NULL, 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', 1760000000, 'key-1', 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', 1760000000),
+      (2, 'receipt-2', 'identity.updated', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', 1760000001, 'key-1', 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB', 1760000001);
+    INSERT INTO audit_merkle_nodes VALUES
+      (0, 0, 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc'), (0, 1, 'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd'), (1, 0, 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee');
+    INSERT INTO audit_merkle_state VALUES (1, 2);
+    INSERT INTO idempotency VALUES
+      ('createIdentity', 'idempotency-key-1', '{"created":true}', 1760000000),
+      ('updateIdentity', 'idempotency-key-2', '{"updated":true}', 1760000001);
   `);
   if (withKv) {
     db.exec('CREATE TABLE __cf_kv (key TEXT PRIMARY KEY, value BLOB)');
@@ -47,7 +54,7 @@ function createDatabase({ withKv = false, kvRows = 0 } = {}) {
 
 function createTargetStorage() {
   const db = createDatabase();
-  db.exec('DELETE FROM tenant_metadata; DELETE FROM state_records; DELETE FROM idempotency; DELETE FROM audit_merkle_state;');
+  db.exec('DELETE FROM tenant_metadata; DELETE FROM state_records; DELETE FROM idempotency; DELETE FROM audit_events; DELETE FROM audit_merkle_nodes; DELETE FROM audit_merkle_state;');
   const sql = {
     exec(statement, ...args) {
       const trimmed = statement.trim();
@@ -78,11 +85,17 @@ test('replays all six application SQL tables into an empty local target', () => 
   assert.equal(result.ok, true);
   assert.equal(result.counts.tenant_metadata, 1);
   assert.equal(result.counts.state_records, 1);
+  assert.equal(result.counts.audit_events, 2);
+  assert.equal(result.counts.audit_merkle_nodes, 3);
   assert.equal(result.counts.audit_merkle_state, 1);
-  assert.equal(result.counts.idempotency, 1);
+  assert.equal(result.counts.idempotency, 2);
   assert.equal(target.db.prepare('SELECT tenant_id FROM tenant_metadata').get().tenant_id, TENANT);
   assert.equal(target.db.prepare('SELECT value_json FROM state_records').get().value_json, '{"status":"active"}');
-  assert.equal(target.db.prepare('SELECT result_json FROM idempotency').get().result_json, '{"created":true}');
+  assert.equal(target.db.prepare('SELECT COUNT(*) AS count FROM audit_events').get().count, 2);
+  assert.equal(target.db.prepare('SELECT COUNT(*) AS count FROM audit_merkle_nodes').get().count, 3);
+  assert.equal(target.db.prepare('SELECT tree_size FROM audit_merkle_state').get().tree_size, 2);
+  assert.equal(target.db.prepare('SELECT COUNT(*) AS count FROM idempotency').get().count, 2);
+  assert.equal(target.db.prepare('SELECT proof_signature FROM audit_events WHERE sequence = 2').get().proof_signature, 'BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB');
   assert.match(result.recovery, /LOCAL\/TEST APPLICATION-LEVEL RECONSTRUCTION ONLY/);
   source.close();
   target.db.close();
