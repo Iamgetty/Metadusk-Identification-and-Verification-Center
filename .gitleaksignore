@@ -77,3 +77,6 @@ ac6a48308d0968f6cd4249fd60f6e557b0113669:docs/security/mas-dii-production-author
 9a9f622e7781beafdf779a7b2a616c8969454ace:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:43
 ed53f42c68379a17b6248e4265c9da231fa5ab7c:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:84
 ed53f42c68379a17b6248e4265c9da231fa5ab7c:apps/identity-core/test/dii-mas-production-trust-provider.test.mjs:generic-api-key:33
+# Exact historical fingerprints: the same reviewed public AWS algorithm identifiers were flagged in the trust-profile commit.
+5b02cbac9e813cd071c8870e9e38d49f224d6c90:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:84
+5b02cbac9e813cd071c8870e9e38d49f224d6c90:apps/identity-core/test/dii-mas-production-trust-provider.test.mjs:generic-api-key:33
