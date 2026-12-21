@@ -80,3 +80,15 @@ test('health check verifies the durable PostgreSQL replay table', async () => {
   const registry = new PostgresMasRequestReplayRegistry(poolFor(), { authorityId: 'mas-prod-authority' });
   assert.equal(await registry.healthCheck(), true);
 });
+
+
+test('rejects the same authority/key/correlation when the raw body differs', async () => {
+  const pool = poolFor();
+  const registry = new PostgresMasRequestReplayRegistry(pool, { authorityId: 'mas-prod-authority' });
+  assert.equal(await registry.consume(request), true);
+  assert.equal(await registry.consume({
+    ...request,
+    rawBody: new TextEncoder().encode('{"decision":"deny"}'),
+  }), false);
+  assert.equal(pool.calls.filter(item => item.sql.startsWith('INSERT')).length, 2);
+});
