@@ -64,3 +64,5 @@ jobs:
           NODE
 
 # Uses the production qualification environment secret; never prints it.
+
+# Re-run qualification after transport diagnostics deployment.
