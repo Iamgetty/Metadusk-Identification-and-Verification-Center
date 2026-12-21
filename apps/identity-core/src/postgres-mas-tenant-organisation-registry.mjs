@@ -25,7 +25,7 @@ function validateReference({ tenantId, authorityId }) {
 }
 
 export class PostgresMasTenantOrganisationRegistry {
-  constructor(pool, { authorityId, verifyBindingEvidence } = {}) {
+  constructor(pool, { authorityId, verifyBindingEvidence, verifyBindingEvidenceHealthCheck } = {}) {
     if (!pool || typeof pool.query !== 'function' || typeof pool.connect !== 'function') {
       throw new TypeError('A PostgreSQL pool with query() and connect() is required.');
     }
@@ -35,13 +35,17 @@ export class PostgresMasTenantOrganisationRegistry {
     this.pool = pool;
     this.authorityId = authorityId;
     this.verifyBindingEvidence = verifyBindingEvidence;
+    this.verifyBindingEvidenceHealthCheck = verifyBindingEvidenceHealthCheck;
   }
 
   async healthCheck() {
-    if (typeof this.verifyBindingEvidence !== 'function') return false;
+    if (typeof this.verifyBindingEvidence !== 'function' || typeof this.verifyBindingEvidenceHealthCheck !== 'function') return false;
     try {
-      await this.pool.query('SELECT 1 FROM mas_tenant_organisation_bindings LIMIT 1');
-      return true;
+      const [databaseReady, verifierReady] = await Promise.all([
+        this.pool.query('SELECT 1 FROM mas_tenant_organisation_bindings LIMIT 1'),
+        this.verifyBindingEvidenceHealthCheck(),
+      ]);
+      return Boolean(databaseReady) && (verifierReady === true || verifierReady?.status === 'ready');
     } catch { return false; }
   }
 
