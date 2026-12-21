@@ -35,6 +35,7 @@ export function createPostgresMasSubjectAuthorizers({
   requireMethod(organisationRegistry, 'find', 'Organisation registry');
   requireMethod(organisationRegistry, 'membership', 'Organisation registry');
   requireMethod(identityRepository, 'findById', 'Identity repository');
+  requireMethod(identityRepository, 'healthCheck', 'Identity repository');
   requireMethod(serviceIdentityRegistry, 'find', 'Service-identity registry');
   requireMethod(evidenceVerifier, 'verifyMasSubjectLink', 'MAS subject-link evidence verifier');
   requireMethod(evidenceVerifier, 'healthCheck', 'MAS subject-link evidence verifier');
@@ -134,6 +135,7 @@ export function createPostgresMasSubjectAuthorizers({
         tenantOrganisationRegistry.healthCheck(),
         evidenceVerifier.healthCheck(),
         organisationRegistry.healthCheck(),
+        identityRepository.healthCheck(),
         serviceIdentityRegistry.healthCheck(),
       ]);
       return checks.every(value => value === true || value?.status === 'ready');
