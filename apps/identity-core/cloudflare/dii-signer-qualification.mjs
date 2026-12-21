@@ -117,7 +117,13 @@ async function signerRequest(env, path, method = 'GET', body) {
   } catch (error) {
     const errorName = typeof error?.name === 'string' && /^[A-Za-z]{1,32}$/.test(error.name)
       ? error.name : 'UnknownError';
-    console.warn('dii_signer_transport_failure', { errorName, path });
+    const rawMessage = typeof error?.message === 'string' ? error.message : '';
+    const errorMessage = rawMessage
+      .replace(/https?:\/\/[^\s"'<>]+/gi, '[url]')
+      .replace(/[A-Za-z0-9_-]{32,}/g, '[redacted]')
+      .replace(/[\r\n\t]+/g, ' ')
+      .slice(0, 160);
+    console.warn('dii_signer_transport_failure', { errorName, errorMessage, path });
     throw diagnosticError('signer_transport_error');
   }
   try {
