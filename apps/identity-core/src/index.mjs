@@ -32,6 +32,7 @@ import { validateSelfHostedEnvironment } from '../scripts/self-hosted-preflight.
 import { assertProductionStorageBoundary } from './production-storage-boundary.mjs';
 import { createEphemeralAccountSecurityRateLimiter } from './ephemeral-account-security-rate-limiter.mjs';
 import { createRuntimeCapabilityDocument } from './runtime-capabilities.mjs';
+import { resolveCredentialAuthorityBoundary } from './credential-authority-boundary.mjs';
 
 async function loadCustomerIdentityServices(metadataStore = null) {
   const modulePath = process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE;
@@ -428,9 +429,10 @@ async function main() {
   }
   const readinessChecks = [];
   const diiMasRegistrationRuntime = await loadDiiMasRegistrationRuntime();
-  if (firstPartyProduction && !diiMasRegistrationRuntime) {
-    throw new Error('First-party production requires the authenticated MAS registration runtime; legacy DII credential flows remain disabled.');
-  }
+  const credentialAuthorityBoundary = resolveCredentialAuthorityBoundary({
+    profile: process.env.IDENTITY_RUNTIME_PROFILE,
+    masRegistrationRuntime: diiMasRegistrationRuntime,
+  });
   if (diiMasRegistrationRuntime) readinessChecks.push(() => diiMasRegistrationRuntime.healthCheck());
   if (customerServices?.healthCheck) readinessChecks.push(customerServices.healthCheck);
   if (firstPartyAccountSecurity) readinessChecks.push(() => firstPartyAccountSecurity.healthCheck());
@@ -510,8 +512,8 @@ async function main() {
     applicationRegistry, organisationRegistry, organisationService, serviceIdentityRegistry,
     readinessCheck,
     capabilityDocument,
-    disableLegacyPasswordFlows: firstPartyProduction,
-    disableLegacyTokenFlows: firstPartyProduction,
+    disableLegacyPasswordFlows: credentialAuthorityBoundary.disableLegacyPasswordFlows,
+    disableLegacyTokenFlows: credentialAuthorityBoundary.disableLegacyTokenFlows,
     accountSecurityService: activeAccountSecurityService,
     accountDeletionService,
     accountSecurityRateLimiter,
