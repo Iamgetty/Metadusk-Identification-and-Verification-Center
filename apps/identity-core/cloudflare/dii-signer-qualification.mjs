@@ -114,7 +114,10 @@ async function signerRequest(env, path, method = 'GET', body) {
       redirect: 'error',
       signal: AbortSignal.timeout(8000),
     }));
-  } catch {
+  } catch (error) {
+    const errorName = typeof error?.name === 'string' && /^[A-Za-z]{1,32}$/.test(error.name)
+      ? error.name : 'UnknownError';
+    console.warn('dii_signer_transport_failure', { errorName, path });
     throw diagnosticError('signer_transport_error');
   }
   try {
