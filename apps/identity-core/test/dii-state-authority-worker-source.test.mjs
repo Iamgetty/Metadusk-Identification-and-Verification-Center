@@ -105,6 +105,11 @@ test('read-only signer qualification bypasses Durable Object state and requires 
   assert.ok(worker.includes("constantTimeEqual(request.headers.get('authorization') ?? '', 'Bearer ' + serviceToken)"));
   assert.match(worker, /const result = await qualifyDiiSigner\(env\)/);
   assert.match(qualification, /historicalKmsKeyContinuity: 'not_checked'/);
+  for (const diagnostic of ['signer_transport_error', 'signer_response_invalid', 'signer_response_oversized',
+    'signer_response_read_error', 'signer_upstream_unclassified', 'signer_key_discovery_invalid',
+    'signer_signature_invalid', 'signer_qualification_internal_error']) {
+    assert.ok(worker.includes(diagnostic), `qualification route must allow safe diagnostic ${diagnostic}`);
+  }
   const routeStart = worker.indexOf("url.pathname === '/internal/qualification/signer'");
   const portableRoute = worker.indexOf("url.pathname.startsWith('/v1/dii/portable-identity/')");
   assert.ok(routeStart >= 0 && portableRoute > routeStart);
