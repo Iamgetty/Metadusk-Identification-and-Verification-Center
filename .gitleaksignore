@@ -78,3 +78,8 @@ ac6a48308d0968f6cd4249fd60f6e557b0113669:docs/security/mas-dii-production-author
 773a75d256fef40e0b1942ea776e95ead7dcfd5a:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:43
 a9a5a6cac3973fa2450f4ee01ef5700f313c4255:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:42
 a9a5a6cac3973fa2450f4ee01ef5700f313c4255:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:43
+
+# Exact reviewed historical false positives in the superseded MAS/DII trust profile: public KMS key UUID and algorithm enum names only; no secret key material or credentials.
+9a9f622e7781beafdf779a7b2a616c8969454ace:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:42
+9a9f622e7781beafdf779a7b2a616c8969454ace:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:43
+8bce8eea8e900d9687e8ef0d41f31240a85921aa:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:84
