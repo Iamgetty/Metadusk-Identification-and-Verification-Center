@@ -12,6 +12,7 @@ test('DII runtime composes the concrete signed service channel with registration
     resolveMasPublicKey: async () => ({ active: true, serviceIdentity: 'mas', publicKey: { asymmetricKeyType: 'ed25519' } }),
     replayLedger: { async consume() { return true; } },
     diiSigningKeyProvider: async () => ({ active: true, keyId: 'dii-v1', privateKey: { asymmetricKeyType: 'ed25519' } }),
+    authorizeOperation: async () => true,
     authorizeOperation: async ({ serviceIdentity, operation, tenantId, clientId, principalType }) =>
       serviceIdentity === 'mas' && operation === 'dii.identity.register' && tenantId === 'tenant-a' && clientId === 'client-a' && principalType === 'person',
     freshness: { maxAgeSeconds: 60, maxFutureSkewSeconds: 5 },
