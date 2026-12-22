@@ -31,7 +31,7 @@ Each profile must independently execute all 18 checks. No evidence is borrowed a
 ## Current implementation status
 
 The evidence normalizer now has explicit source mappings for:
-- `sessions.expiry`: the customer identity provider must create an already-expired synthetic session using its own storage path; DII verifies rejection and cleanup.
+- `sessions.expiry`: the customer identity provider must create an already-expired synthetic session using its own storage path; DII verifies rejection and invokes the provider's explicit fixture-cleanup contract.
 - `audit.history`: provider-owned synthetic fixture, actor/subject linkage, cross-tenant isolation, append-only mutation rejection, tamper detection, sensitive-field redaction and cleanup.
 - `privacy.export`: provider-owned synthetic fixture, subject binding, completeness, cross-tenant denial, data minimization, credential exclusion and cleanup.
 - `privacy.deletion`: provider-owned synthetic fixture, request/finalization, dependent-record resolution, credential retirement, audit integrity, legal-hold blocking, backup tombstone propagation, restore replay/idempotency, fail-closed authentication gating and cleanup.
