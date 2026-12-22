@@ -133,7 +133,13 @@ export async function createOidcAuthorizationCodeProvider({ env = process.env, s
     if (!force && jwksCache && Date.now() - jwksLoadedAt < 300000) return jwksCache;
     const value = await requestJson(jwksUri, { headers: { accept: 'application/json' } });
     if (!Array.isArray(value.keys) || value.keys.length < 1 || value.keys.length > 50) throw new Error('OIDC JWKS response is invalid.');
-    jwksCache = value.keys.filter(key => key.kty === 'RSA' && key.use === 'sig' && key.alg === 'RS256' && typeof key.kid === 'string' && key.n && key.e);
+    const supportedKeys = value.keys.filter(key => key.kty === 'RSA' && key.use === 'sig' && key.alg === 'RS256' && typeof key.kid === 'string' && key.kid.length > 0 && key.kid.length <= 256 && key.n && key.e);
+    const keyIds = new Set();
+    for (const key of supportedKeys) {
+      if (keyIds.has(key.kid)) throw fail('OIDC JWKS contains an ambiguous signing key identifier.', 'INVALID_OIDC_JWKS');
+      keyIds.add(key.kid);
+    }
+    jwksCache = supportedKeys;
     if (!jwksCache.length) throw new Error('OIDC provider has no supported RS256 signing key.');
     jwksLoadedAt = Date.now();
     return jwksCache;
