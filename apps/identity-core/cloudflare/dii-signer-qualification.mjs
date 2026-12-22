@@ -125,8 +125,7 @@ async function signerRequest(env, path, method = 'GET', body) {
     const errorMessage = rawMessage
       .replace(/https?:\/\/[^\s"'<>]+/gi, '[url]')
       .replace(/[A-Za-z0-9_-]{32,}/g, '[redacted]')
-      .replace(/[\r
-\t]+/g, ' ')
+      .replace(/[\r\n\t]+/g, ' ')
       .slice(0, 160);
     console.warn('dii_signer_transport_failure', { errorName, errorMessage, path });
     throw diagnosticError('signer_transport_error');
