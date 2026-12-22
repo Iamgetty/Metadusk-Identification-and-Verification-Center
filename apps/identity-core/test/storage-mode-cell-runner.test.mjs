@@ -111,7 +111,7 @@ test('rejects unsupported cell identities and invalid runner selections', async 
   }), TypeError);
 });
 
-test('six executed cells retain all current evidence gaps and cannot qualify parity', async () => {
+test('eight executed profiles retain all current evidence gaps and cannot qualify parity', async () => {
   const runs = [];
   for (const storageMode of DII_STORAGE_MODES) {
     for (const identityAuthority of DII_IDENTITY_AUTHORITIES) {
@@ -156,7 +156,7 @@ test('serialized or hand-authored complete reports are not accepted as executed 
   const result = evaluateDiiStorageModeCellRuns(handAuthored);
   assert.equal(result.status, 'not-passed');
   assert.equal(result.parityPassed, false);
-  assert.ok(result.errors.includes('six-authentic-in-process-cell-executions-required'));
+  assert.ok(result.errors.includes('eight-authentic-in-process-cell-executions-required'));
 });
 
 test('runner inventory remains explicit and stable', () => {
