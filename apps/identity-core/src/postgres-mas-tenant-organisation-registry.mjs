@@ -35,7 +35,7 @@ export class PostgresMasTenantOrganisationRegistry {
     this.pool = pool;
     this.authorityId = authorityId;
     this.verifyBindingEvidence = verifyBindingEvidence;
-    this.verifyBindingEvidenceHealthCheck = verifyBindingEvidenceHealthCheck;
+    this.verifyBindingEvidenceHealthCheck = verifyBindingEvidenceHealthCheck ?? verifyBindingEvidence?.healthCheck;
   }
 
   async evidenceVerifierReady() {
