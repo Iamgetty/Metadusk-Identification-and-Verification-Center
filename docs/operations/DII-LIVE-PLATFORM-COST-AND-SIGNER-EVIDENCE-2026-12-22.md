@@ -1,0 +1,86 @@
+# DII live platform, cost and signer evidence — 2026-12-22
+
+**Disposition:** DII remains **not launch-ready**.  
+**Change type:** read-only AWS/Cloudflare/GitHub inspection and repository documentation only.  
+**Cost rule:** sustained incremental infrastructure cost must be exactly USD 0.00.  
+**Production boundary:** no resource, key, secret, route, deployment, migration or traffic setting was changed during this inspection.
+
+## 1. AWS billing evidence
+
+Read-only AWS Cost Explorer queries were run for the connected AWS account, with UnblendedCost and a filter excluding Credit and Refund record types. Values below are sums of the returned service-group amounts, calculated with decimal arithmetic.
+
+| Period | Gross unblended usage, excluding credits/refunds | Estimate status |
+|---|---:|---|
+| 2026-11-01 to 2026-12-01 | USD 27.7590067823 | Final |
+| 2026-12-01 to 2026-12-22 | USD 65.7571937530 | Estimated |
+
+The December period is month-to-date and estimated. The account-wide result is not a project-specific invoice. Cost Explorer grouping by TAG:Project returned only the untagged Project$ group; the current evidence cannot allocate those charges among DII, MTS, TradeMate or other workloads. The net total after credits/refunds was a small negative amount in both periods; this is not proof of zero usage or zero gross charges.
+
+**Conclusion:** the connected AWS account does not have evidence of USD 0.00 usage. The strict DII cost gate is not satisfied. Do not net credits/refunds against usage to claim zero. Do not infer DII-only cost from account-wide totals.
+
+## 2. AWS DII resources observed in eu-north-1
+
+The read-only inventory confirms existing, active resources associated with DII:
+
+- A running production-labelled DII EC2 instance (t3.small).
+- An active metadusk-dii-kms-signer Lambda and its CloudFormation stack.
+- An active metadusk-dii-audit-witness-v3 Lambda and its CloudFormation stack.
+- Enabled DII Ed25519 KMS signing keys, including active and next first-party token-signing keys.
+- An enabled MAS-to-DII request signing key and a DII-to-MAS response signing key.
+- DII Secrets Manager token material, DynamoDB audit tables and an S3 audit archive.
+- A deployed API endpoint for the KMS signer and a separate audit-witness endpoint.
+
+These are existing account resources, not resources created by this turn. Their existence does not establish service health, live request routing, independent trust, backup/restore, operational acceptance or zero cost.
+
+The DII first-party token-signing keys have explicit tenant, purpose and key-namespace tags. The observed MAS-to-DII request and DII-to-MAS response signing keys were enabled and exposed public keys, but their KMS resource tags did not establish the same tenant/purpose/namespace mapping. A trusted key registry and owner-approved certificate/key lifecycle are still required before those keys can be accepted as production service identities.
+
+The KMS signer Lambda's environment is configured with active/verification key IDs, tenant/namespace and a Secrets Manager token reference. The live qualification workflow expects the signer to report provider aws-kms and independently verifies a synthetic signature. No successful workflow_dispatch run of that live qualification was found for the current mainline commit.
+
+## 3. Deployed Cloudflare signer path and source/configuration mismatch
+
+The connected Cloudflare account inventory confirms the following deployed DII components:
+
+- metadusk-dii-signer is deployed and has a service binding to metadusk-dii-signer-canary.
+- metadusk-dii-signer-canary is deployed and has the secret binding names MDI_SIGNING_KEYS_JSON and MDI_SIGNER_SHARED_SECRET.
+- The downloaded deployed canary source references the secret-backed Ed25519 signing-key JSON and does not reference AWS KMS, an AWS API endpoint or the KMS signer authorization binding.
+- The deployed main signer source forwards health, key and sign requests through DII_NATIVE_SIGNER. It does not call the AWS KMS signer endpoint.
+- The main signer has a DII_KMS_SIGNER_AUTHORIZATION binding in settings, but the deployed source path inspected here uses the native signer service binding.
+- The deployed DII State Authority Worker has a Durable Object namespace binding for tenant state and a service binding to the main signer. It is one optional state arrangement, not a universal DII dependency.
+- The deployed metadusk-identity gateway has separate DII and MTS backend VPC service bindings plus a DII State Authority service binding. No binding or route was changed. This shared gateway coupling requires an explicit MTS isolation review before launch.
+
+This is a material implementation mismatch: the currently observed Cloudflare signer path uses a Worker-held private JWK, while the AWS KMS signer is a separately deployed resource and the current DII live qualification workflow expects an AWS KMS-backed signer. The presence of both systems does not prove that the KMS signer is on the active request path.
+
+**Required fix before live qualification:** choose one owner-approved signer path. If AWS KMS remains the required key custody boundary, update the dedicated Worker source/configuration to use the KMS endpoint, remove the private-JWK Worker path from the active signing route, verify request authentication and key-set agreement, and then qualify the deployed path. This is a design/code recommendation only; no Worker deployment, binding change, key rotation or secret change is authorized here. Do not silently switch the active signer.
+
+## 4. Cloudflare billing and usage evidence
+
+Cloudflare account and Worker settings were readable, but the account subscription, billing history and credits endpoints returned HTTP 403 because the connected Cloudflare authorization lacks billing:read (Billing Read) scope. No subscription price, invoice total, usage charge, credit or overage evidence could be verified.
+
+The account currently has deployed Workers using usage_model standard, a deployed Durable Object namespace for DII state, and persistent observability settings on some Workers. A read-only D1 inventory returned no D1 databases. The standard usage-model label is not billing evidence and does not prove the Workers, Durable Object, observability, requests, storage or data transfer are free.
+
+**Conclusion:** Cloudflare cost status is UNKNOWN until an account owner reconnects with billing:read access and provides complete subscription, invoice and usage evidence. Do not claim USD 0.00 from unavailable billing data.
+
+## 5. TradeMate and MTS isolation evidence
+
+- TradeMate PR #405 is merged: its tenant-scoped customer identity RLS migration and isolated PostgreSQL checks are now in the repository. It has not been applied to a customer database.
+- TradeMate PR #406 is merged: CI runs delegated registration/lifecycle conformance against the current DII mainline using synthetic data and disposable PostgreSQL.
+- The AWS inventory still shows a TradeMate staging RDS instance and a separate TradeMate production EC2 host. Neither is a customer-owned database endpoint for the eight-profile customer-owned-database arrangement.
+- No external customer database URL, CA bundle, role mapping, migration approval or tenant-binding evidence was supplied.
+- MTS has its own production host and backend resources. The shared Cloudflare gateway's MTS binding remains unchanged; no MTS resource or configuration was modified.
+
+The TradeMate customer-owned database profile remains unqualified. The merged PRs establish code and synthetic CI behavior only.
+
+## 6. Required operator decisions and next qualification steps
+
+1. **Cost:** provide a billing owner-approved path to sustained USD 0.00. The observed AWS usage is non-zero and Cloudflare billing is inaccessible. If the zero-cost rule is immutable, chargeable DII resources must be retired through a separately approved change; do not stop or delete them without explicit approval.
+2. **Signer:** approve whether AWS KMS is the mandatory private-key custody boundary. Reconcile the live Worker-held JWK path with the separately deployed KMS signer before any deployment or live test.
+3. **Key trust:** register the MAS request and DII response public keys against independently verified tenant/service identities, add verifiable key metadata/ownership, and qualify rotation, revocation and compromise response. Do not infer identity from KMS alias names alone.
+4. **Transport:** qualify the actual MAS mTLS client certificate, DII trust bundle, service identity mapping, RFC 9421 signatures, RFC 9530 body digest, nonce freshness, replay persistence, response binding and failure recovery using a live but synthetic-only test environment.
+5. **Tenant/subject evidence:** connect the independent MAS tenant-binding and subject-link evidence verifiers to the actual MAS authority and durable mapping records. Verify freshness, revocation and fail-closed behavior.
+6. **MAS durability:** the merged PostgreSQL adapter is CI-conformant only. A customer/operator must supply the database endpoint, CA, least-privilege role, backup/restore and operational evidence. The database migration remains manual and is not applied.
+7. **Eight profiles:** execute the 18 required checks against each selected real provider combination. The optional State Authority profile must not be imposed on the other seven profiles.
+8. **Isolation:** resolve the shared gateway's DII/MTS binding boundary without changing MTS resources, routes or traffic.
+
+## 7. Actions not performed
+
+No AWS resource was stopped, resized, deleted or provisioned. No KMS key was created, rotated or disabled. No secret value was read or printed. No Cloudflare Worker, binding, Durable Object, route, tunnel, plan or secret was changed. No production database migration, DII/MAS deployment, TradeMate customer connection, MTS change or traffic change was performed.
