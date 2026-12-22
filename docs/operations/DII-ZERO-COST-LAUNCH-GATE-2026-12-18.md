@@ -1,3 +1,15 @@
+> **AUTHORITATIVE OWNER RECONCILIATION — 2026-12-22.** Current DII launch scope is eight profiles: four storage/state arrangements (standalone, customer-owned database, MIS, and optional DII State Authority) crossed with two identity-authority models (first-party and delegated). The DII State Authority is an optional arrangement, not a universal dependency or hidden fallback. This matrix supersedes historical six-profile references where they conflict. No profile is qualified by this statement.
+>
+> **Binding cost constraint:** sustained infrastructure cost must remain exactly USD 0.00. No paid service, paid usage, overage, trial, temporary credit, paid fallback, or unverified free-tier assumption is acceptable. A customer may operate and pay for its own database; that does not establish that DII's runtime, network, signing, support, or storage costs are zero.
+>
+> **Qualification rule:** each of the eight profiles must independently pass all 18 required capabilities using its real storage and identity-authority providers, with verifiable evidence provenance. CI, mocks, source presence, synthetic fixtures, configuration flags, and documentation do not establish production qualification. Unqualified profiles remain unavailable.
+>
+> **Cost-evidence rule:** AWS and Cloudflare billing/usage must be independently verified for all relevant accounts, regions, services, requests, storage, data transfer, backups, and overages. If account-level billing evidence is unavailable, the cost status is UNKNOWN, not USD 0.00. Do not infer zero cost from free-tier labels or inaccessible billing data.
+>
+> **Production boundary:** this reconciliation authorizes repository-only work and read-only evidence gathering. It does not authorize deployment, image publication, resource provisioning/resizing, route or traffic changes, secret/key creation, migrations, or production identity processing. Keep MTS independent and unchanged.
+
+---
+
 # DII zero-cost launch gate — verified position
 
 **Review date:** 2026-12-18  
