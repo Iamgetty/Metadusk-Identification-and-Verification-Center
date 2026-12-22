@@ -30,8 +30,10 @@ async function fixture({ files = { 'main.sqlite': 'synthetic sqlite payload', 'B
   return { directory, archives, manifest };
 }
 
-function run(manifest, archives) {
-  return spawnSync(process.execPath, [verifier, manifest, archives], { encoding: 'utf8' });
+function run(manifest, archives, extraEnv = {}) {
+  return spawnSync(process.execPath, [verifier, manifest, archives], {
+    encoding: 'utf8', env: { ...process.env, ...extraEnv },
+  });
 }
 
 test('backup verifier rejects an empty or malformed manifest', async () => {
@@ -165,5 +167,33 @@ test('backup verifier rejects non-canonical ZIP member paths', async () => {
     assert.match(result.stderr, /BACKUP_ARCHIVE_MEMBER_PATH_INVALID/);
   } finally {
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+
+test('backup verifier rejects an oversized manifest before parsing it', async () => {
+  const f = await fixture();
+  try {
+    const current = await import('node:fs/promises').then(fs => fs.readFile(f.manifest));
+    await writeFile(f.manifest, Buffer.concat([current, Buffer.alloc(1024, 0x20)]));
+    const result = run(f.manifest, f.archives, { DII_BACKUP_MAX_MANIFEST_BYTES: '1024' });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /BACKUP_MANIFEST_SIZE_LIMIT_EXCEEDED/);
+  } finally {
+    await rm(f.directory, { recursive: true, force: true });
+  }
+});
+
+test('backup verifier rejects an oversized archive before reading or invoking unzip', async () => {
+  const f = await fixture();
+  try {
+    const archive = join(f.archives, objectId + '.zip');
+    const bytes = await import('node:fs/promises').then(fs => fs.readFile(archive));
+    await writeFile(archive, Buffer.concat([bytes, Buffer.alloc(2048)]));
+    const result = run(f.manifest, f.archives, { DII_BACKUP_MAX_ARCHIVE_BYTES: '1024' });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /BACKUP_ARCHIVE_SIZE_LIMIT_EXCEEDED/);
+  } finally {
+    await rm(f.directory, { recursive: true, force: true });
   }
 });

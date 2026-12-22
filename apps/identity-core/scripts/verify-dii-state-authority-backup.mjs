@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile, realpath } from 'node:fs/promises';
+import { readFile, realpath, lstat } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep, posix } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -7,6 +7,8 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 const fail = message => { throw new Error(message); };
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const maxArchiveBytes = Number(process.env.DII_BACKUP_MAX_ARCHIVE_BYTES ?? 536870912);
+const maxManifestBytes = Number(process.env.DII_BACKUP_MAX_MANIFEST_BYTES ?? 1048576);
 
 function validateArchiveMembers(names) {
   const seen = new Set();
@@ -26,10 +28,17 @@ async function main() {
   if (!manifestPath || !archiveDirectory || process.argv.length !== 4) {
     fail('Usage: node scripts/verify-dii-state-authority-backup.mjs <manifest.json> <archive-directory>');
   }
+  if (!Number.isSafeInteger(maxArchiveBytes) || maxArchiveBytes < 1024 || maxArchiveBytes > 2147483648 ||
+      !Number.isSafeInteger(maxManifestBytes) || maxManifestBytes < 1024 || maxManifestBytes > 16777216) {
+    fail('BACKUP_VERIFIER_SIZE_LIMIT_CONFIGURATION_INVALID');
+  }
 
+  const manifestInfo = await lstat(manifestPath);
+  if (!manifestInfo.isFile() || manifestInfo.size > maxManifestBytes) fail('BACKUP_MANIFEST_SIZE_LIMIT_EXCEEDED');
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
   if (!isObject(manifest) || manifest.formatVersion !== 1 ||
       !Number.isInteger(manifest.objectCount) || manifest.objectCount < 1 ||
+      manifest.objectCount > 100000 ||
       !Array.isArray(manifest.objects) || manifest.objects.length !== manifest.objectCount) {
     fail('BACKUP_MANIFEST_INVALID');
   }
@@ -47,7 +56,14 @@ async function main() {
     const archivePath = resolve(root, entry.objectId + '.zip');
     const rel = relative(root, archivePath);
     if (!rel || rel.startsWith('..' + sep) || isAbsolute(rel)) fail('BACKUP_ARCHIVE_PATH_INVALID');
+    const archiveInfo = await lstat(archivePath);
+    if (!archiveInfo.isFile()) fail('BACKUP_ARCHIVE_PATH_INVALID');
+    if (archiveInfo.size > maxArchiveBytes) fail('BACKUP_ARCHIVE_SIZE_LIMIT_EXCEEDED');
+    const archiveRealPath = await realpath(archivePath);
+    const realRel = relative(root, archiveRealPath);
+    if (!realRel || realRel.startsWith('..' + sep) || isAbsolute(realRel)) fail('BACKUP_ARCHIVE_PATH_INVALID');
     const archive = await readFile(archivePath);
+    if (archive.length > maxArchiveBytes) fail('BACKUP_ARCHIVE_SIZE_LIMIT_EXCEEDED');
     const digest = createHash('sha256').update(archive).digest('hex');
     if (digest !== entry.sha256) fail('BACKUP_ARCHIVE_DIGEST_MISMATCH');
 
