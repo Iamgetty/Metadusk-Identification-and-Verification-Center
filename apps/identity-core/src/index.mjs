@@ -176,6 +176,29 @@ async function loadSigningKeyStore({ ephemeralPreview = false } = {}) {
 }
 
 
+async function loadDiiMasSubjectTrustProvider() {
+  const modulePath = process.env.IDENTITY_MAS_SUBJECT_TRUST_MODULE;
+  if (!modulePath) return null;
+  const loaded = await loadTrustedOperatorModule(modulePath, 'IDENTITY_MAS_SUBJECT_TRUST_MODULE');
+  const factory = loaded.createDiiMasSubjectTrustProvider ?? loaded.default;
+  if (typeof factory !== 'function') {
+    throw new Error('MAS subject trust module must export createDiiMasSubjectTrustProvider().');
+  }
+  const provider = await factory({ env: process.env });
+  for (const method of ['verifyTenantBindingEvidence', 'verifyTenantBindingEvidenceHealthCheck']) {
+    if (typeof provider?.[method] !== 'function') {
+      throw new Error('MAS subject trust provider is missing ' + method + '().');
+    }
+  }
+  if (!provider.evidenceVerifier ||
+      typeof provider.evidenceVerifier.verifyMasSubjectLink !== 'function' ||
+      typeof provider.evidenceVerifier.healthCheck !== 'function' ||
+      typeof provider.healthCheck !== 'function') {
+    throw new Error('MAS subject trust provider must expose subject-link verification and health checks.');
+  }
+  return provider;
+}
+
 async function loadDiiMasRegistrationRuntime() {
   if (process.env.IDENTITY_MAS_REGISTRATION_ENABLED !== 'true') return null;
   const modulePath = process.env.IDENTITY_MAS_REGISTRATION_RUNTIME_MODULE;
@@ -407,6 +430,7 @@ async function main() {
 
   let pool = null;
   let persistence = null;
+  let masSubjectTrustProvider = null;
   if (mode === 'postgres') {
     const customerOwnedFirstParty = authority === 'metadusk' &&
       process.env.IDENTITY_DATABASE_OWNER === 'customer';
@@ -421,8 +445,12 @@ async function main() {
       pool = await createPostgresPool();
       await migrate(pool);
     }
+    masSubjectTrustProvider = await loadDiiMasSubjectTrustProvider();
     persistence = createPostgresPersistence(pool, {
       masAuthorityId: process.env.IDENTITY_MAS_AUTHORITY_ID,
+      verifyTenantBindingEvidence: masSubjectTrustProvider?.verifyTenantBindingEvidence,
+      verifyTenantBindingEvidenceHealthCheck: masSubjectTrustProvider?.verifyTenantBindingEvidenceHealthCheck,
+      evidenceVerifier: masSubjectTrustProvider?.evidenceVerifier,
     });
   }
 
@@ -489,10 +517,17 @@ async function main() {
     profile: process.env.IDENTITY_RUNTIME_PROFILE,
     masRegistrationRuntime: diiMasRegistrationRuntime,
   });
+  if (masSubjectTrustProvider) readinessChecks.push(() => masSubjectTrustProvider.healthCheck());
   if (diiMasRegistrationRuntime) readinessChecks.push(() => diiMasRegistrationRuntime.healthCheck());
   if (diiMasAuthorizationRuntime) readinessChecks.push(() => diiMasAuthorizationRuntime.healthCheck());
   if (persistence?.masSubjectReferenceRegistry) {
     readinessChecks.push(() => persistence.masSubjectReferenceRegistry.healthCheck());
+  }
+  if (persistence?.masTenantOrganisationRegistry) {
+    readinessChecks.push(() => persistence.masTenantOrganisationRegistry.healthCheck());
+  }
+  if (persistence?.masSubjectAuthorizers) {
+    readinessChecks.push(() => persistence.masSubjectAuthorizers.healthCheck());
   }
   if (customerServices?.healthCheck) readinessChecks.push(customerServices.healthCheck);
   if (firstPartyAccountSecurity) readinessChecks.push(() => firstPartyAccountSecurity.healthCheck());

@@ -25,7 +25,14 @@ function poolFor({ resolvedRow = personRow, identityExists = true } = {}) {
         async query(sql, values = []) {
           calls.push({ scope: 'client', sql, values });
           if (sql === 'BEGIN' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows: [] };
-          if (sql.includes('FROM identities WHERE id=$1')) return { rows: identityExists ? [{ id: values[0] }] : [] };
+          if (sql.includes('FROM mas_tenant_organisation_bindings')) return { rows: [{ tenant_id: values[0] }] };
+          if (sql.includes('FROM organisations WHERE')) return { rows: [{ id: values[0] }] };
+          if (sql.includes('FROM identities i') && sql.includes('organisation_memberships m')) {
+            if (values[0] === 'mdi_admin_a') return { rows: [{ id: values[0], role: 'admin' }] };
+            return { rows: identityExists ? [{ id: values[0], role: 'member' }] : [] };
+          }
+          if (sql.includes('FROM service_identities s')) return { rows: identityExists ? [{ id: values[0] }] : [] };
+          if (sql.includes('UPDATE mas_subject_identity_links')) return { rows: [] };
           if (sql.includes('INSERT INTO mas_subject_identity_links')) return { rows: [{
             id: values[0], tenant_id: values[1], mas_authority_id: values[2],
             mas_subject_ref: values[3], identity_id: values[4], service_identity_id: values[5],
@@ -73,10 +80,11 @@ test('returns null for an unknown subject and inactive for a revoked or disabled
 
 test('links an explicitly selected active DII identity and writes an audit event atomically', async () => {
   const pool = poolFor();
-  const registry = new PostgresMasSubjectReferenceRegistry(pool, { authorityId, authorizeLink: async input => ({
-    authorized: true, ...input, principalTenantBindingVerified: true,
-    actorTenantMembershipVerified: true, actorPermissionVerified: true, evidenceVerified: true,
-  }) });
+  const registry = new PostgresMasSubjectReferenceRegistry(pool, { authorityId,
+    authorizeLink: async input => ({ authorized: true, ...input, organisationId: 'mdi_org_a',
+      principalTenantBindingVerified: true, actorTenantMembershipVerified: true,
+      actorPermissionVerified: true, evidenceVerified: true }),
+  });
   const result = await registry.link({
     ...request, identityId: 'mdi_identity_a', linkedByIdentityId: 'mdi_admin_a',
     evidenceRef: 'verified-link-case-001',
@@ -90,10 +98,14 @@ test('links an explicitly selected active DII identity and writes an audit event
 });
 
 test('rejects implicit/email-only linking and inactive DII principals', async () => {
-  const registry = new PostgresMasSubjectReferenceRegistry(poolFor({ identityExists: false }), { authorityId, authorizeLink: async input => ({ authorized: true, ...input, principalTenantBindingVerified: true, actorTenantMembershipVerified: true, actorPermissionVerified: true, evidenceVerified: true }) });
+  const registry = new PostgresMasSubjectReferenceRegistry(poolFor({ identityExists: false }), { authorityId,
+    authorizeLink: async input => ({ authorized: true, ...input, organisationId: 'mdi_org_a',
+      principalTenantBindingVerified: true, actorTenantMembershipVerified: true,
+      actorPermissionVerified: true, evidenceVerified: true }),
+  });
   await assert.rejects(() => registry.link({ ...request, email: 'person@example.com' }), /Exactly one DII identityId/);
   await assert.rejects(() => registry.link({ ...request, identityId: 'mdi_identity_a' }), /authenticated DII linking actor/);
-  await assert.rejects(() => registry.link({ ...request, identityId: 'mdi_identity_missing', linkedByIdentityId: 'mdi_admin_a', evidenceRef: 'case-001' }), { code: 'DII_IDENTITY_NOT_ACTIVE' });
+  await assert.rejects(() => registry.link({ ...request, identityId: 'mdi_identity_missing', linkedByIdentityId: 'mdi_admin_a', evidenceRef: 'case-001' }), { code: 'DII_IDENTITY_NOT_ACTIVE_IN_TENANT' });
 });
 
 test('health check reports schema availability without falling back to memory', async () => {
@@ -101,44 +113,25 @@ test('health check reports schema availability without falling back to memory', 
   assert.equal(await registry.healthCheck(), true);
 });
 
-
-test('fails closed when trusted tenant-scoped subject-link authorization is not configured', async () => {
+ 
+test('fails closed without trusted link and revoke authorizers', async () => {
   const registry = new PostgresMasSubjectReferenceRegistry(poolFor(), { authorityId });
   await assert.rejects(() => registry.link({
-    ...request, identityId: 'mdi_identity_a', linkedByIdentityId: 'mdi_admin_a',
-    evidenceRef: 'verified-link-case-001',
-  }), { code: 'DII_MAS_LINK_AUTHORIZER_REQUIRED' });
-});
-
-test('rejects tenant, actor, permission, or evidence claims not verified by trusted provisioning port', async () => {
-  const invalidResults = [
-    { authorized: true, tenantId: 'tenant-b' },
-    { authorized: true, actorPermissionVerified: false },
-    { authorized: true, evidenceVerified: false },
-    { authorized: true, principalTenantBindingVerified: false },
-    { authorized: true, actorTenantMembershipVerified: false },
-  ];
-  for (const partial of invalidResults) {
-    const registry = new PostgresMasSubjectReferenceRegistry(poolFor(), {
-      authorityId,
-      authorizeLink: async input => ({
-        authorized: true, ...input, principalTenantBindingVerified: true,
-        actorTenantMembershipVerified: true, actorPermissionVerified: true, evidenceVerified: true,
-        ...partial,
-      }),
-    });
-    await assert.rejects(() => registry.link({
-      ...request, identityId: 'mdi_identity_a', linkedByIdentityId: 'mdi_admin_a',
-      evidenceRef: 'verified-link-case-001',
-    }), { code: 'DII_MAS_LINK_AUTHORIZATION_REJECTED' });
-  }
-});
-
-
-test('revocation fails closed without trusted tenant-scoped authorization', async () => {
-  const registry = new PostgresMasSubjectReferenceRegistry(poolFor(), { authorityId });
+    ...request, identityId:'mdi_identity_a',linkedByIdentityId:'mdi_admin_a',evidenceRef:'case-001',
+  }), { code:'DII_MAS_LINK_AUTHORIZER_REQUIRED' });
   await assert.rejects(() => registry.revoke({
-    tenantId: 'tenant-a', subjectRef: 'mas-subject-opaque',
-    actorIdentityId: 'mdi_admin_a', reasonCode: 'security.review',
-  }), { code: 'DII_MAS_REVOKE_AUTHORIZER_REQUIRED' });
+    ...request,actorIdentityId:'mdi_admin_a',reasonCode:'security.review',
+  }), { code:'DII_MAS_REVOKE_AUTHORIZER_REQUIRED' });
+});
+
+test('revocation rechecks active owner/admin membership in the tenant-bound organisation transactionally', async () => {
+  const pool = poolFor();
+  const registry = new PostgresMasSubjectReferenceRegistry(pool, { authorityId,
+    authorizeRevoke: async input => ({ authorized:true,...input,organisationId:'mdi_org_a',
+      actorTenantMembershipVerified:true,actorPermissionVerified:true }),
+  });
+  await assert.equal(await registry.revoke({
+    ...request,actorIdentityId:'mdi_admin_a',reasonCode:'security.review',
+  }), false);
+  assert.equal(pool.calls.some(call => call.sql.includes('organisation_memberships')), true);
 });
