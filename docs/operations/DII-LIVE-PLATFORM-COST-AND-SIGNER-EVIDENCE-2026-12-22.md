@@ -78,7 +78,7 @@ The TradeMate customer-owned database profile remains unqualified. The merged PR
 
 1. **Signer:** approve whether AWS KMS is the mandatory private-key custody boundary. Reconcile the live Worker-held JWK path with the separately deployed KMS signer before any deployment or live test.
 3. **Key trust:** register the MAS request and DII response public keys against independently verified tenant/service identities, add verifiable key metadata/ownership, and qualify rotation, revocation and compromise response. Do not infer identity from KMS alias names alone.
-4. **Transport:** qualify the actual MAS mTLS client certificate, DII trust bundle, service identity mapping, RFC 9421 signatures, RFC 9530 body digest, nonce freshness, replay persistence, response binding and failure recovery using a live but synthetic-only test environment.
+4. **Transport:** MAS #44 now requires a durable replay ledger for signed DII responses in both registration and subject-resolution clients; MAS #45 supplies an atomic MAS-owned PostgreSQL replay adapter and CI integration. The source-level replay requirement is implemented, but production pool composition, actual MAS mTLS client certificate, DII trust bundle, service identity mapping, RFC 9421/RFC 9530 live exchange, freshness, response binding and failure recovery still require live synthetic-only qualification. No live transport qualification is claimed.
 5. **Tenant/subject evidence:** MAS PR #36 now supplies an Ed25519 verifier and a read-only PostgreSQL evidence repository, with synthetic signature, scope and revocation tests. The production evidence issuance/revocation workflow, MAS key resolver, database pool and DII operator-module composition remain unconnected; no live evidence records have been issued. Connect those components to the actual MAS authority and durable mapping records, then qualify freshness, revocation and fail-closed behavior.
 6. **MAS durability:** the merged PostgreSQL adapter is CI-conformant only. A customer/operator must supply the database endpoint, CA, least-privilege role, backup/restore and operational evidence. The database migration remains manual and is not applied.
 7. **Eight profiles:** execute the 18 required checks against each selected real provider combination. The optional State Authority profile must not be imposed on the other seven profiles.
@@ -110,13 +110,13 @@ A fresh read-only Cloudflare settings check after PR #372 confirmed that the dep
 - **AWS KMS signer endpoint:** deployed and smoke-tested successfully for health, key discovery and one synthetic signature.
 - **DII Cloudflare Worker source:** KMS proxy implementation merged and CI-verified.
 - **DII Cloudflare Worker deployment:** not performed; live Worker remains on the old native/canary binding.
-- **MAS–DII HTTP message-signature trust:** still not live-qualified. The standalone token signer result does not qualify RFC 9421 request/response signatures or the MAS transport key registry.
+- **MAS–DII HTTP message-signature trust:** replay protection is now mandatory in MAS source and has a durable PostgreSQL adapter (MAS #44/#45). The complete transport is still not live-qualified. The standalone token signer result does not qualify RFC 9421 request/response signatures, actual mTLS peer identity, or the MAS transport key registry.
 - **Cost:** strict USD 0.00 remains unproven and is contradicted by non-zero account-wide AWS gross usage. Cloudflare billing remains unknown because billing:read is not granted.
 
 
 ## 10. MAS evidence-verifier code now merged
 
-MAS PR #36 is merged. It adds:
+MAS PR #36 is merged. Subsequent MAS PRs #43–#45 add the evidence KMS binding registry, mandatory signed-response replay enforcement, and the durable PostgreSQL replay adapter. These are source/CI changes, not live provider qualification. PR #36 adds:
 - a signed Ed25519 verifier for tenant-to-organisation and MAS-subject-to-DII-principal/service-identity evidence;
 - exact tenant, authority, organisation, actor, subject and evidence-reference matching;
 - a read-only PostgreSQL evidence repository and schema for MAS-owned binding/link evidence;
