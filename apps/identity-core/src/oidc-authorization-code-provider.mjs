@@ -86,6 +86,8 @@ const constantEqual = (a, b) => {
 };
 const isSupportedRsaSigningJwk = key => {
   if (!key || key.kty !== 'RSA' || key.use !== 'sig' || key.alg !== 'RS256' ||
+      (key.key_ops !== undefined && (!Array.isArray(key.key_ops) || !key.key_ops.includes('verify'))) ||
+      ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth'].some(member => Object.hasOwn(key, member)) ||
       typeof key.kid !== 'string' || key.kid.length < 1 || key.kid.length > 256 ||
       typeof key.n !== 'string' || !/^[A-Za-z0-9_-]+$/.test(key.n) ||
       typeof key.e !== 'string' || key.e !== 'AQAB') return false;
