@@ -11,7 +11,7 @@ const jsonResponse = value => new Response(JSON.stringify(value), {
   status: 200, headers: { 'content-type': 'application/json' },
 });
 
-function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', headerKid = signingKid, options = {}) {
+function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', headerKid = signingKid, fixtureOptions = {}) {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const jwk = { ...publicKey.export({ format: 'jwk' }), kid: signingKid, use: 'sig', alg: 'RS256' };
   const state = new Map();
@@ -36,8 +36,8 @@ function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', he
     ...(azp === undefined ? {} : { azp }),
     ...claimOverrides,
   };
-  const fetchImpl = async (url, options = {}) => {
-    requests.push({ url: String(url), options });
+  const fetchImpl = async (url, requestOptions = {}) => {
+    requests.push({ url: String(url), options: requestOptions });
     if (String(url).includes('.well-known/openid-configuration')) {
       return jsonResponse({
         issuer, authorization_endpoint: issuer + '/authorize',
@@ -53,8 +53,8 @@ function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', he
       const payload = b64(claims);
       const input = header + '.' + payload;
       const signature = sign('RSA-SHA256', Buffer.from(input), privateKey).toString('base64url');
-      const deliveredSignature = options.tamperSignature
-        ? (signature[0] === 'A' ? 'B' : 'A') + signature.slice(1)
+      const deliveredSignature = fixtureOptions.tamperSignature
+        ? signature.slice(0, Math.floor(signature.length / 2)) + (signature[Math.floor(signature.length / 2)] === 'A' ? 'B' : 'A') + signature.slice(Math.floor(signature.length / 2) + 1)
         : signature;
       return jsonResponse({
         token_type: 'Bearer', access_token: 'synthetic-access-token',
@@ -62,7 +62,7 @@ function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', he
       });
     }
     if (String(url) === issuer + '/userinfo') {
-      return jsonResponse({ sub: options.userInfoSubject ?? 'synthetic-subject' });
+      return jsonResponse({ sub: fixtureOptions.userInfoSubject ?? 'synthetic-subject' });
     }
     throw new Error('Unexpected synthetic OIDC request.');
   };
