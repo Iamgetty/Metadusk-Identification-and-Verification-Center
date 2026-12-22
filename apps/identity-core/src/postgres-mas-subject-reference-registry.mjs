@@ -206,6 +206,78 @@ export class PostgresMasSubjectReferenceRegistry {
     });
   }
 
+  /**
+   * Resolve a DII principal reference back to its MAS subject only when the
+   * exact tenant/client binding and current DII principal authority are active.
+   * Inactive outcomes never disclose the MAS subject reference.
+   */
+  async resolvePrincipalReference({ tenantId, principalType, principalRef, clientId } = {}) {
+    for (const [name, value, maximum] of [
+      ['tenantId', tenantId, 256], ['principalRef', principalRef, 512], ['clientId', clientId, 256],
+    ]) {
+      if (typeof value !== 'string' || value.length < 1 || value.length > maximum || value.trim() !== value) {
+        throw new TypeError(name + ' must be a bounded, non-empty canonical string.');
+      }
+    }
+    if (!['person', 'service', 'organisation'].includes(principalType)) {
+      throw new TypeError('principalType is invalid.');
+    }
+    if (principalType === 'organisation') {
+      return Object.freeze({ tenantId, principalType, principalRef, clientId, status: 'not_found' });
+    }
+    const principalColumn = principalType === 'person' ? 'l.identity_id' : 'l.service_identity_id';
+    const { rows } = await this.pool.query(
+      `SELECT l.mas_subject_ref,l.status AS link_status,
+              i.status AS identity_status,s.status AS service_status,s.organisation_id AS service_organisation_id,
+              b.organisation_id,b.status AS client_binding_status,
+              tb.status AS tenant_binding_status,o.status AS organisation_status,
+              a.status AS client_status,owner.status AS owner_status,
+              owner_membership.status AS owner_membership_status,
+              principal_membership.status AS principal_membership_status
+         FROM mas_subject_identity_links l
+         LEFT JOIN identities i ON i.id=l.identity_id
+         LEFT JOIN service_identities s ON s.id=l.service_identity_id
+         LEFT JOIN mas_tenant_client_resource_bindings b
+           ON b.tenant_id=l.tenant_id AND b.mas_authority_id=l.mas_authority_id AND b.client_id=$4
+         LEFT JOIN mas_tenant_organisation_bindings tb
+           ON tb.tenant_id=b.tenant_id AND tb.mas_authority_id=b.mas_authority_id
+          AND tb.organisation_id=b.organisation_id
+         LEFT JOIN organisations o ON o.id=b.organisation_id
+         LEFT JOIN applications a ON a.client_id=b.client_id
+         LEFT JOIN identities owner ON owner.id=a.owner_identity_id
+         LEFT JOIN organisation_memberships owner_membership
+           ON owner_membership.organisation_id=b.organisation_id
+          AND owner_membership.identity_id=a.owner_identity_id
+         LEFT JOIN organisation_memberships principal_membership
+           ON principal_membership.organisation_id=b.organisation_id
+          AND principal_membership.identity_id=l.identity_id
+        WHERE l.tenant_id=$1 AND l.mas_authority_id=$2 AND ${principalColumn}=$3`,
+      [tenantId, this.authorityId, principalRef, clientId],
+    );
+    if (!rows.length) return Object.freeze({ tenantId, principalType, principalRef, clientId, status: 'not_found' });
+    const subjectRefs = [...new Set(rows.map(row => row.mas_subject_ref))];
+    const organisationIds = [...new Set(rows.map(row => row.organisation_id).filter(Boolean))];
+    if (subjectRefs.length !== 1 || organisationIds.length > 1) {
+      return Object.freeze({ tenantId, principalType, principalRef, clientId, status: 'ambiguous' });
+    }
+    const active = rows.some(row =>
+      row.link_status === 'active' &&
+      (principalType === 'person'
+        ? row.identity_status === 'active' && row.principal_membership_status === 'active'
+        : row.service_status === 'active' && row.service_organisation_id === row.organisation_id) &&
+      row.client_binding_status === 'active' &&
+      row.tenant_binding_status === 'active' &&
+      row.organisation_status === 'active' &&
+      row.client_status === 'active' &&
+      row.owner_status === 'active' &&
+      row.owner_membership_status === 'active');
+    if (!active) return Object.freeze({ tenantId, principalType, principalRef, clientId, status: 'disabled' });
+    return Object.freeze({
+      tenantId, principalType, principalRef, clientId,
+      status: 'active', subjectRef: subjectRefs[0],
+    });
+  }
+
   async revoke({ tenantId, subjectRef, actorIdentityId, reasonCode } = {}) {
     validateReference({ tenantId, authorityId: this.authorityId, subjectRef });
     if (typeof actorIdentityId !== 'string' || !actorIdentityId.length || actorIdentityId.length > 256) {
