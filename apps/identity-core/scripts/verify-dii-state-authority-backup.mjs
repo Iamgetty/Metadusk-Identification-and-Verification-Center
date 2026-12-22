@@ -14,7 +14,7 @@ function validateArchiveMembers(names) {
   const seen = new Set();
   for (const name of names) {
     const segments = name.split('/');
-    if (!name || name.includes('\\\\') || name.startsWith('/') ||
+    if (!name || name.includes('\\') || name.startsWith('/') ||
         /^[a-zA-Z]:/.test(name) || segments.includes('..') ||
         posix.normalize(name) !== name || seen.has(name)) {
       fail('BACKUP_ARCHIVE_MEMBER_PATH_INVALID');
@@ -88,7 +88,7 @@ async function main() {
     createdAt: manifest.createdAt ?? null,
     integrity: 'archive checksum, ZIP member paths, ZIP structure, SQLite payload presence and recovery bookmark verified',
     recovery: 'NOT TESTED — this command does not import or restore Durable Objects',
-  }, null, 2) + '\\n');
+  }, null, 2) + '\n');
 }
 
 main().catch(error => {
