@@ -44,7 +44,7 @@ test('initial launch gate requires every exact authority/storage combination', (
       'missing-launch-profile:' + profile.storageMode + ':' + profile.identityAuthority,
     ));
   }
-  assert.ok(result.errors.includes('exactly-six-initial-launch-profiles-required'));
+  assert.ok(result.errors.includes('exactly-eight-initial-launch-profiles-required'));
 });
 
 test('initial launch gate rejects hand-authored or serialized cell reports', () => {
@@ -81,5 +81,5 @@ test('initial launch gate rejects duplicate or extra profiles instead of silentl
   const result = evaluateDiiInitialLaunchProfileRuns(runs);
   assert.equal(result.initialLaunchProfilesPassed, false);
   assert.ok(result.errors.includes('duplicate-launch-profile:standalone:first-party'));
-  assert.ok(result.errors.includes('exactly-six-initial-launch-profiles-required'));
+  assert.ok(result.errors.includes('exactly-eight-initial-launch-profiles-required'));
 });
