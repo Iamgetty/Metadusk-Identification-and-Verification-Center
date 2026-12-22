@@ -90,6 +90,31 @@ async function runCallback(f) {
   }
 }
 
+test('OIDC session remains verifiable after provider recreation with the same durable state store', async () => {
+  const f = fixture(clientId);
+  const firstProvider = await createOidcAuthorizationCodeProvider(f);
+  let sessionToken;
+  try {
+    const login = await firstProvider.beginLogin();
+    const state = new URL(login.authorizationUrl).searchParams.get('state');
+    const session = await firstProvider.completeLogin({ code: 'synthetic-code', state });
+    sessionToken = session.sessionToken;
+  } finally {
+    await firstProvider.close();
+  }
+
+  const restartedProvider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    const verified = await restartedProvider.verifySession(sessionToken);
+    assert.equal(verified.subject, 'synthetic-subject');
+    assert.equal(verified.identity.subject, 'synthetic-subject');
+    assert.equal(await restartedProvider.revokeSession(sessionToken), true);
+    assert.equal(await restartedProvider.verifySession(sessionToken), null);
+  } finally {
+    await restartedProvider.close();
+  }
+});
+
 test('OIDC ID token accepts a single string audience matching the client', async () => {
   const f = fixture(clientId);
   const result = await runCallback(f);
