@@ -159,4 +159,74 @@ export class PostgresMasTenantOrganisationRegistry {
       throw error;
     } finally { client.release(); }
   }
+
+  async revoke({ tenantId, actorIdentityId, reasonCode } = {}) {
+    validateReference({ tenantId, authorityId: this.authorityId });
+    for (const [name, value, max] of [
+      ['actorIdentityId', actorIdentityId, 256],
+      ['reasonCode', reasonCode, 64],
+    ]) {
+      if (typeof value !== 'string' || value.length < 1 || value.length > max || value.trim() !== value) {
+        throw new TypeError(name + ' must be a bounded, non-empty canonical string.');
+      }
+    }
+    if (!/^[a-z0-9][a-z0-9._:-]{0,63}$/.test(reasonCode)) {
+      throw new TypeError('reasonCode must use the approved lowercase reason-code format.');
+    }
+
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const bindingResult = await client.query(
+        `SELECT b.id, b.organisation_id, b.status
+           FROM mas_tenant_organisation_bindings b
+          WHERE b.tenant_id=$1 AND b.mas_authority_id=$2
+          FOR UPDATE`,
+        [tenantId, this.authorityId],
+      );
+      const binding = bindingResult.rows[0];
+      if (!binding || binding.status !== 'active') {
+        throw fail('An active MAS tenant-to-organisation binding is required for revocation.', 'DII_MAS_TENANT_BINDING_NOT_ACTIVE');
+      }
+      const organisation = await client.query(
+        "SELECT id FROM organisations WHERE id=$1 AND status='active' FOR SHARE",
+        [binding.organisation_id],
+      );
+      if (!organisation.rows[0]) {
+        throw fail('The tenant-bound DII organisation must remain active to authorize revocation.', 'DII_ORGANISATION_NOT_ACTIVE');
+      }
+      const actor = await client.query(
+        `SELECT m.role FROM organisation_memberships m
+           JOIN identities i ON i.id=m.identity_id AND i.status='active'
+          WHERE m.organisation_id=$1 AND m.identity_id=$2 AND m.status='active'
+          FOR SHARE OF m, i`,
+        [binding.organisation_id, actorIdentityId],
+      );
+      if (!actor.rows[0] || !['owner', 'admin'].includes(actor.rows[0].role)) {
+        throw fail('Only an active organisation owner or admin may revoke a tenant binding.', 'DII_MAS_TENANT_BINDING_ACTOR_FORBIDDEN');
+      }
+      const updated = await client.query(
+        `UPDATE mas_tenant_organisation_bindings
+            SET status='revoked', revoked_at=now(), updated_at=now()
+          WHERE id=$1 AND status='active'
+          RETURNING *`,
+        [binding.id],
+      );
+      if (!updated.rows[0]) {
+        throw fail('The tenant binding changed before revocation could commit.', 'DII_MAS_TENANT_BINDING_CHANGED');
+      }
+      const row = updated.rows[0];
+      await client.query(
+        `INSERT INTO identity_audit_events(actor_identity_id,event_type,subject_type,subject_id,metadata)
+         VALUES($1,'mas.tenant_organisation.revoked','mas_tenant_organisation_binding',$2,$3::jsonb)`,
+        [actorIdentityId, row.id, JSON.stringify({ tenantId, authorityId: this.authorityId, organisationId: binding.organisation_id, reasonCode })],
+      );
+      await client.query('COMMIT');
+      return resultFromRow(row);
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally { client.release(); }
+  }
+
 }
