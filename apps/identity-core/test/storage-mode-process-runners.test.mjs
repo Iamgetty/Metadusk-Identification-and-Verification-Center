@@ -140,7 +140,7 @@ test('OIDC profile runner launches the non-interactive PostgreSQL conformance CL
         .map(id => ({ id, passed: true })),
     };
     await writeFile(join(cwd, 'scripts', 'run-oidc-postgres-synthetic-conformance.mjs'),
-      'process.stdout.write(JSON.stringify(' + JSON.stringify(report) + ') + "\\n");\\n');
+      'process.stdout.write(JSON.stringify(' + JSON.stringify(report) + ') + "\\n");\n');
     const runners = createDiiProcessBackedRunners({
       cwd,
       timeoutMs: 5000,
