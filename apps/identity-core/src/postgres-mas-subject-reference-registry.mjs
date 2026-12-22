@@ -62,7 +62,7 @@ export class PostgresMasSubjectReferenceRegistry {
     this.authorizeLink = authorizeLink;
     this.authorizeRevoke = authorizeRevoke;
     this.verifyTenantBindingEvidence = verifyTenantBindingEvidence;
-    this.verifyTenantBindingEvidenceHealthCheck = verifyTenantBindingEvidenceHealthCheck;
+    this.verifyTenantBindingEvidenceHealthCheck = verifyTenantBindingEvidenceHealthCheck ?? verifyTenantBindingEvidence?.healthCheck;
   }
 
   async healthCheck() {
