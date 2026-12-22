@@ -39,7 +39,7 @@ The DII PostgreSQL implementation resolves only the exact tenant, client, config
 - the application client, owner and owner membership remain active;
 - the tenant-binding evidence still verifies against the independent MAS evidence verifier.
 
-A revoked, expired, substituted or unavailable tenant-binding evidence record makes resolution fail closed. The implementation uses the existing DII identity database and existing MAS evidence verifier; it creates no MAS shadow credentials or additional state store. The subject-resolution repository is supplied from the selected DII persistence authority. In a non-PostgreSQL profile, the runtime provider must supply an equivalent qualified durable subject-resolution service.
+A revoked, expired, substituted or unavailable tenant-binding evidence record makes resolution fail closed. The implementation uses the existing DII identity database and existing MAS evidence verifier; it creates no MAS shadow credentials or additional state store. The subject-resolution repository is supplied from the selected DII persistence authority. The PostgreSQL adapter uses the existing DII subject-link, tenant-binding and client-resource tables and re-verifies the MAS tenant-binding evidence on each resolution. The built-in DII State Authority adapter resolves the durable principal index stored alongside its original registration record and uses the same Durable Object for replay protection. Other non-PostgreSQL profiles must supply an equivalent qualified durable subject-resolution service.
 
 ## Response
 
