@@ -80,6 +80,7 @@ test('provider conformance runner verifies customer authentication, identity and
     'invalid-session-rejection',
     'profile-update-and-restore',
     'expired-session-rejection',
+    'expired-session-fixture-cleanup',
     'session-revocation',
     'revocation-enforcement',
   ]);
