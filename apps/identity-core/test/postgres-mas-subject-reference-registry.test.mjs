@@ -184,6 +184,7 @@ test('resolves active service identities only in their currently bound organisat
     link_status: 'active', identity_status: null, service_status: 'active',
     service_organisation_id: 'mdi-org-a', organisation_id: 'mdi-org-a',
     client_binding_status: 'active', tenant_binding_status: 'active',
+    tenant_binding_actor_identity_id: 'mdi_owner_a', tenant_binding_evidence_ref: 'tenant-evidence-a',
     organisation_status: 'active', client_status: 'active',
     owner_status: 'active', owner_membership_status: 'active',
     principal_membership_status: null,
