@@ -67,8 +67,8 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
       const principalRef = 'mdi_' + randomBytes(16).toString('hex');
       const subjectRef = 'mas_subject_' + randomBytes(16).toString('hex');
       await client.query(
-        'INSERT INTO identities(id,email,email_normalized,display_name,password_hash) VALUES($1,$2,$2,$3,$4)',
-        [principalRef, input.identity.email, input.identity.displayName, 'scrypt$integration-only'],
+        'INSERT INTO identities(id,email,email_normalized,display_name) VALUES($1,$2,$2,$3)',
+        [principalRef, input.identity.email, input.identity.displayName],
       );
       return { principalRef, subjectRef };
     };
