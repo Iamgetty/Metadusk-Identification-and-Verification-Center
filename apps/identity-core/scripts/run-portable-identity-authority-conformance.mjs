@@ -2,6 +2,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { isAbsolute, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createPortableIdentityRuntime } from '../adapters/portable-identity-runtime.mjs';
+import { runCustomerMetadataStoreConformance } from '../src/customer-metadata-store-conformance.mjs';
+import { CUSTOMER_METADATA_STORE_CONTRACT_VERSION } from '../src/customer-metadata-store.mjs';
+import { createPortableCredentialOidcStateStore } from '../src/portable-credential-oidc-state-store.mjs';
 
 const report = { runId: randomUUID(), passed: false, checks: [] };
 const record = (id, passed, detail) => report.checks.push({ id, passed: passed === true, detail });
@@ -9,6 +12,40 @@ const receiptValid = value => Boolean(value && typeof value.receiptId === 'strin
   value.receiptId.length > 0 && typeof value.integrityProof === 'string' &&
   value.integrityProof.length > 0 && Number.isFinite(value.createdAt));
 
+const unusedRegistry = methods => Object.freeze(Object.fromEntries(methods.map(name => [name, async () => {
+  throw new Error('This portable OIDC conformance run must not invoke unrelated metadata registries.');
+}])));
+const portableMetadataProvider = (stateStore, authority, tenantId) => {
+  const stores = new Map([[tenantId, stateStore]]);
+  const stateFor = id => {
+    if (typeof id !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(id)) {
+      throw new TypeError('A valid tenant context is required.');
+    }
+    if (!stores.has(id)) stores.set(id, createPortableCredentialOidcStateStore({ authority, tenantId: id }));
+    return stores.get(id);
+  };
+  const oauthState = Object.freeze({
+    contractVersion: stateStore.oauthState.contractVersion,
+    ...Object.fromEntries(Object.keys(stateStore.oauthState)
+      .filter(name => name !== 'contractVersion')
+      .map(name => [name, (...args) => {
+        const context = args.at(-1);
+        const targetTenant = context && typeof context === 'object' ? context.tenantId : tenantId;
+        if (context && typeof context === 'object') args.pop();
+        return stateFor(targetTenant).oauthState[name](...args);
+      }])),
+  });
+  return Object.freeze({
+    contractVersion: CUSTOMER_METADATA_STORE_CONTRACT_VERSION,
+    healthCheck: context => stateFor(context?.tenantId ?? tenantId).healthCheck(),
+    applications: unusedRegistry(['create','list','find','authenticate','rotate','revoke','updateScopes']),
+    organisations: unusedRegistry(['create','find','listForIdentity','membership','members','addMember','updateRole','removeMember']),
+    serviceIdentities: unusedRegistry(['create','find','authenticate','rotate','revoke','list','updateScopes']),
+    federation: unusedRegistry(['create','list','find','findByAudience','revoke']),
+    oauthState,
+  });
+};
+ 
 async function main() {
   if (!['staging', 'test'].includes(process.env.NODE_ENV) ||
       process.env.IDENTITY_ALLOW_CONFORMANCE_WRITES !== 'true') {
@@ -148,6 +185,21 @@ async function main() {
     const expiredSession = await state.getOidcSession(expiredSessionHash);
     record('portable-oidc-session-expiry', expiredSession === null,
       'Expired authority-backed OIDC sessions are rejected on read, independently of asynchronous cleanup.');
+    const syntheticSubject = 'synthetic-portable-oidc-' + randomUUID();
+    const syntheticIdentityId = 'mdi_ext_' + Buffer.from(tenantId).toString('base64url') + '.' +
+      Buffer.from(syntheticSubject).toString('base64url');
+    const oidcStateReport = await runCustomerMetadataStoreConformance({
+      provider: portableMetadataProvider(oidcStateStore, authority, tenantId),
+      tenantId,
+      testIdentityId: syntheticIdentityId,
+      testClientId: 'mdi_app_conformance_portable_' + randomUUID().replaceAll('-', ''),
+      allowTestWrites: true,
+      requireHealthCheck: true,
+    });
+    for (const check of oidcStateReport.checks) {
+      record('portable-oidc-' + check.id, check.passed,
+        'Portable authority-backed OIDC state conformance: ' + check.id + '.');
+    }
 
     const auditEventType = 'conformance.portable-authority.' + randomUUID();
     const audit = await authority.appendAuditEvent({
