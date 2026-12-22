@@ -49,7 +49,8 @@ function validateLinkInput(input, authorityId) {
 }
 
 export class PostgresMasSubjectReferenceRegistry {
-  constructor(pool, { authorityId, authorizeLink, authorizeRevoke } = {}) {
+  constructor(pool, { authorityId, authorizeLink, authorizeRevoke,
+    verifyTenantBindingEvidence, verifyTenantBindingEvidenceHealthCheck } = {}) {
     if (!pool || typeof pool.query !== 'function' || typeof pool.connect !== 'function') {
       throw new TypeError('A PostgreSQL pool with query() and connect() is required.');
     }
@@ -60,6 +61,8 @@ export class PostgresMasSubjectReferenceRegistry {
     this.authorityId = authorityId;
     this.authorizeLink = authorizeLink;
     this.authorizeRevoke = authorizeRevoke;
+    this.verifyTenantBindingEvidence = verifyTenantBindingEvidence;
+    this.verifyTenantBindingEvidenceHealthCheck = verifyTenantBindingEvidenceHealthCheck;
   }
 
   async healthCheck() {
@@ -230,7 +233,8 @@ export class PostgresMasSubjectReferenceRegistry {
       `SELECT l.mas_subject_ref,l.status AS link_status,
               i.status AS identity_status,s.status AS service_status,s.organisation_id AS service_organisation_id,
               b.organisation_id,b.status AS client_binding_status,
-              tb.status AS tenant_binding_status,o.status AS organisation_status,
+              tb.status AS tenant_binding_status,tb.bound_by_identity_id AS tenant_binding_actor_identity_id,
+              tb.evidence_ref AS tenant_binding_evidence_ref,o.status AS organisation_status,
               a.status AS client_status,owner.status AS owner_status,
               owner_membership.status AS owner_membership_status,
               principal_membership.status AS principal_membership_status
@@ -260,7 +264,7 @@ export class PostgresMasSubjectReferenceRegistry {
     if (subjectRefs.length !== 1 || organisationIds.length > 1) {
       return Object.freeze({ tenantId, principalType, principalRef, clientId, status: 'ambiguous' });
     }
-    const active = rows.some(row =>
+    const candidates = rows.filter(row =>
       row.link_status === 'active' &&
       (principalType === 'person'
         ? row.identity_status === 'active' && row.principal_membership_status === 'active'
@@ -270,7 +274,33 @@ export class PostgresMasSubjectReferenceRegistry {
       row.organisation_status === 'active' &&
       row.client_status === 'active' &&
       row.owner_status === 'active' &&
-      row.owner_membership_status === 'active');
+      row.owner_membership_status === 'active' &&
+      typeof row.tenant_binding_actor_identity_id === 'string' &&
+      typeof row.tenant_binding_evidence_ref === 'string');
+    let active = false;
+    if (candidates.length && typeof this.verifyTenantBindingEvidence === 'function' &&
+        typeof this.verifyTenantBindingEvidenceHealthCheck === 'function') {
+      try {
+        const ready = await this.verifyTenantBindingEvidenceHealthCheck();
+        if (ready === true || ready?.status === 'ready') {
+          for (const row of candidates) {
+            const evidence = await this.verifyTenantBindingEvidence(Object.freeze({
+              tenantId, authorityId: this.authorityId, organisationId: row.organisation_id,
+              actorIdentityId: row.tenant_binding_actor_identity_id,
+              evidenceRef: row.tenant_binding_evidence_ref, operation: 'resolve',
+            }));
+            if (evidence?.verified === true && evidence.tenantId === tenantId &&
+                evidence.authorityId === this.authorityId &&
+                evidence.organisationId === row.organisation_id &&
+                evidence.actorIdentityId === row.tenant_binding_actor_identity_id &&
+                evidence.evidenceRef === row.tenant_binding_evidence_ref) {
+              active = true;
+              break;
+            }
+          }
+        }
+      } catch { active = false; }
+    }
     if (!active) return Object.freeze({ tenantId, principalType, principalRef, clientId, status: 'disabled' });
     return Object.freeze({
       tenantId, principalType, principalRef, clientId,
