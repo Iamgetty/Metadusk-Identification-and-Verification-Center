@@ -1,3 +1,5 @@
+> **Superseded on 2026-12-22:** this historical six-profile register is not the current launch contract. The owner-approved matrix is four storage/state arrangements × two identity-authority models (eight profiles), with 18 checks per profile. See [DII Eight-Profile Conformance Gap Register](./DII-EIGHT-PROFILE-CONFORMANCE-GAP-REGISTER.md). The optional DII State Authority profile is not a universal dependency.
+
 # DII Six-Profile Conformance Gap Register
 
 Status: implementation work register; not qualification evidence  
