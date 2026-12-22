@@ -80,11 +80,12 @@ export function createEmailEgressProxy({ fetchImpl = globalThis.fetch } = {}) {
           signal: AbortSignal.timeout(12000),
           redirect: 'error',
         });
+        const body = await readLimitedResponse(upstream);
         response.writeHead(upstream.status, {
           'content-type': upstream.headers.get('content-type') || 'application/json',
           'cache-control': 'no-store',
         });
-        response.end(await readLimitedResponse(upstream));
+        response.end(body);
       } catch {
         response.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         response.end('{"configured":false,"resendReady":false}');
@@ -132,11 +133,12 @@ export function createEmailEgressProxy({ fetchImpl = globalThis.fetch } = {}) {
         signal: AbortSignal.timeout(12000),
         redirect: 'error',
       });
+      const responseBody = await readLimitedResponse(upstream);
       response.writeHead(upstream.status, {
         'content-type': upstream.headers.get('content-type') || 'application/json',
         'cache-control': 'no-store',
       });
-      response.end(await readLimitedResponse(upstream));
+      response.end(responseBody);
     } catch (error) {
       const status = error?.status === 413 ? 413 : 502;
       response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
