@@ -61,3 +61,106 @@ test('DII backup uploader preflights bucket versioning and 365-day COMPLIANCE Ob
   assert.match(source, /defaultRetention\?\.Mode !== 'COMPLIANCE'/);
   assert.match(source, /configuredRetentionDays < retentionDays/);
 });
+
+
+import { mkdtemp, mkdir, chmod, writeFile, readFile as readFsFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+
+async function uploaderPreflightFixture({ versioning = 'Enabled', mode = 'COMPLIANCE', retentionDays = 365 } = {}) {
+  const directory = await mkdtemp(join(tmpdir(), 'dii-uploader-preflight-'));
+  const archives = join(directory, 'archives');
+  const bin = join(directory, 'bin');
+  await mkdir(archives);
+  await mkdir(bin);
+  const objectId = 'a'.repeat(64);
+  const zipPath = join(archives, objectId + '.zip');
+  const zipped = spawnSync('zip', ['-q', zipPath, '-'], { input: 'synthetic archive', encoding: 'utf8' });
+  assert.equal(zipped.status, 0, zipped.stderr || 'zip fixture creation failed');
+  const archiveBytes = await readFsFile(zipPath);
+  const { createHash } = await import('node:crypto');
+  const manifestPath = join(directory, 'manifest.json');
+  await writeFile(manifestPath, JSON.stringify({
+    formatVersion: 1, namespaceId: 'synthetic-namespace', objectCount: 1,
+    objects: [{ objectId, sha256: createHash('sha256').update(archiveBytes).digest('hex') }],
+  }));
+  const callsPath = join(directory, 'aws-calls.jsonl');
+  const fakeAws = join(bin, 'aws');
+  await writeFile(fakeAws, `#!/usr/bin/env node
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.AWS_CALL_LOG, JSON.stringify(args) + '\\n');
+if (args[1] === 'get-bucket-versioning') {
+  process.stdout.write(JSON.stringify({ Status: process.env.TEST_VERSIONING }));
+} else if (args[1] === 'get-object-lock-configuration') {
+  process.stdout.write(JSON.stringify({ ObjectLockConfiguration: {
+    ObjectLockEnabled: 'Enabled',
+    Rule: { DefaultRetention: { Mode: process.env.TEST_MODE, Days: Number(process.env.TEST_RETENTION_DAYS) } }
+  } }));
+} else {
+  process.stderr.write('unexpected AWS operation');
+  process.exit(2);
+}
+`);
+  await chmod(fakeAws, 0o755);
+  return { directory, archives, manifestPath, callsPath, bin, versioning, mode, retentionDays };
+}
+
+function runUploaderPreflight(fixture) {
+  const env = {
+    ...process.env,
+    PATH: fixture.bin + ':' + process.env.PATH,
+    AWS_CALL_LOG: fixture.callsPath,
+    DII_BACKUP_S3_BUCKET: 'dii-dedicated-backup-bucket',
+    TEST_VERSIONING: fixture.versioning,
+    TEST_MODE: fixture.mode,
+    TEST_RETENTION_DAYS: String(fixture.retentionDays),
+  };
+  return spawnSync(process.execPath, [
+    resolve(import.meta.dirname, '../scripts/upload-dii-state-authority-backup.mjs'),
+    fixture.manifestPath, fixture.archives,
+  ], { encoding: 'utf8', env });
+}
+
+test('DII backup uploader refuses suspended bucket versioning before any object write', async () => {
+  const fixture = await uploaderPreflightFixture({ versioning: 'Suspended' });
+  try {
+    const result = runUploaderPreflight(fixture);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /DII_BACKUP_BUCKET_VERSIONING_NOT_ENABLED/);
+    const calls = (await readFsFile(fixture.callsPath, 'utf8')).trim().split(/\r?\n/).map(line => JSON.parse(line));
+    assert.deepEqual(calls.map(args => args[1]), ['get-bucket-versioning']);
+    assert.equal(calls.some(args => args[1] === 'put-object'), false);
+  } finally {
+    await rm(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+test('DII backup uploader refuses GOVERNANCE default retention before any object write', async () => {
+  const fixture = await uploaderPreflightFixture({ mode: 'GOVERNANCE' });
+  try {
+    const result = runUploaderPreflight(fixture);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /DII_BACKUP_BUCKET_COMPLIANCE_RETENTION_INVALID/);
+    const calls = (await readFsFile(fixture.callsPath, 'utf8')).trim().split(/\r?\n/).map(line => JSON.parse(line));
+    assert.deepEqual(calls.map(args => args[1]), ['get-bucket-versioning', 'get-object-lock-configuration']);
+    assert.equal(calls.some(args => args[1] === 'put-object'), false);
+  } finally {
+    await rm(fixture.directory, { recursive: true, force: true });
+  }
+});
+
+test('DII backup uploader refuses a default retention shorter than the requested 365 days', async () => {
+  const fixture = await uploaderPreflightFixture({ retentionDays: 30 });
+  try {
+    const result = runUploaderPreflight(fixture);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /DII_BACKUP_BUCKET_COMPLIANCE_RETENTION_INVALID/);
+    const calls = (await readFsFile(fixture.callsPath, 'utf8')).trim().split(/\r?\n/).map(line => JSON.parse(line));
+    assert.deepEqual(calls.map(args => args[1]), ['get-bucket-versioning', 'get-object-lock-configuration']);
+    assert.equal(calls.some(args => args[1] === 'put-object'), false);
+  } finally {
+    await rm(fixture.directory, { recursive: true, force: true });
+  }
+});

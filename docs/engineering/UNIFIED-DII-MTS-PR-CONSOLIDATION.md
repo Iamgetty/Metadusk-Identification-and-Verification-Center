@@ -1083,3 +1083,12 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - The production image publisher's `publish` job was skipped; no image publication or deployment is claimed. No production infrastructure, credentials, databases, runtime or traffic changed.
 - This adds regression coverage to the existing authorization-code provider. It does not by itself qualify the complete OAuth/OIDC profile or replace independent audit-witness and production runtime/certificate validation.
 - PR #405 was squash-merged as `9ecb9fc8bab22dd192a434967b09a6890cd2dcfe`.
+
+
+## 2026-12-22 — immutable backup uploader preflight and behavioral regression tests
+
+- PR #425, `fix(dii): preflight immutable state backup bucket`, merged to `main` at `3aa68a65f170add20a3f4f46a63a7aa30f778db5`.
+- Exact PR head: `3cfdfe186842843d95e9512ecf02dce6f884d73c`. Squash merge verified successful.
+- Added 365-day default retention and fail-closed preflight for enabled S3 versioning, Object Lock enabled, COMPLIANCE mode, and default retention at least as long as the requested per-object retention.
+- Required workflow runs passed: `51140152897` verification platform; `51140152639` staging runtime smoke and PostgreSQL integration; `51140152735` provider/VPC qualification (publish skipped); `51140152801` image qualification (publish skipped); `51140153890` Worker bundle validation. No production deployment or infrastructure mutation.
+- Follow-up branch `test/dii-backup-uploader-preflight-behavior` at commit `566fc8f6327204165803a94e273e12fdb2b376af` adds executable fake-AWS regression tests proving the uploader stops before any object write when versioning is suspended, default retention is GOVERNANCE, or retention is shorter than 365 days. This exercises the CLI boundary rather than relying only on source-text assertions.
