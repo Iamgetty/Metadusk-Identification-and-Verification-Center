@@ -154,6 +154,7 @@ function principalResolutionPool(rows) {
       if (sql.includes('FROM mas_subject_identity_links l')) return { rows };
       throw new Error('Unexpected principal-resolution query: ' + sql);
     },
+    async connect() { throw new Error('A transaction is not expected in subject resolution.'); },
   };
 }
 
