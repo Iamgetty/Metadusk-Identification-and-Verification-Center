@@ -14,8 +14,9 @@ const request = {
   },
 };
 const trustedCaller = {
-  async assertOperationAllowed(operation) {
+  async assertOperationAllowed(operation, scope) {
     assert.equal(operation, 'dii.identity.register');
+    assert.deepEqual(scope,{tenantId:'tenant-a',clientId:'client-a',principalType:'person'});
   },
 };
 
