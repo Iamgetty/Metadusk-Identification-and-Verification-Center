@@ -87,8 +87,12 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
       'the other independent adapters must recover the committed principal');
     assert.equal(new Set(registrationResults.map(result => result.principalRef)).size, 1);
     assert.equal(new Set(registrationResults.map(result => result.subjectRef)).size, 1);
-    const registeredIdentity = await pool.query('SELECT id FROM identities WHERE email_normalized=$1', [registrationEmail]);
+    const registeredIdentity = await pool.query(
+      'SELECT id,password_hash FROM identities WHERE email_normalized=$1', [registrationEmail],
+    );
     assert.equal(registeredIdentity.rows.length, 1);
+    assert.equal(registeredIdentity.rows[0].password_hash, null,
+      'MAS-owned registration must not persist a placeholder DII password verifier');
 
     const changedRegistration = await registrationAdapters[1].registerOrRecover({
       ...registrationInput,
