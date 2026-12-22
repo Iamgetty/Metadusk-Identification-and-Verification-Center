@@ -386,6 +386,8 @@ export function createPostgresPersistence(pool, {
   verifyTenantBindingEvidence,
   verifyTenantBindingEvidenceHealthCheck,
   evidenceVerifier,
+  authorizeMasSubjectLink,
+  authorizeMasSubjectRevoke,
 } = {}) {
   if(!pool||typeof pool.query!=='function')throw new TypeError('A PostgreSQL pool is required.');
   const oauthStateStore=new PostgresOAuthStateStore(pool);
@@ -411,7 +413,8 @@ export function createPostgresPersistence(pool, {
   const masSubjectReferenceRegistry = masAuthorityId
     ? new PostgresMasSubjectReferenceRegistry(pool, {
         authorityId: masAuthorityId,
-        ...(masSubjectAuthorizers ?? {}),
+        authorizeLink: authorizeMasSubjectLink ?? masSubjectAuthorizers?.authorizeLink,
+        authorizeRevoke: authorizeMasSubjectRevoke ?? masSubjectAuthorizers?.authorizeRevoke,
       })
     : null;
   const masClientResourceRegistry = masAuthorityId
