@@ -240,6 +240,7 @@ export class PostgresMasSubjectReferenceRegistry {
               b.organisation_id,b.status AS client_binding_status,
               tb.status AS tenant_binding_status,tb.bound_by_identity_id AS tenant_binding_actor_identity_id,
               tb.evidence_ref AS tenant_binding_evidence_ref,o.status AS organisation_status,
+              organisation_owner.status AS organisation_owner_status,
               a.status AS client_status,owner.status AS owner_status,
               owner_membership.status AS owner_membership_status,
               principal_membership.status AS principal_membership_status
@@ -252,6 +253,7 @@ export class PostgresMasSubjectReferenceRegistry {
            ON tb.tenant_id=b.tenant_id AND tb.mas_authority_id=b.mas_authority_id
           AND tb.organisation_id=b.organisation_id
          LEFT JOIN organisations o ON o.id=b.organisation_id
+         LEFT JOIN identities organisation_owner ON organisation_owner.id=o.owner_identity_id
          LEFT JOIN applications a ON a.client_id=b.client_id
          LEFT JOIN identities owner ON owner.id=a.owner_identity_id
          LEFT JOIN organisation_memberships owner_membership
@@ -277,6 +279,7 @@ export class PostgresMasSubjectReferenceRegistry {
       row.client_binding_status === 'active' &&
       row.tenant_binding_status === 'active' &&
       row.organisation_status === 'active' &&
+      row.organisation_owner_status === 'active' &&
       row.client_status === 'active' &&
       row.owner_status === 'active' &&
       row.owner_membership_status === 'active' &&
