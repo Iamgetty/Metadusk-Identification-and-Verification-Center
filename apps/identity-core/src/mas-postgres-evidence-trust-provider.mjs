@@ -212,6 +212,12 @@ export async function createDiiMasSubjectTrustProvider({
           ['tenant_insert','tenant_update','tenant_delete','subject_insert','subject_update','subject_delete',
             'keys_insert','keys_update','keys_delete','tenant_truncate','subject_truncate','keys_truncate',
             'tenant_trigger','subject_trigger','keys_trigger','tenant_references','subject_references','keys_references'].some(key => access[key] !== false)) return false;
+      const role = await pool.query(
+        `SELECT rolsuper,rolbypassrls,rolcreaterole,rolcreatedb,rolreplication
+         FROM pg_roles WHERE rolname=current_user`,
+      );
+      const roleFlags = role.rows?.[0];
+      if (!roleFlags || Object.values(roleFlags).some(value => value !== false)) return false;
       client = await pool.connect();
       await client.query('BEGIN READ ONLY');
       const transaction = await client.query(
