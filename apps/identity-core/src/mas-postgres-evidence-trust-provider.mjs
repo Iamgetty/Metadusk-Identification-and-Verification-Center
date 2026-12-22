@@ -92,7 +92,7 @@ export async function createDiiMasSubjectTrustProvider({
   const tls = requiredEnvironment(env);
   if (!PoolClass) {
     const pg = await import('pg');
-    PoolClass = pg.Pool;
+    PoolClass = pg.Pool ?? pg.default?.Pool;
   }
   if (typeof PoolClass !== 'function') throw new TypeError('A PostgreSQL Pool implementation is required.');
 
