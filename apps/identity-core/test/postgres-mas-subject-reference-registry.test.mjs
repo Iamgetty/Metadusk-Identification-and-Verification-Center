@@ -135,3 +135,102 @@ test('revocation rechecks active owner/admin membership in the tenant-bound orga
   }), false);
   assert.equal(pool.calls.some(call => call.sql.includes('organisation_memberships')), true);
 });
+
+function principalResolutionPool(rows) {
+  const calls = [];
+  return {
+    calls,
+    async query(sql, values = []) {
+      calls.push({ sql, values });
+      if (sql.includes('FROM mas_subject_identity_links l')) return { rows };
+      throw new Error('Unexpected principal-resolution query: ' + sql);
+    },
+  };
+}
+
+test('resolves an active person only through the exact active tenant, client and organisation bindings', async () => {
+  const rows = [{
+    mas_subject_ref: 'mas-subject-person-a',
+    link_status: 'active', identity_status: 'active', service_status: null,
+    service_organisation_id: null, organisation_id: 'mdi-org-a',
+    client_binding_status: 'active', tenant_binding_status: 'active',
+    organisation_status: 'active', client_status: 'active',
+    owner_status: 'active', owner_membership_status: 'active',
+    principal_membership_status: 'active',
+  }];
+  const pool = principalResolutionPool(rows);
+  const registry = new PostgresMasSubjectReferenceRegistry(pool, { authorityId });
+  assert.deepEqual(await registry.resolvePrincipalReference({
+    tenantId: 'tenant-a', principalType: 'person', principalRef: 'mdi_identity_a', clientId: 'mdi_app_a',
+  }), {
+    tenantId: 'tenant-a', principalType: 'person', principalRef: 'mdi_identity_a',
+    clientId: 'mdi_app_a', status: 'active', subjectRef: 'mas-subject-person-a',
+  });
+  assert.deepEqual(pool.calls[0].values, ['tenant-a', authorityId, 'mdi_identity_a', 'mdi_app_a']);
+  assert.match(pool.calls[0].sql, /mas_tenant_client_resource_bindings/);
+  assert.match(pool.calls[0].sql, /mas_tenant_organisation_bindings/);
+});
+
+test('resolves active service identities only in their currently bound organisation', async () => {
+  const rows = [{
+    mas_subject_ref: 'mas-subject-service-a',
+    link_status: 'active', identity_status: null, service_status: 'active',
+    service_organisation_id: 'mdi-org-a', organisation_id: 'mdi-org-a',
+    client_binding_status: 'active', tenant_binding_status: 'active',
+    organisation_status: 'active', client_status: 'active',
+    owner_status: 'active', owner_membership_status: 'active',
+    principal_membership_status: null,
+  }];
+  const registry = new PostgresMasSubjectReferenceRegistry(principalResolutionPool(rows), { authorityId });
+  const result = await registry.resolvePrincipalReference({
+    tenantId: 'tenant-a', principalType: 'service', principalRef: 'mdi_service_a', clientId: 'mdi_app_a',
+  });
+  assert.equal(result.status, 'active');
+  assert.equal(result.subjectRef, 'mas-subject-service-a');
+});
+
+test('returns privacy-safe disabled, not-found and ambiguous outcomes without subject references', async () => {
+  const disabled = new PostgresMasSubjectReferenceRegistry(principalResolutionPool([{
+    mas_subject_ref: 'must-not-leak', link_status: 'revoked', identity_status: 'active',
+    service_status: null, service_organisation_id: null, organisation_id: 'mdi-org-a',
+    client_binding_status: 'active', tenant_binding_status: 'active', organisation_status: 'active',
+    client_status: 'active', owner_status: 'active', owner_membership_status: 'active',
+    principal_membership_status: 'active',
+  }]), { authorityId });
+  const disabledResult = await disabled.resolvePrincipalReference({
+    tenantId: 'tenant-a', principalType: 'person', principalRef: 'mdi_identity_a', clientId: 'mdi_app_a',
+  });
+  assert.deepEqual(disabledResult, {
+    tenantId: 'tenant-a', principalType: 'person', principalRef: 'mdi_identity_a',
+    clientId: 'mdi_app_a', status: 'disabled',
+  });
+
+  const missing = new PostgresMasSubjectReferenceRegistry(principalResolutionPool([]), { authorityId });
+  assert.equal((await missing.resolvePrincipalReference({
+    tenantId: 'tenant-a', principalType: 'person', principalRef: 'mdi_missing', clientId: 'mdi_app_a',
+  })).status, 'not_found');
+
+  const ambiguous = new PostgresMasSubjectReferenceRegistry(principalResolutionPool([
+    { mas_subject_ref: 'subject-one', organisation_id: 'mdi-org-a' },
+    { mas_subject_ref: 'subject-two', organisation_id: 'mdi-org-a' },
+  ]), { authorityId });
+  const ambiguousResult = await ambiguous.resolvePrincipalReference({
+    tenantId: 'tenant-a', principalType: 'person', principalRef: 'mdi_identity_a', clientId: 'mdi_app_a',
+  });
+  assert.deepEqual(ambiguousResult, {
+    tenantId: 'tenant-a', principalType: 'person', principalRef: 'mdi_identity_a',
+    clientId: 'mdi_app_a', status: 'ambiguous',
+  });
+});
+
+test('does not resolve organisation principals through person or service mappings', async () => {
+  const pool = principalResolutionPool([]);
+  const registry = new PostgresMasSubjectReferenceRegistry(pool, { authorityId });
+  assert.deepEqual(await registry.resolvePrincipalReference({
+    tenantId: 'tenant-a', principalType: 'organisation', principalRef: 'mdi_org_a', clientId: 'mdi_app_a',
+  }), {
+    tenantId: 'tenant-a', principalType: 'organisation', principalRef: 'mdi_org_a',
+    clientId: 'mdi_app_a', status: 'not_found',
+  });
+  assert.equal(pool.calls.length, 0);
+});
