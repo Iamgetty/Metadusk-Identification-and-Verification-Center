@@ -180,7 +180,6 @@ export async function createDiiMasSubjectTrustProvider({
   }
 
   async function healthCheck() {
-    let client;
     try {
       const tables = await readOnlyQuery(
         `SELECT to_regclass($1) IS NOT NULL AS tenant_ready,
