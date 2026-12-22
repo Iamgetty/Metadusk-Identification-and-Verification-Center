@@ -29,7 +29,7 @@ async function main() {
   const metadata = await createPostgresCustomerMetadataStore({ tenantId, env });
   let provider, server, callbackTimer, sessionToken = null, verifiedSubject = null;
   try {
-    provider = await createOidcAuthorizationCodeProvider({ tenantId, env, stateStore: {
+    const createProvider = () => createOidcAuthorizationCodeProvider({ tenantId, env, stateStore: {
       saveOidcLoginState: (...args) => metadata.oauthState.saveOidcLoginState(...args),
       consumeOidcLoginState: (...args) => metadata.oauthState.consumeOidcLoginState(...args),
       saveOidcSession: (...args) => metadata.oauthState.saveOidcSession(...args),
@@ -38,6 +38,7 @@ async function main() {
       saveOidcIdentity: (...args) => metadata.oauthState.saveOidcIdentity(...args),
       getOidcIdentity: (...args) => metadata.oauthState.getOidcIdentity(...args),
     } });
+    provider = await createProvider();
     const callbackResult = new Promise((resolve, reject) => {
       callbackTimer = setTimeout(() => reject(new Error('OIDC authorization callback timed out after five minutes.')), 300000);
       server = createServer((request, response) => {
@@ -78,6 +79,10 @@ async function main() {
     sessionToken = session.sessionToken;
     verifiedSubject = expectedSubject;
     if (session.identity?.subject !== expectedSubject) throw new Error('OIDC subject did not match the approved synthetic account.');
+
+    // Prove the session is stored durably, not merely held by the login provider instance.
+    await provider.close();
+    provider = await createProvider();
     const verified = await provider.verifySession(session.sessionToken);
     if (!verified || verified.subject !== expectedSubject || verified.identity?.subject !== expectedSubject) {
       throw new Error('OIDC session verification did not return the expected synthetic identity.');
