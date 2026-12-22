@@ -126,3 +126,46 @@ test('process-backed launch runners expose only implemented provider runners', (
     'webauthn',
   ]);
 });
+
+test('OIDC profile runner launches the non-interactive PostgreSQL conformance CLI with an explicit synthetic configuration', async () => {
+  const cwd = await mkdtemp(join(tmpdir(), 'dii-oidc-process-runner-'));
+  try {
+    await mkdir(join(cwd, 'scripts'));
+    const report = {
+      runId: randomUUID(),
+      runnerContractVersion: '1.0.0',
+      passed: true,
+      checks: ['authorization-code', 'pkce-s256', 'state-single-use', 'nonce',
+        'id-token-signature', 'userinfo-subject', 'durable-session', 'session-revocation']
+        .map(id => ({ id, passed: true })),
+    };
+    await writeFile(join(cwd, 'scripts', 'run-oidc-postgres-synthetic-conformance.mjs'),
+      'process.stdout.write(JSON.stringify(' + JSON.stringify(report) + ') + "\\n");\\n');
+    const runners = createDiiProcessBackedRunners({
+      cwd,
+      timeoutMs: 5000,
+      cellEnvironment: {
+        'standalone.first-party': {
+          NODE_ENV: 'test',
+          IDENTITY_CONFORMANCE_TENANT_ID: 'mdi-conformance-oidc',
+          IDENTITY_CUSTOMER_TENANT_ID: 'mdi-conformance-oidc',
+          IDENTITY_OIDC_ISSUER: 'https://issuer.synthetic.invalid',
+          IDENTITY_OIDC_CLIENT_ID: 'dii-synthetic-client',
+          IDENTITY_OIDC_CLIENT_SECRET: 'synthetic-only-secret',
+          IDENTITY_OIDC_SESSION_ENCRYPTION_KEY: 'A'.repeat(43),
+          IDENTITY_OIDC_CONFORMANCE_APPROVED: 'true',
+          IDENTITY_OIDC_REDIRECT_URI: 'https://dii.synthetic.invalid/callback',
+          IDENTITY_OIDC_CONFORMANCE_EXPECTED_SUBJECT: 'synthetic-subject',
+        },
+      },
+    });
+    const actual = await runners['oidc-provider']({
+      storageMode: 'standalone',
+      identityAuthority: 'first-party',
+      cellRunId: randomUUID(),
+    });
+    assert.deepEqual(actual, report);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
