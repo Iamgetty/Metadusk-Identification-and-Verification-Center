@@ -43,6 +43,7 @@ function fixture({ writable = false, revokedKey = false, revokedTenant = false }
   class FakePool {
     constructor(options) { this.options=options; this.ended=false; }
     async query(sql, values=[]) {
+      if (sql.includes('transaction_read_only')) return { rows:[{transaction_read_only:'on'}] };
       if (sql.includes('to_regclass')) return { rows:[{
         tenant_ready:true,subject_ready:true,keys_ready:true,default_read_only:'on',
         schema_usage:true,schema_create:false,database_create:false,
