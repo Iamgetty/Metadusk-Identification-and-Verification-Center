@@ -1,3 +1,7 @@
+> **SUPERSEDING OWNER DECISION — 2026-12-22.** This document is retained as a historical cost assessment only. The USD 0.00 target and independent billing reconciliation are **post-launch review items, not DII launch gates**. Do not list cost or billing uncertainty among reasons preventing launch, and do not delay an otherwise qualified profile solely because the zero-cost target is unverified. After launch, reconcile actual AWS/Cloudflare spend, allocate costs, assess unit economics and document controls/optimization. This decision does not authorize new infrastructure, paid upgrades or unapproved spend. All non-cost security, provider, architecture and profile-qualification requirements remain governed by the current launch roadmap.
+
+---
+
 > **AUTHORITATIVE OWNER RECONCILIATION — 2026-12-22.** Current DII launch scope is eight profiles: four storage/state arrangements (standalone, customer-owned database, MIS, and optional DII State Authority) crossed with two identity-authority models (first-party and delegated). The DII State Authority is an optional arrangement, not a universal dependency or hidden fallback. This matrix supersedes historical six-profile references where they conflict. No profile is qualified by this statement.
 >
 > **Binding cost constraint:** sustained infrastructure cost must remain exactly USD 0.00. No paid service, paid usage, overage, trial, temporary credit, paid fallback, or unverified free-tier assumption is acceptable. A customer may operate and pay for its own database; that does not establish that DII's runtime, network, signing, support, or storage costs are zero.
@@ -29,7 +33,7 @@ DII Identity Core must remain database-free. It owns identity policy and lifecyc
 
 The unmerged draft DII PR #278 records an owner-approved-in-principle direction for a separately operated durable identity-state service for **standalone + first-party only**. That direction does not select a database, cloud product, API, topology or deployment. It does not authorize a DII database or make the service a fourth customer storage choice. The MIS + first-party cell remains unresolved in that draft. The draft is not merged and has no reported check runs.
 
-## 2. $0/month constraint and durable-state blocker
+## 2. Historical $0/month constraint (superseded as a launch gate)
 
 The $0/month infrastructure requirement is binding for new work. The following must not be introduced for DII without a later explicit change to the cost policy:
 
@@ -40,7 +44,7 @@ The $0/month infrastructure requirement is binding for new work. The following m
 
 Free-tier claims are not sufficient. Before any candidate can be selected, verify the actual account's eligibility, remaining allowance, aggregate usage, request/capacity envelope, quotas, backup/restore, privacy deletion, tenant isolation and key recovery. If those guarantees cannot be delivered at $0, the affected profile stays blocked. Do not silently use process memory, Durable Objects, KV, object storage or another unapproved store as a substitute.
 
-**Current decision:** no production durable-state backend is selected for standalone + first-party. The Aurora implementation in DII PR #280 is not eligible for provisioning under the $0 rule. The DynamoDB candidate documents in PR #281 are qualification notes only; they do not establish free-tier eligibility, RLS-equivalent tenant isolation, audit immutability or compliant backup/restore.
+**Historical decision (not a current launch gate):** no production durable-state backend was selected for standalone + first-party at the time of this assessment. The Aurora implementation in DII PR #280 was not eligible for provisioning under the then-current $0 rule. The DynamoDB candidate documents in PR #281 are qualification notes only; they do not establish free-tier eligibility, RLS-equivalent tenant isolation, audit immutability or compliant backup/restore.
 
 ## 3. Repository and cross-service status
 
