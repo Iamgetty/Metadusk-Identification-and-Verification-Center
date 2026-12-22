@@ -1,69 +1,74 @@
-# DII remote signer — operator action checklist
+# DII KMS-backed remote signer — operator action checklist
 
-**Scope:** DII remote-signing code, the dedicated `metadusk-dii-signer` Cloudflare Worker, and DII staging runtime only.  
-**Do not:** change MTS resources/configuration, the shared `metadusk-identity` Worker, production, or the local staging private-key file.
+**Status:** AWS KMS signer endpoint is deployed and passed its synthetic smoke test. The Cloudflare Worker KMS proxy source is merged but not deployed.  
+**Scope:** DII token signing only. MAS–DII HTTP message signatures are a separate, unqualified path.  
+**Do not:** deploy without explicit owner approval and verified USD 0.00 billing; change MTS, the shared metadusk-identity gateway, customer databases, keys, secrets or traffic.
 
-## What this enables
+## 1. Current implementation
 
-The code change in PR #162 adds the missing runtime selector `builtin:cloudflare-remote`. The current DII staging service continues using its local signer. A dedicated Worker definition now exists at `apps/identity-core/wrangler.dii-signer.toml`; it must be deployed and provisioned independently. Secrets previously saved on the shared Worker are not considered provisioned for DII. Do not treat saved secrets or green CI as a live signer health check.
+- DII PR #372 merged the dedicated Worker KMS proxy, strict AWS KMS provider validation and independent Ed25519 signature verification.
+- The AWS KMS signer endpoint passed endpoint, health, key-discovery, synthetic-signature and independent verification smoke tests.
+- DII PR #373 made the AWS signer deployment workflow manual-only. A production run now requires workflow_dispatch with confirm_production_deploy=true and the protected dii-production-release environment.
+- The live Cloudflare Worker still uses the old DII_NATIVE_SIGNER binding to metadusk-dii-signer-canary. Its DII_KMS_SIGNER_URL variable is not yet deployed. No Cloudflare Worker deployment has been performed.
 
-## 1. Generate fresh credentials in a trusted environment
+## 2. Mandatory owner gates
 
-Use a trusted workstation or approved secrets-management tool. Do not use credentials previously generated or shared. Do not paste any values into ChatGPT, GitHub, tickets, shell command arguments, or logs.
+Before any Worker deployment, confirm:
+- explicit DII-only deployment approval;
+- independently verifiable USD 0.00 incremental cost;
+- Cloudflare subscription, invoice and usage evidence (billing:read is currently missing);
+- approved active/next KMS key IDs, tenant/namespace/purpose mapping and rotation plan;
+- DII backend public-only key set matches the KMS public-key set;
+- DII-only rollback plan and maintenance window.
 
-Generate:
-- One Ed25519 key pair.
-- One independent cryptographically random shared secret with at least 32 characters.
-- One immutable key ID, for example `mdi-staging-ed25519-2026-12`.
+If any item is unknown, stop. Do not use free-tier labels, credits, trials or assumed allowances as zero-cost evidence.
 
-Construct the Worker key JSON using the shape in [the remote signer runbook](../security/DII-CLOUDFLARE-REMOTE-SIGNER-STAGING-RUNBOOK.md#exact-configuration-contract). Verify the public and private JWKs have the same `x`, the same `kid`, and valid Ed25519 metadata.
+## 3. Configuration to verify
 
-Construct a separate backend JSON containing **only** `activeKid`, `kid`, and each `publicJwk`. Never put `privateJwk` or `d` in the backend configuration.
+The reviewed Wrangler configuration is apps/identity-core/wrangler.dii-signer.toml.
 
-## 2. Install the two Cloudflare Worker secrets
+Expected dedicated Worker configuration:
+- DII_KMS_SIGNER_URL points to the approved AWS KMS signer API endpoint.
+- DII_KMS_SIGNER_AUTHORIZATION exists as a Worker secret binding (check the name only).
+- No DII_NATIVE_SIGNER service binding.
+- No private JWK signing material on the dedicated Worker.
+- Inbound DII_STATE_AUTHORITY_SHARED_SECRET, MDI_SIGNER_SHARED_SECRET and DII_QUALIFICATION_SHARED_SECRET remain under the approved secret-management process.
 
-From the repository root, use the repository's pinned Wrangler CLI version (`4.171.1`) and deploy only the dedicated Worker:
+Expected DII backend configuration:
+- IDENTITY_SIGNER_URL points only to the dedicated metadusk-dii-signer Worker.
+- IDENTITY_SIGNER_SHARED_SECRET matches the approved inbound Worker secret.
+- IDENTITY_SIGNING_PUBLIC_KEYS_JSON contains only the public KMS key set.
+- No private key or raw secret is present in the backend environment.
 
-```sh
-npx --yes wrangler@4.171.1 deploy --config apps/identity-core/wrangler.dii-signer.toml
-```
+## 4. Deployment sequence — only after approval
 
-Then in the Cloudflare dashboard:
-1. Open **Workers & Pages** and select `metadusk-dii-signer`.
-2. Open **Settings → Variables and Secrets**.
-3. Add/update these as **Secret**, not plaintext variables:
-   - `MDI_SIGNING_KEYS_JSON` — full key JSON including the private JWK.
-   - `MDI_SIGNER_SHARED_SECRET` — independent shared secret.
-4. Save both. Do not add MTS bindings or routes, and do not modify or deploy the shared `metadusk-identity` Worker.
+1. Confirm the AWS KMS signer health and key set. The health endpoint is metadata-only; /sign performs a KMS operation and may incur a request charge.
+2. Deploy only the dedicated Worker using the pinned Wrangler version and reviewed config:
+   npx --yes wrangler@4.171.1 deploy --config apps/identity-core/wrangler.dii-signer.toml
+3. Verify live Worker settings show DII_KMS_SIGNER_URL and no DII_NATIVE_SIGNER service binding.
+4. Verify authenticated health returns provider aws-kms and the expected key IDs.
+5. Verify the returned public-key set against the independently trusted KMS key registry.
+6. Run one synthetic signing request and verify the signature independently.
+7. Configure the DII staging backend with the matching public-only key set and dedicated Worker URL.
+8. Restart only the approved DII staging service; never restart MTS or the shared gateway.
+9. Run a synthetic DII token issuance/verification round trip and tamper-rejection check.
+10. Record only non-secret key IDs, timestamps, revision IDs, HTTP statuses and test summaries.
 
-The Worker secret values must remain visible only to the authorized operator. Confirm completion by reporting the two binding names only, never their values.
+## 5. Failure behavior
 
-## 3. Install DII backend configuration
+- Missing URL or authorization, wrong provider, key-set mismatch, signature failure or upstream error must fail closed.
+- No automatic fallback to the legacy Cloudflare private-JWK canary is permitted.
+- Do not delete the old canary or its secrets as part of this change; retirement requires a separate review and approval.
+- If the KMS route fails after an approved deployment, stop DII token issuance and use only the separately approved rollback plan. Do not change MTS, DNS, shared gateway bindings or production traffic without approval.
 
-The existing Compose service reads `/etc/metadusk-identity/identity.env`. An authorized host operator must update that file through the approved secure host-access path, with root ownership and mode `0600` (or stricter).
+## 6. Qualification boundary
 
-Set:
-```text
-IDENTITY_SIGNING_KEY_PROVIDER_MODULE=builtin:cloudflare-remote
-IDENTITY_SIGNER_URL=<dedicated-metadusk-dii-signer-workers-dev-origin>
-IDENTITY_SIGNER_SHARED_SECRET=<same shared secret as Worker>
-IDENTITY_SIGNING_PUBLIC_KEYS_JSON=<public-only JWK JSON>
-```
+A successful KMS signer smoke test qualifies only the standalone AWS KMS token-signing endpoint. It does not qualify:
+- the deployed Cloudflare-to-KMS route until the Worker is deployed and tested;
+- MAS–DII RFC 9421 request/response signatures or mTLS;
+- MAS tenant-binding or subject-link evidence;
+- the eight DII launch profiles;
+- TradeMate customer-owned database isolation;
+- strict USD 0.00 billing.
 
-Keep the previous local signer provider and local key file intact as rollback material. Do not place the private JWK on the DII host. Do not place secret values in Git, a PR, or an ordinary environment dump.
-
-**Important:** do not restart the service as part of this checklist. First confirm PR #162 is merged and CI is green; then request/approve a separate DII-only staging change with the exact service target and rollback command.
-
-## 4. Send back only this non-secret confirmation
-
-- PR #162 merged and CI green: yes/no
-- Cloudflare secret binding names installed: `MDI_SIGNING_KEYS_JSON`, `MDI_SIGNER_SHARED_SECRET`
-- Backend variables installed: `IDENTITY_SIGNING_KEY_PROVIDER_MODULE`, `IDENTITY_SIGNER_URL`, `IDENTITY_SIGNER_SHARED_SECRET`, `IDENTITY_SIGNING_PUBLIC_KEYS_JSON`
-- Backend file owner/mode confirmed: yes/no
-- Local signer rollback files preserved: yes/no
-
-Do not send key material, shared secrets, screenshots showing values, or environment-file contents.
-
-## 5. What happens after confirmation
-
-The DII operator can then perform the separately approved DII-only staging restart, authenticated signer health check, synthetic token-signing round trip, live JWKS/discovery verification, tamper-rejection test, and rollback check. Passing those tests qualifies this staging integration only; it does not authorize production.
+No deployment or production action is authorized by this checklist.
