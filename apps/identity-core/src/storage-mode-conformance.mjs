@@ -1,5 +1,5 @@
 /**
- * Shared parity evaluator for DII's three customer storage modes and two
+ * Shared parity evaluator for DII's four storage/state arrangements and two
  * independent identity-authority profiles.
  *
  * This evaluator checks report completeness and equality of required coverage.
@@ -7,7 +7,7 @@
  */
 export const DII_STORAGE_MODE_CONFORMANCE_VERSION = '1.0.0';
 export const DII_STORAGE_MODES = Object.freeze([
-  'standalone', 'customer-owned', 'metadusk-mis',
+  'standalone', 'customer-owned', 'metadusk-mis', 'dii-state-authority',
 ]);
 export const DII_IDENTITY_AUTHORITIES = Object.freeze([
   'delegated', 'first-party',
@@ -39,7 +39,7 @@ const expectedCells = () => DII_STORAGE_MODES.flatMap(storageMode =>
 const cellKey = ({ storageMode, identityAuthority }) => storageMode + ':' + identityAuthority;
 
 /**
- * Input is an array of six synthetic conformance cell reports. Each cell has:
+ * Input is an array of eight synthetic conformance cell reports. Each cell has:
  * { storageMode, identityAuthority, contractVersion, checks: [{ id, passed }] }
  *
  * Check details, identities, tenant identifiers, credentials and raw provider
