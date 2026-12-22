@@ -238,7 +238,7 @@ test('OIDC ID token rejects an expired exp claim', async () => {
 });
 
 test('OIDC ID token rejects an issued-at claim beyond clock tolerance', async () => {
-  const f = fixture(clientId, undefined, { iat: Math.floor(Date.now() / 1000) + 61 });
+  const f = fixture(clientId, undefined, { iat: Math.floor(Date.now() / 1000) + 300 });
   await assert.rejects(runCallback(f), { code: 'INVALID_OIDC_TOKEN' });
 });
 

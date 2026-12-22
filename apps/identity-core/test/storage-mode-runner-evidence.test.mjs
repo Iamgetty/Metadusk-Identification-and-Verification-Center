@@ -360,3 +360,55 @@ test('accepts portable OIDC state assertions without promoting the incomplete OI
   assert.equal(result.evidenceAuthenticated, false);
   assert.equal(result.productionQualified, false);
 });
+
+
+test('first-party OIDC profile requires complete consent metadata and live authorization-code runner evidence', () => {
+  const metadataChecks = [
+    'consent-roundtrip',
+    'oidc-state-nonce-binding',
+    'pkce-challenge-binding',
+    'pending-consent-single-use',
+    'pending-consent-expiry',
+    'authorization-code-single-use',
+    'authorization-code-expiry',
+    'token-revocation-persistence',
+    'consent-revocation-cascade',
+  ];
+  const oidcChecks = [
+    'authorization-code',
+    'pkce-s256',
+    'state-single-use',
+    'nonce',
+    'id-token-signature',
+    'userinfo-subject',
+    'durable-session',
+    'session-revocation',
+  ];
+  const result = normalizeDiiRunnerEvidence([
+    { runnerId: 'metadata', report: {
+      runId: randomUUID(), passed: true,
+      checks: metadataChecks.map(id => ({ id, passed: true })),
+    } },
+    { runnerId: 'oidc-provider', report: {
+      runId: randomUUID(), passed: true,
+      checks: oidcChecks.map(id => ({ id, passed: true })),
+    } },
+  ], { storageMode: 'dii-state-authority', identityAuthority: 'first-party' });
+  const oidc = result.checks.find(check => check.id === 'oauth.oidc.state-and-consent');
+  assert.equal(oidc.status, 'observed-pass-unverified');
+  assert.equal(oidc.passed, true);
+  assert.equal(result.evidenceAuthenticated, false);
+  assert.equal(result.productionQualified, false);
+
+  const incompleteProvider = normalizeDiiRunnerEvidence([
+    { runnerId: 'metadata', report: {
+      runId: randomUUID(), passed: true,
+      checks: metadataChecks.map(id => ({ id, passed: true })),
+    } },
+    { runnerId: 'oidc-provider', report: {
+      runId: randomUUID(), passed: true,
+      checks: oidcChecks.filter(id => id !== 'userinfo-subject').map(id => ({ id, passed: true })),
+    } },
+  ], { storageMode: 'dii-state-authority', identityAuthority: 'first-party' });
+  assert.equal(incompleteProvider.checks.find(check => check.id === 'oauth.oidc.state-and-consent').status, 'incomplete');
+});

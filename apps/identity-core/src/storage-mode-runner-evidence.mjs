@@ -185,7 +185,7 @@ const SHARED_CHECK_SOURCES = Object.freeze({
   ],
   'oauth.oidc.state-and-consent': [
     ['metadata', ['consent-roundtrip', 'oidc-state-nonce-binding', 'pkce-challenge-binding', 'pending-consent-single-use', 'pending-consent-expiry', 'authorization-code-single-use', 'authorization-code-expiry', 'token-revocation-persistence', 'consent-revocation-cascade']],
-    ['oidc-provider', ['authorization-code', 'pkce-s256', 'state-single-use', 'nonce', 'id-token-signature']],
+    ['oidc-provider', ['authorization-code', 'pkce-s256', 'state-single-use', 'nonce', 'id-token-signature', 'userinfo-subject', 'durable-session', 'session-revocation']],
   ],
   'audit.history': [
     ['portable-identity', ['portable-audit-receipt', 'portable-audit-history-readback',
