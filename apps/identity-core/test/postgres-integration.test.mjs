@@ -10,6 +10,7 @@ import {
 import { migrate } from '../src/migrations.mjs';
 import { createPostgresCustomerMetadataStore, CUSTOMER_POSTGRES_METADATA_SCHEMA } from '../src/postgres-customer-metadata-store.mjs';
 import { PostgresMasRequestReplayRegistry } from '../src/postgres-mas-request-replay-registry.mjs';
+import { PostgresDiiMasRegistrationRepository } from '../src/postgres-dii-mas-registration-repository.mjs';
 import { OpenIdConnectServer } from '../src/oidc-server.mjs';
 import { Ed25519SigningKeyStore } from '../src/oauth-signing-keys.mjs';
 import { OAuthAuthorizationServer } from '../src/oauth-server.mjs';
@@ -50,6 +51,63 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
     assert.equal(await replayRegistry.pruneExpired({
       safeBefore: new Date((replayCreated + 121) * 1000),
     }), 2);
+    // Eight independent adapters must converge on one durable principal.
+    const registrationRef = 'registration-concurrency-' + randomBytes(8).toString('hex');
+    const registrationTenant = 'tenant-registration-' + randomBytes(6).toString('hex');
+    const registrationClient = 'mas-client-registration-integration';
+    const registrationEmail = 'mas-registration-' + randomBytes(8).toString('hex') + '@example.test';
+    const registrationInput = {
+      tenantId: registrationTenant,
+      clientId: registrationClient,
+      registrationRequestRef: registrationRef,
+      principalType: 'person',
+      identity: { email: registrationEmail, displayName: 'MAS Registration Integration' },
+    };
+    const createPrincipal = async ({ client, input }) => {
+      const principalRef = 'mdi_' + randomBytes(16).toString('hex');
+      const subjectRef = 'mas_subject_' + randomBytes(16).toString('hex');
+      await client.query(
+        'INSERT INTO identities(id,email,email_normalized,display_name,password_hash) VALUES($1,$2,$2,$3,$4)',
+        [principalRef, input.identity.email, input.identity.displayName, 'scrypt$integration-only'],
+      );
+      return { principalRef, subjectRef };
+    };
+    const registrationAdapters = Array.from({ length: 8 }, () =>
+      new PostgresDiiMasRegistrationRepository(pool, {
+        authorityId: 'mas-postgres-integration',
+        createPrincipal,
+      }));
+    assert.ok(await registrationAdapters[0].healthCheck());
+    const registrationResults = await Promise.all(
+      registrationAdapters.map(adapter => adapter.registerOrRecover(registrationInput)),
+    );
+    assert.equal(registrationResults.filter(result => result.status === 'created').length, 1,
+      'exactly one PostgreSQL transaction must create the principal');
+    assert.equal(registrationResults.filter(result => result.status === 'already_processed').length, 7,
+      'the other independent adapters must recover the committed principal');
+    assert.equal(new Set(registrationResults.map(result => result.principalRef)).size, 1);
+    assert.equal(new Set(registrationResults.map(result => result.subjectRef)).size, 1);
+    const registeredIdentity = await pool.query('SELECT id FROM identities WHERE email_normalized=$1', [registrationEmail]);
+    assert.equal(registeredIdentity.rows.length, 1);
+
+    const changedRegistration = await registrationAdapters[1].registerOrRecover({
+      ...registrationInput,
+      identity: { ...registrationInput.identity, displayName: 'Changed Registration Payload' },
+    });
+    assert.equal(changedRegistration.status, 'conflict',
+      'the same idempotency key must reject a changed canonical payload');
+
+    const isolatedTenant = await registrationAdapters[2].registerOrRecover({
+      ...registrationInput,
+      tenantId: registrationTenant + '-other',
+      identity: {
+        email: 'mas-registration-' + randomBytes(8).toString('hex') + '@example.test',
+        displayName: 'Other Tenant Registration',
+      },
+    });
+    assert.equal(isolatedTenant.status, 'created',
+      'registration idempotency keys must be isolated across tenants');
+
     await pool.query(`TRUNCATE federation_token_revocations,federation_resources,oauth_token_revocations,
       oauth_signing_keys,oauth_consents,oauth_authorization_codes,service_identities,
       organisation_memberships,organisations,applications,identity_sessions,identity_audit_events,
