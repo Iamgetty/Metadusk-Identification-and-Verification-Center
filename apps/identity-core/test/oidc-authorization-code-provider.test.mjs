@@ -46,7 +46,7 @@ function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', he
         response_types_supported: ['code'], code_challenge_methods_supported: ['S256'],
       });
     }
-    if (String(url) === issuer + '/jwks') return jsonResponse({ keys: [jwk] });
+    if (String(url) === issuer + '/jwks') return jsonResponse({ keys: fixtureOptions.jwksKeys ?? [jwk] });
     if (String(url) === issuer + '/token') {
       claims.nonce = savedNonce;
       const header = b64({ alg: 'RS256', kid: headerKid, typ: 'JWT' });
@@ -74,7 +74,7 @@ function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', he
     IDENTITY_OIDC_SESSION_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64url'),
     IDENTITY_CUSTOMER_TENANT_ID: tenantId,
   };
-  return { env, stateStore, fetchImpl, calls, requests, sessions };
+  return { env, stateStore, fetchImpl, calls, requests, sessions, jwk };
 }
 
 async function runCallback(f) {
@@ -322,4 +322,13 @@ test('OIDC authorization flow rejects userinfo subject substitution', async () =
   });
   await assert.rejects(runCallback(f), { code: 'INVALID_OIDC_SUBJECT' });
   assert.equal(f.calls.some(call => call[0] === 'session'), false);
+});
+
+
+test('OIDC provider rejects duplicate supported JWKS key identifiers before session persistence', async () => {
+  const jwksKeys = [];
+  const g = fixture(clientId, undefined, {}, 'duplicate-key', 'duplicate-key', { jwksKeys });
+  jwksKeys.push(g.jwk, g.jwk);
+  await assert.rejects(runCallback(g), { code: 'INVALID_OIDC_JWKS' });
+  assert.equal(g.calls.some(call => call[0] === 'session'), false);
 });
