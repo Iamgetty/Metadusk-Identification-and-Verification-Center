@@ -354,3 +354,41 @@ test('fails closed when immutable archive contains same-size checkpoint forks', 
   const response = await f.run(event('read'));
   assert.equal(response.statusCode, 503);
 });
+
+
+test('rejects non-POST methods, unknown operations, and malformed or oversized request bodies', async () => {
+  const f = fixture();
+  const method = await f.run({ ...event('read'), requestContext: { http: { method: 'GET' } } });
+  assert.equal(method.statusCode, 404);
+  const unknown = await f.run(event('debug'));
+  assert.equal(unknown.statusCode, 404);
+  const malformed = await f.run({ ...event('read'), body: '{not-json' });
+  assert.equal(malformed.statusCode, 400);
+  const oversized = await f.run({ ...event('read'), body: JSON.stringify({ tenantId, padding: 'x'.repeat(70_000) }) });
+  assert.equal(oversized.statusCode, 400);
+});
+
+test('rejects non-canonical and private Ed25519 verification key material', async () => {
+  const privateJwk = keyPair.privateKey.export({ format: 'jwk' });
+  const f = fixture({ additionalPublicKeys: [{ keyId: 'dii-audit-private-key', publicJwk: privateJwk }] });
+  const candidate = checkpoint({ keyId: 'dii-audit-private-key' });
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 0, expectedRootHash: null, consistencyPath: [], checkpoint: candidate,
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, { advanced: false });
+  assert.equal(f.calls.some(x => x.name === 'UpdateCommand'), false);
+  assert.equal(f.calls.some(x => x.name === 'PutObjectCommand'), false);
+});
+
+test('rejects future-dated signed checkpoints before any durable write', async () => {
+  const f = fixture();
+  const candidate = checkpoint({ issuedAt: Math.floor(Date.now() / 1000) + 31 });
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 0, expectedRootHash: null, consistencyPath: [], checkpoint: candidate,
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, { advanced: false });
+  assert.equal(f.calls.some(x => x.name === 'UpdateCommand'), false);
+  assert.equal(f.calls.some(x => x.name === 'PutObjectCommand'), false);
+});
