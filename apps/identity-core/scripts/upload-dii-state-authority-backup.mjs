@@ -7,8 +7,7 @@ import { gunzipSync } from 'node:zlib';
 
 const execFileAsync = promisify(execFile);
 const fail = code => { throw new Error(code); };
-const bucket = process.env.DII_BACKUP_S3_BUCKET ??
-  'metadusk-dii-kms-signer-artifacts-661406600284-eu-north-1';
+const bucket = process.env.DII_BACKUP_S3_BUCKET;
 const prefix = 'dii-state-authority-backups';
 const retentionDays = Number(process.env.DII_BACKUP_RETENTION_DAYS ?? 30);
 
@@ -25,6 +24,13 @@ async function main() {
       !Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 3650) {
     fail('USAGE: node scripts/upload-dii-state-authority-backup.mjs <manifest.json> <archive-directory>');
   }
+  if (typeof bucket !== 'string' || bucket.length < 3 || bucket.length > 63 ||
+      !/^[a-z0-9][a-z0-9.-]*[a-z0-9]$/.test(bucket)) {
+    fail('DII_BACKUP_BUCKET_REQUIRED_OR_INVALID');
+  }
+  const witnessBucket = process.env.DII_AUDIT_WITNESS_ARCHIVE_BUCKET;
+  if (witnessBucket && bucket === witnessBucket) fail('DII_BACKUP_BUCKET_MUST_BE_SEPARATE');
+
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
   if (!manifest || manifest.formatVersion !== 1 ||
       !/^[A-Za-z0-9_-]{8,128}$/.test(manifest.namespaceId ?? '') ||
