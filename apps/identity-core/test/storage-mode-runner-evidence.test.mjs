@@ -255,3 +255,37 @@ test('maps privacy deletion only from complete explicit lifecycle and restore ru
   const missing = normalizeDiiRunnerEvidence([{...entry,report:{...entry.report,checks:entry.report.checks.slice(0,-1)}}]);
   assert.equal(missing.checks.find(check=>check.id==='privacy.deletion').status,'incomplete');
 });
+
+
+test('maps portable proofing and lifecycle only to the explicit DII State Authority first-party profile', () => {
+  const ids = [
+    'portable-credential-issued', 'portable-proofing-result-bound',
+    'portable-holder-proof-presentation', 'portable-credential-revocation-and-session-invalidation',
+    'portable-credential-recovery-and-key-rotation', 'portable-privacy-export',
+    'portable-privacy-deletion', 'portable-audit-receipt', 'portable-audit-history-readback',
+    'portable-audit-history-signature-verification', 'portable-audit-history-merkle-inclusion',
+    'portable-audit-history-append-only-integrity', 'portable-oidc-session-expiry',
+  ];
+  const entry = { runnerId: 'portable-identity', report: {
+    runId: randomUUID(), passed: true, checks: ids.map(id => ({ id, passed: true })),
+  } };
+  const stateAuthority = normalizeDiiRunnerEvidence([entry], {
+    storageMode: 'dii-state-authority', identityAuthority: 'first-party',
+  });
+  assert.equal(stateAuthority.checks.find(item => item.id === 'identity.proofing').passed, true);
+  assert.equal(stateAuthority.checks.find(item => item.id === 'identity.lifecycle').passed, true);
+  assert.equal(stateAuthority.checks.find(item => item.id === 'identity.registration').passed, false);
+  assert.equal(stateAuthority.evidenceAuthenticated, false);
+  assert.equal(stateAuthority.productionQualified, false);
+
+  for (const context of [
+    { storageMode: 'standalone', identityAuthority: 'first-party' },
+    { storageMode: 'customer-owned', identityAuthority: 'first-party' },
+    { storageMode: 'metadusk-mis', identityAuthority: 'first-party' },
+    { storageMode: 'dii-state-authority', identityAuthority: 'delegated' },
+  ]) {
+    const isolated = normalizeDiiRunnerEvidence([entry], context);
+    assert.equal(isolated.checks.find(item => item.id === 'identity.proofing').passed, false);
+    assert.equal(isolated.checks.find(item => item.id === 'identity.lifecycle').passed, false);
+  }
+});
