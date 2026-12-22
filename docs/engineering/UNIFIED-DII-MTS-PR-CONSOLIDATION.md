@@ -1074,3 +1074,12 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - Architecture-specific behavior: the x86_64 parser job correctly skipped the ARM64-only full-sidecar step; the aarch64 parser job executed it successfully. Both jobs concluded successfully.
 - This is a successful scan of the repository's available Git history/refs at this run. It does not establish that secrets were never exposed outside Git history or replace ongoing monitoring. No secret values were accessed or printed; no credential rotation was performed.
 - No production database, DII runtime, AWS/Cloudflare resource, IAM, secret/key, MAS, MTS, production worker or traffic was changed.
+
+
+### 2026-12-22 — OIDC PKCE and authorization-state replay regression coverage
+
+- DII PR #405, `https://github.com/Iamgetty/Metadusk-Identification-and-Verification-Center/pull/405`, added synthetic authorization-code tests proving the submitted PKCE verifier hashes to the S256 challenge in the authorization request, the configured redirect URI is preserved in the token exchange, and a consumed authorization state cannot be replayed or trigger a second token exchange.
+- Verification Platform CI, provider/VPC qualification, dedicated Worker bundle validation, signer Worker configuration validation and staging runtime smoke all passed on the PR head. The database-free production image build and first-party PostgreSQL security integration also passed.
+- The production image publisher's `publish` job was skipped; no image publication or deployment is claimed. No production infrastructure, credentials, databases, runtime or traffic changed.
+- This adds regression coverage to the existing authorization-code provider. It does not by itself qualify the complete OAuth/OIDC profile or replace independent audit-witness and production runtime/certificate validation.
+- PR #405 was squash-merged as `9ecb9fc8bab22dd192a434967b09a6890cd2dcfe`.
