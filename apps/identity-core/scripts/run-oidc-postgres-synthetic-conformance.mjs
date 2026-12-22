@@ -10,7 +10,7 @@ async function main() {
   const tenantId = requireEnv('IDENTITY_CUSTOMER_TENANT_ID');
   if (!/^mdi-conformance-[a-z0-9][a-z0-9-]{0,80}$/.test(tenantId)) throw new Error('A reserved synthetic conformance tenant is required.');
   const issuer = requireEnv('IDENTITY_OIDC_ISSUER'), clientId = requireEnv('IDENTITY_OIDC_CLIENT_ID');
-  requireEnv('IDENTITY_OIDC_CLIENT_SECRET');
+  const clientSecret = requireEnv('IDENTITY_OIDC_CLIENT_SECRET');
   const redirectUri = requireEnv('IDENTITY_OIDC_REDIRECT_URI'), expectedSubject = requireEnv('IDENTITY_OIDC_CONFORMANCE_EXPECTED_SUBJECT');
   if (!/^https:\/\//.test(issuer) || !/^https:\/\//.test(redirectUri)) throw new Error('Synthetic OIDC issuer and redirect must use HTTPS URLs.');
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
@@ -23,7 +23,9 @@ async function main() {
     if (url === issuer + '/jwks') return json({ keys: [jwk] });
     if (url === issuer + '/token') {
       const form = new URLSearchParams(options.body);
-      if (!authorization || form.get('grant_type') !== 'authorization_code' || form.get('code') !== 'synthetic-authorization-code' || form.get('redirect_uri') !== redirectUri || b64(createHash('sha256').update(form.get('code_verifier') ?? '').digest()) !== authorization.codeChallenge) return new Response(null, { status: 400 });
+      const encodeFormValue = value => new URLSearchParams({ value }).toString().slice('value='.length);
+      const expectedBasic = 'Basic ' + Buffer.from(encodeFormValue(clientId) + ':' + encodeFormValue(clientSecret)).toString('base64');
+      if (!authorization || options.headers?.authorization !== expectedBasic || form.get('grant_type') !== 'authorization_code' || form.get('code') !== 'synthetic-authorization-code' || form.get('redirect_uri') !== redirectUri || b64(createHash('sha256').update(form.get('code_verifier') ?? '').digest()) !== authorization.codeChallenge) return new Response(null, { status: 400 });
       const now = Math.floor(Date.now() / 1000), header = b64(JSON.stringify({ alg: 'RS256', kid: jwk.kid, typ: 'JWT' }));
       const claims = b64(JSON.stringify({ iss: issuer, aud: clientId, sub: expectedSubject, exp: now + 600, iat: now, nonce: authorization.nonce }));
       const inputJwt = header + '.' + claims, signature = sign('RSA-SHA256', Buffer.from(inputJwt), privateKey).toString('base64url');
@@ -38,7 +40,7 @@ async function main() {
     saveOidcSession: (...args) => metadata.oauthState.saveOidcSession(...args),
     getOidcSession: (...args) => metadata.oauthState.getOidcSession(...args),
     deleteOidcSession: (...args) => metadata.oauthState.deleteOidcSession(...args),
-    saveOidcIdentity: (...args) => metadata.oauthState.saveOidcIdentity(...args),
+    saveOidcIdentity: async (...args) => { await metadata.oauthState.saveOidcIdentity(...args); identityCreated = true; },
     getOidcIdentity: (...args) => metadata.oauthState.getOidcIdentity(...args),
   } });
   try {
@@ -48,7 +50,7 @@ async function main() {
     const state = authUrl.searchParams.get('state');
     if (!authorization.nonce || !authorization.codeChallenge || authUrl.searchParams.get('code_challenge_method') !== 'S256' || state?.length !== 43) throw new Error('OIDC authorization request omitted PKCE, nonce or state.');
     const session = await provider.completeLogin({ code: 'synthetic-authorization-code', state });
-    sessionToken = session.sessionToken; identityCreated = true;
+    sessionToken = session.sessionToken;
     if (session.identity?.subject !== expectedSubject) throw new Error('OIDC identity subject mismatch.');
     let replayRejected = false; try { await provider.completeLogin({ code: 'synthetic-authorization-code', state }); } catch { replayRejected = true; }
     if (!replayRejected) throw new Error('OIDC authorization state replay was accepted.');
