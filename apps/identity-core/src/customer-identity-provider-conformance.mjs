@@ -215,8 +215,10 @@ export async function runCustomerIdentityProviderConformance({
       const cleaned = typeof expiredToken === 'string'
         ? await provider.revokeSession(expiredToken, Object.freeze({ tenantId }))
         : false;
-      record('expired-session-rejection', typeof expiredToken === 'string' && rejected === null && cleaned === true,
-        'The customer authority rejects and cleans up a previously issued session whose expiry has elapsed.');
+      record('expired-session-rejection', typeof expiredToken === 'string' && rejected === null,
+        'The customer authority rejects a previously issued session whose expiry has elapsed.');
+      record('expired-session-fixture-cleanup', cleaned === true,
+        'The provider-owned expired-session fixture was removed after the check.');
     } catch {
       record('expired-session-rejection', false, 'Expired-session enforcement could not be verified.');
     }
