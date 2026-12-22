@@ -41,6 +41,7 @@ test('built-in runtime composes the existing authority repository and keeps degr
     assert.equal(provider.expectedAuthority, 'dii.internal.example');
     assert.equal(typeof provider.registrationService.registerIdentity, 'function');
     assert.equal(typeof provider.registrationService.consumeServiceNonce, 'function');
+    assert.equal(typeof provider.subjectResolutionService.resolveSubject, 'function');
     assert.equal(typeof provider.authorizeOperation, 'function');
     assert.equal(await provider.healthCheck(), false);
   } finally {
