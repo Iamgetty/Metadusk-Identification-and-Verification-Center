@@ -11,6 +11,9 @@ export const DII_STORAGE_MODE_CELL_RUNNER_VERSION = '1.0.0';
 
 export const DII_STORAGE_MODE_RUNNER_IDS = Object.freeze([
   'identity-provider',
+  'audit-history',
+  'privacy-export',
+  'privacy-deletion',
   'account-security',
   'metadata',
   'rate-limiter',
