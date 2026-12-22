@@ -3,9 +3,9 @@ main = "./cloudflare/dii-signing-worker.mjs"
 compatibility_date = "2026-12-18"
 workers_dev = true
 
-# This edge Worker delegates signing to the isolated native DII signer.
-# Provision DII_NATIVE_SIGNER_AUTHORIZATION as a Worker secret; retain the
-# existing DII state-authority authentication secret for the incoming binding.
-[[services]]
-binding = "DII_NATIVE_SIGNER"
-service = "metadusk-dii-signer-canary"
+# The dedicated edge Worker proxies to the independently managed AWS KMS
+# signing API. DII_KMS_SIGNER_AUTHORIZATION must be installed as a Worker
+# secret through the separately approved secret-management process.
+# No private signing JWK is stored in the edge Worker.
+[vars]
+DII_KMS_SIGNER_URL = "https://xia3xt1i1j.execute-api.eu-north-1.amazonaws.com/prod"

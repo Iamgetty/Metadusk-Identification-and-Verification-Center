@@ -4,7 +4,7 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { qualifyDiiSigner } from '../cloudflare/dii-signer-qualification.mjs';
 
 
-function fixture({ tamperSignature = false, wrongKey = false, transportError = false, invalidResponse = false, genericUpstreamFailure = false } = {}) {
+function fixture({ tamperSignature = false, wrongKey = false, wrongProvider = false, transportError = false, invalidResponse = false, genericUpstreamFailure = false } = {}) {
   const pair = generateKeyPairSync('ed25519');
   const publicJwk = { ...pair.publicKey.export({ format: 'jwk' }), kid: 'dii-test-ed25519' };
   const calls = [];
@@ -24,6 +24,7 @@ function fixture({ tamperSignature = false, wrongKey = false, transportError = f
           if (url.pathname.endsWith('/health')) {
             return Response.json({
               status: 'ready',
+              provider: wrongProvider ? 'cloudflare-worker' : 'aws-kms',
               activeKid: 'dii-test-ed25519',
               keyIds: ['dii-test-ed25519'],
             });
@@ -90,4 +91,10 @@ test('read-only DII signer qualification classifies an invalid signer response s
 test('read-only DII signer qualification classifies an upstream failure without a trusted diagnostic', async () => {
   const { env } = fixture({ genericUpstreamFailure: true });
   await assert.rejects(() => qualifyDiiSigner(env), /SIGNER_DIAGNOSTIC_signer_upstream_unclassified/);
+});
+
+
+test('read-only DII signer qualification rejects a non-KMS signing provider', async () => {
+  const { env } = fixture({ wrongProvider: true });
+  await assert.rejects(() => qualifyDiiSigner(env), /SIGNER_DIAGNOSTIC_signer_key_discovery_invalid/);
 });

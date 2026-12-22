@@ -138,30 +138,39 @@ test('Cloudflare signer rejects non-canonical Ed25519 JWK coordinates before use
   assert.equal(keyConfiguration(invalidPrivate), null);
 });
 
-test('dedicated DII signer proxies to the isolated Cloudflare-native signer and verifies its signature', async () => {
+test('dedicated DII signer proxies to AWS KMS and independently verifies the returned signature', async () => {
   const { pair, kid } = fixture();
   const auth = 'synthetic-dii-state-authority-shared-secret-123456789';
-  const nativeAuth = 'synthetic-native-signer-shared-secret-123456789';
+  const kmsAuth = 'synthetic-dii-kms-signer-authorization-secret-123456789';
+  const publicJwk = { ...pair.publicKey.export({ format: 'jwk' }), kid };
   const calls = [];
+  const fetchImpl = async (input, init = {}) => {
+    const url = new URL(input);
+    calls.push({ path: url.pathname, authorization: init.headers?.['x-dii-kms-signer-authorization'] });
+    assert.equal(url.hostname, 'xia3xt1i1j.execute-api.eu-north-1.amazonaws.com');
+    assert.equal(init.headers?.['x-dii-kms-signer-authorization'], kmsAuth);
+    if (url.pathname.endsWith('/health')) {
+      return Response.json({ status: 'ready', provider: 'aws-kms', activeKid: kid, keyIds: [kid] });
+    }
+    if (url.pathname.endsWith('/keys')) {
+      return Response.json({ keys: [{ kid, publicJwk }] });
+    }
+    const body = JSON.parse(init.body);
+    return Response.json({
+      kid,
+      signature: sign(null, Buffer.from(body.signingInput), pair.privateKey).toString('base64url'),
+    });
+  };
   const env = {
     DII_STATE_AUTHORITY_SHARED_SECRET: auth,
-    DII_NATIVE_SIGNER_AUTHORIZATION: nativeAuth,
-    DII_NATIVE_SIGNER: {
-      fetch: async request => {
-        const url = new URL(request.url);
-        calls.push({ path: url.pathname, authorization: request.headers.get('x-mdi-signer-authorization') });
-        if (request.headers.get('x-mdi-signer-authorization') !== nativeAuth) return Response.json({ error: 'unauthorized' }, { status: 401 });
-        if (url.pathname.endsWith('/health')) return Response.json({ status: 'ready', activeKid: kid, keyIds: [kid] });
-        if (url.pathname.endsWith('/keys')) return Response.json({ keys: [{ kid, publicJwk: { ...pair.publicKey.export({ format: 'jwk' }), kid } }] });
-        const body = await request.json();
-        return Response.json({ kid, signature: sign(null, Buffer.from(body.signingInput), pair.privateKey).toString('base64url') });
-      },
-    },
+    DII_KMS_SIGNER_AUTHORIZATION: kmsAuth,
+    DII_KMS_SIGNER_URL: 'https://xia3xt1i1j.execute-api.eu-north-1.amazonaws.com/prod',
   };
-  const dedicated = (await import('../cloudflare/dii-signing-worker.mjs')).default;
+  const { createDiiSigningWorker } = await import('../cloudflare/dii-signing-worker.mjs');
+  const dedicated = createDiiSigningWorker({ fetchImpl });
   const health = await dedicated.fetch(request('/internal/signing/v1/health', { secret: auth }), env);
   assert.equal(health.status, 200);
-  assert.equal((await health.json()).activeKid, kid);
+  assert.equal((await health.json()).provider, 'aws-kms');
 
   const header = Buffer.from(JSON.stringify({ alg: 'EdDSA', typ: 'JWT', kid })).toString('base64url');
   const claims = Buffer.from(JSON.stringify({ sub: 'synthetic-dii-test' })).toString('base64url');
@@ -172,7 +181,48 @@ test('dedicated DII signer proxies to the isolated Cloudflare-native signer and 
   assert.equal(signed.status, 200);
   const result = await signed.json();
   assert.equal(verify(null, Buffer.from(signingInput), pair.publicKey, Buffer.from(result.signature, 'base64url')), true);
-  assert.ok(calls.every(call => call.authorization === nativeAuth));
+  assert.deepEqual(calls.map(call => call.path), [
+    '/prod/internal/signing/v1/health',
+    '/prod/internal/signing/v1/keys',
+    '/prod/internal/signing/v1/sign',
+  ]);
+  assert.ok(calls.every(call => call.authorization === kmsAuth));
+});
+
+test('dedicated DII signer fails closed without KMS configuration and never falls back to a Worker-held JWK', async () => {
+  const auth = 'synthetic-dii-state-authority-shared-secret-123456789';
+  let nativeCalls = 0;
+  const { createDiiSigningWorker } = await import('../cloudflare/dii-signing-worker.mjs');
+  const dedicated = createDiiSigningWorker({ fetchImpl: async () => {
+    throw new Error('unexpected external fetch');
+  } });
+  const env = {
+    DII_STATE_AUTHORITY_SHARED_SECRET: auth,
+    DII_NATIVE_SIGNER: { fetch: async () => { nativeCalls += 1; return Response.json({ status: 'ready' }); } },
+    DII_NATIVE_SIGNER_AUTHORIZATION: 'synthetic-native-signer-shared-secret-123456789',
+  };
+  const response = await dedicated.fetch(
+    request('/internal/signing/v1/health', { secret: auth }), env,
+  );
+  assert.equal(response.status, 503);
+  assert.equal(nativeCalls, 0);
+});
+
+test('dedicated DII signer rejects KMS responses whose declared provider is not AWS KMS', async () => {
+  const auth = 'synthetic-dii-state-authority-shared-secret-123456789';
+  const kmsAuth = 'synthetic-dii-kms-signer-authorization-secret-123456789';
+  const { createDiiSigningWorker } = await import('../cloudflare/dii-signing-worker.mjs');
+  const dedicated = createDiiSigningWorker({ fetchImpl: async () =>
+    Response.json({ status: 'ready', provider: 'cloudflare-worker', activeKid: 'dii-key', keyIds: ['dii-key'] }) });
+  const response = await dedicated.fetch(
+    request('/internal/signing/v1/health', { secret: auth }),
+    {
+      DII_STATE_AUTHORITY_SHARED_SECRET: auth,
+      DII_KMS_SIGNER_AUTHORIZATION: kmsAuth,
+      DII_KMS_SIGNER_URL: 'https://xia3xt1i1j.execute-api.eu-north-1.amazonaws.com/prod',
+    },
+  );
+  assert.equal(response.status, 503);
 });
 
 test('Cloudflare signer rejects private keys for inactive rotation keys', () => {

@@ -81,12 +81,10 @@ export const handler = async event => {
     const keys = await loadKeys();
     if (path.endsWith('/keys') && method === 'GET') return response(200, { keys });
     if (path.endsWith('/health') && method === 'GET') {
-      const active = keys.find(k => k.kid === activeKeyId);
-      const probe = Buffer.from('metadusk-dii-kms-signer-health-v1');
-      const signed = await kms.send(new SignCommand({ KeyId: activeKeyId, Message: probe,
-        MessageType: 'RAW', SigningAlgorithm: 'ED25519_SHA_512' }));
-      const valid = verifySignature(null, probe, createPublicKey({ key: active.publicJwk, format: 'jwk' }), signed.Signature);
-      if (!valid) return response(503, { error: 'signer_key_mismatch' });
+      // Health validates enabled key metadata, namespace tags and public-key
+      // availability only. The separate synthetic qualification /sign call
+      // verifies actual KMS signing capability without charging every probe.
+      if (!keys.some(k => k.kid === activeKeyId)) return response(503, { error: 'active_signing_key_unavailable' });
       return response(200, { status: 'ready', activeKid: activeKeyId, keyIds: keys.map(k => k.kid), provider: 'aws-kms' });
     }
     if (!path.endsWith('/sign') || method !== 'POST') return response(404, { error: 'not_found' });
