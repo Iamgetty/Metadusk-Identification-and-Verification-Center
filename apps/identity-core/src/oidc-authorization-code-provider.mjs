@@ -294,7 +294,7 @@ export async function createOidcAuthorizationCodeProvider({ env = process.env, s
     },
     async getIdentity(subject) { return stateStore.getOidcIdentity(subject); },
     async updateProfile() { throw fail('Profile updates are owned by the configured OIDC identity provider.', 'IDENTITY_PROFILE_DELEGATED', 409); },
-    async healthCheck() { try { const value = await requestJson(jwksUri, { headers: { accept: 'application/json' } }); return Array.isArray(value.keys) && value.keys.length > 0; } catch { return false; } },
+    async healthCheck() { try { return (await getJwks()).length > 0; } catch { return false; } },
     async close() { encryptionKey.fill(0); },
   };
   return Object.freeze(provider);
