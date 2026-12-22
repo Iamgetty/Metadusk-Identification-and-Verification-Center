@@ -67,3 +67,8 @@ ac6a48308d0968f6cd4249fd60f6e557b0113669:docs/security/mas-dii-production-author
 66eae902ac5e1f401e24bc30945a927ec09bdf1e:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:42
 66eae902ac5e1f401e24bc30945a927ec09bdf1e:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:43
 3234ae1a15c4abdae5d2fa546412d10a50d6bee8:apps/identity-core/test/dii-mas-production-trust-provider.test.mjs:generic-api-key:33
+
+# Exact reviewed false positives in the MAS/DII trust profile: public KMS key identifier and AWS KMS algorithm enum names, not credentials or key material.
+9a9f622e7781beafdf779a7b2a616c8969454ace:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:42
+9a9f622e7781beafdf779a7b2a616c8969454ace:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:43
+8bce8eea8e900d9687e8ef0d41f31240a85921aa:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:84
