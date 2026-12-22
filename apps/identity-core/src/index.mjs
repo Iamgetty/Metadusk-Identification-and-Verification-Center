@@ -430,6 +430,7 @@ async function main() {
 
   let pool = null;
   let persistence = null;
+  let masSubjectTrustProvider = null;
   if (mode === 'postgres') {
     const customerOwnedFirstParty = authority === 'metadusk' &&
       process.env.IDENTITY_DATABASE_OWNER === 'customer';
@@ -444,7 +445,7 @@ async function main() {
       pool = await createPostgresPool();
       await migrate(pool);
     }
-    const masSubjectTrustProvider = await loadDiiMasSubjectTrustProvider();
+    masSubjectTrustProvider = await loadDiiMasSubjectTrustProvider();
     persistence = createPostgresPersistence(pool, {
       masAuthorityId: process.env.IDENTITY_MAS_AUTHORITY_ID,
       verifyTenantBindingEvidence: masSubjectTrustProvider?.verifyTenantBindingEvidence,
@@ -516,6 +517,7 @@ async function main() {
     profile: process.env.IDENTITY_RUNTIME_PROFILE,
     masRegistrationRuntime: diiMasRegistrationRuntime,
   });
+  if (masSubjectTrustProvider) readinessChecks.push(() => masSubjectTrustProvider.healthCheck());
   if (diiMasRegistrationRuntime) readinessChecks.push(() => diiMasRegistrationRuntime.healthCheck());
   if (diiMasAuthorizationRuntime) readinessChecks.push(() => diiMasAuthorizationRuntime.healthCheck());
   if (persistence?.masSubjectReferenceRegistry) {
