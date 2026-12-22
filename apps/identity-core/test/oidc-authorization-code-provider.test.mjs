@@ -11,7 +11,7 @@ const jsonResponse = value => new Response(JSON.stringify(value), {
   status: 200, headers: { 'content-type': 'application/json' },
 });
 
-function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', headerKid = signingKid) {
+function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', headerKid = signingKid, options = {}) {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const jwk = { ...publicKey.export({ format: 'jwk' }), kid: signingKid, use: 'sig', alg: 'RS256' };
   const state = new Map();
@@ -53,13 +53,16 @@ function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', he
       const payload = b64(claims);
       const input = header + '.' + payload;
       const signature = sign('RSA-SHA256', Buffer.from(input), privateKey).toString('base64url');
+      const deliveredSignature = options.tamperSignature
+        ? (signature[0] === 'A' ? 'B' : 'A') + signature.slice(1)
+        : signature;
       return jsonResponse({
         token_type: 'Bearer', access_token: 'synthetic-access-token',
-        expires_in: 600, id_token: input + '.' + signature,
+        expires_in: 600, id_token: input + '.' + deliveredSignature,
       });
     }
     if (String(url) === issuer + '/userinfo') {
-      return jsonResponse({ sub: 'synthetic-subject' });
+      return jsonResponse({ sub: options.userInfoSubject ?? 'synthetic-subject' });
     }
     throw new Error('Unexpected synthetic OIDC request.');
   };
@@ -304,4 +307,19 @@ test('OIDC authorization state is consumed once and cannot be replayed', async (
   } finally {
     await provider.close();
   }
+});
+
+
+test('OIDC ID token rejects a tampered RS256 signature before persisting a session', async () => {
+  const f = fixture(clientId, undefined, {}, 'test-key', 'test-key', { tamperSignature: true });
+  await assert.rejects(runCallback(f), { code: 'INVALID_OIDC_TOKEN' });
+  assert.equal(f.calls.some(call => call[0] === 'session'), false);
+});
+
+test('OIDC authorization flow rejects userinfo subject substitution', async () => {
+  const f = fixture(clientId, undefined, {}, 'test-key', 'test-key', {
+    userInfoSubject: 'different-synthetic-subject',
+  });
+  await assert.rejects(runCallback(f), { code: 'INVALID_OIDC_SUBJECT' });
+  assert.equal(f.calls.some(call => call[0] === 'session'), false);
 });
