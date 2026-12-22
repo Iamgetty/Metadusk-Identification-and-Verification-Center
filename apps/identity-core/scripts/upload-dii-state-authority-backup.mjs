@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readFile, realpath } from 'node:fs/promises';
+import { readFile, realpath, stat } from 'node:fs/promises';
 import { resolve, relative, isAbsolute, sep } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -10,6 +10,8 @@ const fail = code => { throw new Error(code); };
 const bucket = process.env.DII_BACKUP_S3_BUCKET;
 const prefix = 'dii-state-authority-backups';
 const retentionDays = Number(process.env.DII_BACKUP_RETENTION_DAYS ?? 365);
+const maxArchiveBytes = Number(process.env.DII_BACKUP_MAX_ARCHIVE_BYTES ?? 536870912);
+const maxTransportBytes = Math.ceil(maxArchiveBytes * 4 / 3) + 1048576;
 
 async function aws(args) {
   const { stdout } = await execFileAsync('aws', ['s3api', ...args, '--output', 'json'], {
@@ -21,7 +23,8 @@ async function aws(args) {
 async function main() {
   const [manifestPath, archiveDirectory] = process.argv.slice(2);
   if (!manifestPath || !archiveDirectory || process.argv.length !== 4 ||
-      !Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 3650) {
+      !Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 3650 ||
+      !Number.isSafeInteger(maxArchiveBytes) || maxArchiveBytes < 1024 || maxArchiveBytes > 2147483648) {
     fail('USAGE: node scripts/upload-dii-state-authority-backup.mjs <manifest.json> <archive-directory>');
   }
   if (typeof bucket !== 'string' || bucket.length < 3 || bucket.length > 63 ||
@@ -71,17 +74,25 @@ async function main() {
     const rel = relative(root, file);
     if (!rel || rel.startsWith('..' + sep) || isAbsolute(rel)) fail('BACKUP_ARCHIVE_PATH_INVALID');
 
+    const fileStat = await stat(file);
+    if (!fileStat.isFile() || fileStat.size > maxTransportBytes) fail('BACKUP_TRANSPORT_SIZE_LIMIT_EXCEEDED');
     const bytes = await readFile(file);
     let digestBytes = bytes;
     if (encoding === 'base64-gzip') {
       const encoded = bytes.toString('utf8').trim();
       digestBytes = Buffer.from(encoded, 'base64');
       if (!encoded || digestBytes.toString('base64') !== encoded) fail('BACKUP_BASE64_INVALID');
-      const archive = gunzipSync(digestBytes);
+      let archive;
+      try {
+        archive = gunzipSync(digestBytes, { maxOutputLength: maxArchiveBytes });
+      } catch {
+        fail('BACKUP_ARCHIVE_SIZE_LIMIT_EXCEEDED');
+      }
       if (archive.subarray(0, 2).toString('ascii') !== 'PK' || !archive.includes(Buffer.from('main.sqlite')) || archive.includes(Buffer.from('INCOMPLETE.txt'))) {
         fail('BACKUP_EXPORTED_ARCHIVE_INVALID');
       }
     }
+    if (digestBytes.length > maxArchiveBytes) fail('BACKUP_ARCHIVE_SIZE_LIMIT_EXCEEDED');
     const sha256 = createHash('sha256').update(digestBytes).digest('hex');
     if (sha256 !== entry.sha256) fail('BACKUP_ARCHIVE_DIGEST_MISMATCH');
     const suffix = encoding === 'base64-gzip' ? '.zip.gz.b64' : '.zip';
