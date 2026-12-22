@@ -1,3 +1,7 @@
+> **OWNER DECISION — 2026-12-22.** Cost and billing verification are post-launch review items. They are not launch blockers and must not be included in the list of what prevents DII launch. Preserve the evidence below for post-launch spend reconciliation and optimization. This does not authorize new spend or infrastructure changes.
+
+---
+
 # DII live platform, cost and signer evidence — 2026-12-22
 
 **Disposition:** operational evidence snapshot; cost findings are for the post-launch review and do not independently block launch.  
