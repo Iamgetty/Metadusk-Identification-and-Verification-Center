@@ -9,7 +9,7 @@ const execFileAsync = promisify(execFile);
 const fail = code => { throw new Error(code); };
 const bucket = process.env.DII_BACKUP_S3_BUCKET;
 const prefix = 'dii-state-authority-backups';
-const retentionDays = Number(process.env.DII_BACKUP_RETENTION_DAYS ?? 30);
+const retentionDays = Number(process.env.DII_BACKUP_RETENTION_DAYS ?? 365);
 
 async function aws(args) {
   const { stdout } = await execFileAsync('aws', ['s3api', ...args, '--output', 'json'], {
@@ -30,6 +30,20 @@ async function main() {
   }
   const witnessBucket = process.env.DII_AUDIT_WITNESS_ARCHIVE_BUCKET;
   if (witnessBucket && bucket === witnessBucket) fail('DII_BACKUP_BUCKET_MUST_BE_SEPARATE');
+
+  const versioning = await aws(['get-bucket-versioning', '--bucket', bucket]);
+  if (versioning.Status !== 'Enabled') fail('DII_BACKUP_BUCKET_VERSIONING_NOT_ENABLED');
+
+  const lock = await aws(['get-object-lock-configuration', '--bucket', bucket]);
+  const lockConfig = lock.ObjectLockConfiguration;
+  const defaultRetention = lockConfig?.Rule?.DefaultRetention;
+  const configuredRetentionDays = defaultRetention?.Days ??
+    (defaultRetention?.Years ? defaultRetention.Years * 365 : 0);
+  if (lockConfig?.ObjectLockEnabled !== 'Enabled' ||
+      defaultRetention?.Mode !== 'COMPLIANCE' ||
+      configuredRetentionDays < retentionDays) {
+    fail('DII_BACKUP_BUCKET_COMPLIANCE_RETENTION_INVALID');
+  }
 
   const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
   if (!manifest || manifest.formatVersion !== 1 ||

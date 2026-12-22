@@ -51,3 +51,13 @@ test('DII backup uploader requires an explicit dedicated backup bucket and has n
   assert.doesNotMatch(source, /DII_BACKUP_S3_BUCKET\s*\?\?/);
   assert.doesNotMatch(source, /metadusk-dii-kms-signer-artifacts/);
 });
+
+test('DII backup uploader preflights bucket versioning and 365-day COMPLIANCE Object Lock before writes', () => {
+  assert.match(source, /DII_BACKUP_RETENTION_DAYS \?\? 365/);
+  assert.match(source, /get-bucket-versioning/);
+  assert.match(source, /DII_BACKUP_BUCKET_VERSIONING_NOT_ENABLED/);
+  assert.match(source, /get-object-lock-configuration/);
+  assert.match(source, /ObjectLockEnabled !== 'Enabled'/);
+  assert.match(source, /defaultRetention\?\.Mode !== 'COMPLIANCE'/);
+  assert.match(source, /configuredRetentionDays < retentionDays/);
+});
