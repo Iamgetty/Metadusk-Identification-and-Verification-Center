@@ -26,7 +26,7 @@ It also verifies:
 - the active transaction is read-only;
 - the role has SELECT on the three tables;
 - the role has no INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER or REFERENCES privileges on those tables;
-- the role has USAGE but not CREATE on schema `mas_auth`;
+- the role has USAGE but not CREATE on schema `mas_auth`, and no CREATE privilege on any non-system schema;
 - the role has no CREATE privilege on the database;
 - the role is not a superuser, RLS-bypass role, role creator, database creator or replication role.
 
