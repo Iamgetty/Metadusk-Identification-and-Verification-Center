@@ -43,6 +43,7 @@ function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', he
         issuer, authorization_endpoint: issuer + '/authorize',
         token_endpoint: issuer + '/token', jwks_uri: issuer + '/jwks',
         userinfo_endpoint: issuer + '/userinfo',
+        ...(fixtureOptions.revocationEndpoint ? { revocation_endpoint: issuer + '/revoke' } : {}),
         response_types_supported: ['code'], code_challenge_methods_supported: ['S256'],
       });
     }
@@ -64,6 +65,7 @@ function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', he
     if (String(url) === issuer + '/userinfo') {
       return jsonResponse({ sub: fixtureOptions.userInfoSubject ?? 'synthetic-subject' });
     }
+    if (String(url) === issuer + '/revoke') return new Response(null, { status: 503 });
     throw new Error('Unexpected synthetic OIDC request.');
   };
   const env = {
@@ -420,6 +422,27 @@ test('OIDC unknown signing key forces a JWKS refresh before rejection', async ()
     await assert.rejects(provider.completeLogin({ code: 'synthetic-code', state }), { code: 'INVALID_OIDC_TOKEN' });
     const after = f.requests.filter(request => request.url === issuer + '/jwks').length;
     assert.equal(after, before + 1);
+  } finally {
+    await provider.close();
+  }
+});
+
+
+test('OIDC revocation removes the local session when the upstream endpoint fails', async () => {
+  const f = fixture(clientId, undefined, {}, 'revocation-key', 'revocation-key', {
+    revocationEndpoint: true,
+  });
+  const provider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    const login = await provider.beginLogin();
+    const state = new URL(login.authorizationUrl).searchParams.get('state');
+    const completed = await provider.completeLogin({ code: 'synthetic-code', state });
+    const sessionKey = [...f.sessions.keys()][0];
+    await assert.rejects(
+      () => provider.revokeSession(completed.sessionToken),
+      { code: 'OIDC_PROVIDER_UNAVAILABLE' },
+    );
+    assert.equal(f.sessions.has(sessionKey), false, 'local session must be deleted despite upstream revocation failure');
   } finally {
     await provider.close();
   }
