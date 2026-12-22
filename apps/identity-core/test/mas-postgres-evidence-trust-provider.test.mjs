@@ -20,7 +20,8 @@ function signedPayload(payload, privateKey) {
 }
 
 function fixture({ writable = false, revokedKey = false, revokedTenant = false } = {}) {
-  const pair = generateKeyPairSync('ed25519');
+  const tenantPair = generateKeyPairSync('ed25519');
+  const subjectPair = generateKeyPairSync('ed25519');
   const tenantPayload = {
     contractVersion:'1',type:'mas.tenant-organisation-binding',tenantId,authorityId,
     organisationId,actorIdentityId,evidenceRef:tenantEvidenceRef,issuedAt,
@@ -32,11 +33,11 @@ function fixture({ writable = false, revokedKey = false, revokedTenant = false }
   const rows = {
     tenant: revokedTenant ? null : {
       key_id:'mas-tenant-key',payload:tenantPayload,
-      signature:signedPayload(tenantPayload,pair.privateKey),status:'active',revoked_at:null,
+      signature:signedPayload(tenantPayload,tenantPair.privateKey),status:'active',revoked_at:null,
     },
     subject: {
       key_id:'mas-subject-key',payload:subjectPayload,
-      signature:signedPayload(subjectPayload,pair.privateKey),status:'active',revoked_at:null,
+      signature:signedPayload(subjectPayload,subjectPair.privateKey),status:'active',revoked_at:null,
     },
   };
   class FakePool {
@@ -66,7 +67,7 @@ function fixture({ writable = false, revokedKey = false, revokedTenant = false }
         return { rowCount:1,rows:[{
           key_id:values[0],status:revokedKey?'revoked':'active',algorithm:'Ed25519',
           service_identity:'mas',tenant_id:tenantId,authority_id:authorityId,purpose,
-          public_key_spki_pem:pair.publicKey.export({type:'spki',format:'pem'}).toString(),
+          public_key_spki_pem:(purpose === 'mas-tenant-organisation-binding' ? tenantPair.publicKey : subjectPair.publicKey).export({type:'spki',format:'pem'}).toString(),
         }] };
       }
       throw new Error('Unexpected read-only MAS evidence query.');
