@@ -648,3 +648,22 @@ test('first-party production rejects placeholder and non-HTTPS workload OIDC end
  const token=validate(validFirstPartyProductionEnvironment({IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'http://token.metadusk.example/aws-email-oidc/token'}));
  assert.ok(token.errors.some(e=>e.includes('configured, non-placeholder HTTPS token endpoint')));
 });
+
+test('first-party production rejects TradeMate customer OIDC issuer and token endpoint domains',()=>{
+ const tradeMateIssuer=validate(validFirstPartyProductionEnvironment({
+  IDENTITY_AWS_WORKLOAD_ISSUER:'https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc',
+ }));
+ assert.ok(tradeMateIssuer.errors.some(e=>e.includes('first-party HTTPS OIDC issuer')&&e.includes('TradeMate customer issuer')));
+ const nestedTradeMateIssuer=validate(validFirstPartyProductionEnvironment({
+  IDENTITY_AWS_WORKLOAD_ISSUER:'https://identity.customer.trademate.cfd/aws-email-oidc',
+ }));
+ assert.ok(nestedTradeMateIssuer.errors.some(e=>e.includes('first-party HTTPS OIDC issuer')));
+ const tradeMateToken=validate(validFirstPartyProductionEnvironment({
+  IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token',
+ }));
+ assert.ok(tradeMateToken.errors.some(e=>e.includes('first-party HTTPS token endpoint')&&e.includes('TradeMate customer endpoint')));
+ const nestedTradeMateToken=validate(validFirstPartyProductionEnvironment({
+  IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://identity-token.customer.trademate.cfd/aws-email-oidc/token',
+ }));
+ assert.ok(nestedTradeMateToken.errors.some(e=>e.includes('first-party HTTPS token endpoint')));
+});
