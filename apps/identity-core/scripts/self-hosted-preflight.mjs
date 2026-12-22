@@ -468,7 +468,7 @@ function validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerU
     catch { errors.push('IDENTITY_AWS_WORKLOAD_ISSUER must be a valid HTTPS URL.'); }
   }
   if (env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT) {
-    try { const u = new URL(env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT); if (u.protocol !== 'https:' || !u.hostname || /^(replace|inject|placeholder|todo)(?:[-.]|$)/i.test(u.hostname) || u.username || u.password || u.pathname !== '/aws-email-oidc/token' || u.search || u.hash) errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must use the protected DII production token endpoint.'); }
+    try { const u = new URL(env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT); if (u.protocol !== 'https:' || !u.hostname || /^(replace|inject|placeholder|todo)(?:[-.]|$)/i.test(u.hostname) || u.username || u.password || u.pathname !== '/aws-email-oidc/token' || u.search || u.hash) errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must use a configured, non-placeholder HTTPS token endpoint.'); }
     catch { errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must be a valid HTTPS URL.'); }
   }
   if (env.AWS_REGION !== 'eu-north-1' || env.AWS_USE_DUALSTACK_ENDPOINT !== 'true') errors.push('DII production workload signing must use eu-north-1 dual-stack AWS endpoints.');
