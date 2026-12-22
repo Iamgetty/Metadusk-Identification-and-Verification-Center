@@ -147,7 +147,7 @@ export async function createDiiMasSubjectTrustProvider({
     const authorityId = boundedString(input?.authorityId, 'authorityId', 128);
     const subjectRef = boundedString(input?.subjectRef, 'subjectRef', 512);
     const evidenceRef = boundedString(input?.evidenceRef, 'evidenceRef', 512);
-    const result = await pool.query(
+    const result = await readOnlyQuery(
       `SELECT key_id,payload,signature,status,revoked_at
        FROM mas_auth.dii_subject_link_evidence
        WHERE tenant_id=$1 AND authority_id=$2 AND subject_ref=$3 AND evidence_ref=$4
@@ -166,7 +166,7 @@ export async function createDiiMasSubjectTrustProvider({
     const purpose = boundedString(input?.purpose, 'purpose', 128);
     const now = clock();
     if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new TypeError('Clock returned an invalid date.');
-    const result = await pool.query(
+    const result = await readOnlyQuery(
       `SELECT key_id,status,algorithm,service_identity,tenant_id,authority_id,purpose,
               public_key_spki_pem
        FROM mas_auth.dii_evidence_signing_keys
