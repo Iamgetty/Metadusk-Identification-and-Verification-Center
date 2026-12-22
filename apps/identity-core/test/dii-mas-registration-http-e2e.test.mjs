@@ -13,6 +13,7 @@ import {
   verifyRFC9530DigestHeader,
 } from '@misskey-dev/node-http-message-signatures';
 import { DiiMasRegistrationService } from '../src/dii-mas-registration-service.mjs';
+import { DiiMasSubjectResolutionService } from '../src/dii-mas-subject-resolution-service.mjs';
 import { createDiiMasRegistrationHttpRuntime, createDiiMasRegistrationHttpServer } from '../src/dii-mas-registration-http-runtime.mjs';
 
 const REQUEST_COMPONENTS=['@method','@authority','@path','content-type','content-digest','x-dii-mas-correlation-id'];
@@ -50,7 +51,7 @@ function signRequest({ method='POST', path='/v1/mas/identities', body, keyId, pr
 async function sendSigned({port,cert,key,ca,request}) {
   return new Promise((resolve,reject)=>{
     const req=https.request({
-      hostname:'127.0.0.1',port,servername:'dii.internal',path:'/v1/mas/identities',
+      hostname:'127.0.0.1',port,servername:'dii.internal',path:new URL(request.url).pathname,
       method:'POST',headers:request.headers,cert,key,ca,rejectUnauthorized:true,minVersion:'TLSv1.2',
     },res=>{
       const chunks=[];
@@ -74,7 +75,7 @@ async function verifyDiiResponse(response, keyring) {
   assert.ok(trusted?.active && trusted.publicKey);
   assert.equal(await verifyRFC9421Signature(parsed.value,{algorithms:['ed25519'],verifyAll:true,
     verifier:async({signingString,signature})=>cryptoVerify(null,Buffer.from(signingString,'utf8'),trusted.publicKey,signature)}),true);
-  return JSON.parse(response.body.toString('utf8')).registration;
+  return JSON.parse(response.body.toString('utf8'));
 }
 
 test('DII MAS registration runs end-to-end over mTLS with signed bytes, replay rejection, retries and key rotation',async t=>{
@@ -113,8 +114,17 @@ test('DII MAS registration runs end-to-end over mTLS with signed bytes, replay r
         },
       },
     });
+    const subjectResolutionService=new DiiMasSubjectResolutionService({
+      subjectRepository:{
+        async healthCheck(){return true;},
+        async resolvePrincipalReference(input){
+          assert.deepEqual(input,{tenantId:'tenant-e2e',principalType:'person',principalRef:'principal-e2e-001',clientId:'client-e2e'});
+          return {...input,status:'active',subjectRef:'subject-e2e-001'};
+        },
+      },
+    });
     const runtime=createDiiMasRegistrationHttpRuntime({
-      registrationService,expectedAuthority:'dii.internal',
+      registrationService,subjectResolutionService,expectedAuthority:'dii.internal',
       resolvePeerCertificate:async({fingerprint256})=>({
         active:clientCertificateActive && fingerprint256===clientCertificate.fingerprint256,
         serviceIdentity:'mas',
@@ -139,9 +149,21 @@ test('DII MAS registration runs end-to-end over mTLS with signed bytes, replay r
       nonce:'masnonceabcdefghijklmnopqrstuvwx',correlationId:'mascorrelationabcdefghijklmnop'});
     const response1=await sendSigned({port,cert:certificates['mas-client.crt'],key:certificates['mas-client.key'],ca:certificates['ca.crt'],request:request1});
     assert.equal(response1.statusCode,201);
-    const registration1=await verifyDiiResponse(response1,diiKeyring);
+    const registration1=(await verifyDiiResponse(response1,diiKeyring)).registration;
     assert.equal(registration1.status,'created');
     assert.equal(registration1.subjectRef,'subject-e2e-001');
+
+    const resolveBody=Buffer.from(JSON.stringify({
+      contractVersion:'0.1',tenantId:'tenant-e2e',principalType:'person',
+      principalRef:'principal-e2e-001',clientId:'client-e2e',
+    }));
+    const resolveRequest=await signRequest({path:'/v1/mas/subjects/resolve',body:resolveBody,
+      keyId:'mas-k1',privateKey:masKey1.privateKey,
+      nonce:'masresolveabcdefghijklmnopqrstuvwx',correlationId:'masresolvecorrelationabcdefgh'});
+    const resolveResponse=await sendSigned({port,cert:certificates['mas-client.crt'],key:certificates['mas-client.key'],ca:certificates['ca.crt'],request:resolveRequest});
+    assert.equal(resolveResponse.statusCode,200);
+    const resolution=(await verifyDiiResponse(resolveResponse,diiKeyring)).resolution;
+    assert.deepEqual(resolution,{contractVersion:'0.1',tenantId:'tenant-e2e',status:'active',subjectRef:'subject-e2e-001'});
 
     const replay=await sendSigned({port,cert:certificates['mas-client.crt'],key:certificates['mas-client.key'],ca:certificates['ca.crt'],request:request1});
     assert.equal(replay.statusCode,503,'the same signed nonce must be rejected');
@@ -164,7 +186,7 @@ test('DII MAS registration runs end-to-end over mTLS with signed bytes, replay r
       nonce:'masnonce2abcdefghijklmnopqrstuvwxy',correlationId:'mascorrelation2abcdefghijklmnop'});
     const response2=await sendSigned({port,cert:certificates['mas-client.crt'],key:certificates['mas-client.key'],ca:certificates['ca.crt'],request:request2});
     assert.equal(response2.statusCode,200);
-    const registration2=await verifyDiiResponse(response2,diiKeyring);
+    const registration2=(await verifyDiiResponse(response2,diiKeyring)).registration;
     assert.equal(registration2.status,'already_processed');
     assert.equal(registration2.subjectRef,registration1.subjectRef);
 
