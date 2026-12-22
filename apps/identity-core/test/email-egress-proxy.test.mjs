@@ -9,6 +9,11 @@ async function withServer(fetchImpl, run) {
     server.listen(0, '127.0.0.1', resolve);
   });
   try {
+    assert.equal(server.headersTimeout, 10_000);
+    assert.equal(server.requestTimeout, 15_000);
+    assert.equal(server.timeout, 20_000);
+    assert.equal(server.keepAliveTimeout, 5_000);
+    assert.equal(server.maxRequestsPerSocket, 100);
     const address = server.address();
     await run('http://127.0.0.1:' + address.port);
   } finally {
