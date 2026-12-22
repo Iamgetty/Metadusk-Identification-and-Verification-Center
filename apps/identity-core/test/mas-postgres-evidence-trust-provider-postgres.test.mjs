@@ -72,6 +72,17 @@ test('DII verifies MAS evidence from a real PostgreSQL read-only role and observ
         not_after timestamptz, revoked_at timestamptz, created_by text NOT NULL,
         created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL
       )`);
+      await admin.query(`CREATE TABLE IF NOT EXISTS mas_auth.dii_evidence_kms_key_bindings (
+        key_id text PRIMARY KEY, tenant_id text NOT NULL, authority_id text NOT NULL,
+        purpose text NOT NULL, kms_key_arn text NOT NULL, status text NOT NULL,
+        created_by text NOT NULL, created_at timestamptz NOT NULL,
+        activated_at timestamptz, revoked_at timestamptz
+      )`);
+      await admin.query(`CREATE TABLE IF NOT EXISTS mas_auth.dii_evidence_kms_key_binding_admin_events (
+        event_id bigserial PRIMARY KEY, key_id text NOT NULL, tenant_id text NOT NULL,
+        authority_id text NOT NULL, purpose text NOT NULL, action text NOT NULL,
+        actor_identity_id text NOT NULL, occurred_at timestamptz NOT NULL
+      )`);
       await admin.query(`CREATE ROLE ${quoteIdentifier(roleName)} LOGIN PASSWORD '${rolePassword}'
         NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT`);
       roleCreated = true;
@@ -130,6 +141,10 @@ test('DII verifies MAS evidence from a real PostgreSQL read-only role and observ
         await assert.rejects(readerPool.query(
           'UPDATE mas_auth.dii_tenant_organisation_bindings SET status=$1 WHERE tenant_id=$2',
           ['revoked',tenantId],
+        ));
+        await assert.rejects(readerPool.query(
+          'SELECT kms_key_arn FROM mas_auth.dii_evidence_kms_key_bindings WHERE tenant_id=$1',
+          [tenantId],
         ));
         await admin.query(
           'UPDATE mas_auth.dii_tenant_organisation_bindings SET status=$1,revoked_at=now() WHERE tenant_id=$2',

@@ -46,7 +46,7 @@ function fixture({ writable = false, revokedKey = false, revokedTenant = false }
     async query(sql, values=[]) {
       if (sql.includes("current_setting('transaction_read_only')")) return { rows:[{transaction_read_only:'on'}] };
       if (sql.includes('to_regclass')) return { rows:[{
-        tenant_ready:true,subject_ready:true,keys_ready:true,default_read_only:'on',
+        tenant_ready:true,subject_ready:true,keys_ready:true,private_bindings_ready:true,private_events_ready:true,default_read_only:'on',
         schema_usage:true,schema_create:false,database_create:false,no_schema_create:true,
       }] };
       if (sql.includes('FROM pg_roles')) return { rows:[{
@@ -61,6 +61,10 @@ function fixture({ writable = false, revokedKey = false, revokedTenant = false }
           'keys_insert','keys_update','keys_delete','keys_truncate',
           'tenant_trigger','subject_trigger','keys_trigger',
           'tenant_references','subject_references','keys_references',
+          'private_bindings_select','private_bindings_insert','private_bindings_update','private_bindings_delete',
+          'private_bindings_truncate','private_bindings_trigger','private_bindings_references',
+          'private_events_select','private_events_insert','private_events_update','private_events_delete',
+          'private_events_truncate','private_events_trigger','private_events_references',
         ].map(k=>[k,writable])))] };
       }
       if (sql.includes('FROM mas_auth.dii_tenant_organisation_bindings')) {
