@@ -44,7 +44,7 @@ export function createTradeMateDbEgressProxy({ env = process.env, fetchImpl = gl
       (databaseEnabled && (!/^[A-Za-z0-9.-]{1,253}$/.test(rdsHost) || !rdsHost.endsWith('.rds.amazonaws.com') || !Number.isInteger(rdsPort) || rdsPort !== 5432 ||
       !Number.isInteger(databasePort) || databasePort < 0 || databasePort > 65535)) ||
       !Number.isInteger(stsPort) || stsPort < 0 || stsPort > 65535) {
-    throw new TypeError('TradeMate database destination is invalid.');
+    throw new TypeError('DII egress proxy configuration is invalid.');
   }
   if (!/^arn:aws:iam::[0-9]{12}:role\/[A-Za-z0-9+=,.@_/-]{1,512}$/.test(roleArn)) {
     throw new TypeError('DII KMS role ARN is invalid.');
