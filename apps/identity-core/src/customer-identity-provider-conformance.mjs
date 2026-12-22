@@ -203,6 +203,24 @@ export async function runCustomerIdentityProviderConformance({
       'The synthetic identity must have a string displayName so the test can restore its original value.');
   }
 
+  // Require an already-expired fixture from the customer authority itself;
+  // do not sleep or manipulate DII's clock to manufacture expiry evidence.
+  if (typeof provider.createExpiredSession === 'function') {
+    try {
+      const expired = await provider.createExpiredSession({ subject: expectedSubject, context: Object.freeze({ tenantId }) });
+      const expiredToken = typeof expired === 'string' ? expired : expired?.sessionToken;
+      const rejected = typeof expiredToken === 'string'
+        ? await services.authenticationService.authenticate(expiredToken, { purpose: 'provider-conformance-expired-session' })
+        : null;
+      record('expired-session-rejection', typeof expiredToken === 'string' && rejected === null,
+        'The customer authority rejects a previously issued session whose expiry has elapsed.');
+    } catch {
+      record('expired-session-rejection', false, 'Expired-session enforcement could not be verified.');
+    }
+  } else {
+    record('expired-session-rejection', false, 'The provider must supply an already-expired synthetic session fixture.');
+  }
+
   try {
     const revoked = await services.authenticationService.logout(sessionToken, { purpose: 'provider-conformance' });
     record('session-revocation', revoked === true,
