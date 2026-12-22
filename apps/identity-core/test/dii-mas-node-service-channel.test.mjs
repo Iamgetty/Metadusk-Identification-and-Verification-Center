@@ -1,26 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, sign as cryptoSign, verify as cryptoVerify } from 'node:crypto';
+import { generateKeyPairSync, sign as cryptoSign, verify as cryptoVerify, createHash } from 'node:crypto';
 import { signAsRFC9421ToRequestOrResponse, parseRFC9421RequestOrResponse, verifyRFC9421Signature, verifyRFC9530DigestHeader } from '@misskey-dev/node-http-message-signatures';
 import { createDiiMasNodeServiceChannel } from '../src/dii-mas-node-service-channel.mjs';
 
 const requestComponents=['@method','@authority','@path','content-type','content-digest','x-dii-mas-correlation-id'];
-function digest(body){return 'sha-256=:'+ (awaitlessHash(body)) + ':'}
-function awaitlessHash(body){return createHash('sha256').update(body).digest('base64')}
-import { createHash } from 'node:crypto';
+function digest(body){return 'sha-256=:'+createHash('sha256').update(body).digest('base64')+':'}
 function rawHeaders(headers){return Object.entries(headers).flatMap(([k,v])=>[k,v])}
 function fixture(){
  const mas=generateKeyPairSync('ed25519'),dii=generateKeyPairSync('ed25519');
  const replay=[];
+ const operationAuthorizations=[];
  const channel=createDiiMasNodeServiceChannel({
   expectedAuthority:'dii.internal',
   resolvePeerCertificate:async value=>({active:value.fingerprint256==='MAS-CERT',serviceIdentity:'mas'}),
   resolveMasPublicKey:async ({keyId})=>keyId==='mas-key'?{active:true,serviceIdentity:'mas',publicKey:mas.publicKey}:null,
   replayLedger:{async consume(entry){replay.push(entry);return true}},
   diiSigningKeyProvider:async()=>({active:true,keyId:'dii-key',privateKey:dii.privateKey}),
+  authorizeOperation:async command=>{operationAuthorizations.push(command);return true},
   freshness:{maxAgeSeconds:60,maxFutureSkewSeconds:5},
  });
- return {mas,dii,channel,replay};
+ return {mas,dii,channel,replay,operationAuthorizations};
 }
 function context(headers){
  return {
@@ -47,13 +47,22 @@ async function signedRequest(mas,body){
 }
 
 test('DII service channel verifies exact MAS request bytes and consumes replay nonce',async()=>{
- const {mas,channel,replay}=fixture(),body=Buffer.from(JSON.stringify({tenantId:'tenant-a'}));
+ const {mas,channel,replay,operationAuthorizations}=fixture(),body=Buffer.from(JSON.stringify({tenantId:'tenant-a'}));
  const signed=await signedRequest(mas,body);
  const caller=await channel.verifySignedRequest({requestContext:signed.requestContext,rawBody:body});
- await caller.assertOperationAllowed('dii.identity.register');
- await assert.rejects(caller.assertOperationAllowed('dii.other.operation'),/not authorized/);
+ await caller.assertOperationAllowed('dii.identity.register',{tenantId:'tenant-a',clientId:'client-a',principalType:'person'});
+ await assert.rejects(caller.assertOperationAllowed('dii.other.operation',{tenantId:'tenant-a',clientId:'client-a',principalType:'person'}),/not authorized/);
+ assert.equal(operationAuthorizations.length,1);
+ assert.deepEqual(operationAuthorizations[0],{serviceIdentity:'mas',operation:'dii.identity.register',tenantId:'tenant-a',clientId:'client-a',principalType:'person'});
  assert.equal(replay.length,1);
  assert.equal(replay[0].scope,'dii.mas.registration');
+});
+
+test('DII service channel rejects unscoped and denied tenant/client operations',async()=>{
+ const {mas,channel}=fixture(),body=Buffer.from('{}');
+ const signed=await signedRequest(mas,body);
+ const caller=await channel.verifySignedRequest({requestContext:signed.requestContext,rawBody:body});
+ await assert.rejects(caller.assertOperationAllowed('dii.identity.register'),/tenant and client scope/);
 });
 
 test('DII service channel rejects a missing or untrusted mTLS peer',async()=>{

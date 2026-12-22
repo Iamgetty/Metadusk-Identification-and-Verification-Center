@@ -17,7 +17,8 @@ async function trustModule() {
         expectedAuthority: 'dii.internal.example',
         resolvePeerCertificate: async () => ({ serviceId: 'mas' }),
         resolveMasPublicKey: async () => ({ keyId: 'mas-key' }),
-        diiSigningKeyProvider: { sign: async () => 'signature' },
+        authorizeOperation: async () => true,
+        diiSigningKeyProvider: async () => ({ active: true, keyId: 'dii-key', privateKey: { asymmetricKeyType: 'ed25519' } }),
         healthCheck: async () => true,
       };
     }
@@ -40,6 +41,7 @@ test('built-in runtime composes the existing authority repository and keeps degr
     assert.equal(provider.expectedAuthority, 'dii.internal.example');
     assert.equal(typeof provider.registrationService.registerIdentity, 'function');
     assert.equal(typeof provider.registrationService.consumeServiceNonce, 'function');
+    assert.equal(typeof provider.authorizeOperation, 'function');
     assert.equal(await provider.healthCheck(), false);
   } finally {
     await rm(trust.directory, { recursive: true, force: true });

@@ -27,14 +27,14 @@ export async function createDiiMasRegistrationRuntimeProvider({ env = process.en
     throw new Error('MAS registration trust module must export createDiiMasRegistrationTrustProvider().');
   }
   const trust = await trustFactory({ env });
-  for (const method of ['resolvePeerCertificate', 'resolveMasPublicKey']) {
+  for (const method of ['resolvePeerCertificate', 'resolveMasPublicKey', 'authorizeOperation']) {
     if (typeof trust?.[method] !== 'function') {
       throw new Error('MAS registration trust provider is missing ' + method + '().');
     }
   }
   if (!trust.tlsOptions?.key || !trust.tlsOptions?.cert || !trust.tlsOptions?.ca ||
       typeof trust.expectedAuthority !== 'string' ||
-      !trust.diiSigningKeyProvider) {
+      typeof trust.diiSigningKeyProvider !== 'function') {
     throw new Error('MAS registration trust provider is missing TLS or signing authorities.');
   }
 
@@ -49,6 +49,7 @@ export async function createDiiMasRegistrationRuntimeProvider({ env = process.en
     expectedAuthority: trust.expectedAuthority,
     resolvePeerCertificate: trust.resolvePeerCertificate,
     resolveMasPublicKey: trust.resolveMasPublicKey,
+    authorizeOperation: trust.authorizeOperation,
     diiSigningKeyProvider: trust.diiSigningKeyProvider,
     registrationService,
     healthCheck: async () => {

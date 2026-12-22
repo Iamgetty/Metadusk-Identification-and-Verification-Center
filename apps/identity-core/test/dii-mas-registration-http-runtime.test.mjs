@@ -10,7 +10,7 @@ test('DII runtime composes the concrete signed service channel with registration
     expectedAuthority: 'dii.example.test',
     resolvePeerCertificate: async () => ({ active: true, serviceIdentity: 'mas' }),
     resolveMasPublicKey: async () => ({ active: true, serviceIdentity: 'mas', publicKey: { asymmetricKeyType: 'ed25519' } }),
-    replayLedger: { async consume() { return true; } },
+    authorizeOperation: async () => true,
     diiSigningKeyProvider: async () => ({ active: true, keyId: 'dii-v1', privateKey: { asymmetricKeyType: 'ed25519' } }),
     freshness: { maxAgeSeconds: 60, maxFutureSkewSeconds: 5 },
   });
@@ -26,8 +26,19 @@ test('DII runtime fails closed when durable replay authority is absent', () => {
     expectedAuthority: 'dii.example.test',
     resolvePeerCertificate: async () => ({ active: true, serviceIdentity: 'mas' }),
     resolveMasPublicKey: async () => null,
+    authorizeOperation: async () => true,
     diiSigningKeyProvider: async () => null,
   }), /durable service-nonce consumption/);
+});
+
+test('DII runtime fails closed without a tenant/client operation authorizer', () => {
+  assert.throws(() => createDiiMasRegistrationHttpRuntime({
+    registrationService: { async registerIdentity() {}, async consumeServiceNonce() { return true; } },
+    expectedAuthority: 'dii.example.test',
+    resolvePeerCertificate: async () => ({ active: true, serviceIdentity: 'mas' }),
+    resolveMasPublicKey: async () => null,
+    diiSigningKeyProvider: async () => null,
+  }), /tenant\/client operation authorization resolver/);
 });
 
 test('dedicated MAS listener refuses to start without explicit mTLS certificate material', () => {
@@ -36,7 +47,7 @@ test('dedicated MAS listener refuses to start without explicit mTLS certificate 
     expectedAuthority: 'dii.example.test',
     resolvePeerCertificate: async () => ({ active: true, serviceIdentity: 'mas' }),
     resolveMasPublicKey: async () => ({ active: true, serviceIdentity: 'mas', publicKey: { asymmetricKeyType: 'ed25519' } }),
-    replayLedger: { async consume() { return true; } },
+    authorizeOperation: async () => true,
     diiSigningKeyProvider: async () => ({ active: true, keyId: 'dii-v1', privateKey: { asymmetricKeyType: 'ed25519' } }),
   });
   assert.throws(() => createDiiMasRegistrationHttpServer({ adapter: runtime.adapter }), /server key, certificate and client CA/);
