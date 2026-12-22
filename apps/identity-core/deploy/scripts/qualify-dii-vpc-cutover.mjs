@@ -7,7 +7,7 @@ export const DII_VPC_CUTOVER = Object.freeze({
   mtsServiceId: '01a24093-3b3f-7492-8339-6ad95914c235',
   diiTunnelId: '47b5d02d-9106-4357-b6d2-5978cc84a4bb',
   diiHost: '10.80.1.64',
-  diiPort: 8788,
+  diiPort: 8789,
   gateway: 'https://metadusk-identity.metadusk.workers.dev',
 });
 
