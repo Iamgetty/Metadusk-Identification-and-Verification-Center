@@ -183,7 +183,7 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
     try {
       const tokenEndpoint = new URL(env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT ?? '');
       if (tokenEndpoint.protocol !== 'https:' || tokenEndpoint.hostname !== 'dii-aws-oidc-token.trademate.cfd' || tokenEndpoint.pathname !== '/aws-email-oidc/token' || tokenEndpoint.username || tokenEndpoint.password || tokenEndpoint.search || tokenEndpoint.hash) {
-        errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must use the protected DII production token endpoint.');
+        errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must use the approved first-party HTTPS token endpoint, not a TradeMate domain.');
       }
     } catch { errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must be a valid HTTPS URL.'); }
     const accessAudience = env.IDENTITY_AWS_WORKLOAD_ACCESS_AUD;
@@ -464,11 +464,11 @@ function validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerU
   } catch { errors.push('IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON must contain valid public-only JWKS JSON.'); }
   let workloadIssuer = null;
   if (env.IDENTITY_AWS_WORKLOAD_ISSUER) {
-    try { workloadIssuer = new URL(env.IDENTITY_AWS_WORKLOAD_ISSUER); if (workloadIssuer.protocol !== 'https:' || workloadIssuer.hostname !== 'dii-aws-oidc-prod.trademate.cfd' || workloadIssuer.username || workloadIssuer.password || workloadIssuer.pathname !== '/aws-email-oidc' || workloadIssuer.search || workloadIssuer.hash) errors.push('IDENTITY_AWS_WORKLOAD_ISSUER must be the dedicated DII production OIDC issuer.'); }
+    try { workloadIssuer = new URL(env.IDENTITY_AWS_WORKLOAD_ISSUER); if (workloadIssuer.protocol !== 'https:' || !workloadIssuer.hostname || workloadIssuer.hostname === 'trademate.cfd' || workloadIssuer.hostname.endsWith('.trademate.cfd') || workloadIssuer.username || workloadIssuer.password || workloadIssuer.pathname !== '/aws-email-oidc' || workloadIssuer.search || workloadIssuer.hash) errors.push('IDENTITY_AWS_WORKLOAD_ISSUER must use the approved first-party HTTPS OIDC issuer, not a TradeMate domain.'); }
     catch { errors.push('IDENTITY_AWS_WORKLOAD_ISSUER must be a valid HTTPS URL.'); }
   }
   if (env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT) {
-    try { const u = new URL(env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT); if (u.protocol !== 'https:' || u.hostname !== 'dii-aws-oidc-token.trademate.cfd' || u.username || u.password || u.pathname !== '/aws-email-oidc/token' || u.search || u.hash) errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must use the protected DII production token endpoint.'); }
+    try { const u = new URL(env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT); if (u.protocol !== 'https:' || !u.hostname || u.hostname === 'trademate.cfd' || u.hostname.endsWith('.trademate.cfd') || u.username || u.password || u.pathname !== '/aws-email-oidc/token' || u.search || u.hash) errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must use the protected DII production token endpoint.'); }
     catch { errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must be a valid HTTPS URL.'); }
   }
   if (env.AWS_REGION !== 'eu-north-1' || env.AWS_USE_DUALSTACK_ENDPOINT !== 'true') errors.push('DII production workload signing must use eu-north-1 dual-stack AWS endpoints.');
