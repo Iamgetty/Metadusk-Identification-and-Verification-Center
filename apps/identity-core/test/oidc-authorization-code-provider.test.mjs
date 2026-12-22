@@ -473,3 +473,28 @@ test('OIDC revocation drains a failed provider response before returning', async
     await provider.close();
   }
 });
+
+
+test('OIDC JWKS rejects signing keys with incompatible key operations', async () => {
+  const jwksKeys = [];
+  const f = fixture(clientId, undefined, {}, 'invalid-key-ops', 'invalid-key-ops', { jwksKeys });
+  jwksKeys.push({ ...f.jwk, key_ops: ['encrypt'] });
+  const provider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    assert.equal(await provider.healthCheck(), false);
+  } finally {
+    await provider.close();
+  }
+});
+
+test('OIDC JWKS rejects private RSA key material in published signing keys', async () => {
+  const jwksKeys = [];
+  const f = fixture(clientId, undefined, {}, 'private-jwk-material', 'private-jwk-material', { jwksKeys });
+  jwksKeys.push({ ...f.jwk, d: Buffer.alloc(32, 9).toString('base64url') });
+  const provider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    assert.equal(await provider.healthCheck(), false);
+  } finally {
+    await provider.close();
+  }
+});
