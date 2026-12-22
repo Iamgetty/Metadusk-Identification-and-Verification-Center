@@ -131,3 +131,13 @@ A single-profile execution command is now available:
 - The command reports exactly one selected profile and all 18 shared checks. Missing runner mappings remain incomplete. It does not borrow evidence from another profile, evaluate six-profile parity, authenticate evidence provenance, or set productionQualified true.
 
 The command is an execution aid, not a qualification result. Do not run it against production, real customer identities, production signing keys, or production provider endpoints. No production profile is declared ready by adding this command.
+
+
+
+## 2026-12-22 — authoritative eight-profile reconciliation
+
+This addendum supersedes the earlier six-cell / three-storage-mode descriptions above. The owner-approved matrix is four storage/state arrangements (standalone, customer-owned database, Metadusk MIS, and optional DII State Authority) × two identity-authority models (first-party and delegated): **eight profiles × 18 checks = 144 profile/check combinations**. DII State Authority is optional, not a universal dependency.
+
+The current implementation adds process-backed audit-history, privacy-export and privacy-deletion runner paths, plus explicit expired-session evidence from the customer identity provider. These mappings remain coverage plumbing: real provider execution and independent evidence provenance are still required. The normalized results remain unauthenticated and non-production-qualified. First-party registration, proofing and lifecycle gaps remain unresolved. No profile is qualified by this inventory.
+
+See [DII Eight-Profile Conformance Gap Register](../launch/DII-EIGHT-PROFILE-CONFORMANCE-GAP-REGISTER.md) for the current matrix, runner contracts and qualification boundaries. The customer-owned database profile still requires customer-supplied endpoint and CA/trust evidence. Strict incremental infrastructure cost remains USD 0.00; unknown billing is not zero. MTS remains independent.
