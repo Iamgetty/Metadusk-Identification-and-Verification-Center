@@ -183,7 +183,7 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
     try {
       const tokenEndpoint = new URL(env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT ?? '');
       if (tokenEndpoint.protocol !== 'https:' || tokenEndpoint.hostname !== 'dii-aws-oidc-token.trademate.cfd' || tokenEndpoint.pathname !== '/aws-email-oidc/token' || tokenEndpoint.username || tokenEndpoint.password || tokenEndpoint.search || tokenEndpoint.hash) {
-        errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must use a configured, non-placeholder HTTPS token endpoint.');
+        errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must use the protected DII production token endpoint.');
       }
     } catch { errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must be a valid HTTPS URL.'); }
     const accessAudience = env.IDENTITY_AWS_WORKLOAD_ACCESS_AUD;
