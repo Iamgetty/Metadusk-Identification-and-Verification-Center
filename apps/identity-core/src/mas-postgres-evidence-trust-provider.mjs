@@ -171,33 +171,40 @@ export async function createDiiMasSubjectTrustProvider({
         `SELECT to_regclass($1) IS NOT NULL AS tenant_ready,
                 to_regclass($2) IS NOT NULL AS subject_ready,
                 to_regclass($3) IS NOT NULL AS keys_ready,
-                current_setting('default_transaction_read_only') AS default_read_only`,
+                current_setting('default_transaction_read_only') AS default_read_only,
+                has_schema_privilege(current_user,'mas_auth','USAGE') AS schema_usage,
+                has_schema_privilege(current_user,'mas_auth','CREATE') AS schema_create,
+                has_database_privilege(current_user,current_database(),'CREATE') AS database_create`,
         REQUIRED_TABLES,
       );
       const row = tables.rows?.[0];
       if (!row || row.tenant_ready !== true || row.subject_ready !== true ||
-          row.keys_ready !== true || row.default_read_only !== 'on') return false;
+          row.keys_ready !== true || row.default_read_only !== 'on' ||
+          row.schema_usage !== true || row.schema_create !== false || row.database_create !== false) return false;
       const privileges = await pool.query(
         `SELECT
           has_table_privilege(current_user,$1,'SELECT') AS tenant_select,
           has_table_privilege(current_user,$1,'INSERT') AS tenant_insert,
           has_table_privilege(current_user,$1,'UPDATE') AS tenant_update,
           has_table_privilege(current_user,$1,'DELETE') AS tenant_delete,
+          has_table_privilege(current_user,$1,'TRUNCATE') AS tenant_truncate,
           has_table_privilege(current_user,$2,'SELECT') AS subject_select,
           has_table_privilege(current_user,$2,'INSERT') AS subject_insert,
           has_table_privilege(current_user,$2,'UPDATE') AS subject_update,
           has_table_privilege(current_user,$2,'DELETE') AS subject_delete,
+          has_table_privilege(current_user,$2,'TRUNCATE') AS subject_truncate,
           has_table_privilege(current_user,$3,'SELECT') AS keys_select,
           has_table_privilege(current_user,$3,'INSERT') AS keys_insert,
           has_table_privilege(current_user,$3,'UPDATE') AS keys_update,
-          has_table_privilege(current_user,$3,'DELETE') AS keys_delete`,
+          has_table_privilege(current_user,$3,'DELETE') AS keys_delete,
+          has_table_privilege(current_user,$3,'TRUNCATE') AS keys_truncate`,
         REQUIRED_TABLES,
       );
       const access = privileges.rows?.[0];
       if (!access || access.tenant_select !== true || access.subject_select !== true ||
           access.keys_select !== true ||
           ['tenant_insert','tenant_update','tenant_delete','subject_insert','subject_update','subject_delete',
-            'keys_insert','keys_update','keys_delete'].some(key => access[key] !== false)) return false;
+            'keys_insert','keys_update','keys_delete','tenant_truncate','subject_truncate','keys_truncate'].some(key => access[key] !== false)) return false;
       client = await pool.connect();
       await client.query('BEGIN READ ONLY');
       const transaction = await client.query(
