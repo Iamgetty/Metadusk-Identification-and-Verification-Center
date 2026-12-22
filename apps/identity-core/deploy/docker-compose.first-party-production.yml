@@ -36,6 +36,11 @@ services:
       - /etc/metadusk-dii/secrets/dii-mfa-encryption-key:/run/secrets/dii-mfa-encryption-key:ro
     networks:
       - dii
+    depends_on:
+      dii-first-party-aws-egress:
+        condition: service_healthy
+      dii-first-party-email-egress:
+        condition: service_healthy
     restart: unless-stopped
     read_only: true
     tmpfs:
