@@ -36,8 +36,6 @@ export class DiiMasSubjectResolutionService {
         code: 'DII_SERVICE_AUTH_REQUIRED',
       });
     }
-    await trustedCaller.assertOperationAllowed('dii.identity.resolve');
-
     exactObject(request, [
       'contractVersion', 'tenantId', 'principalType', 'principalRef', 'clientId',
     ], 'DII subject-resolution request');
@@ -50,6 +48,15 @@ export class DiiMasSubjectResolutionService {
     required(request.tenantId, 'tenantId', 256);
     required(request.principalRef, 'principalRef');
     required(request.clientId, 'clientId');
+
+    // Authorize only after validating the exact tuple; never ask the channel
+    // to authorize an unscoped operation or trust values outside this request.
+    await trustedCaller.assertOperationAllowed('dii.identity.resolve', Object.freeze({
+      tenantId: request.tenantId,
+      principalType: request.principalType,
+      principalRef: request.principalRef,
+      clientId: request.clientId,
+    }));
 
     let result;
     try {
