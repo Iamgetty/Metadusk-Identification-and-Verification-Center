@@ -272,9 +272,13 @@ test('maps portable proofing and lifecycle only to the explicit DII State Author
   const stateAuthority = normalizeDiiRunnerEvidence([entry], {
     storageMode: 'dii-state-authority', identityAuthority: 'first-party',
   });
-  assert.equal(stateAuthority.checks.find(item => item.id === 'identity.proofing').passed, true);
-  assert.equal(stateAuthority.checks.find(item => item.id === 'identity.lifecycle').passed, true);
-  assert.equal(stateAuthority.checks.find(item => item.id === 'identity.registration').passed, false);
+  for (const id of [
+    'identity.registration', 'identity.proofing', 'identity.authentication',
+    'identity.lifecycle', 'sessions.validation', 'sessions.expiry',
+    'sessions.revocation', 'audit.history', 'privacy.export', 'privacy.deletion',
+  ]) {
+    assert.equal(stateAuthority.checks.find(item => item.id === id).passed, true, id);
+  }
   assert.equal(stateAuthority.evidenceAuthenticated, false);
   assert.equal(stateAuthority.productionQualified, false);
 
@@ -287,5 +291,37 @@ test('maps portable proofing and lifecycle only to the explicit DII State Author
     const isolated = normalizeDiiRunnerEvidence([entry], context);
     assert.equal(isolated.checks.find(item => item.id === 'identity.proofing').passed, false);
     assert.equal(isolated.checks.find(item => item.id === 'identity.lifecycle').passed, false);
+  }
+});
+
+
+test('portable authority observations cannot be borrowed by any other profile', () => {
+  const ids = [
+    'portable-credential-issued', 'portable-proofing-result-bound',
+    'portable-holder-proof-presentation', 'portable-credential-revocation-and-session-invalidation',
+    'portable-credential-recovery-and-key-rotation', 'portable-privacy-export',
+    'portable-privacy-deletion', 'portable-audit-receipt', 'portable-audit-history-readback',
+    'portable-audit-history-signature-verification', 'portable-audit-history-merkle-inclusion',
+    'portable-audit-history-append-only-integrity', 'portable-oidc-session-expiry',
+  ];
+  const entry = { runnerId: 'portable-identity', report: {
+    runId: randomUUID(), passed: true, checks: ids.map(id => ({ id, passed: true })),
+  } };
+  for (const context of [
+    { storageMode: 'standalone', identityAuthority: 'first-party' },
+    { storageMode: 'customer-owned', identityAuthority: 'first-party' },
+    { storageMode: 'metadusk-mis', identityAuthority: 'first-party' },
+    { storageMode: 'dii-state-authority', identityAuthority: 'delegated' },
+    { storageMode: 'customer-owned', identityAuthority: 'delegated' },
+  ]) {
+    const result = normalizeDiiRunnerEvidence([entry], context);
+    for (const id of [
+      'identity.registration', 'identity.proofing', 'identity.authentication',
+      'identity.lifecycle', 'sessions.validation', 'sessions.expiry',
+      'sessions.revocation', 'audit.history', 'privacy.export', 'privacy.deletion',
+    ]) {
+      assert.equal(result.checks.find(check => check.id === id).passed, false,
+        context.storageMode + ':' + context.identityAuthority + ':' + id);
+    }
   }
 });

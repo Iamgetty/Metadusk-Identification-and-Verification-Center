@@ -115,6 +115,7 @@ const RUNNER_CHECKS = Object.freeze({
 
 const SHARED_CHECK_SOURCES = Object.freeze({
   'identity.registration': [
+    ['portable-identity', ['portable-credential-issued', 'portable-proofing-result-bound']],
     ['identity-provider', ['identity-registration-delegation']],
     ['delegated-registration-lifecycle', ['positive-registration-create-readback', 'registration-authentication', 'registration-cross-tenant-denial', 'synthetic-identity-cleanup']],
   ],
@@ -122,6 +123,7 @@ const SHARED_CHECK_SOURCES = Object.freeze({
     ['portable-identity', ['portable-proofing-result-bound', 'portable-holder-proof-presentation']],
   ],
   'identity.authentication': [
+    ['portable-identity', ['portable-holder-proof-presentation']],
     ['identity-provider', ['credential-authentication', 'invalid-credential-rejection']],
   ],
   'identity.lifecycle': [
@@ -146,13 +148,16 @@ const SHARED_CHECK_SOURCES = Object.freeze({
     ['account-security', ['recovery-code-hash-storage', 'recovery-code-tenant-binding', 'recovery-code-single-use-concurrency', 'recovery-code-replay']],
   ],
   'sessions.validation': [
+    ['portable-identity', ['portable-holder-proof-presentation']],
     ['identity-provider', ['session-verification', 'invalid-session-rejection']],
     ['oidc-provider', ['durable-session', 'userinfo-subject']],
   ],
   'sessions.expiry': [
+    ['portable-identity', ['portable-oidc-session-expiry']],
     ['identity-provider', ['expired-session-rejection', 'expired-session-fixture-cleanup']],
   ],
   'sessions.revocation': [
+    ['portable-identity', ['portable-credential-revocation-and-session-invalidation']],
     ['identity-provider', ['session-revocation', 'revocation-enforcement']],
     ['account-security', ['password-reset-session-revocation', 'mfa-disable-session-revocation']],
     ['webauthn', ['session-revocation-after-disable']],
@@ -163,16 +168,21 @@ const SHARED_CHECK_SOURCES = Object.freeze({
     ['oidc-provider', ['authorization-code', 'pkce-s256', 'state-single-use', 'nonce', 'id-token-signature']],
   ],
   'audit.history': [
+    ['portable-identity', ['portable-audit-receipt', 'portable-audit-history-readback',
+      'portable-audit-history-signature-verification', 'portable-audit-history-merkle-inclusion',
+      'portable-audit-history-append-only-integrity']],
     ['audit-history', ['audit-fixture-created', 'audit-actor-subject-linkage',
       'audit-tenant-isolation', 'audit-append-only', 'audit-tamper-detection',
       'audit-sensitive-data-redaction', 'audit-fixture-cleanup']],
   ],
   'privacy.export': [
+    ['portable-identity', ['portable-privacy-export']],
     ['privacy-export', ['privacy-export-fixture-created', 'privacy-export-subject-binding',
       'privacy-export-completeness', 'privacy-export-tenant-isolation', 'privacy-export-data-minimization',
       'privacy-export-no-credential-material', 'privacy-export-cleanup']],
   ],
   'privacy.deletion': [
+    ['portable-identity', ['portable-privacy-deletion']],
     ['privacy-deletion', ['privacy-deletion-fixture-created', 'privacy-deletion-request-scheduled',
       'privacy-deletion-finalized', 'privacy-deletion-dependent-records-removed',
       'privacy-deletion-legal-hold-enforced', 'privacy-deletion-backup-propagated',
@@ -203,22 +213,28 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
  * No storage mode or authority is inferred here.
  */
 function sharedSourcesFor(checkId, context = {}) {
-  if (checkId === 'identity.registration' &&
-      (context.storageMode !== 'customer-owned' || context.identityAuthority !== 'delegated')) return [];
-  if (checkId === 'identity.lifecycle') {
-    const delegated = context.storageMode === 'customer-owned' && context.identityAuthority === 'delegated';
-    const portable = context.storageMode === 'dii-state-authority' && context.identityAuthority === 'first-party';
-    if (!delegated && !portable) return [];
-    return portable ? (SHARED_CHECK_SOURCES[checkId] ?? []).filter(([id]) => id === 'portable-identity')
-      : (SHARED_CHECK_SOURCES[checkId] ?? []).filter(([id]) => id === 'delegated-registration-lifecycle');
+  const portable = context.storageMode === 'dii-state-authority' &&
+    context.identityAuthority === 'first-party';
+  const delegated = context.storageMode === 'customer-owned' &&
+    context.identityAuthority === 'delegated';
+
+  if (checkId === 'identity.registration' && !portable && !delegated) return [];
+  if (checkId === 'identity.lifecycle' && !portable && !delegated) return [];
+  if (checkId === 'identity.proofing' && !portable) return [];
+
+  const sources = SHARED_CHECK_SOURCES[checkId] ?? [];
+  // Portable authority evidence is accepted only for the DII State Authority
+  // × first-party profile. For that profile, use its own end-to-end runner
+  // rather than requiring unrelated provider-specific runners to duplicate
+  // the same capability. Other profiles cannot borrow portable observations.
+  if (sources.some(([runnerId]) => runnerId === 'portable-identity')) {
+    return sources.filter(([runnerId]) => portable
+      ? runnerId === 'portable-identity'
+      : runnerId !== 'portable-identity' &&
+        (checkId !== 'identity.registration' || delegated) &&
+        (checkId !== 'identity.lifecycle' || delegated));
   }
-  if (checkId === 'identity.proofing' &&
-      !(context.storageMode === 'dii-state-authority' && context.identityAuthority === 'first-party')) return [];
-  // A DII-side rejection of delegated registration proves only that DII
-  // refuses to create a shadow account. It is not evidence that the customer's
-  // own registration authority successfully created and read back an identity.
-  // Positive registration/lifecycle mappings are scoped to the delegated customer-owned profile only.
-  return SHARED_CHECK_SOURCES[checkId] ?? [];
+  return sources;
 }
 
 export function normalizeDiiRunnerEvidence(reports, context = {}) {
