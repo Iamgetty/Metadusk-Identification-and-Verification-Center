@@ -54,6 +54,8 @@ function fixture({ writable = false, revokedKey = false, revokedTenant = false }
           'tenant_insert','tenant_update','tenant_delete','tenant_truncate',
           'subject_insert','subject_update','subject_delete','subject_truncate',
           'keys_insert','keys_update','keys_delete','keys_truncate',
+          'tenant_trigger','subject_trigger','keys_trigger',
+          'tenant_references','subject_references','keys_references',
         ].map(k=>[k,writable])))] };
       }
       if (sql.includes('FROM mas_auth.dii_tenant_organisation_bindings')) {
