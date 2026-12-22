@@ -157,7 +157,7 @@ export async function qualifyDiiSigner(env) {
     signerRequest(env, '/health'),
     signerRequest(env, '/keys'),
   ]);
-  if (health?.status !== 'ready' || typeof health.activeKid !== 'string' ||
+  if (health?.status !== 'ready' || health.provider !== 'aws-kms' || typeof health.activeKid !== 'string' ||
       !/^[A-Za-z0-9._-]{1,128}$/.test(health.activeKid) ||
       !Array.isArray(health.keyIds) || health.keyIds.length < 1 || health.keyIds.length > 12 ||
       new Set(health.keyIds).size !== health.keyIds.length ||
