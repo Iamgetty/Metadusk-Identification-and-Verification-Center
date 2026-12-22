@@ -1045,3 +1045,10 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - This is a DII conformance-tooling correction only. No TradeMate runtime, database, migrations, secrets, infrastructure, MAS, MTS, production endpoint or traffic was changed. The harness remains local synthetic-test only; no qualification claim is made.
 
 - Final PR #397 regression-fixture correction: commit `40c9a125940f5b0b0486c9427c3cd49bcb86d34d` changed the mock process entrypoint to emit a valid JSON report. PR #397 was squash-merged after the exact-head Verification Platform workflow completed successfully; Identity Core reported 1,050 passed and 0 failed. Merge commit: `bd5ad1be985590bc8b52c275c87132f02e7df1de`. Production image publish remained skipped; no deployment or traffic change occurred.
+
+### 2026-12-22 — delegated deletion-worker evidence boundary clarified
+
+- Source comparison with TradeMate confirms the DII harness executes the account-deletion worker's reviewed SQL sequence under `SET LOCAL ROLE trademate_worker` for the same disposable synthetic identity; it does not invoke TradeMate's `apps/api/scripts/process-account-deletions.js` entrypoint.
+- The production entrypoint is dry-run by default and requires separate permanent-execution and legal-approval flags. Those flags must not be enabled for DII qualification or used to process a shared database.
+- Updated the delegated-authority contract to describe this distinction accurately. The provider-backed harness remains test-only and does not qualify the profile until it executes against the actual TradeMate migrations in an isolated CI database with independently reviewable evidence.
+- No TradeMate code, migrations, production worker, DII runtime, MAS, MTS, infrastructure, secrets or traffic were changed.
