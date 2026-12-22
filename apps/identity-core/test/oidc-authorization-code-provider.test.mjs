@@ -65,7 +65,7 @@ function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', he
     if (String(url) === issuer + '/userinfo') {
       return jsonResponse({ sub: fixtureOptions.userInfoSubject ?? 'synthetic-subject' });
     }
-    if (String(url) === issuer + '/revoke') return new Response(null, { status: 503 });
+    if (String(url) === issuer + '/revoke') return fixtureOptions.revocationResponse?.() ?? new Response(null, { status: 503 });
     throw new Error('Unexpected synthetic OIDC request.');
   };
   const env = {
@@ -443,6 +443,32 @@ test('OIDC revocation removes the local session when the upstream endpoint fails
       { code: 'OIDC_PROVIDER_UNAVAILABLE' },
     );
     assert.equal(f.sessions.has(sessionKey), false, 'local session must be deleted despite upstream revocation failure');
+  } finally {
+    await provider.close();
+  }
+});
+
+
+test('OIDC revocation drains a failed provider response before returning', async () => {
+  let bodyCancelled = false;
+  const f = fixture(clientId, undefined, {}, 'revocation-drain-key', 'revocation-drain-key', {
+    revocationEndpoint: true,
+    revocationResponse: () => new Response(new ReadableStream({
+      start(controller) { controller.enqueue(new TextEncoder().encode('synthetic provider error')); },
+      cancel() { bodyCancelled = true; },
+    }), { status: 503 }),
+  });
+  const provider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    const login = await provider.beginLogin();
+    const state = new URL(login.authorizationUrl).searchParams.get('state');
+    const completed = await provider.completeLogin({ code: 'synthetic-code', state });
+    await assert.rejects(
+      () => provider.revokeSession(completed.sessionToken),
+      { code: 'OIDC_PROVIDER_UNAVAILABLE' },
+    );
+    assert.equal(bodyCancelled, true, 'failed provider response body must be cancelled');
+    assert.equal(f.sessions.size, 0, 'local session must remain revoked');
   } finally {
     await provider.close();
   }
