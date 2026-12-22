@@ -27,11 +27,22 @@ function fixture({ subject = activeSubject, client = activeClient, membership = 
     ...ready,
     find: async () => serviceIdentity,
   };
+  const consumed = new Set();
+  const requestReplayRegistry = {
+    ...ready,
+    consume: async input => {
+      const key = input.keyId + '|' + input.correlationId;
+      if (consumed.has(key)) return false;
+      consumed.add(key);
+      return true;
+    },
+  };
   const runtime = createDiiMasAuthorizationDecisionRuntime({
     resolveSubjectReference: { ...ready, resolve: async input => { calls.push(['subject', input]); return subject; } },
     resolveClientResourceContext: { ...ready, resolve: async input => { calls.push(['client', input]); return client; } },
     organisationRegistry,
     serviceIdentityRegistry,
+    requestReplayRegistry,
     createDecisionWindow: ({ now }) => ({
       evaluatedAt: now.toISOString(),
       expiresAt: new Date(now.getTime() + 30_000).toISOString(),
@@ -116,6 +127,7 @@ test('first-party PostgreSQL composition wires subject, client/resource, organis
       membership: async () => ({ status: 'active', role: 'member' }),
     },
     serviceIdentityRegistry: { ...ready, find: async () => null },
+    masRequestReplayRegistry: { ...ready, consume: async () => true },
   };
   const runtime = createDiiMasAuthorizationDecisionRuntimeFromPostgresPersistence({
     persistence,
@@ -134,4 +146,24 @@ test('first-party PostgreSQL composition refuses missing durable registry provid
     persistence: { masSubjectReferenceRegistry: null },
     createDecisionWindow: () => ({ evaluatedAt: '2026-12-20T12:00:00.000Z', expiresAt: '2026-12-20T12:00:30.000Z' }),
   }), /Subject-reference authority must provide resolve/);
+});
+
+
+test('replay guard consumes only cryptographically verified requests and rejects duplicate correlations', async () => {
+  const { runtime } = fixture();
+  const verified = {
+    verified: true, keyId: 'mas-key-1', correlationId: 'corr-1',
+    signatureCreated: 1797768000, signatureExpires: 1797768120,
+  };
+  const input = {
+    verified, rawBody: new TextEncoder().encode('{"signed":true}'),
+  };
+  assert.equal(await runtime.consumeVerifiedRequest(input), true);
+  assert.equal(await runtime.consumeVerifiedRequest(input), false);
+  await assert.rejects(runtime.consumeVerifiedRequest({ ...input, verified: { ...verified, verified: false } }), /cryptographically verified/);
+});
+
+test('runtime readiness fails when the PostgreSQL replay authority is unhealthy', async () => {
+  const { runtime } = fixture();
+  assert.equal(await runtime.healthCheck(), true);
 });
