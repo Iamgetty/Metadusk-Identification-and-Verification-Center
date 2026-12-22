@@ -141,7 +141,8 @@ export function createDiiMasNodeServiceChannel({
         cryptoVerify(null, Buffer.from(signingString, 'utf8'), trustedKey.publicKey, signature),
     }) === true, 'MAS HTTP Message Signature verification failed.');
     assert(await replayLedger.consume({
-      scope: 'dii.mas.registration',
+      scope: requestContext.requestTarget === '/v1/mas/subjects/resolve'
+        ? 'dii.mas.subject-resolution' : 'dii.mas.registration',
       keyId: meta.keyid,
       nonce: meta.nonce,
       expiresAt: meta.expires,
