@@ -91,3 +91,51 @@ test('tenant binding resolution fails closed when its evidence verifier is absen
   });
   assert.equal((await stale.resolve({tenantId:'tenant-a'})).status,'inactive');
 });
+
+
+test('revokes an active tenant binding transactionally for an active owner/admin and audits the reason',async()=>{
+  const calls=[];
+  const now=new Date('2026-12-22T02:00:00.000Z');
+  const pool={
+    calls,
+    async query(){return{rows:[]}},
+    async connect(){return{
+      async query(sql,values=[]){
+        calls.push({sql,values});
+        if(['BEGIN','COMMIT','ROLLBACK'].includes(sql))return{rows:[]};
+        if(sql.includes('FROM mas_tenant_organisation_bindings b'))return{rows:[{id:'binding-a',organisation_id:'org-a',status:'active'}]};
+        if(sql.includes('FROM organisations WHERE'))return{rows:[{id:'org-a'}]};
+        if(sql.includes('FROM organisation_memberships m'))return{rows:[{role:'admin'}]};
+        if(sql.includes('UPDATE mas_tenant_organisation_bindings'))return{rows:[{
+          id:'binding-a',tenant_id:'tenant-a',mas_authority_id:'mas-authority-a',organisation_id:'org-a',
+          status:'revoked',bound_by_identity_id:'owner-a',evidence_ref:'evidence-a',
+          created_at:now,updated_at:now,revoked_at:now,
+        }]};
+        if(sql.includes('INSERT INTO identity_audit_events'))return{rows:[]};
+        throw new Error('Unexpected query: '+sql);
+      },
+      release(){calls.push({sql:'RELEASE',values:[]})}
+    }}
+  };
+  const registry=new PostgresMasTenantOrganisationRegistry(pool,{authorityId:'mas-authority-a'});
+  const result=await registry.revoke({tenantId:'tenant-a',actorIdentityId:'admin-a',reasonCode:'security.review'});
+  assert.equal(result.status,'revoked');
+  assert.equal(result.tenantId,'tenant-a');
+  assert.equal(calls.some(c=>c.sql.includes('FOR UPDATE')),true);
+  assert.equal(calls.some(c=>c.sql.includes("status='revoked'")),true);
+  assert.equal(calls.some(c=>c.sql.includes('mas.tenant_organisation.revoked')&&c.values[2].includes('security.review')),true);
+  assert.equal(calls.at(-2).sql,'COMMIT');
+});
+
+test('tenant binding revocation rejects non-admin actors and malformed reason codes',async()=>{
+  const pool={
+    async query(){return{rows:[]}},
+    async connect(){return{
+      async query(sql){if(sql==='BEGIN'||sql==='ROLLBACK')return{rows:[]};if(sql.includes('FROM mas_tenant_organisation_bindings b'))return{rows:[{id:'binding-a',organisation_id:'org-a',status:'active'}]};if(sql.includes('FROM organisations WHERE'))return{rows:[{id:'org-a'}]};if(sql.includes('FROM organisation_memberships m'))return{rows:[{role:'member'}]};throw new Error('Unexpected query: '+sql)},
+      release(){}
+    }}
+  };
+  const registry=new PostgresMasTenantOrganisationRegistry(pool,{authorityId:'mas-authority-a'});
+  await assert.rejects(()=>registry.revoke({tenantId:'tenant-a',actorIdentityId:'member-a',reasonCode:'security.review'}),{code:'DII_MAS_TENANT_BINDING_ACTOR_FORBIDDEN'});
+  await assert.rejects(()=>registry.revoke({tenantId:'tenant-a',actorIdentityId:'admin-a',reasonCode:'Bad Reason!'}),/reasonCode/);
+});
