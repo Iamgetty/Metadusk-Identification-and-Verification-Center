@@ -8,7 +8,7 @@ test('first-party token boundary disables DII-owned OAuth and OIDC routes before
   identityService:{async register(){calls++;}},authenticationService:{async authenticate(){calls++;}},
   applicationRegistry:{async find(){calls++;},async authenticate(){calls++;}},
   serviceIdentityRegistry:{async find(){calls++;},async authenticate(){calls++;}},
-  oauthServer:{async issueClientCredentials(){calls++;},async introspectAsync(){calls++;},async revokeAsync(){calls++;},metadata(){calls++;return{};},keys:{jwks(){calls++;return{keys:[]}}}},
+  oauthServer:{async issueClientCredentials(){calls++;},async introspectAsync(){calls++;},async revokeAsync(){calls++;},metadata(){calls++;return{};},keys:{jwks(){calls++;return{keys:[{kid:'legacy-public-key',kty:'OKP',crv:'Ed25519',x:'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'}]}}}},
   oidcServer:{async exchangeCode(){calls++;},async exchangeRefreshToken(){calls++;},async beginAuthorization(){calls++;},async completeConsent(){calls++;},async userInfo(){calls++;},metadata(){calls++;return{};},keys:{jwks(){calls++;return{keys:[]}}}},
   federationService:{async exchange(){calls++;},async revokeAsync(){calls++;},metadata(){calls++;return{};},keys:{jwks(){calls++;return{keys:[]}}}},
   disableLegacyTokenFlows:true,logger(){},
@@ -19,7 +19,6 @@ test('first-party token boundary disables DII-owned OAuth and OIDC routes before
   const requests=[
    ['GET','/.well-known/oauth-authorization-server'],
    ['GET','/.well-known/openid-configuration'],
-   ['GET','/oauth2/jwks'],
    ['GET','/oauth2/authorize?response_type=code'],
    ['POST','/oauth2/authorize'],
    ['POST','/oauth2/token'],
@@ -38,6 +37,11 @@ test('first-party token boundary disables DII-owned OAuth and OIDC routes before
    assert.equal((await response.json()).error.code,'token_authority_moved',path);
   }
   assert.equal(calls,0);
+  const jwksResponse=await fetch(origin+'/oauth2/jwks');
+  assert.equal(jwksResponse.status,200);
+  const jwks=await jwksResponse.json();
+  assert.equal(jwks.keys[0].kid,'legacy-public-key');
+  assert.equal(calls,3);
  }finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()))}
 });
 
