@@ -266,3 +266,20 @@ test('fails closed when the independent tenant-binding evidence has been revoked
     clientId: 'mdi_app_a', status: 'disabled',
   });
 });
+
+test('disables resolution when the tenant-bound organisation owner is inactive', async () => {
+  const registry = new PostgresMasSubjectReferenceRegistry(principalResolutionPool([{
+    mas_subject_ref: 'must-not-leak', link_status: 'active', identity_status: 'active',
+    service_status: null, service_organisation_id: null, organisation_id: 'mdi-org-a',
+    client_binding_status: 'active', tenant_binding_status: 'active',
+    tenant_binding_actor_identity_id: 'mdi_owner_a', tenant_binding_evidence_ref: 'tenant-evidence-a',
+    organisation_status: 'active', organisation_owner_status: 'suspended',
+    client_status: 'active', owner_status: 'active', owner_membership_status: 'active',
+    principal_membership_status: 'active',
+  }]), { authorityId, ...trustedTenantEvidence });
+  const result = await registry.resolvePrincipalReference({
+    tenantId: 'tenant-a', principalType: 'person', principalRef: 'mdi_identity_a', clientId: 'mdi_app_a',
+  });
+  assert.equal(result.status, 'disabled');
+  assert.equal(Object.hasOwn(result, 'subjectRef'), false);
+});
