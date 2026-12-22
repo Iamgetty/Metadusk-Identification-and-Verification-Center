@@ -15,6 +15,7 @@ export function createDiiMasRegistrationHttpRuntime({
   resolvePeerCertificate,
   resolveMasPublicKey,
   diiSigningKeyProvider,
+  authorizeOperation,
   freshness,
   now,
 } = {}) {
@@ -28,6 +29,7 @@ export function createDiiMasRegistrationHttpRuntime({
     resolveMasPublicKey,
     replayLedger,
     diiSigningKeyProvider,
+    authorizeOperation,
     ...(freshness ? { freshness } : {}),
     ...(now ? { now } : {}),
   });
