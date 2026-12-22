@@ -107,11 +107,26 @@ export async function createDiiMasSubjectTrustProvider({
     options: '-c default_transaction_read_only=on -c statement_timeout=5000 -c idle_in_transaction_session_timeout=5000',
   });
 
+  async function readOnlyQuery(sql, values = []) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN READ ONLY');
+      const result = await client.query(sql, values);
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      try { await client.query('ROLLBACK'); } catch {}
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async function findActiveTenantBindingEvidence(input) {
     const tenantId = boundedString(input?.tenantId, 'tenantId', 256);
     const authorityId = boundedString(input?.authorityId, 'authorityId', 128);
     const evidenceRef = boundedString(input?.evidenceRef, 'evidenceRef', 512);
-    const result = await pool.query(
+    const result = await readOnlyQuery(
       `SELECT key_id,payload,signature,status,revoked_at
        FROM mas_auth.dii_tenant_organisation_bindings
        WHERE tenant_id=$1 AND authority_id=$2 AND evidence_ref=$3
@@ -167,7 +182,7 @@ export async function createDiiMasSubjectTrustProvider({
   async function healthCheck() {
     let client;
     try {
-      const tables = await pool.query(
+      const tables = await readOnlyQuery(
         `SELECT to_regclass($1) IS NOT NULL AS tenant_ready,
                 to_regclass($2) IS NOT NULL AS subject_ready,
                 to_regclass($3) IS NOT NULL AS keys_ready,
@@ -181,7 +196,7 @@ export async function createDiiMasSubjectTrustProvider({
       if (!row || row.tenant_ready !== true || row.subject_ready !== true ||
           row.keys_ready !== true || row.default_read_only !== 'on' ||
           row.schema_usage !== true || row.schema_create !== false || row.database_create !== false) return false;
-      const privileges = await pool.query(
+      const privileges = await readOnlyQuery(
         `SELECT
           has_table_privilege(current_user,$1,'SELECT') AS tenant_select,
           has_table_privilege(current_user,$1,'INSERT') AS tenant_insert,
@@ -212,24 +227,18 @@ export async function createDiiMasSubjectTrustProvider({
           ['tenant_insert','tenant_update','tenant_delete','subject_insert','subject_update','subject_delete',
             'keys_insert','keys_update','keys_delete','tenant_truncate','subject_truncate','keys_truncate',
             'tenant_trigger','subject_trigger','keys_trigger','tenant_references','subject_references','keys_references'].some(key => access[key] !== false)) return false;
-      const role = await pool.query(
+      const role = await readOnlyQuery(
         `SELECT rolsuper,rolbypassrls,rolcreaterole,rolcreatedb,rolreplication
          FROM pg_roles WHERE rolname=current_user`,
       );
       const roleFlags = role.rows?.[0];
       if (!roleFlags || Object.values(roleFlags).some(value => value !== false)) return false;
-      client = await pool.connect();
-      await client.query('BEGIN READ ONLY');
-      const transaction = await client.query(
+      const transaction = await readOnlyQuery(
         `SELECT current_setting('transaction_read_only') AS transaction_read_only`,
       );
-      await client.query('ROLLBACK');
       return transaction.rows?.[0]?.transaction_read_only === 'on';
     } catch {
-      try { await client?.query('ROLLBACK'); } catch {}
       return false;
-    } finally {
-      client?.release();
     }
   }
 
