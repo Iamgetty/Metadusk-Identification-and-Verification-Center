@@ -38,14 +38,21 @@ export class PostgresMasTenantOrganisationRegistry {
     this.verifyBindingEvidenceHealthCheck = verifyBindingEvidenceHealthCheck;
   }
 
-  async healthCheck() {
+  async evidenceVerifierReady() {
     if (typeof this.verifyBindingEvidence !== 'function' || typeof this.verifyBindingEvidenceHealthCheck !== 'function') return false;
+    try {
+      const ready = await this.verifyBindingEvidenceHealthCheck();
+      return ready === true || ready?.status === 'ready';
+    } catch { return false; }
+  }
+
+  async healthCheck() {
     try {
       const [databaseReady, verifierReady] = await Promise.all([
         this.pool.query('SELECT 1 FROM mas_tenant_organisation_bindings LIMIT 1'),
-        this.verifyBindingEvidenceHealthCheck(),
+        this.evidenceVerifierReady(),
       ]);
-      return Boolean(databaseReady) && (verifierReady === true || verifierReady?.status === 'ready');
+      return Boolean(databaseReady) && verifierReady === true;
     } catch { return false; }
   }
 
@@ -63,7 +70,7 @@ export class PostgresMasTenantOrganisationRegistry {
     const row = rows[0];
     if (!row) return null;
     let evidenceValid = false;
-    if (typeof this.verifyBindingEvidence === 'function' && row.status === 'active' &&
+    if (await this.evidenceVerifierReady() && row.status === 'active' &&
         row.organisation_status === 'active' && row.owner_status === 'active') {
       try {
         const evidence = await this.verifyBindingEvidence(Object.freeze({
@@ -93,8 +100,8 @@ export class PostgresMasTenantOrganisationRegistry {
         throw new TypeError(name + ' must be a bounded, non-empty canonical string.');
       }
     }
-    if (typeof this.verifyBindingEvidence !== 'function') {
-      throw fail('A trusted MAS tenant-to-organisation evidence verifier is required.', 'DII_MAS_TENANT_BINDING_VERIFIER_REQUIRED');
+    if (!(await this.evidenceVerifierReady())) {
+      throw fail('A healthy trusted MAS tenant-to-organisation evidence verifier is required.', 'DII_MAS_TENANT_BINDING_VERIFIER_REQUIRED');
     }
     const evidence = await this.verifyBindingEvidence(Object.freeze({
       tenantId, authorityId: this.authorityId, organisationId, actorIdentityId, evidenceRef,
