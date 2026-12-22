@@ -635,9 +635,16 @@ test('standalone production rejects customer service dependencies, databases and
 });
 
 
-test('first-party production rejects TradeMate-owned workload OIDC domains',()=>{
- const issuer=validate(validFirstPartyProductionEnvironment({IDENTITY_AWS_WORKLOAD_ISSUER:'https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc'}));
- assert.ok(issuer.errors.some(e=>e.includes('not a TradeMate domain')));
- const token=validate(validFirstPartyProductionEnvironment({IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token'}));
- assert.ok(token.errors.some(e=>e.includes('not a TradeMate domain')));
+test('first-party production accepts separately configured HTTPS workload OIDC and token origins',()=>{
+ const result=validate(validFirstPartyProductionEnvironment({
+  IDENTITY_AWS_WORKLOAD_ISSUER:'https://first-party-issuer.metadusk.example/aws-email-oidc',
+  IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://first-party-token.metadusk.example/aws-email-oidc/token',
+ }));
+ assert.deepEqual(result,{ok:true,errors:[]});
+});
+test('first-party production rejects placeholder and non-HTTPS workload OIDC endpoints',()=>{
+ const issuer=validate(validFirstPartyProductionEnvironment({IDENTITY_AWS_WORKLOAD_ISSUER:'https://replace-with-issuer/aws-email-oidc'}));
+ assert.ok(issuer.errors.some(e=>e.includes('non-placeholder HTTPS OIDC issuer')));
+ const token=validate(validFirstPartyProductionEnvironment({IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'http://token.metadusk.example/aws-email-oidc/token'}));
+ assert.ok(token.errors.some(e=>e.includes('non-placeholder HTTPS token endpoint')));
 });
