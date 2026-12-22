@@ -32,6 +32,7 @@ import { validateSelfHostedEnvironment } from '../scripts/self-hosted-preflight.
 import { assertProductionStorageBoundary } from './production-storage-boundary.mjs';
 import { createEphemeralAccountSecurityRateLimiter } from './ephemeral-account-security-rate-limiter.mjs';
 import { createRuntimeCapabilityDocument } from './runtime-capabilities.mjs';
+import { requireFirstPartyMasAuthority } from './first-party-mas-authority-preflight.mjs';
 import { resolveCredentialAuthorityBoundary } from './credential-authority-boundary.mjs';
 
 async function loadCustomerIdentityServices(metadataStore = null) {
@@ -250,6 +251,7 @@ async function main() {
     throw new Error('IDENTITY_PERSISTENCE_PROVIDER is unsupported by this runtime build.');
   }
   const mode = process.env.IDENTITY_PERSISTENCE ?? 'memory';
+  if (firstPartyProduction) requireFirstPartyMasAuthority(process.env.IDENTITY_MAS_AUTHORITY_ID);
   if (!['memory', 'postgres'].includes(mode)) throw new Error('IDENTITY_PERSISTENCE must be memory or postgres.');
   const ephemeralPreview = process.env.IDENTITY_STAGING_EPHEMERAL_PREVIEW === 'true';
   if (process.env.NODE_ENV === 'production') {
@@ -368,7 +370,9 @@ async function main() {
       pool = await createPostgresPool();
       await migrate(pool);
     }
-    persistence = createPostgresPersistence(pool);
+    persistence = createPostgresPersistence(pool, {
+      masAuthorityId: process.env.IDENTITY_MAS_AUTHORITY_ID,
+    });
   }
 
   const identityRepository = delegatedProduction ? null : (persistence?.identityRepository ?? new InMemoryIdentityRepository());
@@ -434,6 +438,9 @@ async function main() {
     masRegistrationRuntime: diiMasRegistrationRuntime,
   });
   if (diiMasRegistrationRuntime) readinessChecks.push(() => diiMasRegistrationRuntime.healthCheck());
+  if (persistence?.masSubjectReferenceRegistry) {
+    readinessChecks.push(() => persistence.masSubjectReferenceRegistry.healthCheck());
+  }
   if (customerServices?.healthCheck) readinessChecks.push(customerServices.healthCheck);
   if (firstPartyAccountSecurity) readinessChecks.push(() => firstPartyAccountSecurity.healthCheck());
   if (customerMetadata?.healthCheck) readinessChecks.push(customerMetadata.healthCheck);
