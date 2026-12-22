@@ -188,13 +188,17 @@ export async function createDiiMasSubjectTrustProvider({
                 current_setting('default_transaction_read_only') AS default_read_only,
                 has_schema_privilege(current_user,'mas_auth','USAGE') AS schema_usage,
                 has_schema_privilege(current_user,'mas_auth','CREATE') AS schema_create,
-                has_database_privilege(current_user,current_database(),'CREATE') AS database_create`,
+                has_database_privilege(current_user,current_database(),'CREATE') AS database_create,
+                NOT EXISTS (SELECT 1 FROM pg_namespace n
+                  WHERE n.nspname NOT IN ('pg_catalog','information_schema')
+                    AND has_schema_privilege(current_user,n.oid,'CREATE')) AS no_schema_create`,
         REQUIRED_TABLES,
       );
       const row = tables.rows?.[0];
       if (!row || row.tenant_ready !== true || row.subject_ready !== true ||
           row.keys_ready !== true || row.default_read_only !== 'on' ||
-          row.schema_usage !== true || row.schema_create !== false || row.database_create !== false) return false;
+          row.schema_usage !== true || row.schema_create !== false || row.database_create !== false ||
+          row.no_schema_create !== true) return false;
       const privileges = await readOnlyQuery(
         `SELECT
           has_table_privilege(current_user,$1,'SELECT') AS tenant_select,
