@@ -78,11 +78,11 @@ function fixture({ writable = false, revokedKey = false, revokedTenant = false }
       throw new Error('Unexpected read-only MAS evidence query.');
     }
     async connect() {
+      const pool=this;
       return {
-        async query(sql) {
-          if (sql === 'BEGIN READ ONLY' || sql === 'ROLLBACK') return { rows:[] };
-          if (sql.includes('transaction_read_only')) return { rows:[{transaction_read_only:'on'}] };
-          throw new Error('Unexpected transaction query.');
+        async query(sql,values=[]) {
+          if (sql === 'BEGIN READ ONLY' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows:[] };
+          return pool.query(sql,values);
         },
         release() {},
       };
