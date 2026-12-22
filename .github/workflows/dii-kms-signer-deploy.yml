@@ -1,12 +1,15 @@
 name: DII KMS signer API deployment
 
+# Production deployment is manual-only. A source merge must never deploy
+# the DII signer without an explicit owner action and protected environment.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "apps/identity-core/aws/dii-kms-signer/**"
-      - ".github/workflows/dii-kms-signer-deploy.yml"
+  workflow_dispatch:
+    inputs:
+      confirm_production_deploy:
+        description: "Explicitly approve deployment of the DII KMS signer to production"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -17,6 +20,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_production_deploy == true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: dii-production-release
