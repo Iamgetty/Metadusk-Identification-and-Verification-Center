@@ -182,7 +182,9 @@ test('OIDC session verification enforces the persisted provider token expiry', a
     const sessionKey = [...f.sessions.keys()][0];
     const session = f.sessions.get(sessionKey);
     f.sessions.set(sessionKey, { ...session, expiresAt: Date.now() - 1000 });
+    const upstreamCallsBefore = f.requests.length;
     assert.equal(await provider.verifySession(completed.sessionToken), null);
+    assert.equal(f.requests.length, upstreamCallsBefore, 'expired local session must be rejected before introspection or userinfo requests');
   } finally {
     await provider.close();
   }
