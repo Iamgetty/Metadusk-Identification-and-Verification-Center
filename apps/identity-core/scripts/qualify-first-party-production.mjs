@@ -31,7 +31,7 @@ export async function qualifyAuditWitness({ env = process.env, fetchImpl = globa
       endpoint.search || endpoint.hash) return false;
 
   try {
-    const base = endpoint.toString().replace(/\\/+$/g, '') + '/';
+    const base = endpoint.toString().replace(/\/+$/g, '') + '/';
     const response = await fetchImpl(new URL('v1/dii/audit-witness/health', base), {
       method: 'POST',
       headers: {
@@ -46,7 +46,7 @@ export async function qualifyAuditWitness({ env = process.env, fetchImpl = globa
     });
     if (!response.ok) { await response.body?.cancel(); return false; }
     const declared = response.headers?.get?.('content-length');
-    if (declared && (!/^\\d+$/.test(declared) || Number(declared) > 8192)) {
+    if (declared && (!/^\d+$/.test(declared) || Number(declared) > 8192)) {
       await response.body?.cancel();
       return false;
     }
