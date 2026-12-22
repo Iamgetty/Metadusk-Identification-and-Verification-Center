@@ -22,17 +22,17 @@ function fixture(){
  });
  return {mas,dii,channel,replay,operationAuthorizations};
 }
-function context(headers){
+function context(headers,requestTarget='/v1/mas/identities'){
  return {
-  method:'POST',requestTarget:'/v1/mas/identities',authority:'dii.internal',headers,
+  method:'POST',requestTarget,authority:'dii.internal',headers,
   rawHeaders:Object.freeze(rawHeaders(headers)),
   transport:{encrypted:true,authorized:true,peerCertificate:{fingerprint256:'MAS-CERT',raw:Buffer.from('cert'),subjectaltname:'DNS:mas.internal'}},
  };
 }
-async function signedRequest(mas,body){
+async function signedRequest(mas,body,path='/v1/mas/identities'){
  const correlation='abcdefghijklmnopqrstuvwx12345678';
  const headers={'host':'dii.internal','content-type':'application/json','content-digest':digest(body),'x-dii-mas-correlation-id':correlation};
- const request={method:'POST',url:'https://dii.internal/v1/mas/identities',headers,body};
+ const request={method:'POST',url:'https://dii.internal'+path,headers,body};
  const created=Math.floor(Date.now()/1000);
  await signAsRFC9421ToRequestOrResponse(request,{mas:{
   key:{keyId:'mas-key',algorithm:{name:'Ed25519'},signatureAlgorithm:'ed25519',
@@ -41,7 +41,7 @@ async function signedRequest(mas,body){
  }},{scheme:'https'});
  const normalized={};for(const [k,v] of Object.entries(headers))normalized[k.toLowerCase()]=v;
  for(const [k,v] of Object.entries(headers))if(k.toLowerCase()==='signature'||k.toLowerCase()==='signature-input')normalized[k.toLowerCase()]=v;
- const requestContext=context(normalized);
+ const requestContext=context(normalized,path);
  requestContext.rawHeaders=Object.freeze(rawHeaders(normalized));
  return {requestContext,body,correlation};
 }
@@ -88,4 +88,22 @@ test('DII signs exact response bytes and echoes the signed request correlation',
  }
  assert.equal(await verifyRFC9421Signature(parsed.value,{algorithms:['ed25519'],verifyAll:true,
   verifier:async({signingString,signature})=>cryptoVerify(null,Buffer.from(signingString,'utf8'),dii.publicKey,signature)}),true);
+});
+
+test('DII service channel authorizes subject resolution on its own replay scope',async()=>{
+ const {mas,channel,replay,operationAuthorizations}=fixture();
+ const body=Buffer.from(JSON.stringify({
+  contractVersion:'0.1',tenantId:'tenant-a',principalType:'person',
+  principalRef:'mdi_identity_a',clientId:'mdi_app_a',
+ }));
+ const signed=await signedRequest(mas,body,'/v1/mas/subjects/resolve');
+ const caller=await channel.verifySignedRequest({requestContext:signed.requestContext,rawBody:body});
+ await caller.assertOperationAllowed('dii.identity.resolve',{
+  tenantId:'tenant-a',principalType:'person',principalRef:'mdi_identity_a',clientId:'mdi_app_a',
+ });
+ assert.deepEqual(operationAuthorizations[0],{
+  serviceIdentity:'mas',operation:'dii.identity.resolve',tenantId:'tenant-a',
+  principalType:'person',principalRef:'mdi_identity_a',clientId:'mdi_app_a',
+ });
+ assert.equal(replay[0].scope,'dii.mas.subject-resolution');
 });

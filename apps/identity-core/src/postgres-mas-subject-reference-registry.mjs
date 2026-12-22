@@ -49,7 +49,8 @@ function validateLinkInput(input, authorityId) {
 }
 
 export class PostgresMasSubjectReferenceRegistry {
-  constructor(pool, { authorityId, authorizeLink, authorizeRevoke } = {}) {
+  constructor(pool, { authorityId, authorizeLink, authorizeRevoke,
+    verifyTenantBindingEvidence, verifyTenantBindingEvidenceHealthCheck } = {}) {
     if (!pool || typeof pool.query !== 'function' || typeof pool.connect !== 'function') {
       throw new TypeError('A PostgreSQL pool with query() and connect() is required.');
     }
@@ -60,12 +61,19 @@ export class PostgresMasSubjectReferenceRegistry {
     this.authorityId = authorityId;
     this.authorizeLink = authorizeLink;
     this.authorizeRevoke = authorizeRevoke;
+    this.verifyTenantBindingEvidence = verifyTenantBindingEvidence;
+    this.verifyTenantBindingEvidenceHealthCheck = verifyTenantBindingEvidenceHealthCheck ?? verifyTenantBindingEvidence?.healthCheck;
   }
 
   async healthCheck() {
+    if (typeof this.verifyTenantBindingEvidence !== 'function' ||
+        typeof this.verifyTenantBindingEvidenceHealthCheck !== 'function') return false;
     try {
-      await this.pool.query('SELECT 1 FROM mas_subject_identity_links LIMIT 1');
-      return true;
+      const [database, verifier] = await Promise.all([
+        this.pool.query('SELECT 1 FROM mas_subject_identity_links LIMIT 1'),
+        this.verifyTenantBindingEvidenceHealthCheck(),
+      ]);
+      return Boolean(database) && (verifier === true || verifier?.status === 'ready');
     } catch {
       return false;
     }
@@ -203,6 +211,108 @@ export class PostgresMasSubjectReferenceRegistry {
       status: status === 'active' ? 'active' : 'inactive',
       identityId: row.identity_id ?? null,
       serviceIdentityId: row.service_identity_id ?? null,
+    });
+  }
+
+  /**
+   * Resolve a DII principal reference back to its MAS subject only when the
+   * exact tenant/client binding and current DII principal authority are active.
+   * Inactive outcomes never disclose the MAS subject reference.
+   */
+  async resolvePrincipalReference({ tenantId, principalType, principalRef, clientId } = {}) {
+    for (const [name, value, maximum] of [
+      ['tenantId', tenantId, 256], ['principalRef', principalRef, 512], ['clientId', clientId, 256],
+    ]) {
+      if (typeof value !== 'string' || value.length < 1 || value.length > maximum || value.trim() !== value) {
+        throw new TypeError(name + ' must be a bounded, non-empty canonical string.');
+      }
+    }
+    if (!['person', 'service', 'organisation'].includes(principalType)) {
+      throw new TypeError('principalType is invalid.');
+    }
+    if (principalType === 'organisation') {
+      return Object.freeze({ tenantId, principalType, principalRef, clientId, status: 'not_found' });
+    }
+    const principalColumn = principalType === 'person' ? 'l.identity_id' : 'l.service_identity_id';
+    const { rows } = await this.pool.query(
+      `SELECT l.mas_subject_ref,l.status AS link_status,
+              i.status AS identity_status,s.status AS service_status,s.organisation_id AS service_organisation_id,
+              b.organisation_id,b.status AS client_binding_status,
+              tb.status AS tenant_binding_status,tb.bound_by_identity_id AS tenant_binding_actor_identity_id,
+              tb.evidence_ref AS tenant_binding_evidence_ref,o.status AS organisation_status,
+              organisation_owner.status AS organisation_owner_status,
+              a.status AS client_status,owner.status AS owner_status,
+              owner_membership.status AS owner_membership_status,
+              principal_membership.status AS principal_membership_status
+         FROM mas_subject_identity_links l
+         LEFT JOIN identities i ON i.id=l.identity_id
+         LEFT JOIN service_identities s ON s.id=l.service_identity_id
+         LEFT JOIN mas_tenant_client_resource_bindings b
+           ON b.tenant_id=l.tenant_id AND b.mas_authority_id=l.mas_authority_id AND b.client_id=$4
+         LEFT JOIN mas_tenant_organisation_bindings tb
+           ON tb.tenant_id=b.tenant_id AND tb.mas_authority_id=b.mas_authority_id
+          AND tb.organisation_id=b.organisation_id
+         LEFT JOIN organisations o ON o.id=b.organisation_id
+         LEFT JOIN identities organisation_owner ON organisation_owner.id=o.owner_identity_id
+         LEFT JOIN applications a ON a.client_id=b.client_id
+         LEFT JOIN identities owner ON owner.id=a.owner_identity_id
+         LEFT JOIN organisation_memberships owner_membership
+           ON owner_membership.organisation_id=b.organisation_id
+          AND owner_membership.identity_id=a.owner_identity_id
+         LEFT JOIN organisation_memberships principal_membership
+           ON principal_membership.organisation_id=b.organisation_id
+          AND principal_membership.identity_id=l.identity_id
+        WHERE l.tenant_id=$1 AND l.mas_authority_id=$2 AND ${principalColumn}=$3`,
+      [tenantId, this.authorityId, principalRef, clientId],
+    );
+    if (!rows.length) return Object.freeze({ tenantId, principalType, principalRef, clientId, status: 'not_found' });
+    const subjectRefs = [...new Set(rows.map(row => row.mas_subject_ref))];
+    const organisationIds = [...new Set(rows.map(row => row.organisation_id).filter(Boolean))];
+    if (subjectRefs.length !== 1 || organisationIds.length > 1) {
+      return Object.freeze({ tenantId, principalType, principalRef, clientId, status: 'ambiguous' });
+    }
+    const candidates = rows.filter(row =>
+      row.link_status === 'active' &&
+      (principalType === 'person'
+        ? row.identity_status === 'active' && row.principal_membership_status === 'active'
+        : row.service_status === 'active' && row.service_organisation_id === row.organisation_id) &&
+      row.client_binding_status === 'active' &&
+      row.tenant_binding_status === 'active' &&
+      row.organisation_status === 'active' &&
+      row.organisation_owner_status === 'active' &&
+      row.client_status === 'active' &&
+      row.owner_status === 'active' &&
+      row.owner_membership_status === 'active' &&
+      typeof row.tenant_binding_actor_identity_id === 'string' &&
+      typeof row.tenant_binding_evidence_ref === 'string');
+    let active = false;
+    if (candidates.length && typeof this.verifyTenantBindingEvidence === 'function' &&
+        typeof this.verifyTenantBindingEvidenceHealthCheck === 'function') {
+      try {
+        const ready = await this.verifyTenantBindingEvidenceHealthCheck();
+        if (ready === true || ready?.status === 'ready') {
+          for (const row of candidates) {
+            const evidence = await this.verifyTenantBindingEvidence(Object.freeze({
+              tenantId, authorityId: this.authorityId, organisationId: row.organisation_id,
+              actorIdentityId: row.tenant_binding_actor_identity_id,
+              evidenceRef: row.tenant_binding_evidence_ref, operation: 'resolve',
+            }));
+            if (evidence?.verified === true && evidence.tenantId === tenantId &&
+                evidence.authorityId === this.authorityId &&
+                evidence.organisationId === row.organisation_id &&
+                evidence.actorIdentityId === row.tenant_binding_actor_identity_id &&
+                evidence.evidenceRef === row.tenant_binding_evidence_ref) {
+              active = true;
+              break;
+            }
+          }
+        }
+      } catch { active = false; }
+    }
+    if (!active) return Object.freeze({ tenantId, principalType, principalRef, clientId, status: 'disabled' });
+    return Object.freeze({
+      tenantId, principalType, principalRef, clientId,
+      status: 'active', subjectRef: subjectRefs[0],
     });
   }
 

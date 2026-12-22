@@ -1,9 +1,11 @@
 /** HTTP adapter for MAS -> DII. Cryptographic verification is an injected, independently reviewed port. */
 export class DiiMasRegistrationHttpAdapter {
-  constructor({ registrationService, serviceChannel }) {
+  constructor({ registrationService, subjectResolutionService, serviceChannel }) {
     if (!registrationService || typeof registrationService.registerIdentity !== 'function') throw new TypeError('A DII MAS registration service is required.');
     if (!serviceChannel || typeof serviceChannel.authenticateTransport !== 'function' || typeof serviceChannel.verifySignedRequest !== 'function' || typeof serviceChannel.signResponse !== 'function') throw new TypeError('A complete authenticated MAS service-channel adapter is required.');
+    if (subjectResolutionService !== undefined && typeof subjectResolutionService?.resolveSubject !== 'function') throw new TypeError('A DII MAS subject-resolution service is required when configured.');
     this.registrationService = registrationService;
+    this.subjectResolutionService = subjectResolutionService ?? null;
     this.serviceChannel = serviceChannel;
   }
   async authenticateTransport(requestContext) {
@@ -33,5 +35,9 @@ export class DiiMasRegistrationHttpAdapter {
   }
   async registerIdentity({ trustedCaller, request } = {}) {
     return this.registrationService.registerIdentity({ trustedCaller, request });
+  }
+  async resolveSubject({ trustedCaller, request } = {}) {
+    if (!this.subjectResolutionService) throw Object.assign(new Error('DII MAS subject resolution is not configured.'), { code: 'DII_SUBJECT_RESOLUTION_UNAVAILABLE' });
+    return this.subjectResolutionService.resolveSubject({ trustedCaller, request });
   }
 }

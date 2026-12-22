@@ -34,6 +34,7 @@ import { createEphemeralAccountSecurityRateLimiter } from './ephemeral-account-s
 import { createRuntimeCapabilityDocument } from './runtime-capabilities.mjs';
 import { requireFirstPartyMasAuthority } from './first-party-mas-authority-preflight.mjs';
 import { resolveCredentialAuthorityBoundary } from './credential-authority-boundary.mjs';
+import { DiiMasSubjectResolutionService } from './dii-mas-subject-resolution-service.mjs';
 
 async function loadCustomerIdentityServices(metadataStore = null) {
   const modulePath = process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE;
@@ -199,7 +200,7 @@ async function loadDiiMasSubjectTrustProvider() {
   return provider;
 }
 
-async function loadDiiMasRegistrationRuntime() {
+async function loadDiiMasRegistrationRuntime(persistence) {
   if (process.env.IDENTITY_MAS_REGISTRATION_ENABLED !== 'true') return null;
   const modulePath = process.env.IDENTITY_MAS_REGISTRATION_RUNTIME_MODULE;
   if (!modulePath) throw new Error('MAS registration requires IDENTITY_MAS_REGISTRATION_RUNTIME_MODULE.');
@@ -217,10 +218,20 @@ async function loadDiiMasRegistrationRuntime() {
       typeof provider.expectedAuthority !== 'string') {
     throw new Error('MAS registration runtime provider is missing required trust, identity or replay authorities.');
   }
+  const subjectResolutionService = provider.subjectResolutionService ??
+    (persistence?.masSubjectReferenceRegistry
+      ? new DiiMasSubjectResolutionService({ subjectRepository: persistence.masSubjectReferenceRegistry })
+      : null);
+  if (!subjectResolutionService || typeof subjectResolutionService.resolveSubject !== 'function' ||
+      typeof subjectResolutionService.healthCheck !== 'function' ||
+      await subjectResolutionService.healthCheck() !== true) {
+    throw new Error('MAS subject resolution requires a healthy durable DII principal-reference authority.');
+  }
   const { createDiiMasRegistrationHttpRuntime, createDiiMasRegistrationHttpServer } =
     await import('./dii-mas-registration-http-runtime.mjs');
   const runtime = createDiiMasRegistrationHttpRuntime({
     registrationService: provider.registrationService,
+    subjectResolutionService,
     expectedAuthority: provider.expectedAuthority,
     resolvePeerCertificate: provider.resolvePeerCertificate,
     resolveMasPublicKey: provider.resolveMasPublicKey,
@@ -235,7 +246,14 @@ async function loadDiiMasRegistrationRuntime() {
   }
   return {
     server, host, port,
-    healthCheck: provider.healthCheck,
+    healthCheck: async () => {
+      try {
+        const [providerReady, subjectReady] = await Promise.all([
+          provider.healthCheck(), subjectResolutionService.healthCheck(),
+        ]);
+        return (providerReady === true || providerReady?.status === 'ready') && subjectReady === true;
+      } catch { return false; }
+    },
     close: async () => {
       if (server.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
       if (typeof provider.close === 'function') await provider.close();
@@ -511,7 +529,7 @@ async function main() {
     throw new Error('Standalone production requires the bundled bounded rate limiter.');
   }
   const readinessChecks = [];
-  const diiMasRegistrationRuntime = await loadDiiMasRegistrationRuntime();
+  const diiMasRegistrationRuntime = await loadDiiMasRegistrationRuntime(persistence);
   const diiMasAuthorizationRuntime = await loadDiiMasAuthorizationRuntime(persistence);
   const credentialAuthorityBoundary = resolveCredentialAuthorityBoundary({
     profile: process.env.IDENTITY_RUNTIME_PROFILE,

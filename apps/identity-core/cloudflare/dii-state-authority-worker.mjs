@@ -8,7 +8,7 @@ const AUDITED_OPERATIONS = new Set([
   'rotateHolderKey', 'revokeAllSessions', 'appendAuditEvent', 'exportIdentity', 'deleteIdentity',
 ]);
 const OPERATIONS = new Set([
-  'healthCheck','registerCredential','registerMasIdentity','consumeMasServiceNonce','getCredentialStatus','createHolderChallenge',
+  'healthCheck','registerCredential','registerMasIdentity','resolveMasIdentity','consumeMasServiceNonce','getCredentialStatus','createHolderChallenge',
   'consumeHolderChallenge','revokeCredential','recoverCredential','rotateHolderKey',
   'revokeAllSessions','appendAuditEvent','readAuditHistory','verifyAuditHistory',
   'exportIdentity','deleteIdentity','createOAuthState','consumeOAuthState',
@@ -585,9 +585,12 @@ export class DiiTenantState extends DurableObject {
             status: 'created', principalRef, subjectRef, auditReceipt: receipt,
           };
           this._put('mas-identity', tupleDigest, {
-            clientId, registrationRequestRef, principalType, identity,
-            identityDigest, principalRef, subjectRef, publicResult,
+            tenantId: input.tenantId, clientId, registrationRequestRef, principalType, identity,
+            identityDigest, principalRef, subjectRef, status: 'active', publicResult,
             auditReceipt: receipt, createdAt: nowSeconds(),
+          });
+          this._put('mas-identity-principal', principalRef, {
+            tenantId: input.tenantId, clientId, principalType, principalRef, subjectRef, status: 'active',
           });
           this._remember(operation, idempotencyKey, { identityDigest, principalType, publicResult });
           result = publicResult;
@@ -595,9 +598,53 @@ export class DiiTenantState extends DurableObject {
         return result;
       }
 
+      case 'resolveMasIdentity': {
+        const { tenantId, principalType, principalRef, clientId } = input;
+        if (typeof tenantId !== 'string' || !TENANT.test(tenantId) ||
+            typeof clientId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(clientId) ||
+            typeof principalRef !== 'string' || !/^dii_prn_[A-Za-z0-9_-]{32,128}$/.test(principalRef) ||
+            !['person', 'service', 'organisation'].includes(principalType)) {
+          throw new Error('MAS_IDENTITY_RESOLUTION_INVALID');
+        }
+        if (principalType !== 'person') {
+          return { tenantId, principalType, principalRef, clientId, status: 'not_found' };
+        }
+        let mapping = this._get('mas-identity-principal', principalRef);
+        if (!mapping) {
+          // Backfill the principal index for records created before this resolver
+          // was introduced. The original registration record remains authoritative.
+          const legacy = this.ctx.storage.sql.exec(
+            'SELECT value_json FROM state_records WHERE kind = ?',
+            'mas-identity',
+          ).toArray().map(row => parse(row.value_json))
+            .filter(row => row?.principalRef === principalRef);
+          if (legacy.length > 1) {
+            return { tenantId, principalType, principalRef, clientId, status: 'ambiguous' };
+          }
+          if (legacy.length === 1) {
+            const row = legacy[0];
+            mapping = {
+              tenantId: row.tenantId ?? row.publicResult?.tenantId, clientId: row.clientId, principalType: row.principalType,
+              principalRef: row.principalRef, subjectRef: row.subjectRef, status: row.status ?? 'active',
+            };
+            this.ctx.storage.transactionSync(() => {
+              this._put('mas-identity-principal', principalRef, mapping);
+            });
+          }
+        }
+        if (!mapping || mapping.tenantId !== tenantId || mapping.clientId !== clientId ||
+            mapping.principalType !== principalType || mapping.principalRef !== principalRef) {
+          return { tenantId, principalType, principalRef, clientId, status: 'not_found' };
+        }
+        if (mapping.status !== 'active' || typeof mapping.subjectRef !== 'string' || !mapping.subjectRef) {
+          return { tenantId, principalType, principalRef, clientId, status: 'disabled' };
+        }
+        return { tenantId, principalType, principalRef, clientId, status: 'active', subjectRef: mapping.subjectRef };
+      }
+
       case 'consumeMasServiceNonce': {
         const { scope, keyId, nonce, expiresAt, correlationId } = input;
-        if (scope !== 'dii.mas.registration' ||
+        if (!['dii.mas.registration', 'dii.mas.subject-resolution'].includes(scope) ||
             typeof keyId !== 'string' || !/^[A-Za-z0-9._-]{1,128}$/.test(keyId) ||
             typeof nonce !== 'string' || !/^[A-Za-z0-9_-]{16,256}$/.test(nonce) ||
             typeof correlationId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(correlationId) ||

@@ -1,5 +1,6 @@
 import { loadTrustedOperatorModule } from './trusted-operator-module.mjs';
 import { DiiMasRegistrationService } from './dii-mas-registration-service.mjs';
+import { DiiMasSubjectResolutionService } from './dii-mas-subject-resolution-service.mjs';
 import { createDiiMasStateAuthorityRepository } from './dii-mas-state-authority-repository.mjs';
 
 function required(env, name, max = 4096) {
@@ -44,6 +45,7 @@ export async function createDiiMasRegistrationRuntimeProvider({ env = process.en
       ? { timeoutMs: Number(env.IDENTITY_MAS_STATE_AUTHORITY_TIMEOUT_MS) } : {}),
   });
   const registrationService = new DiiMasRegistrationService({ registrationRepository: repository });
+  const subjectResolutionService = new DiiMasSubjectResolutionService({ subjectRepository: repository });
   return Object.freeze({
     tlsOptions: trust.tlsOptions,
     expectedAuthority: trust.expectedAuthority,
@@ -52,6 +54,7 @@ export async function createDiiMasRegistrationRuntimeProvider({ env = process.en
     authorizeOperation: trust.authorizeOperation,
     diiSigningKeyProvider: trust.diiSigningKeyProvider,
     registrationService,
+    subjectResolutionService,
     healthCheck: async () => {
       try {
         if (typeof trust.healthCheck !== 'function' || await trust.healthCheck() !== true) return false;

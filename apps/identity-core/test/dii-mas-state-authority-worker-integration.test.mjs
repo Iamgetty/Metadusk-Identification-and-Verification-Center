@@ -203,6 +203,30 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     assert.match(created.principalRef, /^dii_prn_[A-Za-z0-9_-]+$/);
     assert.match(created.subjectRef, /^dii_sub_[A-Za-z0-9_-]+$/);
 
+    const resolved = await repository.resolvePrincipalReference({
+      tenantId: request.tenantId, principalType: 'person',
+      principalRef: created.principalRef, clientId: request.clientId,
+    });
+    assert.deepEqual(resolved, {
+      tenantId: request.tenantId, principalType: 'person',
+      principalRef: created.principalRef, clientId: request.clientId,
+      status: 'active', subjectRef: created.subjectRef,
+    });
+    const crossTenant = await repository.resolvePrincipalReference({
+      tenantId: 'another-tenant', principalType: 'person',
+      principalRef: created.principalRef, clientId: request.clientId,
+    });
+    assert.deepEqual(crossTenant, {
+      tenantId: 'another-tenant', principalType: 'person',
+      principalRef: created.principalRef, clientId: request.clientId,
+      status: 'not_found',
+    });
+    const unsupportedOrganisation = await repository.resolvePrincipalReference({
+      tenantId: request.tenantId, principalType: 'organisation',
+      principalRef: created.principalRef, clientId: request.clientId,
+    });
+    assert.equal(unsupportedOrganisation.status, 'not_found');
+
     const recovered = await repository.registerOrRecover(request);
     assert.equal(recovered.status, 'created');
     assert.equal(recovered.principalRef, created.principalRef);
@@ -229,6 +253,19 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     assert.equal(await repository.consumeServiceNonce(nonceCommand), false);
     assert.equal(witnessState.get('dii.mas.service')?.treeSize, 1,
       'replayed nonce must not append another audit event');
+
+    const subjectResolutionNonce = {
+      ...nonceCommand,
+      scope: 'dii.mas.subject-resolution',
+      nonce: 'nonce-subject-resolution-abcdefghijklmnop',
+      correlationId: 'correlation-subject-resolution-001',
+    };
+    assert.equal(await repository.consumeServiceNonce(subjectResolutionNonce), true);
+    assert.equal(witnessState.get('dii.mas.service')?.treeSize, 2,
+      'subject-resolution nonce must use the same durable replay and audit authority');
+    assert.equal(await repository.consumeServiceNonce(subjectResolutionNonce), false);
+    assert.equal(witnessState.get('dii.mas.service')?.treeSize, 2,
+      'subject-resolution replay must not append a second audit event');
 
     const health = await repository.healthCheck();
     assert.equal(health.status, 'degraded');

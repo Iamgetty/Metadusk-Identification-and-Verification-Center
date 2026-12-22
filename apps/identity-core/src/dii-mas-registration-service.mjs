@@ -76,7 +76,7 @@ export class DiiMasRegistrationService {
     if (typeof this.registrationRepository.consumeServiceNonce !== 'function') {
       throw new Error('DII registration authority does not provide durable service-nonce consumption.');
     }
-    if (scope !== 'dii.mas.registration' || typeof keyId !== 'string' ||
+    if (!['dii.mas.registration', 'dii.mas.subject-resolution'].includes(scope) || typeof keyId !== 'string' ||
         typeof nonce !== 'string' || typeof correlationId !== 'string' ||
         !Number.isSafeInteger(expiresAt)) {
       throw new TypeError('DII service-nonce command is invalid.');

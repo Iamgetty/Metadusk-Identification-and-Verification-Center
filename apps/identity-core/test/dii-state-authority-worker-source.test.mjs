@@ -74,9 +74,12 @@ test('credential challenge and lifecycle paths use durable SQLite state', () => 
 });
 
 test('MAS registration and replay protection reuse the existing tenant Durable Object state', () => {
-  assert.match(worker, /'registerMasIdentity','consumeMasServiceNonce'/);
+  assert.match(worker, /'registerMasIdentity','resolveMasIdentity','consumeMasServiceNonce'/);
+  assert.match(worker, /case 'resolveMasIdentity'/);
+  assert.match(worker, /'mas-identity-principal'/);
   assert.match(worker, /case 'registerMasIdentity'/);
   assert.match(worker, /case 'consumeMasServiceNonce'/);
+  assert.match(worker, /'dii\.mas\.registration', 'dii\.mas\.subject-resolution'/);
   assert.match(worker, /transactionSync\(\(\) => \{/);
   assert.match(worker, /'mas-identity'/);
   assert.match(worker, /'mas-service-nonce'/);

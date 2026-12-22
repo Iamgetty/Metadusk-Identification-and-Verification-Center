@@ -12,6 +12,7 @@ import { createDiiMasNodeServiceChannel } from './dii-mas-node-service-channel.m
  */
 export function createDiiMasRegistrationHttpRuntime({
   registrationService,
+  subjectResolutionService,
   expectedAuthority,
   resolvePeerCertificate,
   resolveMasPublicKey,
@@ -34,7 +35,7 @@ export function createDiiMasRegistrationHttpRuntime({
     ...(freshness ? { freshness } : {}),
     ...(now ? { now } : {}),
   });
-  const adapter = new DiiMasRegistrationHttpAdapter({ registrationService, serviceChannel });
+  const adapter = new DiiMasRegistrationHttpAdapter({ registrationService, subjectResolutionService, serviceChannel });
   return Object.freeze({ adapter, serviceChannel });
 }
 
@@ -76,7 +77,9 @@ export function createDiiMasRegistrationHttpServer({
     return Buffer.concat(chunks, size);
   }
   const handler = async (req, res) => {
-    if (req.method !== 'POST' || req.url !== '/v1/mas/identities') {
+    const route = req.method === 'POST' && req.url === '/v1/mas/identities' ? 'registration'
+      : req.method === 'POST' && req.url === '/v1/mas/subjects/resolve' ? 'subject-resolution' : null;
+    if (!route || (route === 'subject-resolution' && !adapter.subjectResolutionService)) {
       res.writeHead(404, { 'cache-control': 'no-store' });
       return res.end();
     }
@@ -112,13 +115,21 @@ export function createDiiMasRegistrationHttpServer({
       } catch {
         throw Object.assign(new Error('Request body must be valid JSON.'), { status: 400 });
       }
-      const result = await adapter.registerIdentity({ trustedCaller, request });
-      const status = result.status === 'created' ? 201
-        : result.status === 'already_processed' ? 200
-          : result.status === 'conflict' ? 409
-            : result.status === 'rejected' ? 400 : null;
-      if (status === null) throw new Error('DII registration result is invalid.');
-      const body = Buffer.from(JSON.stringify({ registration: result }), 'utf8');
+      const result = route === 'registration'
+        ? await adapter.registerIdentity({ trustedCaller, request })
+        : await adapter.resolveSubject({ trustedCaller, request });
+      const status = route === 'registration'
+        ? result.status === 'created' ? 201
+          : result.status === 'already_processed' ? 200
+            : result.status === 'conflict' ? 409
+              : result.status === 'rejected' ? 400 : null
+        : result.status === 'active' ? 200
+          : result.status === 'disabled' ? 403
+            : result.status === 'not_found' ? 404
+              : result.status === 'ambiguous' ? 409 : null;
+      if (status === null) throw new Error('DII MAS service result is invalid.');
+      const body = Buffer.from(JSON.stringify(route === 'registration'
+        ? { registration: result } : { resolution: result }), 'utf8');
       const signedHeaders = await adapter.signResponse({ requestContext, status, body });
       res.writeHead(status, {
         ...signedHeaders,
