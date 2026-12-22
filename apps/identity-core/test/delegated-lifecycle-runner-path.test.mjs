@@ -30,7 +30,7 @@ test('process-backed delegated lifecycle runner launches the conformance directo
     };
     await writeFile(
       join(cwd, 'conformance', 'run-customer-identity-registration-lifecycle-conformance.mjs'),
-      'process.stdout.write(JSON.stringify(' + JSON.stringify(report) + ') + "\\n");\\n',
+      'process.stdout.write(' + JSON.stringify(JSON.stringify(report) + "\\n") + ');',
     );
     process.env.DII_CONFORMANCE_EXECUTION_APPROVED = 'true';
     process.env.IDENTITY_ALLOW_CONFORMANCE_WRITES = 'true';
