@@ -7,6 +7,11 @@ const REQUIRED_TABLES = [
   'mas_auth.dii_subject_link_evidence',
   'mas_auth.dii_evidence_signing_keys',
 ];
+const PRIVATE_TABLES = [
+  'mas_auth.dii_evidence_kms_key_bindings',
+  'mas_auth.dii_evidence_kms_key_binding_admin_events',
+];
+const ALL_REQUIRED_TABLES = [...REQUIRED_TABLES, ...PRIVATE_TABLES];
 
 function boundedString(value, field, maximum = 512) {
   if (typeof value !== 'string' || value.length < 1 || value.length > maximum ||
@@ -185,6 +190,8 @@ export async function createDiiMasSubjectTrustProvider({
         `SELECT to_regclass($1) IS NOT NULL AS tenant_ready,
                 to_regclass($2) IS NOT NULL AS subject_ready,
                 to_regclass($3) IS NOT NULL AS keys_ready,
+                to_regclass($4) IS NOT NULL AS private_bindings_ready,
+                to_regclass($5) IS NOT NULL AS private_events_ready,
                 current_setting('default_transaction_read_only') AS default_read_only,
                 has_schema_privilege(current_user,'mas_auth','USAGE') AS schema_usage,
                 has_schema_privilege(current_user,'mas_auth','CREATE') AS schema_create,
@@ -192,11 +199,12 @@ export async function createDiiMasSubjectTrustProvider({
                 NOT EXISTS (SELECT 1 FROM pg_namespace n
                   WHERE n.nspname NOT IN ('pg_catalog','information_schema')
                     AND has_schema_privilege(current_user,n.oid,'CREATE')) AS no_schema_create`,
-        REQUIRED_TABLES,
+        ALL_REQUIRED_TABLES,
       );
       const row = tables.rows?.[0];
       if (!row || row.tenant_ready !== true || row.subject_ready !== true ||
-          row.keys_ready !== true || row.default_read_only !== 'on' ||
+          row.keys_ready !== true || row.private_bindings_ready !== true || row.private_events_ready !== true ||
+          row.default_read_only !== 'on' ||
           row.schema_usage !== true || row.schema_create !== false || row.database_create !== false ||
           row.no_schema_create !== true) return false;
       const privileges = await readOnlyQuery(
@@ -221,15 +229,33 @@ export async function createDiiMasSubjectTrustProvider({
           has_table_privilege(current_user,$3,'DELETE') AS keys_delete,
           has_table_privilege(current_user,$3,'TRUNCATE') AS keys_truncate,
           has_table_privilege(current_user,$3,'TRIGGER') AS keys_trigger,
-          has_table_privilege(current_user,$3,'REFERENCES') AS keys_references`,
-        REQUIRED_TABLES,
+          has_table_privilege(current_user,$3,'REFERENCES') AS keys_references,
+          has_table_privilege(current_user,$4,'SELECT') AS private_bindings_select,
+          has_table_privilege(current_user,$4,'INSERT') AS private_bindings_insert,
+          has_table_privilege(current_user,$4,'UPDATE') AS private_bindings_update,
+          has_table_privilege(current_user,$4,'DELETE') AS private_bindings_delete,
+          has_table_privilege(current_user,$4,'TRUNCATE') AS private_bindings_truncate,
+          has_table_privilege(current_user,$4,'TRIGGER') AS private_bindings_trigger,
+          has_table_privilege(current_user,$4,'REFERENCES') AS private_bindings_references,
+          has_table_privilege(current_user,$5,'SELECT') AS private_events_select,
+          has_table_privilege(current_user,$5,'INSERT') AS private_events_insert,
+          has_table_privilege(current_user,$5,'UPDATE') AS private_events_update,
+          has_table_privilege(current_user,$5,'DELETE') AS private_events_delete,
+          has_table_privilege(current_user,$5,'TRUNCATE') AS private_events_truncate,
+          has_table_privilege(current_user,$5,'TRIGGER') AS private_events_trigger,
+          has_table_privilege(current_user,$5,'REFERENCES') AS private_events_references`,
+        ALL_REQUIRED_TABLES,
       );
       const access = privileges.rows?.[0];
       if (!access || access.tenant_select !== true || access.subject_select !== true ||
           access.keys_select !== true ||
           ['tenant_insert','tenant_update','tenant_delete','subject_insert','subject_update','subject_delete',
             'keys_insert','keys_update','keys_delete','tenant_truncate','subject_truncate','keys_truncate',
-            'tenant_trigger','subject_trigger','keys_trigger','tenant_references','subject_references','keys_references'].some(key => access[key] !== false)) return false;
+            'tenant_trigger','subject_trigger','keys_trigger','tenant_references','subject_references','keys_references',
+            'private_bindings_select','private_bindings_insert','private_bindings_update','private_bindings_delete',
+            'private_bindings_truncate','private_bindings_trigger','private_bindings_references',
+            'private_events_select','private_events_insert','private_events_update','private_events_delete',
+            'private_events_truncate','private_events_trigger','private_events_references'].some(key => access[key] !== false)) return false;
       const role = await readOnlyQuery(
         `SELECT rolsuper,rolbypassrls,rolcreaterole,rolcreatedb,rolreplication
          FROM pg_roles WHERE rolname=current_user`,
