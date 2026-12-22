@@ -1,23 +1,113 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+
+const verifier = resolve('scripts/verify-dii-state-authority-backup.mjs');
+const objectId = 'a'.repeat(64);
+const bookmark = '12345678-12345678-12345678-12345678901234567890123456789012';
+
+async function fixture({ files = { 'main.sqlite': 'synthetic sqlite payload', 'BOOKMARK.txt': bookmark }, manifestBookmark = bookmark, digestOverride, duplicate = false } = {}) {
+  const directory = await mkdtemp(join(tmpdir(), 'dii-backup-verify-'));
+  const archives = join(directory, 'archives');
+  await mkdir(archives);
+  const archive = join(archives, objectId + '.zip');
+  for (const [name, value] of Object.entries(files)) await writeFile(join(directory, name), value);
+  const zipped = spawnSync('zip', ['-q', archive, ...Object.keys(files)], { cwd: directory, encoding: 'utf8' });
+  assert.equal(zipped.status, 0, zipped.stderr || 'zip fixture creation failed');
+  const bytes = await import('node:fs/promises').then(fs => fs.readFile(archive));
+  const digest = digestOverride ?? createHash('sha256').update(bytes).digest('hex');
+  const entry = { objectId, sha256: digest, bookmark: manifestBookmark };
+  const objects = duplicate ? [entry, entry] : [entry];
+  const manifest = join(directory, 'manifest.json');
+  await writeFile(manifest, JSON.stringify({
+    formatVersion: 1, namespaceId: 'synthetic-namespace', createdAt: '2026-12-22T00:00:00.000Z',
+    objectCount: objects.length, objects,
+  }));
+  return { directory, archives, manifest };
+}
+
+function run(manifest, archives) {
+  return spawnSync(process.execPath, [verifier, manifest, archives], { encoding: 'utf8' });
+}
 
 test('backup verifier rejects an empty or malformed manifest', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'dii-backup-verify-'));
   try {
     const manifest = join(directory, 'manifest.json');
     const archives = join(directory, 'archives');
-    await import('node:fs/promises').then(fs => fs.mkdir(archives));
+    await mkdir(archives);
     await writeFile(manifest, JSON.stringify({ formatVersion: 1, objectCount: 0, objects: [] }));
-    const result = spawnSync(process.execPath, [
-      resolve('scripts/verify-dii-state-authority-backup.mjs'), manifest, archives,
-    ], { encoding: 'utf8' });
+    const result = run(manifest, archives);
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /BACKUP_MANIFEST_INVALID/);
   } finally {
     await rm(directory, { recursive: true, force: true });
+  }
+});
+
+test('backup verifier accepts a complete ZIP with matching digest and recovery bookmark', async () => {
+  const f = await fixture();
+  try {
+    const result = run(f.manifest, f.archives);
+    assert.equal(result.status, 0, result.stderr);
+    const report = JSON.parse(result.stdout);
+    assert.equal(report.ok, true);
+    assert.equal(report.verifiedObjects, 1);
+    assert.match(report.recovery, /NOT TESTED/);
+  } finally {
+    await rm(f.directory, { recursive: true, force: true });
+  }
+});
+
+test('backup verifier rejects an archive whose checksum differs from the manifest', async () => {
+  const f = await fixture({ digestOverride: 'f'.repeat(64) });
+  try {
+    const result = run(f.manifest, f.archives);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /BACKUP_ARCHIVE_DIGEST_MISMATCH/);
+  } finally {
+    await rm(f.directory, { recursive: true, force: true });
+  }
+});
+
+test('backup verifier rejects incomplete exports and archives missing required recovery files', async () => {
+  for (const files of [
+    { 'main.sqlite': 'synthetic sqlite payload', 'BOOKMARK.txt': bookmark, 'INCOMPLETE.txt': 'export incomplete' },
+    { 'main.sqlite': 'synthetic sqlite payload' },
+  ]) {
+    const f = await fixture({ files });
+    try {
+      const result = run(f.manifest, f.archives);
+      assert.notEqual(result.status, 0);
+      assert.match(result.stderr, /BACKUP_ARCHIVE_CONTENT_INVALID/);
+    } finally {
+      await rm(f.directory, { recursive: true, force: true });
+    }
+  }
+});
+
+test('backup verifier rejects a recovery bookmark that differs from the manifest', async () => {
+  const f = await fixture({ manifestBookmark: '87654321-87654321-87654321-87654321876543218765432187654321' });
+  try {
+    const result = run(f.manifest, f.archives);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /BACKUP_BOOKMARK_MISMATCH/);
+  } finally {
+    await rm(f.directory, { recursive: true, force: true });
+  }
+});
+
+test('backup verifier rejects duplicate object identifiers before archive verification', async () => {
+  const f = await fixture({ duplicate: true });
+  try {
+    const result = run(f.manifest, f.archives);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /BACKUP_MANIFEST_ENTRY_INVALID/);
+  } finally {
+    await rm(f.directory, { recursive: true, force: true });
   }
 });
