@@ -111,3 +111,59 @@ test('backup verifier rejects duplicate object identifiers before archive verifi
     await rm(f.directory, { recursive: true, force: true });
   }
 });
+
+test('backup verifier rejects non-canonical ZIP member paths', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'dii-backup-verify-path-'));
+  try {
+    const archives = join(directory, 'archives');
+    await mkdir(archives);
+    const archive = join(archives, objectId + '.zip');
+    const name = Buffer.from('../escape.txt');
+    const payload = Buffer.from('synthetic path traversal member');
+    const crc32 = input => {
+      let crc = 0xffffffff;
+      for (const byte of input) {
+        crc ^= byte;
+        for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ (crc & 1 ? 0xedb88320 : 0);
+      }
+      return (crc ^ 0xffffffff) >>> 0;
+    };
+    const crc = crc32(payload);
+    const local = Buffer.alloc(30 + name.length + payload.length);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(payload.length, 18);
+    local.writeUInt32LE(payload.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    name.copy(local, 30);
+    payload.copy(local, 30 + name.length);
+    const central = Buffer.alloc(46 + name.length);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(payload.length, 20);
+    central.writeUInt32LE(payload.length, 24);
+    central.writeUInt16LE(name.length, 28);
+    name.copy(central, 46);
+    const end = Buffer.alloc(22);
+    end.writeUInt32LE(0x06054b50, 0);
+    end.writeUInt16LE(1, 8);
+    end.writeUInt16LE(1, 10);
+    end.writeUInt32LE(central.length, 12);
+    end.writeUInt32LE(local.length, 16);
+    await writeFile(archive, Buffer.concat([local, central, end]));
+    const bytes = await import('node:fs/promises').then(fs => fs.readFile(archive));
+    const manifest = join(directory, 'manifest.json');
+    await writeFile(manifest, JSON.stringify({
+      formatVersion: 1, namespaceId: 'synthetic-namespace', objectCount: 1,
+      objects: [{ objectId, sha256: createHash('sha256').update(bytes).digest('hex'), bookmark }],
+    }));
+    const result = run(manifest, archives);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /BACKUP_ARCHIVE_MEMBER_PATH_INVALID/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
