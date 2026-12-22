@@ -180,7 +180,9 @@ async function loadSigningKeyStore({ ephemeralPreview = false } = {}) {
 async function loadDiiMasSubjectTrustProvider() {
   const modulePath = process.env.IDENTITY_MAS_SUBJECT_TRUST_MODULE;
   if (!modulePath) return null;
-  const loaded = await loadTrustedOperatorModule(modulePath, 'IDENTITY_MAS_SUBJECT_TRUST_MODULE');
+  const loaded = modulePath === 'builtin:mas-postgres-evidence'
+    ? await import('./mas-postgres-evidence-trust-provider.mjs')
+    : await loadTrustedOperatorModule(modulePath, 'IDENTITY_MAS_SUBJECT_TRUST_MODULE');
   const factory = loaded.createDiiMasSubjectTrustProvider ?? loaded.default;
   if (typeof factory !== 'function') {
     throw new Error('MAS subject trust module must export createDiiMasSubjectTrustProvider().');
