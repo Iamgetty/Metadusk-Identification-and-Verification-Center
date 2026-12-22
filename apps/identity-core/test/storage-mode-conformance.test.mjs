@@ -19,12 +19,12 @@ function completeReports() {
   );
 }
 
-test('requires all three storage modes across both independent authority profiles', () => {
+test('requires all four storage/state arrangements across both independent authority profiles', () => {
   const result = evaluateDiiStorageModeParity(completeReports());
   assert.equal(result.status, 'parity-suite-passed');
   assert.equal(result.parityPassed, true);
   assert.equal(result.productionQualified, false);
-  assert.equal(result.cells.length, 6);
+  assert.equal(result.cells.length, 8);
 });
 
 test('missing a storage mode/authority cell prevents parity', () => {
