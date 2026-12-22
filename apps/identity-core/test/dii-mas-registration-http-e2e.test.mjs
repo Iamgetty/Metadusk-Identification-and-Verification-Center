@@ -121,6 +121,8 @@ test('DII MAS registration runs end-to-end over mTLS with signed bytes, replay r
       }),
       resolveMasPublicKey:async({keyId})=>masKeyring.get(keyId)??null,
       diiSigningKeyProvider:async()=>activeDiiKey,
+      authorizeOperation:async ({serviceIdentity,operation,tenantId,clientId,principalType}) =>
+        serviceIdentity==='mas' && operation==='dii.identity.register' && tenantId==='tenant-e2e' && clientId==='client-e2e' && principalType==='person',
       freshness:{maxAgeSeconds:60,maxFutureSkewSeconds:5},
     });
     server=createDiiMasRegistrationHttpServer({
