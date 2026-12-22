@@ -99,11 +99,12 @@ export function createEmailEgressProxy({ fetchImpl = globalThis.fetch } = {}) {
           signal: AbortSignal.timeout(5000),
           redirect: 'error',
         });
+        const responseBody = await readLimitedResponse(upstream);
         response.writeHead(upstream.status, {
           'content-type': upstream.headers.get('content-type') || 'application/json',
           'cache-control': 'no-store',
         });
-        response.end(await readLimitedResponse(upstream));
+        response.end(responseBody);
       } catch {
         response.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         response.end('{"configured":false}');
