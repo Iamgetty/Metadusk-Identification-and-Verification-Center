@@ -6,8 +6,9 @@ import { createDiiMasNodeServiceChannel } from './dii-mas-node-service-channel.m
 /**
  * Explicit DII composition root for the authenticated MAS registration endpoint.
  * The caller must provide the existing DII registration service, trusted
- * certificate/key authorities, and a durable replay ledger backed by the
- * already-selected identity authority. No fallback or new storage is created.
+ * certificate/key authorities, a tenant/client operation authorizer and a
+ * durable replay ledger backed by the already-selected identity authority.
+ * No fallback or new storage is created.
  */
 export function createDiiMasRegistrationHttpRuntime({
   registrationService,
@@ -15,6 +16,7 @@ export function createDiiMasRegistrationHttpRuntime({
   resolvePeerCertificate,
   resolveMasPublicKey,
   diiSigningKeyProvider,
+  authorizeOperation,
   freshness,
   now,
 } = {}) {
@@ -28,6 +30,7 @@ export function createDiiMasRegistrationHttpRuntime({
     resolveMasPublicKey,
     replayLedger,
     diiSigningKeyProvider,
+    authorizeOperation,
     ...(freshness ? { freshness } : {}),
     ...(now ? { now } : {}),
   });
