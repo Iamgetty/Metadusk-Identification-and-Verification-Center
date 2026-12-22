@@ -79,7 +79,7 @@ export function createDiiMasRegistrationHttpServer({
   const handler = async (req, res) => {
     const route = req.method === 'POST' && req.url === '/v1/mas/identities' ? 'registration'
       : req.method === 'POST' && req.url === '/v1/mas/subjects/resolve' ? 'subject-resolution' : null;
-    if (!route || (route === 'subject-resolution' && typeof adapter.resolveSubject !== 'function')) {
+    if (!route || (route === 'subject-resolution' && !adapter.subjectResolutionService)) {
       res.writeHead(404, { 'cache-control': 'no-store' });
       return res.end();
     }
