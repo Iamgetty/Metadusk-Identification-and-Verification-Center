@@ -1,8 +1,8 @@
 # DII live platform, cost and signer evidence — 2026-12-22
 
-**Disposition:** DII remains **not launch-ready**.  
+**Disposition:** operational evidence snapshot; cost findings are for the post-launch review and do not independently block launch.  
 **Change type:** read-only AWS/Cloudflare/GitHub inspection and repository documentation only.  
-**Cost rule:** sustained incremental infrastructure cost must be exactly USD 0.00.  
+**Cost disposition:** post-launch billing, allocation and optimization review; USD 0.00 is not a pre-launch gate.  
 **Production boundary:** no resource, key, secret, route, deployment, migration or traffic setting was changed during this inspection.
 
 ## 1. AWS billing evidence
@@ -16,7 +16,7 @@ Read-only AWS Cost Explorer queries were run for the connected AWS account, with
 
 The December period is month-to-date and estimated. The account-wide result is not a project-specific invoice. Cost Explorer grouping by TAG:Project returned only the untagged Project$ group; the current evidence cannot allocate those charges among DII, MTS, TradeMate or other workloads. The net total after credits/refunds was a small negative amount in both periods; this is not proof of zero usage or zero gross charges.
 
-**Conclusion:** the connected AWS account does not have evidence of USD 0.00 usage. The strict DII cost gate is not satisfied. Do not net credits/refunds against usage to claim zero. Do not infer DII-only cost from account-wide totals.
+**Post-launch review finding:** the connected AWS account does not have evidence of USD 0.00 usage. Do not net credits/refunds against usage to claim zero. Do not infer DII-only cost from account-wide totals. Reconcile DII allocation and optimization after launch.
 
 ## 2. AWS DII resources observed in eu-north-1
 
@@ -58,7 +58,7 @@ Cloudflare account and Worker settings were readable, but the account subscripti
 
 The account currently has deployed Workers using usage_model standard, a deployed Durable Object namespace for DII state, and persistent observability settings on some Workers. A read-only D1 inventory returned no D1 databases. The standard usage-model label is not billing evidence and does not prove the Workers, Durable Object, observability, requests, storage or data transfer are free.
 
-**Conclusion:** Cloudflare cost status is UNKNOWN until an account owner reconnects with billing:read access and provides complete subscription, invoice and usage evidence. Do not claim USD 0.00 from unavailable billing data.
+**Post-launch review finding:** Cloudflare cost status is UNKNOWN until an account owner reconnects with billing:read access and provides complete subscription, invoice and usage evidence. Do not claim USD 0.00 from unavailable billing data.
 
 ## 5. TradeMate and MTS isolation evidence
 
@@ -120,3 +120,8 @@ MAS PR #36 is merged. It adds:
 - synthetic PostgreSQL integration tests for signature verification and revocation.
 
 This closes a code-level gap but not the production authority gap. The evidence tables have no production records, the issuer/revocation administration workflow is not implemented, no independent MAS signing-key registry is connected, and DII does not load a live operator module backed by the MAS repository. CI success is not live trust-root qualification.
+
+
+## 11. Post-launch cost review disposition — 2026-12-22
+
+The project owner has moved USD 0.00 cost verification out of the launch gate. The AWS usage and Cloudflare billing observations above remain factual evidence for post-launch financial review, not a reason to hold an otherwise qualified DII release. After launch, reconcile invoices, shared-resource allocation, usage drivers, recurring commitments, overages and cost controls. No infrastructure retirement, plan change or paid upgrade is authorized by this documentation change.
