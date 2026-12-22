@@ -124,3 +124,27 @@ test('DII fails closed on repository outage and rejects mismatched repository sc
   });
   await assert.rejects(mismatched.registerIdentity({ trustedCaller, request }), /scope mismatch/);
 });
+
+test('DII consumes registration and subject-resolution nonces through the same durable replay authority', async () => {
+  const consumed = [];
+  const service = new DiiMasRegistrationService({
+    registrationRepository: {
+      async registerOrRecover() {},
+      async consumeServiceNonce(command) { consumed.push(command); return true; },
+    },
+  });
+  for (const scope of ['dii.mas.registration', 'dii.mas.subject-resolution']) {
+    assert.equal(await service.consumeServiceNonce({
+      scope, keyId: 'mas-key-v1', nonce: 'nonce-value-1234567890123456',
+      expiresAt: 1890000000, correlationId: 'correlation-value-123456789012',
+    }), true);
+  }
+  assert.deepEqual(consumed.map(command => command.scope), [
+    'dii.mas.registration', 'dii.mas.subject-resolution',
+  ]);
+  await assert.rejects(service.consumeServiceNonce({
+    scope: 'dii.mas.unapproved', keyId: 'mas-key-v1',
+    nonce: 'nonce-value-1234567890123456', expiresAt: 1890000000,
+    correlationId: 'correlation-value-123456789012',
+  }), /invalid/);
+});
