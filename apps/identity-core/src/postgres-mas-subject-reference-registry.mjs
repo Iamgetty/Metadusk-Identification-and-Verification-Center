@@ -66,9 +66,14 @@ export class PostgresMasSubjectReferenceRegistry {
   }
 
   async healthCheck() {
+    if (typeof this.verifyTenantBindingEvidence !== 'function' ||
+        typeof this.verifyTenantBindingEvidenceHealthCheck !== 'function') return false;
     try {
-      await this.pool.query('SELECT 1 FROM mas_subject_identity_links LIMIT 1');
-      return true;
+      const [database, verifier] = await Promise.all([
+        this.pool.query('SELECT 1 FROM mas_subject_identity_links LIMIT 1'),
+        this.verifyTenantBindingEvidenceHealthCheck(),
+      ]);
+      return Boolean(database) && (verifier === true || verifier?.status === 'ready');
     } catch {
       return false;
     }
