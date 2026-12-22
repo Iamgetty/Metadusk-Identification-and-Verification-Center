@@ -521,6 +521,12 @@ async function main() {
   if (persistence?.masSubjectReferenceRegistry) {
     readinessChecks.push(() => persistence.masSubjectReferenceRegistry.healthCheck());
   }
+  if (persistence?.masTenantOrganisationRegistry) {
+    readinessChecks.push(() => persistence.masTenantOrganisationRegistry.healthCheck());
+  }
+  if (persistence?.masSubjectAuthorizers) {
+    readinessChecks.push(() => persistence.masSubjectAuthorizers.healthCheck());
+  }
   if (customerServices?.healthCheck) readinessChecks.push(customerServices.healthCheck);
   if (firstPartyAccountSecurity) readinessChecks.push(() => firstPartyAccountSecurity.healthCheck());
   if (customerMetadata?.healthCheck) readinessChecks.push(customerMetadata.healthCheck);
