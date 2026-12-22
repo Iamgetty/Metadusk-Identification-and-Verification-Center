@@ -11,9 +11,9 @@ const jsonResponse = value => new Response(JSON.stringify(value), {
   status: 200, headers: { 'content-type': 'application/json' },
 });
 
-function fixture(audience, azp) {
+function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', headerKid = signingKid) {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
-  const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'test-key', use: 'sig', alg: 'RS256' };
+  const jwk = { ...publicKey.export({ format: 'jwk' }), kid: signingKid, use: 'sig', alg: 'RS256' };
   const state = new Map();
   const calls = [];
   const sessions = new Map();
@@ -33,6 +33,7 @@ function fixture(audience, azp) {
     iat: Math.floor(Date.now() / 1000),
     nonce: null,
     ...(azp === undefined ? {} : { azp }),
+    ...claimOverrides,
   };
   const fetchImpl = async (url, options = {}) => {
     if (String(url).includes('.well-known/openid-configuration')) {
@@ -46,7 +47,7 @@ function fixture(audience, azp) {
     if (String(url) === issuer + '/jwks') return jsonResponse({ keys: [jwk] });
     if (String(url) === issuer + '/token') {
       claims.nonce = savedNonce;
-      const header = b64({ alg: 'RS256', kid: 'test-key', typ: 'JWT' });
+      const header = b64({ alg: 'RS256', kid: headerKid, typ: 'JWT' });
       const payload = b64(claims);
       const input = header + '.' + payload;
       const signature = sign('RSA-SHA256', Buffer.from(input), privateKey).toString('base64url');
@@ -218,6 +219,44 @@ test('OIDC revocation deletes the local session even when its encrypted token is
 
     await assert.rejects(() => provider.revokeSession(completed.sessionToken));
     assert.equal(f.sessions.has(sessionKey), false, 'corrupt local session must still be removed');
+  } finally {
+    await provider.close();
+  }
+});
+
+
+test('OIDC ID token rejects an expired exp claim', async () => {
+  const f = fixture(clientId, undefined, { exp: Math.floor(Date.now() / 1000) - 1 });
+  await assert.rejects(runCallback(f), { code: 'INVALID_OIDC_TOKEN' });
+});
+
+test('OIDC ID token rejects an issued-at claim beyond clock tolerance', async () => {
+  const f = fixture(clientId, undefined, { iat: Math.floor(Date.now() / 1000) + 61 });
+  await assert.rejects(runCallback(f), { code: 'INVALID_OIDC_TOKEN' });
+});
+
+test('OIDC ID token rejects a not-before claim in the future', async () => {
+  const f = fixture(clientId, undefined, { nbf: Math.floor(Date.now() / 1000) + 60 });
+  await assert.rejects(runCallback(f), { code: 'INVALID_OIDC_TOKEN' });
+});
+
+test('OIDC ID token rejects an issuer mismatch despite a valid signature', async () => {
+  const f = fixture(clientId, undefined, { iss: 'https://attacker.example.test' });
+  await assert.rejects(runCallback(f), { code: 'INVALID_OIDC_TOKEN' });
+});
+
+test('OIDC ID token rejects a duplicate audience list', async () => {
+  const f = fixture([clientId, clientId], clientId);
+  await assert.rejects(runCallback(f), { code: 'INVALID_OIDC_TOKEN' });
+});
+
+test('OIDC ID token rejects an unknown signing key identifier', async () => {
+  const f = fixture(clientId, undefined, {}, 'test-key', 'untrusted-key-id');
+  const provider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    const login = await provider.beginLogin();
+    const state = new URL(login.authorizationUrl).searchParams.get('state');
+    await assert.rejects(provider.completeLogin({ code: 'synthetic-code', state }), { code: 'INVALID_OIDC_TOKEN' });
   } finally {
     await provider.close();
   }
