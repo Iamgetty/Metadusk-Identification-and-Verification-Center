@@ -84,6 +84,15 @@ const constantEqual = (a, b) => {
   const left = Buffer.from(String(a)), right = Buffer.from(String(b));
   return left.length === right.length && timingSafeEqual(left, right);
 };
+const isSupportedRsaSigningJwk = key => {
+  if (!key || key.kty !== 'RSA' || key.use !== 'sig' || key.alg !== 'RS256' ||
+      typeof key.kid !== 'string' || key.kid.length < 1 || key.kid.length > 256 ||
+      typeof key.n !== 'string' || !/^[A-Za-z0-9_-]+$/.test(key.n) ||
+      typeof key.e !== 'string' || key.e !== 'AQAB') return false;
+  const modulus = Buffer.from(key.n, 'base64url');
+  return b64(modulus) === key.n && modulus.length >= 256 && modulus.length <= 512 &&
+    (modulus[0] & 0x80) === 0x80;
+};
 
 export async function createOidcAuthorizationCodeProvider({ env = process.env, stateStore, fetchImpl = fetch } = {}) {
   const issuer = secureUrl(env.IDENTITY_OIDC_ISSUER, 'IDENTITY_OIDC_ISSUER');
@@ -133,7 +142,7 @@ export async function createOidcAuthorizationCodeProvider({ env = process.env, s
     if (!force && jwksCache && Date.now() - jwksLoadedAt < 300000) return jwksCache;
     const value = await requestJson(jwksUri, { headers: { accept: 'application/json' } });
     if (!Array.isArray(value.keys) || value.keys.length < 1 || value.keys.length > 50) throw new Error('OIDC JWKS response is invalid.');
-    const supportedKeys = value.keys.filter(key => key.kty === 'RSA' && key.use === 'sig' && key.alg === 'RS256' && typeof key.kid === 'string' && key.kid.length > 0 && key.kid.length <= 256 && key.n && key.e);
+    const supportedKeys = value.keys.filter(isSupportedRsaSigningJwk);
     const keyIds = new Set();
     for (const key of supportedKeys) {
       if (keyIds.has(key.kid)) throw fail('OIDC JWKS contains an ambiguous signing key identifier.', 'INVALID_OIDC_JWKS');
