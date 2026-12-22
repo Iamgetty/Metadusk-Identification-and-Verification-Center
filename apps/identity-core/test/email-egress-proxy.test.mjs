@@ -116,3 +116,23 @@ test('email egress proxy rejects oversized upstream response bodies', async () =
     assert.deepEqual(await response.json(), { error: 'email_relay_unavailable' });
   });
 });
+
+
+test('email egress proxy bounds upstream health and Access certificate responses before forwarding', async () => {
+  const oversized = () => new Response('X'.repeat(65537));
+  await withServer(oversized, async base => {
+    const health = await fetch(base + '/health');
+    assert.equal(health.status, 503);
+    assert.deepEqual(await health.json(), { configured: false });
+
+    const providerHealth = await fetch(base + '/health/provider', {
+      headers: { authorization: 'Bearer ' + 'A'.repeat(160) },
+    });
+    assert.equal(providerHealth.status, 503);
+    assert.deepEqual(await providerHealth.json(), { configured: false, resendReady: false });
+
+    const certificates = await fetch(base + '/access/certs');
+    assert.equal(certificates.status, 503);
+    assert.deepEqual(await certificates.json(), { keys: [] });
+  });
+});
