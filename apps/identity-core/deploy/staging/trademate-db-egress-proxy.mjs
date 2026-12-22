@@ -490,7 +490,7 @@ export function createFirstPartyDiiEgressProxy(options = {}) {
 
 if (process.argv[1] && import.meta.url === new URL('file://' + process.argv[1]).href) {
   const proxy = createTradeMateDbEgressProxy();
-  proxy.listen().then(() => process.stdout.write('DII TradeMate egress proxy ready\n'));
+  proxy.listen().then(() => process.stdout.write(process.env.DII_EGRESS_DATABASE_MODE === 'disabled' ? 'DII first-party AWS egress proxy ready\n' : 'DII TradeMate egress proxy ready\n'));
   const shutdown = () => { proxy.close().finally(() => process.exit(0)); };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
