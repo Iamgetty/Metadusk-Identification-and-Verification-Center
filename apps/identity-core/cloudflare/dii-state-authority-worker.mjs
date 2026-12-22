@@ -597,7 +597,7 @@ export class DiiTenantState extends DurableObject {
 
       case 'consumeMasServiceNonce': {
         const { scope, keyId, nonce, expiresAt, correlationId } = input;
-        if (scope !== 'dii.mas.registration' ||
+        if (!['dii.mas.registration', 'dii.mas.subject-resolution'].includes(scope) ||
             typeof keyId !== 'string' || !/^[A-Za-z0-9._-]{1,128}$/.test(keyId) ||
             typeof nonce !== 'string' || !/^[A-Za-z0-9_-]{16,256}$/.test(nonce) ||
             typeof correlationId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(correlationId) ||
