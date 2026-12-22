@@ -25,9 +25,10 @@ It also verifies:
 - the database session default is read-only;
 - the active transaction is read-only;
 - the role has SELECT on the three tables;
-- the role has no INSERT, UPDATE, DELETE or TRUNCATE privileges on those tables;
+- the role has no INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER or REFERENCES privileges on those tables;
 - the role has USAGE but not CREATE on schema `mas_auth`;
-- the role has no CREATE privilege on the database.
+- the role has no CREATE privilege on the database;
+- the role is not a superuser, RLS-bypass role, role creator, database creator or replication role.
 
 A missing table, unavailable database, incomplete TLS identity or excessive privilege makes provider health false. DII's PostgreSQL tenant/subject resolver uses this health check before releasing an active subject mapping.
 
