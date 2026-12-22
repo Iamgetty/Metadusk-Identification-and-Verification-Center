@@ -163,7 +163,7 @@ test('resolves an active person only through the exact active tenant, client and
     link_status: 'active', identity_status: 'active', service_status: null,
     service_organisation_id: null, organisation_id: 'mdi-org-a',
     client_binding_status: 'active', tenant_binding_status: 'active', tenant_binding_actor_identity_id: 'mdi_owner_a',
-    tenant_binding_evidence_ref: 'tenant-evidence-a', organisation_status: 'active', client_status: 'active',
+    tenant_binding_evidence_ref: 'tenant-evidence-a', organisation_status: 'active', organisation_owner_status: 'active', client_status: 'active',
     owner_status: 'active', owner_membership_status: 'active',
     principal_membership_status: 'active',
   }];
@@ -187,7 +187,7 @@ test('resolves active service identities only in their currently bound organisat
     service_organisation_id: 'mdi-org-a', organisation_id: 'mdi-org-a',
     client_binding_status: 'active', tenant_binding_status: 'active',
     tenant_binding_actor_identity_id: 'mdi_owner_a', tenant_binding_evidence_ref: 'tenant-evidence-a',
-    organisation_status: 'active', client_status: 'active',
+    organisation_status: 'active', organisation_owner_status: 'active', client_status: 'active',
     owner_status: 'active', owner_membership_status: 'active',
     principal_membership_status: null,
   }];
@@ -252,7 +252,7 @@ test('fails closed when the independent tenant-binding evidence has been revoked
     service_status: null, service_organisation_id: null, organisation_id: 'mdi-org-a',
     client_binding_status: 'active', tenant_binding_status: 'active',
     tenant_binding_actor_identity_id: 'mdi_owner_a', tenant_binding_evidence_ref: 'tenant-evidence-a',
-    organisation_status: 'active', client_status: 'active', owner_status: 'active',
+    organisation_status: 'active', organisation_owner_status: 'active', client_status: 'active', owner_status: 'active',
     owner_membership_status: 'active', principal_membership_status: 'active',
   }]), {
     authorityId,
