@@ -82,8 +82,8 @@ function kmsBase(env) {
   try { base = new URL(env.DII_KMS_SIGNER_URL); } catch {
     throw Object.assign(new Error('KMS signer URL invalid'), { code: 'kms_configuration_invalid' });
   }
-  if (base.protocol !== 'https:' || base.username || base.password ||
-      base.pathname !== '/prod' || base.search || base.hash) {
+  if (base.protocol !== 'https:' || base.hostname !== 'xia3xt1i1j.execute-api.eu-north-1.amazonaws.com' ||
+      base.username || base.password || base.pathname !== '/prod' || base.search || base.hash) {
     throw Object.assign(new Error('KMS signer URL invalid'), { code: 'kms_configuration_invalid' });
   }
   return base;
@@ -91,12 +91,12 @@ function kmsBase(env) {
 async function readBoundedJson(response, maximumBytes = 8192) {
   const contentType = response.headers.get('content-type') || '';
   const declared = response.headers.get('content-length');
-  if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
+  if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
     await response.body?.cancel();
     throw Object.assign(new Error('KMS signer content type invalid'), { code: 'kms_invalid_content_type' });
   }
   if (declared !== null && declared !== undefined &&
-      (!/^\\d+$/.test(declared) || Number(declared) > maximumBytes)) {
+      (!/^\d+$/.test(declared) || Number(declared) > maximumBytes)) {
     await response.body?.cancel();
     throw Object.assign(new Error('KMS signer response oversized'), { code: 'kms_response_oversized' });
   }
@@ -172,19 +172,22 @@ function validateHealth(health) {
   }
   return health;
 }
-function validateKeySet(keySet, expectedIds) {
-  if (!Array.isArray(keySet?.keys) || keySet.keys.length !== expectedIds.length) {
+function validateKeySet(keySet, expectedIds = undefined) {
+  if (!Array.isArray(keySet?.keys) || keySet.keys.length < 1 || keySet.keys.length > 12 ||
+      (expectedIds !== undefined && keySet.keys.length !== expectedIds.length)) {
     throw Object.assign(new Error('KMS signer key set invalid'), { code: 'kms_keyset_invalid' });
   }
   const seen = new Set();
   for (const record of keySet.keys) {
     if (!validKid(record?.kid) || seen.has(record.kid) ||
-        !expectedIds.includes(record.kid) || !validPublicJwk(record.publicJwk, record.kid)) {
+        (expectedIds !== undefined && !expectedIds.includes(record.kid)) ||
+        !validPublicJwk(record.publicJwk, record.kid)) {
       throw Object.assign(new Error('KMS signer key set invalid'), { code: 'kms_keyset_invalid' });
     }
     seen.add(record.kid);
   }
-  if (seen.size !== expectedIds.length || expectedIds.some(kid => !seen.has(kid))) {
+  if (expectedIds !== undefined &&
+      (seen.size !== expectedIds.length || expectedIds.some(kid => !seen.has(kid)))) {
     throw Object.assign(new Error('KMS signer key set invalid'), { code: 'kms_keyset_invalid' });
   }
   return keySet;
@@ -220,10 +223,8 @@ async function handle(request, env, path, fetchImpl) {
   if (path.endsWith('/keys')) {
     if (request.method !== 'GET') return json({ error: 'method_not_allowed' }, 405);
     try {
-      const health = validateHealth(await kmsRequest(env, '/internal/signing/v1/health', 'GET', undefined, fetchImpl));
       const keySet = validateKeySet(
         await kmsRequest(env, '/internal/signing/v1/keys', 'GET', undefined, fetchImpl),
-        health.keyIds,
       );
       return json(keySet);
     } catch (error) {
@@ -236,24 +237,24 @@ async function handle(request, env, path, fetchImpl) {
     return json({ error: 'invalid_request' }, 400);
   }
   const declared = request.headers.get('content-length');
-  if (declared && (!/^\\d+$/.test(declared) || Number(declared) > 40000)) return json({ error: 'request_too_large' }, 413);
+  if (declared && (!/^\d+$/.test(declared) || Number(declared) > 40000)) return json({ error: 'request_too_large' }, 413);
   let body;
   try {
     const raw = await request.text();
     if (raw.length > 40000) return json({ error: 'request_too_large' }, 413);
     body = JSON.parse(raw);
   } catch { return json({ error: 'invalid_request' }, 400); }
-  if (!body || !validKid(body.kid) || !validSigningInput(body.signingInput, body.kid)) {
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      Object.keys(body).some(key => !['kid', 'signingInput'].includes(key)) ||
+      !validKid(body.kid) || !validSigningInput(body.signingInput, body.kid)) {
     return json({ error: 'invalid_signing_request' }, 400);
   }
   try {
-    const health = validateHealth(await kmsRequest(env, '/internal/signing/v1/health', 'GET', undefined, fetchImpl));
-    if (body.kid !== health.activeKid) return json({ error: 'invalid_signing_request' }, 400);
     const [keySet, signed] = await Promise.all([
       kmsRequest(env, '/internal/signing/v1/keys', 'GET', undefined, fetchImpl),
       kmsRequest(env, '/internal/signing/v1/sign', 'POST', body, fetchImpl),
     ]);
-    const keys = validateKeySet(keySet, health.keyIds);
+    const keys = validateKeySet(keySet);
     const record = keys.keys.find(item => item.kid === signed?.kid);
     const signature = typeof signed?.signature === 'string' ? decode(signed.signature) : null;
     if (!record || signed.kid !== body.kid || !signature || signature.length !== 64) {
