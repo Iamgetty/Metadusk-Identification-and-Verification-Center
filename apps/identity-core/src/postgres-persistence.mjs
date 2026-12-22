@@ -415,6 +415,8 @@ export function createPostgresPersistence(pool, {
         authorityId: masAuthorityId,
         authorizeLink: authorizeMasSubjectLink ?? masSubjectAuthorizers?.authorizeLink,
         authorizeRevoke: authorizeMasSubjectRevoke ?? masSubjectAuthorizers?.authorizeRevoke,
+        verifyTenantBindingEvidence,
+        verifyTenantBindingEvidenceHealthCheck,
       })
     : null;
   const masClientResourceRegistry = masAuthorityId
