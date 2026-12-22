@@ -17,7 +17,8 @@ async function trustModule() {
         expectedAuthority: 'dii.internal.example',
         resolvePeerCertificate: async () => ({ serviceId: 'mas' }),
         resolveMasPublicKey: async () => ({ keyId: 'mas-key' }),
-        diiSigningKeyProvider: { sign: async () => 'signature' },
+        diiSigningKeyProvider: async () => ({ active: true }),
+        authorizeOperation: async ({ serviceIdentity, tenantId, clientId, operation }) => serviceIdentity === 'mas' && tenantId === 'tenant-a' && clientId === 'client-a' && operation === 'dii.identity.register',
         healthCheck: async () => true,
       };
     }
