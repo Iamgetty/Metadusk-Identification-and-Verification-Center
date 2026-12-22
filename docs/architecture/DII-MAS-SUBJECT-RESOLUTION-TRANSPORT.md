@@ -27,7 +27,7 @@ The JSON request is exact-shape and credential-free:
 }
 ```
 
-Supported principal types are `person` and `service`. `organisation` is reserved by the contract but returns `not_found` until an explicit organisation-principal mapping is introduced; it is never inferred from an owner identity.
+Supported principal types are `person` and `service` where the selected authority has an explicit mapping. The PostgreSQL adapter supports both. The built-in State Authority registration path currently provisions person mappings only, so service requests there return `not_found` until a service-principal enrollment mapping is implemented. `organisation` is reserved by the contract but returns `not_found` until an explicit organisation-principal mapping is introduced; it is never inferred from an owner identity.
 
 ## Resolution authority
 
