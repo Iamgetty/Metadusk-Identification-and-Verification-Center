@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign as signEd25519 } from 'node:crypto';
 import { createDiiMasSubjectTrustProvider } from '../src/mas-postgres-evidence-trust-provider.mjs';
+import { PostgresMasSubjectReferenceRegistry } from '../src/postgres-mas-subject-reference-registry.mjs';
 
 const tenantId = 'tenant-a';
 const authorityId = 'mas-authority-a';
@@ -129,6 +130,32 @@ test('DII verifier reports write-capable roles as unhealthy and rejects revoked 
     tenantId,authorityId,organisationId,actorIdentityId,evidenceRef:tenantEvidenceRef,operation:'resolve',
   })).verified,true);
   await writableProvider.close();
+
+  const subjectPool={
+    async query(sql) {
+      if(!sql.includes('FROM mas_subject_identity_links l')) throw new Error('Unexpected subject resolver query.');
+      return {rows:[{
+        mas_subject_ref:'must-not-leak',link_status:'active',identity_status:'active',
+        service_status:null,service_organisation_id:null,organisation_id:organisationId,
+        client_binding_status:'active',tenant_binding_status:'active',
+        tenant_binding_actor_identity_id:actorIdentityId,tenant_binding_evidence_ref:tenantEvidenceRef,
+        organisation_status:'active',organisation_owner_status:'active',
+        client_status:'active',owner_status:'active',owner_membership_status:'active',
+        principal_membership_status:'active',
+      }]};
+    },
+    async connect(){throw new Error('No transaction expected in resolver query.');},
+  };
+  const subjectRegistry=new PostgresMasSubjectReferenceRegistry(subjectPool,{
+    authorityId,
+    verifyTenantBindingEvidence:writableProvider.verifyTenantBindingEvidence,
+    verifyTenantBindingEvidenceHealthCheck:writableProvider.healthCheck,
+  });
+  const denied=await subjectRegistry.resolvePrincipalReference({
+    tenantId,principalType:'person',principalRef:'dii-identity-a',clientId:'dii-client-a',
+  });
+  assert.equal(denied.status,'disabled');
+  assert.equal(Object.hasOwn(denied,'subjectRef'),false);
 
   const revoked=fixture({revokedTenant:true,revokedKey:true});
   const revokedProvider=await createDiiMasSubjectTrustProvider({env:revoked.env,PoolClass:revoked.FakePool,clock:()=>now});
