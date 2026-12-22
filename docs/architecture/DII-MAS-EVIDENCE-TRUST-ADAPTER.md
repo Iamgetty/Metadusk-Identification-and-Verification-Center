@@ -19,13 +19,15 @@ TLS overrides in the URL are rejected. The pool requires server certificate veri
 The health check requires all three MAS evidence tables:
 - `mas_auth.dii_tenant_organisation_bindings`;
 - `mas_auth.dii_subject_link_evidence`;
-- `mas_auth.dii_evidence_signing_keys`.
+- `mas_auth.dii_evidence_signing_keys`;
+- `mas_auth.dii_evidence_kms_key_bindings` and `mas_auth.dii_evidence_kms_key_binding_admin_events` must exist but remain completely inaccessible to the DII reader role.
 
 It also verifies:
 - the database session default is read-only;
 - the active transaction is read-only;
-- the role has SELECT on the three tables;
-- the role has no INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER or REFERENCES privileges on those tables;
+- the role has SELECT on the three public evidence/key tables;
+- the role has no INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER or REFERENCES privileges on those three tables;
+- the role has no SELECT or other privileges on either private KMS ARN mapping table or its admin-event table;
 - the role has USAGE but not CREATE on schema `mas_auth`, and no CREATE privilege on any non-system schema;
 - the role has no CREATE privilege on the database;
 - the role is not a superuser, RLS-bypass role, role creator, database creator or replication role.
