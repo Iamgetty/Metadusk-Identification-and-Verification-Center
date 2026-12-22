@@ -4,6 +4,9 @@ import { fileURLToPath } from 'node:url';
 
 const SCRIPT_BY_RUNNER = Object.freeze({
   'identity-provider': 'run-customer-identity-provider-conformance.mjs',
+  'audit-history': 'run-customer-audit-history-conformance.mjs',
+  'privacy-export': 'run-customer-privacy-export-conformance.mjs',
+  'privacy-deletion': 'run-customer-privacy-deletion-conformance.mjs',
   'account-security': 'run-customer-account-security-conformance.mjs',
   metadata: 'run-customer-metadata-conformance.mjs',
   'rate-limiter': 'run-account-security-rate-limiter-conformance.mjs',
@@ -22,6 +25,9 @@ const CELL_ENV_KEYS = new Set([
   'IDENTITY_DELEGATED_CONFORMANCE_HARNESS_CONFIG_FILE',
   'IDENTITY_CONFORMANCE_CREDENTIALS_FILE',
   'IDENTITY_CONFORMANCE_EXPECTED_SUBJECT',
+  'IDENTITY_AUDIT_HISTORY_CONFORMANCE_MODULE',
+  'IDENTITY_PRIVACY_EXPORT_CONFORMANCE_MODULE',
+  'IDENTITY_PRIVACY_DELETION_CONFORMANCE_MODULE',
   'IDENTITY_ACCOUNT_SECURITY_CONFORMANCE_MODULE',
   'IDENTITY_CUSTOMER_METADATA_STORE_MODULE',
   'IDENTITY_CONFORMANCE_TEST_IDENTITY_ID',
