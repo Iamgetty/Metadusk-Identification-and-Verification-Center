@@ -203,7 +203,7 @@ test('keeps newly mapped capabilities incomplete until real runner reports are s
 });
 
 test('maps session expiry only from an explicit expired-session provider assertion', () => {
-  const valid = normalizeDiiRunnerEvidence([report(['expired-session-rejection'])]);
+  const valid = normalizeDiiRunnerEvidence([report(['expired-session-rejection', 'expired-session-fixture-cleanup'])]);
   const expiry = valid.checks.find(check => check.id === 'sessions.expiry');
   assert.equal(expiry.status, 'observed-pass-unverified');
   assert.equal(expiry.passed, true);
