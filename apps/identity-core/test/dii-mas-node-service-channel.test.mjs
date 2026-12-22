@@ -51,7 +51,7 @@ test('DII service channel verifies exact MAS request bytes and consumes replay n
  const {mas,channel,replay}=fixture(),body=Buffer.from(JSON.stringify({tenantId:'tenant-a'}));
  const signed=await signedRequest(mas,body);
  const caller=await channel.verifySignedRequest({requestContext:signed.requestContext,rawBody:body});
- await caller.assertOperationAllowed('dii.identity.register');
+ await caller.assertOperationAllowed('dii.identity.register', { tenantId: 'tenant-a', clientId: 'client-a', principalType: 'person' });
  await assert.rejects(caller.assertOperationAllowed('dii.other.operation'),/not authorized/);
  assert.equal(replay.length,1);
  assert.equal(replay[0].scope,'dii.mas.registration');
