@@ -16,6 +16,55 @@ async function probe(checks, id, detail, operation) {
   catch { add(checks, id, false, detail + ' Probe failed; provider errors and secrets were suppressed.'); }
 }
 
+
+export async function qualifyAuditWitness({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
+  const endpointValue = env.DII_AUDIT_WITNESS_URL;
+  const token = env.DII_AUDIT_WITNESS_TOKEN;
+  const tenantId = env.DII_AUDIT_WITNESS_QUALIFICATION_TENANT_ID;
+  if (typeof endpointValue !== 'string' || typeof token !== 'string' ||
+      token.length < 32 || token.length > 4096 ||
+      typeof tenantId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(tenantId)) return false;
+
+  let endpoint;
+  try { endpoint = new URL(endpointValue); } catch { return false; }
+  if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password ||
+      endpoint.search || endpoint.hash) return false;
+
+  try {
+    const base = endpoint.toString().replace(/\\/+$/g, '') + '/';
+    const response = await fetchImpl(new URL('v1/dii/audit-witness/health', base), {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + token,
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'cache-control': 'no-store',
+      },
+      body: JSON.stringify({ tenantId }),
+      redirect: 'manual',
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) { await response.body?.cancel(); return false; }
+    const declared = response.headers?.get?.('content-length');
+    if (declared && (!/^\\d+$/.test(declared) || Number(declared) > 8192)) {
+      await response.body?.cancel();
+      return false;
+    }
+    const bytes = await response.arrayBuffer();
+    if (bytes.byteLength > 8192) return false;
+    let envelope;
+    try { envelope = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+    catch { return false; }
+    const result = envelope?.result;
+    return envelope?.ok === true && result?.status === 'ready' &&
+      result.tenantId === tenantId &&
+      result.atomicCompareAndSet === true && result.tenantIsolation === true &&
+      result.durable === true && result.immutableArchive === true &&
+      result.encryptedArchive === true && result.pointInTimeRecovery === true &&
+      result.encryptedTable === true && result.archiveConsistent === true;
+  } catch { return false; }
+}
+
 export async function qualifyFirstPartyProduction({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
   const checks = [];
   if (env.NODE_ENV !== 'production' || env.IDENTITY_RUNTIME_PROFILE !== 'first-party-production' ||
@@ -60,6 +109,10 @@ export async function qualifyFirstPartyProduction({ env = process.env, fetchImpl
         return Boolean(row && row.total > 0 && row.rls === row.total && row.forced === row.total);
       });
     }
+
+    await probe(checks, 'independent-audit-witness', 'Authenticated DII audit witness reports a consistent checkpoint and verified DynamoDB PITR, table encryption, S3 versioning, KMS encryption and COMPLIANCE retention.', async () => {
+      return await qualifyAuditWitness({ env, fetchImpl });
+    });
 
     await probe(checks, 'aws-kms-iam-key-policy', 'Dedicated DII workload federation can assume the approved AWS role and describe, inspect and sign with tenant-tagged Ed25519 keys under effective IAM and key policies.', async () => {
       if (!env.IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN || env.AWS_EC2_METADATA_DISABLED !== 'true') {
