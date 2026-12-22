@@ -1,12 +1,25 @@
 import { createHash } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
-import { isAbsolute, relative, resolve, sep } from 'node:path';
+import { isAbsolute, relative, resolve, sep, posix } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
 const execFileAsync = promisify(execFile);
 const fail = message => { throw new Error(message); };
 const isObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+
+function validateArchiveMembers(names) {
+  const seen = new Set();
+  for (const name of names) {
+    const segments = name.split('/');
+    if (!name || name.includes('\\') || name.startsWith('/') ||
+        /^[a-zA-Z]:/.test(name) || segments.includes('..') ||
+        posix.normalize(name) !== name || seen.has(name)) {
+      fail('BACKUP_ARCHIVE_MEMBER_PATH_INVALID');
+    }
+    seen.add(name);
+  }
+}
 
 async function main() {
   const [manifestPath, archiveDirectory] = process.argv.slice(2);
@@ -41,6 +54,7 @@ async function main() {
     await execFileAsync('unzip', ['-tq', archivePath], { maxBuffer: 1024 * 1024 });
     const { stdout: listing } = await execFileAsync('unzip', ['-Z1', archivePath], { maxBuffer: 1024 * 1024 });
     const names = listing.split(/\r?\n/).filter(Boolean);
+    validateArchiveMembers(names);
     if (names.includes('INCOMPLETE.txt') || !names.includes('main.sqlite') || !names.includes('BOOKMARK.txt')) {
       fail('BACKUP_ARCHIVE_CONTENT_INVALID');
     }
@@ -56,7 +70,7 @@ async function main() {
     verifiedObjects: verified.length,
     namespaceId: manifest.namespaceId ?? null,
     createdAt: manifest.createdAt ?? null,
-    integrity: 'archive checksum, ZIP structure, SQLite payload presence and recovery bookmark verified',
+    integrity: 'archive checksum, ZIP member paths, ZIP structure, SQLite payload presence and recovery bookmark verified',
     recovery: 'NOT TESTED — this command does not import or restore Durable Objects',
   }, null, 2) + '\n');
 }
