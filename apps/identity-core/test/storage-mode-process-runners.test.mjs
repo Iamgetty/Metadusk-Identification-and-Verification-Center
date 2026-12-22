@@ -109,9 +109,8 @@ test('child runners do not inherit unrelated parent secrets and reject inherited
   }
 });
 
-test('process-backed launch runners exclude the superseded external state-authority runner', () => {
+test('process-backed launch runners expose only implemented provider runners', () => {
   const runners = createDiiProcessBackedRunners({ cellEnvironment: {} });
-  assert.equal(runners['portable-identity'], undefined);
   assert.deepEqual(Object.keys(runners).sort(), [
     'account-security',
     'delegated-registration-lifecycle',
