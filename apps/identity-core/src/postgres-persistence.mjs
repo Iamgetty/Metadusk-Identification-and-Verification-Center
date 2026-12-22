@@ -5,6 +5,7 @@ import { isAbsolute } from 'node:path';
 import { createIdentityId } from './identity-id.mjs';
 import { PostgresAccountDeletionService } from './account-deletion-service.mjs';
 import { PostgresMasSubjectReferenceRegistry } from './postgres-mas-subject-reference-registry.mjs';
+import { PostgresMasClientResourceRegistry } from './postgres-mas-client-resource-registry.mjs';
 const digest=value=>createHash('sha256').update(value,'utf8').digest();
 const identityFromRow=row=>row?({id:row.id,email:row.email_normalized,displayName:row.display_name,passwordHash:row.password_hash,status:row.status,createdAt:new Date(row.created_at).toISOString(),updatedAt:new Date(row.updated_at).toISOString(),emailVerifiedAt:row.email_verified_at?new Date(row.email_verified_at).toISOString():null}):null;
 export class PostgresIdentityRepository {
@@ -162,6 +163,7 @@ const organisationFromRow=row=>row?({id:row.id,name:row.name,status:row.status,c
 const membershipFromRow=row=>row?({identityId:row.identity_id,role:row.role,status:row.status,joinedAt:new Date(row.joined_at).toISOString()}):null;
 export class PostgresOrganisationRegistry {
  constructor(pool){if(!pool||typeof pool.query!=='function')throw new TypeError('A PostgreSQL pool is required.');this.pool=pool}
+ async healthCheck(){try{await this.pool.query('SELECT 1 FROM organisations LIMIT 1');return true}catch{return false}}
  async create({name,ownerIdentityId}) {
   if(typeof name!=='string'||name.trim().length<2||name.trim().length>120)throw fail('Organisation name must contain 2 to 120 characters.','INVALID_ORGANISATION_NAME');
   const id='mdi_org_'+randomBytes(16).toString('hex'),client=await this.pool.connect();
@@ -184,6 +186,7 @@ export class PostgresOrganisationRegistry {
 const serviceIdentityFromRow=row=>row?({id:row.id,organisationId:row.organisation_id,name:row.name,scopes:row.scopes,status:row.status,tokenVersion:Number(row.token_version??1),createdAt:new Date(row.created_at).toISOString(),updatedAt:new Date(row.updated_at).toISOString()}):null;
 export class PostgresServiceIdentityRegistry {
  constructor(pool){if(!pool||typeof pool.query!=='function')throw new TypeError('A PostgreSQL pool is required.');this.pool=pool}
+ async healthCheck(){try{await this.pool.query('SELECT 1 FROM service_identities LIMIT 1');return true}catch{return false}}
  async create({organisationId,name,scopes}){if(!/^mdi_org_[a-f0-9]{32}$/.test(organisationId??''))throw fail('Valid organisation ID required.','INVALID_ORGANISATION_ID');if(typeof name!=='string'||name.trim().length<2||name.trim().length>100)throw fail('Service identity name must contain 2 to 100 characters.','INVALID_SERVICE_IDENTITY_NAME');if(!Array.isArray(scopes)||scopes.length<1||scopes.length>20||new Set(scopes).size!==scopes.length||scopes.some(s=>typeof s!=='string'||!ALL_PERMISSIONS.includes(s)))throw fail('Provide 1 to 20 unique scopes.','INVALID_SERVICE_SCOPES');const id='mdi_svc_'+randomBytes(16).toString('hex'),secret=randomBytes(32).toString('base64url');const{rows}=await this.pool.query("INSERT INTO service_identities(id,organisation_id,name,scopes,secret_hash) VALUES($1,$2,$3,$4,$5) RETURNING *",[id,organisationId,name.trim(),scopes,digest(secret)]);return{serviceIdentity:serviceIdentityFromRow(rows[0]),clientSecret:secret}}
  async list(org){const{rows}=await this.pool.query("SELECT s.* FROM service_identities s JOIN organisations o ON o.id=s.organisation_id AND o.status='active' JOIN identities owner ON owner.id=o.owner_identity_id AND owner.status='active' WHERE s.organisation_id=$1 ORDER BY s.created_at DESC",[org]);return rows.map(serviceIdentityFromRow)}
  async find(id){const{rows}=await this.pool.query("SELECT s.* FROM service_identities s JOIN organisations o ON o.id=s.organisation_id AND o.status='active' JOIN identities owner ON owner.id=o.owner_identity_id AND owner.status='active' WHERE s.id=$1 LIMIT 1",[id]);return serviceIdentityFromRow(rows[0])}
@@ -380,9 +383,13 @@ export function createPostgresPersistence(pool, { masAuthorityId } = {}) {
   const masSubjectReferenceRegistry = masAuthorityId
     ? new PostgresMasSubjectReferenceRegistry(pool, { authorityId: masAuthorityId })
     : null;
+  const masClientResourceRegistry = masAuthorityId
+    ? new PostgresMasClientResourceRegistry(pool, { authorityId: masAuthorityId })
+    : null;
   return Object.freeze({
     identityRepository:new PostgresIdentityRepository(pool),
     masSubjectReferenceRegistry,
+    masClientResourceRegistry,
     sessions:new PostgresSessionService(pool),
     applicationRegistry:new PostgresApplicationRegistry(pool),
     organisationRegistry:new PostgresOrganisationRegistry(pool),
