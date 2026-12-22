@@ -53,18 +53,20 @@ The first-party authority runs as a separate DII service instance. Its optional 
 - Use the separate `docker-compose.first-party-production.yml` overlay with the TradeMate/base DII Compose file. The first-party service listens only on the verified DII private host address `10.80.1.64`, port `8789`; it is not exposed publicly until its own DII VPC Service and Worker route are qualified.
 - Copy this template to `/etc/metadusk-dii/first-party.env` with owner `root:root`, mode `0600` only when this customer selects PostgreSQL storage. Populate the customer-supplied PostgreSQL URL, exact certificate DNS SAN, runtime HMAC key, MFA encryption-key file and approved API issuer. Do not use the TradeMate `trademate` database or its restricted runtime credentials. If this storage mode is not selected, do not create or provision a database; deploy only with another separately qualified storage mode.
 - Apply the migration bundle using the separate first-party migration role through customer change control. The first-party runtime role remains non-owner and does not apply migrations.
-- After the customer has supplied the selected database connection and CA, the required secrets are configured, and the first-party preflight passes, ensure the base DII egress proxies are healthy, then start the first-party service:
+- After the customer has supplied the selected database connection and CA, the required secrets are configured, and the first-party preflight passes, set `DII_IMAGE` to the immutable image digest approved for this release. Install the separate first-party egress environment at `/etc/metadusk-dii/first-party-egress.env` with owner `root:root`, mode `0600`; use the matching example template and populate the exact IAM role, issuer, and KMS key allowlist approved for the DII deployment. Do not add any TradeMate RDS variables.
 
 ```sh
-docker compose --env-file /etc/metadusk-dii/identity.env \
-  -f apps/identity-core/deploy/docker-compose.trademate-customer-production.yml \
-  up -d dii-db-egress dii-email-egress
+docker compose \
+  -f apps/identity-core/deploy/docker-compose.first-party-egress-production.yml \
+  up -d dii-first-party-aws-egress dii-first-party-email-egress
 
-docker compose --env-file /etc/metadusk-dii/identity.env \
-  -f apps/identity-core/deploy/docker-compose.trademate-customer-production.yml \
+docker compose \
+  -f apps/identity-core/deploy/docker-compose.first-party-egress-production.yml \
   -f apps/identity-core/deploy/docker-compose.first-party-production.yml \
   up -d identity-first-party
 ```
+
+The dedicated egress stack starts only the AWS KMS/STS/OIDC signer and the DII email relay proxy. It does not start, mount, or route to the TradeMate database proxy.
 
 - The first-party API requires its own Cloudflare Worker/VPC Service route to private port `8789`. Do not change the existing MTS VPC Service or Worker binding when creating it.
 - DII does not need an RDS instance, DB subnet group, or DII-owned database to launch. The customer-database mode is an optional plug-in: the customer supplies an existing database endpoint and owns its provisioning, backup policy, availability and lifecycle. Do not create AWS RDS resources for DII or treat an AWS account database-provisioning restriction as a DII launch blocker.
