@@ -69,7 +69,7 @@ async function main() {
 
     await execFileAsync('unzip', ['-tq', archivePath], { maxBuffer: 1024 * 1024 });
     const { stdout: listing } = await execFileAsync('unzip', ['-Z1', archivePath], { maxBuffer: 1024 * 1024 });
-    const names = listing.split(/\\r?\\n/).filter(Boolean);
+    const names = listing.split(/\r?\n/).filter(Boolean);
     validateArchiveMembers(names);
     if (names.includes('INCOMPLETE.txt') || !names.includes('main.sqlite') || !names.includes('BOOKMARK.txt')) {
       fail('BACKUP_ARCHIVE_CONTENT_INVALID');
@@ -92,6 +92,6 @@ async function main() {
 }
 
 main().catch(error => {
-  process.stderr.write((error?.message ?? 'BACKUP_VERIFICATION_FAILED') + '\\n');
+  process.stderr.write((error?.message ?? 'BACKUP_VERIFICATION_FAILED') + '\n');
   process.exitCode = 1;
 });
