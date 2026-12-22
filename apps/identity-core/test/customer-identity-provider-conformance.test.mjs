@@ -36,6 +36,10 @@ function providerFixture() {
       });
       return { sessionToken };
     },
+    async cleanupExpiredSession({ sessionToken }) {
+      sessions.delete(sessionToken);
+      return !sessions.has(sessionToken);
+    },
     async revokeSession(token) {
       return sessions.delete(token);
     },
