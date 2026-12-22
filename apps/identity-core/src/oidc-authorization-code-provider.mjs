@@ -291,7 +291,10 @@ export async function createOidcAuthorizationCodeProvider({ env = process.env, s
             body: new URLSearchParams({ token: accessToken, token_type_hint: 'access_token' }),
             signal: AbortSignal.timeout(8000), redirect: 'error',
           });
-          if (!response.ok) throw fail('OIDC session revocation failed.', 'OIDC_PROVIDER_UNAVAILABLE', 503);
+          if (!response.ok) {
+            await response.body?.cancel().catch(() => undefined);
+            throw fail('OIDC session revocation failed.', 'OIDC_PROVIDER_UNAVAILABLE', 503);
+          }
           await response.body?.cancel().catch(() => undefined);
         }
       } finally {
