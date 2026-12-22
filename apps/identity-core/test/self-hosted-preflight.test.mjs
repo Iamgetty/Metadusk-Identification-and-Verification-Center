@@ -322,8 +322,8 @@ test('first-party production preflight enforces the AWS workload issuer and toke
   IDENTITY_AWS_WORKLOAD_ISSUER:'https://dii-aws-oidc-prod.trademate.cfd/wrong-path',
   IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://dii-aws-oidc-token.trademate.cfd/token',
  }));
- assert.ok(r.errors.some(e=>e.includes('dedicated DII production OIDC issuer')));
- assert.ok(r.errors.some(e=>e.includes('protected DII production token endpoint')));
+ assert.ok(r.errors.some(e=>e.includes('configured, non-placeholder HTTPS OIDC issuer')));
+ assert.ok(r.errors.some(e=>e.includes('configured, non-placeholder HTTPS token endpoint')));
 });
 test('first-party production preflight permits a separate Access-protected token endpoint hostname',()=>{
  const r=validate(validFirstPartyProductionEnvironment({
@@ -646,5 +646,5 @@ test('first-party production rejects placeholder and non-HTTPS workload OIDC end
  const issuer=validate(validFirstPartyProductionEnvironment({IDENTITY_AWS_WORKLOAD_ISSUER:'https://replace-with-issuer/aws-email-oidc'}));
  assert.ok(issuer.errors.some(e=>e.includes('non-placeholder HTTPS OIDC issuer')));
  const token=validate(validFirstPartyProductionEnvironment({IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'http://token.metadusk.example/aws-email-oidc/token'}));
- assert.ok(token.errors.some(e=>e.includes('non-placeholder HTTPS token endpoint')));
+ assert.ok(token.errors.some(e=>e.includes('configured, non-placeholder HTTPS token endpoint')));
 });
