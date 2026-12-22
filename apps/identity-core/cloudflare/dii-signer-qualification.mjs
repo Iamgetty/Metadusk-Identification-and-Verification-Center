@@ -78,7 +78,11 @@ async function readJson(response, maxBytes = 8192) {
 const QUALIFICATION_DIAGNOSTICS = new Set([
   'native_binding_missing', 'native_http_401', 'native_http_403', 'native_http_404',
   'native_http_5xx', 'native_invalid_content_type', 'native_response_oversized',
-  'native_upstream_error', 'qualification_auth_rejected', 'qualification_configuration_invalid',
+  'native_upstream_error', 'kms_configuration_missing', 'kms_configuration_invalid',
+  'kms_http_401', 'kms_http_403', 'kms_http_404', 'kms_http_5xx',
+  'kms_invalid_content_type', 'kms_response_oversized', 'kms_provider_mismatch',
+  'kms_keyset_invalid', 'kms_signature_invalid', 'kms_upstream_error',
+  'qualification_auth_rejected', 'qualification_configuration_invalid',
   'signer_transport_error', 'signer_response_invalid', 'signer_response_oversized',
   'signer_response_read_error', 'signer_upstream_unclassified', 'signer_key_discovery_invalid',
   'signer_signature_invalid', 'signer_qualification_internal_error',
