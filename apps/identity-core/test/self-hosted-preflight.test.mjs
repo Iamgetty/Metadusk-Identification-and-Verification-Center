@@ -235,13 +235,13 @@ function validFirstPartyProductionEnvironment(overrides = {}) {
     IDENTITY_MFA_ENCRYPTION_KEY:Buffer.alloc(32,7).toString('base64url'),
     IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE:'builtin:cloudflare-relay',
     IDENTITY_EMAIL_RELAY_URL:'https://email-relay.metadusk.example/send',
-    IDENTITY_AWS_WORKLOAD_ISSUER:'https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc',
+    IDENTITY_AWS_WORKLOAD_ISSUER:'https://identity-aws-oidc.metadusk.example/aws-email-oidc',
     IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL:'http://dii-db-egress:8443/oidc/sign',
     IDENTITY_AWS_WORKLOAD_KMS_KEY_ID:'00000000-0000-0000-0000-000000000003',
     IDENTITY_AWS_WORKLOAD_KMS_KID:'aws-email-aaaaaaaaaaaaaaaaaaaaaaaa',
     IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON:JSON.stringify({keys:[{kty:'EC',crv:'P-384',x:'A'.repeat(64),y:'A'.repeat(64),use:'sig',alg:'ES384',kid:'aws-email-aaaaaaaaaaaaaaaaaaaaaaaa'}]}),
     IDENTITY_AWS_WORKLOAD_ACCESS_AUD:Buffer.alloc(32,9).toString('hex'),
-    IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token',
+    IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://identity-aws-oidc-token.metadusk.example/aws-email-oidc/token',
     IDENTITY_AWS_WORKLOAD_ACCESS_KEYS_URL:'http://dii-email-egress:8080/access/certs',
     AWS_USE_DUALSTACK_ENDPOINT:'true',
     ...overrides,
@@ -327,8 +327,8 @@ test('first-party production preflight enforces the AWS workload issuer and toke
 });
 test('first-party production preflight permits a separate Access-protected token endpoint hostname',()=>{
  const r=validate(validFirstPartyProductionEnvironment({
-  IDENTITY_AWS_WORKLOAD_ISSUER:'https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc',
-  IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token',
+  IDENTITY_AWS_WORKLOAD_ISSUER:'https://identity-aws-oidc.metadusk.example/aws-email-oidc',
+  IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://identity-aws-oidc-token.metadusk.example/aws-email-oidc/token',
  }));
  assert.deepEqual(r.errors,[]);
 });
@@ -409,8 +409,8 @@ test('delegated production preflight accepts TradeMate customer-owned PostgreSQL
     AWS_REGION: 'eu-north-1',
     AWS_EC2_METADATA_DISABLED: 'true',
     AWS_USE_DUALSTACK_ENDPOINT: 'true',
-    IDENTITY_AWS_WORKLOAD_ISSUER: 'https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc',
-    IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT: 'https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token',
+    IDENTITY_AWS_WORKLOAD_ISSUER: 'https://identity-aws-oidc.metadusk.example/aws-email-oidc',
+    IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT: 'https://identity-aws-oidc-token.metadusk.example/aws-email-oidc/token',
     IDENTITY_AWS_WORKLOAD_ACCESS_AUD: 'a'.repeat(32),
     IDENTITY_AWS_WORKLOAD_ACCESS_KEYS_URL: 'http://dii-email-egress:8080/access/certs',
     IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL: 'http://dii-db-egress:8443/oidc/sign',
@@ -634,3 +634,10 @@ test('standalone production rejects customer service dependencies, databases and
   }
 });
 
+
+test('first-party production rejects TradeMate-owned workload OIDC domains',()=>{
+ const issuer=validate(validFirstPartyProductionEnvironment({IDENTITY_AWS_WORKLOAD_ISSUER:'https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc'}));
+ assert.ok(issuer.errors.some(e=>e.includes('not a TradeMate domain')));
+ const token=validate(validFirstPartyProductionEnvironment({IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token'}));
+ assert.ok(token.errors.some(e=>e.includes('not a TradeMate domain')));
+});
