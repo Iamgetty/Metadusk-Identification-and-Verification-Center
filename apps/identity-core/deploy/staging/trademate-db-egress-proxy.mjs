@@ -12,7 +12,8 @@ const required = (value, name) => {
 
 export function createTradeMateDbEgressProxy({ env = process.env, fetchImpl = globalThis.fetch, connectImpl = net.createConnection } = {}) {
   const region = required(env.AWS_REGION, 'AWS_REGION');
-  const rdsHost = required(env.TRADEMATE_RDS_HOST, 'TRADEMATE_RDS_HOST');
+  const databaseEnabled = env.DII_EGRESS_DATABASE_MODE !== 'disabled';
+  const rdsHost = databaseEnabled ? required(env.TRADEMATE_RDS_HOST, 'TRADEMATE_RDS_HOST') : null;
   const rdsPort = Number(env.TRADEMATE_RDS_PORT || '5432');
   const roleArn = required(env.IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN, 'IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN');
   const tradeMateSecretReaderRoleArn = env.TRADEMATE_CUSTOMER_SECRET_READER_ROLE_ARN || '';
@@ -39,11 +40,11 @@ export function createTradeMateDbEgressProxy({ env = process.env, fetchImpl = gl
     throw new TypeError('DII KMS key allowlist is invalid.');
   }
 
-  if (!/^[a-z]{2}-[a-z]+-\d$/.test(region) || !/^[A-Za-z0-9.-]{1,253}$/.test(rdsHost) ||
-      !rdsHost.endsWith('.rds.amazonaws.com') || !Number.isInteger(rdsPort) || rdsPort !== 5432 ||
-      !Number.isInteger(databasePort) || databasePort < 0 || databasePort > 65535 ||
+  if (!/^[a-z]{2}-[a-z]+-\d$/.test(region) ||
+      (databaseEnabled && (!/^[A-Za-z0-9.-]{1,253}$/.test(rdsHost) || !rdsHost.endsWith('.rds.amazonaws.com') || !Number.isInteger(rdsPort) || rdsPort !== 5432 ||
+      !Number.isInteger(databasePort) || databasePort < 0 || databasePort > 65535)) ||
       !Number.isInteger(stsPort) || stsPort < 0 || stsPort > 65535) {
-    throw new TypeError('TradeMate database destination is invalid.');
+    throw new TypeError('DII egress proxy configuration is invalid.');
   }
   if (!/^arn:aws:iam::[0-9]{12}:role\/[A-Za-z0-9+=,.@_/-]{1,512}$/.test(roleArn)) {
     throw new TypeError('DII KMS role ARN is invalid.');
@@ -185,9 +186,9 @@ export function createTradeMateDbEgressProxy({ env = process.env, fetchImpl = gl
   }
 
   if (typeof fetchImpl !== 'function') throw new TypeError('A fetch implementation is required.');
-  if (typeof connectImpl !== 'function') throw new TypeError('A database connection implementation is required.');
+  if (databaseEnabled && typeof connectImpl !== 'function') throw new TypeError('A database connection implementation is required.');
 
-  const databaseServer = net.createServer(client => {
+  const databaseServer = databaseEnabled ? net.createServer(client => {
     const upstream = connectImpl({ host: rdsHost, port: rdsPort });
     client.setTimeout(TRADEMATE_DB_EGRESS_IDLE_TIMEOUT_MS);
     upstream.setTimeout(TRADEMATE_DB_EGRESS_IDLE_TIMEOUT_MS);
@@ -201,8 +202,8 @@ export function createTradeMateDbEgressProxy({ env = process.env, fetchImpl = gl
     });
     client.on('close', () => upstream.destroy());
     upstream.on('close', () => client.destroy());
-  });
-  databaseServer.maxConnections = 64;
+  }) : null;
+  if (databaseServer) databaseServer.maxConnections = 64;
 
   const stsServer = http.createServer(async (request, response) => {
     if (request.method === 'GET' && request.url === '/live') {
@@ -463,10 +464,10 @@ export function createTradeMateDbEgressProxy({ env = process.env, fetchImpl = gl
     stsServer,
     listen() {
       return Promise.all([
-        new Promise((resolve, reject) => {
+        ...(databaseServer ? [new Promise((resolve, reject) => {
           databaseServer.once('error', reject);
           databaseServer.listen(databasePort, bindHost, resolve);
-        }),
+        })] : []),
         new Promise((resolve, reject) => {
           stsServer.once('error', reject);
           stsServer.listen(stsPort, bindHost, resolve);
@@ -475,16 +476,21 @@ export function createTradeMateDbEgressProxy({ env = process.env, fetchImpl = gl
     },
     close() {
       return Promise.all([
-        new Promise(resolve => databaseServer.close(() => resolve())),
-        new Promise(resolve => stsServer.close(() => resolve())),
+        ...(databaseServer?.listening ? [new Promise(resolve => databaseServer.close(() => resolve()))] : []),
+        ...(stsServer.listening ? [new Promise(resolve => stsServer.close(() => resolve()))] : []),
       ]);
     },
   });
 }
 
+export function createFirstPartyDiiEgressProxy(options = {}) {
+  const env = { ...(options.env || process.env), DII_EGRESS_DATABASE_MODE: 'disabled' };
+  return createTradeMateDbEgressProxy({ ...options, env });
+}
+
 if (process.argv[1] && import.meta.url === new URL('file://' + process.argv[1]).href) {
   const proxy = createTradeMateDbEgressProxy();
-  proxy.listen().then(() => process.stdout.write('DII TradeMate egress proxy ready\n'));
+  proxy.listen().then(() => process.stdout.write(process.env.DII_EGRESS_DATABASE_MODE === 'disabled' ? 'DII first-party AWS egress proxy ready\n' : 'DII TradeMate egress proxy ready\n'));
   const shutdown = () => { proxy.close().finally(() => process.exit(0)); };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);

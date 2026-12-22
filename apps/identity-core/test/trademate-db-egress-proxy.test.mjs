@@ -248,7 +248,7 @@ test('DII egress proxy exposes a minimal liveness endpoint and rejects invalid r
       IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN: roleArn,
       IDENTITY_AWS_WORKLOAD_ISSUER: issuer,
     },
-  }), /database destination is invalid/);
+  }), /egress proxy configuration is invalid/);
 });
 
 test('DII egress proxy forwards only signed, allowlisted KMS operations to the regional endpoint', async t => {
@@ -351,3 +351,24 @@ test('TradeMate DB egress idle timeout allows pg pools to retire idle connection
   }
 });
 
+
+test('first-party DII egress starts without requiring or opening a TradeMate database destination', async t => {
+  const { createFirstPartyDiiEgressProxy } = await import('../deploy/staging/trademate-db-egress-proxy.mjs');
+  const proxy = createFirstPartyDiiEgressProxy({
+    env: {
+      AWS_REGION: 'eu-north-1',
+      IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN: roleArn,
+      IDENTITY_AWS_WORKLOAD_ISSUER: issuer,
+      IDENTITY_KMS_ALLOWED_KEY_IDS: 'synthetic-first-party-key',
+      IDENTITY_KMS_STS_PROXY_PORT: '0',
+      DII_EGRESS_BIND_HOST: '127.0.0.1',
+    },
+    fetchImpl: async () => new Response('unused'),
+  });
+  assert.equal(proxy.databaseServer, null);
+  await proxy.listen();
+  t.after(() => proxy.close());
+  const response = await fetch('http://127.0.0.1:' + proxy.stsServer.address().port + '/live');
+  assert.equal(response.status, 200);
+  assert.equal(await response.text(), 'ok');
+});

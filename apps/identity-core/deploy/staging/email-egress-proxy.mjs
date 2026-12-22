@@ -5,6 +5,28 @@ const MAX_BODY_BYTES = 16000;
 const PORT = Number(process.env.DII_EMAIL_EGRESS_PORT || '8080');
 const BIND_HOST = process.env.DII_EMAIL_EGRESS_BIND_HOST || '0.0.0.0';
 
+async function readLimitedResponse(response, maxBytes = 65536) {
+  if (!response.body) return Buffer.alloc(0);
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        throw new Error('Upstream response too large.');
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, size);
+}
+
 async function readLimitedBody(request) {
   const chunks = [];
   let size = 0;
@@ -18,7 +40,7 @@ async function readLimitedBody(request) {
 
 export function createEmailEgressProxy({ fetchImpl = globalThis.fetch } = {}) {
   if (typeof fetchImpl !== 'function') throw new TypeError('A fetch implementation is required.');
-  return http.createServer(async (request, response) => {
+  const server = http.createServer(async (request, response) => {
     const url = new URL(request.url || '/', 'http://dii-email-egress.local');
     if (request.method === 'GET' && url.pathname === '/live') {
       response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -32,7 +54,7 @@ export function createEmailEgressProxy({ fetchImpl = globalThis.fetch } = {}) {
           signal: AbortSignal.timeout(5000),
           redirect: 'error',
         });
-        const body = await upstream.text();
+        const body = await readLimitedResponse(upstream);
         if (body.length > 65536) throw new Error('Access signing-key response too large.');
         response.writeHead(upstream.status, {
           'content-type': upstream.headers.get('content-type') || 'application/json',
@@ -58,11 +80,12 @@ export function createEmailEgressProxy({ fetchImpl = globalThis.fetch } = {}) {
           signal: AbortSignal.timeout(12000),
           redirect: 'error',
         });
+        const body = await readLimitedResponse(upstream);
         response.writeHead(upstream.status, {
           'content-type': upstream.headers.get('content-type') || 'application/json',
           'cache-control': 'no-store',
         });
-        response.end(await upstream.text());
+        response.end(body);
       } catch {
         response.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         response.end('{"configured":false,"resendReady":false}');
@@ -76,11 +99,12 @@ export function createEmailEgressProxy({ fetchImpl = globalThis.fetch } = {}) {
           signal: AbortSignal.timeout(5000),
           redirect: 'error',
         });
+        const responseBody = await readLimitedResponse(upstream);
         response.writeHead(upstream.status, {
           'content-type': upstream.headers.get('content-type') || 'application/json',
           'cache-control': 'no-store',
         });
-        response.end(await upstream.text());
+        response.end(responseBody);
       } catch {
         response.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         response.end('{"configured":false}');
@@ -110,17 +134,25 @@ export function createEmailEgressProxy({ fetchImpl = globalThis.fetch } = {}) {
         signal: AbortSignal.timeout(12000),
         redirect: 'error',
       });
+      const responseBody = await readLimitedResponse(upstream);
       response.writeHead(upstream.status, {
         'content-type': upstream.headers.get('content-type') || 'application/json',
         'cache-control': 'no-store',
       });
-      response.end(await upstream.text());
+      response.end(responseBody);
     } catch (error) {
       const status = error?.status === 413 ? 413 : 502;
       response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       response.end(status === 413 ? '{"error":"payload_too_large"}' : '{"error":"email_relay_unavailable"}');
     }
   });
+  // Bound slow-client and keep-alive resource use on this private host-network proxy.
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 15_000;
+  server.timeout = 20_000;
+  server.keepAliveTimeout = 5_000;
+  server.maxRequestsPerSocket = 100;
+  return server;
 }
 
 if (process.argv[1] && import.meta.url === new URL('file://' + process.argv[1]).href) {

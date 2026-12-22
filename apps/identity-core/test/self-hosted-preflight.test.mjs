@@ -235,13 +235,13 @@ function validFirstPartyProductionEnvironment(overrides = {}) {
     IDENTITY_MFA_ENCRYPTION_KEY:Buffer.alloc(32,7).toString('base64url'),
     IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE:'builtin:cloudflare-relay',
     IDENTITY_EMAIL_RELAY_URL:'https://email-relay.metadusk.example/send',
-    IDENTITY_AWS_WORKLOAD_ISSUER:'https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc',
+    IDENTITY_AWS_WORKLOAD_ISSUER:'https://identity-aws-oidc.metadusk.example/aws-email-oidc',
     IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL:'http://dii-db-egress:8443/oidc/sign',
     IDENTITY_AWS_WORKLOAD_KMS_KEY_ID:'00000000-0000-0000-0000-000000000003',
     IDENTITY_AWS_WORKLOAD_KMS_KID:'aws-email-aaaaaaaaaaaaaaaaaaaaaaaa',
     IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON:JSON.stringify({keys:[{kty:'EC',crv:'P-384',x:'A'.repeat(64),y:'A'.repeat(64),use:'sig',alg:'ES384',kid:'aws-email-aaaaaaaaaaaaaaaaaaaaaaaa'}]}),
     IDENTITY_AWS_WORKLOAD_ACCESS_AUD:Buffer.alloc(32,9).toString('hex'),
-    IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token',
+    IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://identity-aws-oidc-token.metadusk.example/aws-email-oidc/token',
     IDENTITY_AWS_WORKLOAD_ACCESS_KEYS_URL:'http://dii-email-egress:8080/access/certs',
     AWS_USE_DUALSTACK_ENDPOINT:'true',
     ...overrides,
@@ -322,13 +322,13 @@ test('first-party production preflight enforces the AWS workload issuer and toke
   IDENTITY_AWS_WORKLOAD_ISSUER:'https://dii-aws-oidc-prod.trademate.cfd/wrong-path',
   IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://dii-aws-oidc-token.trademate.cfd/token',
  }));
- assert.ok(r.errors.some(e=>e.includes('dedicated DII production OIDC issuer')));
- assert.ok(r.errors.some(e=>e.includes('protected DII production token endpoint')));
+ assert.ok(r.errors.some(e=>e.includes('non-placeholder first-party HTTPS OIDC issuer')));
+ assert.ok(r.errors.some(e=>e.includes('non-placeholder first-party HTTPS token endpoint')));
 });
 test('first-party production preflight permits a separate Access-protected token endpoint hostname',()=>{
  const r=validate(validFirstPartyProductionEnvironment({
-  IDENTITY_AWS_WORKLOAD_ISSUER:'https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc',
-  IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token',
+  IDENTITY_AWS_WORKLOAD_ISSUER:'https://identity-aws-oidc.metadusk.example/aws-email-oidc',
+  IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://identity-aws-oidc-token.metadusk.example/aws-email-oidc/token',
  }));
  assert.deepEqual(r.errors,[]);
 });
@@ -634,3 +634,36 @@ test('standalone production rejects customer service dependencies, databases and
   }
 });
 
+
+test('first-party production accepts separately configured HTTPS workload OIDC and token origins',()=>{
+ const result=validate(validFirstPartyProductionEnvironment({
+  IDENTITY_AWS_WORKLOAD_ISSUER:'https://first-party-issuer.metadusk.example/aws-email-oidc',
+  IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://first-party-token.metadusk.example/aws-email-oidc/token',
+ }));
+ assert.deepEqual(result,{ok:true,errors:[]});
+});
+test('first-party production rejects placeholder and non-HTTPS workload OIDC endpoints',()=>{
+ const issuer=validate(validFirstPartyProductionEnvironment({IDENTITY_AWS_WORKLOAD_ISSUER:'https://replace-with-issuer/aws-email-oidc'}));
+ assert.ok(issuer.errors.some(e=>e.includes('non-placeholder first-party HTTPS OIDC issuer')));
+ const token=validate(validFirstPartyProductionEnvironment({IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'http://token.metadusk.example/aws-email-oidc/token'}));
+ assert.ok(token.errors.some(e=>e.includes('non-placeholder first-party HTTPS token endpoint')));
+});
+
+test('first-party production rejects TradeMate customer OIDC issuer and token endpoint domains',()=>{
+ const tradeMateIssuer=validate(validFirstPartyProductionEnvironment({
+  IDENTITY_AWS_WORKLOAD_ISSUER:'https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc',
+ }));
+ assert.ok(tradeMateIssuer.errors.some(e=>e.includes('first-party HTTPS OIDC issuer')&&e.includes('TradeMate customer issuer')));
+ const nestedTradeMateIssuer=validate(validFirstPartyProductionEnvironment({
+  IDENTITY_AWS_WORKLOAD_ISSUER:'https://identity.customer.trademate.cfd/aws-email-oidc',
+ }));
+ assert.ok(nestedTradeMateIssuer.errors.some(e=>e.includes('first-party HTTPS OIDC issuer')));
+ const tradeMateToken=validate(validFirstPartyProductionEnvironment({
+  IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token',
+ }));
+ assert.ok(tradeMateToken.errors.some(e=>e.includes('first-party HTTPS token endpoint')&&e.includes('TradeMate customer endpoint')));
+ const nestedTradeMateToken=validate(validFirstPartyProductionEnvironment({
+  IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://identity-token.customer.trademate.cfd/aws-email-oidc/token',
+ }));
+ assert.ok(nestedTradeMateToken.errors.some(e=>e.includes('first-party HTTPS token endpoint')));
+});
