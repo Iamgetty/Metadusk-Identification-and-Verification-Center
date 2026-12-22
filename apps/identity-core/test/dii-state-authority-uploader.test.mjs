@@ -129,7 +129,7 @@ test('DII backup uploader refuses suspended bucket versioning before any object 
     const result = runUploaderPreflight(fixture);
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /DII_BACKUP_BUCKET_VERSIONING_NOT_ENABLED/);
-    const calls = (await readFsFile(fixture.callsPath, 'utf8')).trim().split('\\n').map(line => JSON.parse(line));
+    const calls = (await readFsFile(fixture.callsPath, 'utf8')).trim().split(/\r?\n/).map(line => JSON.parse(line));
     assert.deepEqual(calls.map(args => args[1]), ['get-bucket-versioning']);
     assert.equal(calls.some(args => args[1] === 'put-object'), false);
   } finally {
@@ -143,7 +143,7 @@ test('DII backup uploader refuses GOVERNANCE default retention before any object
     const result = runUploaderPreflight(fixture);
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /DII_BACKUP_BUCKET_COMPLIANCE_RETENTION_INVALID/);
-    const calls = (await readFsFile(fixture.callsPath, 'utf8')).trim().split('\\n').map(line => JSON.parse(line));
+    const calls = (await readFsFile(fixture.callsPath, 'utf8')).trim().split(/\r?\n/).map(line => JSON.parse(line));
     assert.deepEqual(calls.map(args => args[1]), ['get-bucket-versioning', 'get-object-lock-configuration']);
     assert.equal(calls.some(args => args[1] === 'put-object'), false);
   } finally {
@@ -157,7 +157,7 @@ test('DII backup uploader refuses a default retention shorter than the requested
     const result = runUploaderPreflight(fixture);
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /DII_BACKUP_BUCKET_COMPLIANCE_RETENTION_INVALID/);
-    const calls = (await readFsFile(fixture.callsPath, 'utf8')).trim().split('\\n').map(line => JSON.parse(line));
+    const calls = (await readFsFile(fixture.callsPath, 'utf8')).trim().split(/\r?\n/).map(line => JSON.parse(line));
     assert.deepEqual(calls.map(args => args[1]), ['get-bucket-versioning', 'get-object-lock-configuration']);
     assert.equal(calls.some(args => args[1] === 'put-object'), false);
   } finally {
