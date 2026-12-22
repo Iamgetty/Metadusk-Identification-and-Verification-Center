@@ -118,8 +118,13 @@ test('DII MAS registration runs end-to-end over mTLS with signed bytes, replay r
       subjectRepository:{
         async healthCheck(){return true;},
         async resolvePrincipalReference(input){
-          assert.deepEqual(input,{tenantId:'tenant-e2e',principalType:'person',principalRef:'principal-e2e-001',clientId:'client-e2e'});
-          return {...input,status:'active',subjectRef:'subject-e2e-001'};
+          assert.equal(input.tenantId,'tenant-e2e');
+          assert.equal(input.principalType,'person');
+          assert.equal(input.clientId,'client-e2e');
+          const status = input.principalRef === 'disabled-principal' ? 'disabled'
+            : input.principalRef === 'missing-principal' ? 'not_found'
+              : input.principalRef === 'ambiguous-principal' ? 'ambiguous' : 'active';
+          return status === 'active' ? {...input,status,subjectRef:'subject-e2e-001'} : {...input,status};
         },
       },
     });
@@ -164,6 +169,26 @@ test('DII MAS registration runs end-to-end over mTLS with signed bytes, replay r
     assert.equal(resolveResponse.statusCode,200);
     const resolution=(await verifyDiiResponse(resolveResponse,diiKeyring)).resolution;
     assert.deepEqual(resolution,{contractVersion:'0.1',tenantId:'tenant-e2e',status:'active',subjectRef:'subject-e2e-001'});
+
+    for (const [index,principalRef,status,httpStatus] of [
+      [1,'disabled-principal','disabled',403],
+      [2,'missing-principal','not_found',404],
+      [3,'ambiguous-principal','ambiguous',409],
+    ]) {
+      const body=Buffer.from(JSON.stringify({
+        contractVersion:'0.1',tenantId:'tenant-e2e',principalType:'person',
+        principalRef,clientId:'client-e2e',
+      }));
+      const request=await signRequest({path:'/v1/mas/subjects/resolve',body,
+        keyId:'mas-k1',privateKey:masKey1.privateKey,
+        nonce:'masresolve'+index+'abcdefghijklmnopqrstuvwx',
+        correlationId:'masresolvecorrelation'+index+'abcdefgh'});
+      const response=await sendSigned({port,cert:certificates['mas-client.crt'],key:certificates['mas-client.key'],ca:certificates['ca.crt'],request});
+      assert.equal(response.statusCode,httpStatus);
+      const payload=(await verifyDiiResponse(response,diiKeyring)).resolution;
+      assert.deepEqual(payload,{contractVersion:'0.1',tenantId:'tenant-e2e',status});
+      assert.equal(Object.hasOwn(payload,'subjectRef'),false);
+    }
 
     const replay=await sendSigned({port,cert:certificates['mas-client.crt'],key:certificates['mas-client.key'],ca:certificates['ca.crt'],request:request1});
     assert.equal(replay.statusCode,503,'the same signed nonce must be rejected');
