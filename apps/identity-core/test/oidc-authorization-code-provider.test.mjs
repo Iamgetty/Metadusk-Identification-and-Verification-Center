@@ -334,3 +334,27 @@ test('OIDC provider rejects duplicate supported JWKS key identifiers before sess
   await assert.rejects(runCallback(g), { code: 'INVALID_OIDC_JWKS' });
   assert.equal(g.calls.some(call => call[0] === 'session'), false);
 });
+
+test('OIDC provider health check rejects ambiguous signing key identifiers', async () => {
+  const jwksKeys = [];
+  const f = fixture(clientId, undefined, {}, 'duplicate-health-key', 'duplicate-health-key', { jwksKeys });
+  jwksKeys.push(f.jwk, f.jwk);
+  const provider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    assert.equal(await provider.healthCheck(), false);
+  } finally {
+    await provider.close();
+  }
+});
+
+test('OIDC provider health check requires a supported RS256 signing key', async () => {
+  const jwksKeys = [];
+  const f = fixture(clientId, undefined, {}, 'unsupported-health-key', 'unsupported-health-key', { jwksKeys });
+  jwksKeys.push({ ...f.jwk, alg: 'HS256' });
+  const provider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    assert.equal(await provider.healthCheck(), false);
+  } finally {
+    await provider.close();
+  }
+});
