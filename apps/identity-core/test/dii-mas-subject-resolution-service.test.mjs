@@ -10,8 +10,14 @@ const request = Object.freeze({
   clientId: 'client-a',
 });
 const caller = Object.freeze({
-  async assertOperationAllowed(operation) {
+  async assertOperationAllowed(operation, scope) {
     assert.equal(operation, 'dii.identity.resolve');
+    assert.deepEqual(scope, {
+      tenantId: request.tenantId,
+      principalType: request.principalType,
+      principalRef: request.principalRef,
+      clientId: request.clientId,
+    });
   },
 });
 const active = Object.freeze({
