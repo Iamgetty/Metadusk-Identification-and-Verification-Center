@@ -109,8 +109,10 @@ test('rejects implicit/email-only linking and inactive DII principals', async ()
 });
 
 test('health check reports schema availability without falling back to memory', async () => {
-  const registry = new PostgresMasSubjectReferenceRegistry(poolFor(), { authorityId });
+  const registry = new PostgresMasSubjectReferenceRegistry(poolFor(), { authorityId, ...trustedTenantEvidence });
   assert.equal(await registry.healthCheck(), true);
+  const untrusted = new PostgresMasSubjectReferenceRegistry(poolFor(), { authorityId });
+  assert.equal(await untrusted.healthCheck(), false);
 });
 
  
