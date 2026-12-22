@@ -47,7 +47,7 @@ function fixture({ writable = false, revokedKey = false, revokedTenant = false }
       if (sql.includes('transaction_read_only')) return { rows:[{transaction_read_only:'on'}] };
       if (sql.includes('to_regclass')) return { rows:[{
         tenant_ready:true,subject_ready:true,keys_ready:true,default_read_only:'on',
-        schema_usage:true,schema_create:false,database_create:false,
+        schema_usage:true,schema_create:false,database_create:false,no_schema_create:true,
       }] };
       if (sql.includes('FROM pg_roles')) return { rows:[{
         rolsuper:false,rolbypassrls:false,rolcreaterole:false,rolcreatedb:false,rolreplication:false,
