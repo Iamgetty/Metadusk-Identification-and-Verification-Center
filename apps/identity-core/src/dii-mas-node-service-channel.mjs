@@ -79,6 +79,7 @@ export function createDiiMasNodeServiceChannel({
   resolveMasPublicKey,
   replayLedger,
   diiSigningKeyProvider,
+  authorizeOperation,
   freshness = { maxAgeSeconds: MAX_AGE_SECONDS, maxFutureSkewSeconds: 5 },
   now = Date.now,
 }) {
@@ -88,6 +89,7 @@ export function createDiiMasNodeServiceChannel({
   assert(replayLedger && typeof replayLedger.consume === 'function',
     'A durable replay ledger backed by the approved identity authority is required.');
   assert(typeof diiSigningKeyProvider === 'function', 'An active DII Ed25519 signing-key provider is required.');
+  assert(typeof authorizeOperation === 'function', 'A tenant/client operation authorization resolver is required.');
   assert(Number.isSafeInteger(freshness.maxAgeSeconds) && freshness.maxAgeSeconds > 0 &&
     Number.isSafeInteger(freshness.maxFutureSkewSeconds) && freshness.maxFutureSkewSeconds >= 0,
   'An explicit freshness policy is required.');
@@ -147,8 +149,13 @@ export function createDiiMasNodeServiceChannel({
     }) === true, 'MAS request replay detected.');
     return Object.freeze({
       serviceIdentity: 'mas',
-      async assertOperationAllowed(operation) {
+      async assertOperationAllowed(operation, scope) {
         assert(operation === 'dii.identity.register', 'MAS is not authorized for this DII operation.');
+        assert(scope && typeof scope === 'object' && !Array.isArray(scope), 'A validated registration scope is required.');
+        assert(typeof scope.tenantId === 'string' && typeof scope.clientId === 'string' &&
+          ['person', 'organisation', 'service'].includes(scope.principalType), 'The registration scope is invalid.');
+        assert(await authorizeOperation(Object.freeze({ serviceIdentity: 'mas', operation, ...scope })) === true,
+          'MAS is not authorized for this tenant and client.');
       },
     });
   }
