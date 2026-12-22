@@ -61,7 +61,7 @@ function merkleLeaf(receiptId, sequence, eventDigest, createdAt) {
 function merkleNode(left, right) {
   return createHash('sha256').update(Buffer.from([1])).update(left).update(right).digest();
 }
-function fixture({ conditionalFailure = false, existingCheckpoint = null, additionalPublicKeys = [], archivedCheckpoints = [] } = {}) {
+function fixture({ conditionalFailure = false, existingCheckpoint = null, additionalPublicKeys = [], archivedCheckpoints = [], healthOverrides = {}, archiveObjectOverrides = {} } = {}) {
   const calls = [];
   const archives = new Map();
   const archiveKey = checkpoint => `checkpoints/${tenantId}/${String(checkpoint.treeSize).padStart(16, '0')}-${checkpoint.rootHash}.json`;
@@ -92,11 +92,11 @@ function fixture({ conditionalFailure = false, existingCheckpoint = null, additi
   const ddbClient = { async send(command) {
     calls.push(command);
     if (command.name === 'DescribeTableCommand') return {
-      Table: { TableStatus: 'ACTIVE', SSEDescription: { Status: 'ENABLED' } },
+      Table: { TableStatus: 'ACTIVE', SSEDescription: { Status: 'ENABLED' }, ...(healthOverrides.table ?? {}) },
     };
     if (command.name === 'DescribeContinuousBackupsCommand') return {
       ContinuousBackupsDescription: {
-        PointInTimeRecoveryDescription: { PointInTimeRecoveryStatus: 'ENABLED' },
+        PointInTimeRecoveryDescription: { PointInTimeRecoveryStatus: healthOverrides.pointInTimeRecoveryStatus ?? 'ENABLED' },
       },
     };
     throw new Error('unexpected DynamoDB client command ' + command.name);
@@ -111,14 +111,14 @@ function fixture({ conditionalFailure = false, existingCheckpoint = null, additi
     if (command.name === 'HeadObjectCommand') {
       const archived = archives.get(command.input.Key);
       if (!archived) throw Object.assign(new Error('not found'), { name: 'NotFound', $metadata: { httpStatusCode: 404 } });
-      return archived;
+      return { ...archived, ...archiveObjectOverrides };
     }
     if (command.name === 'GetObjectLockConfigurationCommand') return {
-      ObjectLockConfiguration: { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE', Days: 365 } } },
+      ObjectLockConfiguration: healthOverrides.objectLockConfiguration ?? { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE', Days: 365 } } },
     };
-    if (command.name === 'GetBucketVersioningCommand') return { Status: 'Enabled' };
+    if (command.name === 'GetBucketVersioningCommand') return { Status: healthOverrides.versioningStatus ?? 'Enabled' };
     if (command.name === 'GetBucketEncryptionCommand') return {
-      ServerSideEncryptionConfiguration: {
+      ServerSideEncryptionConfiguration: healthOverrides.encryptionConfiguration ?? {
         Rules: [{ ApplyServerSideEncryptionByDefault: {
           SSEAlgorithm: 'aws:kms', KMSMasterKeyID: env.DII_AUDIT_ARCHIVE_KMS_KEY_ARN,
         } }],
@@ -391,4 +391,42 @@ test('rejects future-dated signed checkpoints before any durable write', async (
   assert.deepEqual((await body(response)).result, { advanced: false });
   assert.equal(f.calls.some(x => x.name === 'UpdateCommand'), false);
   assert.equal(f.calls.some(x => x.name === 'PutObjectCommand'), false);
+});
+
+
+test('health fails closed when retention, versioning, encryption, or point-in-time recovery is weakened', async () => {
+  const cases = [
+    { name: 'Object Lock disabled', healthOverrides: { objectLockConfiguration: { ObjectLockConfiguration: { ObjectLockEnabled: 'Disabled' } } } },
+    { name: 'governance retention substituted', healthOverrides: { objectLockConfiguration: { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'GOVERNANCE', Days: 365 } } } } },
+    { name: 'retention period shortened', healthOverrides: { objectLockConfiguration: { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE', Days: 30 } } } } },
+    { name: 'bucket versioning suspended', healthOverrides: { versioningStatus: 'Suspended' } },
+    { name: 'archive encryption key mismatch', healthOverrides: { encryptionConfiguration: { Rules: [{ ApplyServerSideEncryptionByDefault: { SSEAlgorithm: 'aws:kms', KMSMasterKeyID: 'arn:aws:kms:eu-north-1:000000000000:key/wrong' } }] } } },
+    { name: 'archive encryption downgraded', healthOverrides: { encryptionConfiguration: { Rules: [{ ApplyServerSideEncryptionByDefault: { SSEAlgorithm: 'AES256' } }] } } },
+    { name: 'DynamoDB point-in-time recovery disabled', healthOverrides: { pointInTimeRecoveryStatus: 'DISABLED' } },
+    { name: 'DynamoDB table encryption disabled', healthOverrides: { table: { SSEDescription: { Status: 'DISABLED' } } } },
+  ];
+  for (const scenario of cases) {
+    const f = fixture(scenario);
+    const response = await f.run(event('health'));
+    assert.equal(response.statusCode, 200, scenario.name);
+    const result = (await body(response)).result;
+    assert.equal(result.status, 'degraded', scenario.name);
+    assert.equal(result.durable, false, scenario.name);
+  }
+});
+
+test('health fails closed when an existing archive object has expired or lacks COMPLIANCE retention', async () => {
+  const existing = checkpoint();
+  for (const archiveObjectOverrides of [
+    { ObjectLockRetainUntilDate: new Date(Date.now() - 1000) },
+    { ObjectLockMode: 'GOVERNANCE' },
+    { Metadata: { tenant: tenantId, treesize: String(existing.treeSize), roothash: 'f'.repeat(64) } },
+  ]) {
+    const f = fixture({ existingCheckpoint: existing, archiveObjectOverrides });
+    const response = await f.run(event('health'));
+    const result = (await body(response)).result;
+    assert.equal(result.status, 'degraded');
+    assert.equal(result.archiveConsistent, false);
+    assert.equal(result.durable, false);
+  }
 });
