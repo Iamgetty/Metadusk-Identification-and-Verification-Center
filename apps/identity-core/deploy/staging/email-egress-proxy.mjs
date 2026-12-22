@@ -18,7 +18,7 @@ async function readLimitedBody(request) {
 
 export function createEmailEgressProxy({ fetchImpl = globalThis.fetch } = {}) {
   if (typeof fetchImpl !== 'function') throw new TypeError('A fetch implementation is required.');
-  return http.createServer(async (request, response) => {
+  const server = http.createServer(async (request, response) => {
     const url = new URL(request.url || '/', 'http://dii-email-egress.local');
     if (request.method === 'GET' && url.pathname === '/live') {
       response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
@@ -121,6 +121,13 @@ export function createEmailEgressProxy({ fetchImpl = globalThis.fetch } = {}) {
       response.end(status === 413 ? '{"error":"payload_too_large"}' : '{"error":"email_relay_unavailable"}');
     }
   });
+  // Bound slow-client and keep-alive resource use on this private host-network proxy.
+  server.headersTimeout = 10_000;
+  server.requestTimeout = 15_000;
+  server.timeout = 20_000;
+  server.keepAliveTimeout = 5_000;
+  server.maxRequestsPerSocket = 100;
+  return server;
 }
 
 if (process.argv[1] && import.meta.url === new URL('file://' + process.argv[1]).href) {
