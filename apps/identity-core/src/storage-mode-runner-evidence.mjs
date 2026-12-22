@@ -9,10 +9,27 @@ import { DII_REQUIRED_CONFORMANCE_CHECKS } from './storage-mode-conformance.mjs'
 export const DII_RUNNER_EVIDENCE_VERSION = '1.0.0';
 
 const RUNNER_CHECKS = Object.freeze({
+  'audit-history': Object.freeze([
+    'isolated-test-write-authorization', 'audit-fixture-created', 'audit-actor-subject-linkage',
+    'audit-tenant-isolation', 'audit-append-only', 'audit-tamper-detection',
+    'audit-sensitive-data-redaction', 'audit-fixture-cleanup',
+  ]),
+  'privacy-export': Object.freeze([
+    'isolated-test-write-authorization', 'privacy-export-fixture-created', 'privacy-export-subject-binding',
+    'privacy-export-completeness', 'privacy-export-tenant-isolation', 'privacy-export-data-minimization',
+    'privacy-export-no-credential-material', 'privacy-export-cleanup',
+  ]),
+  'privacy-deletion': Object.freeze([
+    'isolated-test-write-authorization', 'privacy-deletion-fixture-created',
+    'privacy-deletion-request-scheduled', 'privacy-deletion-finalized',
+    'privacy-deletion-dependent-records-removed', 'privacy-deletion-legal-hold-enforced',
+    'privacy-deletion-backup-propagated', 'privacy-deletion-restore-replay',
+    'privacy-deletion-restore-fail-closed', 'privacy-deletion-cleanup',
+  ]),
   'identity-provider': Object.freeze([
     'isolated-test-write-authorization', 'provider-contract', 'provider-health',
     'identity-registration-delegation', 'credential-authentication', 'invalid-credential-rejection',
-    'session-verification', 'session-tenant-isolation', 'identity-lookup',
+    'session-verification', 'session-tenant-isolation', 'expired-session-rejection', 'identity-lookup',
     'tenant-isolation', 'invalid-session-rejection', 'profile-update-and-restore',
     'session-revocation', 'revocation-enforcement',
   ]),
@@ -119,7 +136,7 @@ const SHARED_CHECK_SOURCES = Object.freeze({
     ['identity-provider', ['session-verification', 'invalid-session-rejection']],
     ['oidc-provider', ['durable-session', 'userinfo-subject']],
   ],
-  'sessions.expiry': [],
+  'sessions.expiry': [\n    ['identity-provider', ['expired-session-rejection']],\n  ],
   'sessions.revocation': [
     ['identity-provider', ['session-revocation', 'revocation-enforcement']],
     ['account-security', ['password-reset-session-revocation', 'mfa-disable-session-revocation']],
@@ -130,9 +147,7 @@ const SHARED_CHECK_SOURCES = Object.freeze({
     ['metadata', ['consent-roundtrip', 'oidc-state-nonce-binding', 'pkce-challenge-binding', 'pending-consent-single-use', 'pending-consent-expiry', 'authorization-code-single-use', 'authorization-code-expiry', 'token-revocation-persistence', 'consent-revocation-cascade']],
     ['oidc-provider', ['authorization-code', 'pkce-s256', 'state-single-use', 'nonce', 'id-token-signature']],
   ],
-  'audit.history': [],
-  'privacy.export': [],
-  'privacy.deletion': [],
+  'audit.history': [\n    ['audit-history', ['audit-fixture-created', 'audit-actor-subject-linkage',\n      'audit-tenant-isolation', 'audit-append-only', 'audit-tamper-detection',\n      'audit-sensitive-data-redaction', 'audit-fixture-cleanup']],\n  ],\n  'privacy.export': [\n    ['privacy-export', ['privacy-export-fixture-created', 'privacy-export-subject-binding',\n      'privacy-export-completeness', 'privacy-export-tenant-isolation', 'privacy-export-data-minimization',\n      'privacy-export-no-credential-material', 'privacy-export-cleanup']],\n  ],\n  'privacy.deletion': [\n    ['privacy-deletion', ['privacy-deletion-fixture-created', 'privacy-deletion-request-scheduled',\n      'privacy-deletion-finalized', 'privacy-deletion-dependent-records-removed',\n      'privacy-deletion-legal-hold-enforced', 'privacy-deletion-backup-propagated',\n      'privacy-deletion-restore-replay', 'privacy-deletion-restore-fail-closed',\n      'privacy-deletion-cleanup']],\n  ],
   'tenant.isolation': [
     ['identity-provider', ['session-tenant-isolation', 'tenant-isolation']],
     ['metadata', ['metadata-tenant-isolation', 'tenant-isolation']],
