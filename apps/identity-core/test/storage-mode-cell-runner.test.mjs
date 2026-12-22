@@ -161,8 +161,9 @@ test('serialized or hand-authored complete reports are not accepted as executed 
 
 test('runner inventory remains explicit and stable', () => {
   assert.deepEqual(DII_STORAGE_MODE_RUNNER_IDS, [
-    'identity-provider', 'account-security', 'metadata', 'rate-limiter',
-    'signing', 'oidc-provider', 'webauthn', 'delegated-registration-lifecycle',
+    'identity-provider', 'audit-history', 'privacy-export', 'privacy-deletion',
+    'account-security', 'metadata', 'rate-limiter', 'signing', 'oidc-provider',
+    'webauthn', 'delegated-registration-lifecycle',
   ]);
 });
 

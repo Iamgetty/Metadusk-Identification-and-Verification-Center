@@ -22,9 +22,23 @@ function providerFixture() {
     },
     async verifySession(token, context) {
       const session = sessions.get(token);
-      return session && session.tenantId === context?.tenantId
-        ? { subject: session.subject, authTime: session.authTime, expiresAt: new Date(Date.now() + 60_000).toISOString() }
+      const expiresAt = session?.expiresAt ?? new Date(Date.now() + 60_000).toISOString();
+      return session && session.tenantId === context?.tenantId && Date.parse(expiresAt) > Date.now()
+        ? { subject: session.subject, authTime: session.authTime, expiresAt }
         : null;
+    },
+    async createExpiredSession({ subject, context }) {
+      const sessionToken = 'expired-conformance-session'.padEnd(48, 'x');
+      sessions.set(sessionToken, {
+        subject, tenantId: context.tenantId,
+        authTime: new Date(Date.now() - 120_000).toISOString(),
+        expiresAt: new Date(Date.now() - 60_000).toISOString(),
+      });
+      return { sessionToken };
+    },
+    async cleanupExpiredSession({ sessionToken }) {
+      sessions.delete(sessionToken);
+      return !sessions.has(sessionToken);
     },
     async revokeSession(token) {
       return sessions.delete(token);
@@ -69,6 +83,8 @@ test('provider conformance runner verifies customer authentication, identity and
     'tenant-isolation',
     'invalid-session-rejection',
     'profile-update-and-restore',
+    'expired-session-rejection',
+    'expired-session-fixture-cleanup',
     'session-revocation',
     'revocation-enforcement',
   ]);

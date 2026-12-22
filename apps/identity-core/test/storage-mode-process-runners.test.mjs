@@ -113,10 +113,13 @@ test('process-backed launch runners expose only implemented provider runners', (
   const runners = createDiiProcessBackedRunners({ cellEnvironment: {} });
   assert.deepEqual(Object.keys(runners).sort(), [
     'account-security',
+    'audit-history',
     'delegated-registration-lifecycle',
     'identity-provider',
     'metadata',
     'oidc-provider',
+    'privacy-deletion',
+    'privacy-export',
     'rate-limiter',
     'signing',
     'webauthn',

@@ -43,7 +43,6 @@ test('capabilities without executable source mappings remain explicitly unqualif
   const result = normalizeDiiRunnerEvidence([]);
   for (const id of [
     'identity.registration', 'identity.proofing', 'identity.lifecycle',
-    'sessions.expiry', 'audit.history', 'privacy.export', 'privacy.deletion',
   ]) {
     const check = result.checks.find(item => item.id === id);
     assert.equal(check.status, 'no-runner-mapping');
@@ -114,7 +113,6 @@ test('standalone first-party rejects the superseded external authority runner', 
   assert.ok(result.errors.includes('invalid-runner-report'));
   for (const id of [
     'identity.registration', 'identity.proofing', 'identity.lifecycle',
-    'sessions.expiry', 'audit.history', 'privacy.export', 'privacy.deletion',
   ]) {
     const check = result.checks.find(item => item.id === id);
     assert.equal(check.status, 'no-runner-mapping', id);
@@ -192,4 +190,68 @@ test('positive delegated registration and lifecycle do not qualify other profile
     assert.equal(check.status, 'no-runner-mapping');
     assert.equal(check.passed, false);
   }
+});
+
+
+test('keeps newly mapped capabilities incomplete until real runner reports are supplied', () => {
+  const result = normalizeDiiRunnerEvidence([]);
+  for (const id of ['sessions.expiry', 'audit.history', 'privacy.export', 'privacy.deletion']) {
+    const check = result.checks.find(item => item.id === id);
+    assert.equal(check.status, 'incomplete');
+    assert.equal(check.passed, false);
+  }
+});
+
+test('maps session expiry only from an explicit expired-session provider assertion', () => {
+  const valid = normalizeDiiRunnerEvidence([report(['expired-session-rejection', 'expired-session-fixture-cleanup'])]);
+  const expiry = valid.checks.find(check => check.id === 'sessions.expiry');
+  assert.equal(expiry.status, 'observed-pass-unverified');
+  assert.equal(expiry.passed, true);
+  const missing = normalizeDiiRunnerEvidence([report([])]);
+  assert.equal(missing.checks.find(check => check.id === 'sessions.expiry').status, 'incomplete');
+});
+
+test('maps audit history only from the complete explicit audit-history runner output', () => {
+  const ids = ['audit-fixture-created','audit-actor-subject-linkage','audit-tenant-isolation',
+    'audit-append-only','audit-tamper-detection','audit-sensitive-data-redaction','audit-fixture-cleanup'];
+  const entry = { runnerId:'audit-history', report:{runId:randomUUID(),passed:true,checks:ids.map(id=>({id,passed:true}))} };
+  const complete = normalizeDiiRunnerEvidence([entry]);
+  const audit = complete.checks.find(check=>check.id==='audit.history');
+  assert.equal(audit.status,'observed-pass-unverified');
+  assert.equal(audit.passed,true);
+  assert.equal(complete.evidenceAuthenticated,false);
+  assert.equal(complete.productionQualified,false);
+  const missing = normalizeDiiRunnerEvidence([{...entry,report:{...entry.report,checks:entry.report.checks.slice(0,-1)}}]);
+  assert.equal(missing.checks.find(check=>check.id==='audit.history').status,'incomplete');
+});
+
+test('maps privacy export only from complete explicit privacy-export runner output', () => {
+  const ids = ['privacy-export-fixture-created','privacy-export-subject-binding',
+    'privacy-export-completeness','privacy-export-tenant-isolation','privacy-export-data-minimization',
+    'privacy-export-no-credential-material','privacy-export-cleanup'];
+  const entry = { runnerId:'privacy-export', report:{runId:randomUUID(),passed:true,checks:ids.map(id=>({id,passed:true}))} };
+  const complete = normalizeDiiRunnerEvidence([entry]);
+  const privacyExport = complete.checks.find(check=>check.id==='privacy.export');
+  assert.equal(privacyExport.status,'observed-pass-unverified');
+  assert.equal(privacyExport.passed,true);
+  assert.equal(complete.evidenceAuthenticated,false);
+  assert.equal(complete.productionQualified,false);
+  const missing = normalizeDiiRunnerEvidence([{...entry,report:{...entry.report,checks:entry.report.checks.slice(0,-1)}}]);
+  assert.equal(missing.checks.find(check=>check.id==='privacy.export').status,'incomplete');
+});
+
+test('maps privacy deletion only from complete explicit lifecycle and restore runner output', () => {
+  const ids = ['privacy-deletion-fixture-created','privacy-deletion-request-scheduled',
+    'privacy-deletion-finalized','privacy-deletion-dependent-records-removed',
+    'privacy-deletion-legal-hold-enforced','privacy-deletion-backup-propagated',
+    'privacy-deletion-restore-replay','privacy-deletion-restore-fail-closed','privacy-deletion-cleanup'];
+  const entry = { runnerId:'privacy-deletion', report:{runId:randomUUID(),passed:true,checks:ids.map(id=>({id,passed:true}))} };
+  const complete = normalizeDiiRunnerEvidence([entry]);
+  const deletion = complete.checks.find(check=>check.id==='privacy.deletion');
+  assert.equal(deletion.status,'observed-pass-unverified');
+  assert.equal(deletion.passed,true);
+  assert.equal(complete.evidenceAuthenticated,false);
+  assert.equal(complete.productionQualified,false);
+  const missing = normalizeDiiRunnerEvidence([{...entry,report:{...entry.report,checks:entry.report.checks.slice(0,-1)}}]);
+  assert.equal(missing.checks.find(check=>check.id==='privacy.deletion').status,'incomplete');
 });

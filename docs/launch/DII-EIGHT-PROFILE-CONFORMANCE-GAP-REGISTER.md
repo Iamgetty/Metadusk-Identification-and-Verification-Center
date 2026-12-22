@@ -1,0 +1,72 @@
+# DII Eight-Profile Conformance Gap Register
+
+**Status:** implementation and evidence register only; no profile is production-qualified.  
+**Baseline:** 8 owner-approved profiles × 18 required checks = 144 profile/check combinations.  
+**Decision:** fail closed; synthetic fixtures and CI are coverage evidence only, never production qualification.
+
+## Authoritative profile matrix
+
+The four storage/state arrangements are independent of the two identity-authority models. DII State Authority is an optional fourth arrangement, not a universal dependency.
+
+| Storage/state arrangement | First-party authority | Delegated authority |
+|---|---|---|
+| Standalone | Required profile | Required profile |
+| Customer-owned database | Required profile | Required profile |
+| Metadusk MIS | Required profile | Required profile |
+| Optional DII State Authority | Required profile | Required profile |
+
+The full profile set is therefore:
+
+- `standalone:first-party`
+- `standalone:delegated`
+- `customer-owned:first-party`
+- `customer-owned:delegated`
+- `metadusk-mis:first-party`
+- `metadusk-mis:delegated`
+- `dii-state-authority:first-party`
+- `dii-state-authority:delegated`
+
+Each profile must independently execute all 18 checks. No evidence is borrowed across storage arrangements or identity authorities.
+
+## Current implementation status
+
+The evidence normalizer now has explicit source mappings for:
+- `sessions.expiry`: the customer identity provider must create an already-expired synthetic session using its own storage path; DII verifies rejection and invokes the provider's explicit fixture-cleanup contract.
+- `audit.history`: provider-owned synthetic fixture, actor/subject linkage, cross-tenant isolation, append-only mutation rejection, tamper detection, sensitive-field redaction and cleanup.
+- `privacy.export`: provider-owned synthetic fixture, subject binding, completeness, cross-tenant denial, data minimization, credential exclusion and cleanup.
+- `privacy.deletion`: provider-owned synthetic fixture, request/finalization, dependent-record resolution, credential retirement, audit integrity, legal-hold blocking, backup tombstone propagation, restore replay/idempotency, fail-closed authentication gating and cleanup.
+
+These are provider-neutral contracts and executable runner paths. Their presence does not mean a real provider has been configured or executed. Normalized results remain `observed-pass-unverified`; `evidenceAuthenticated` and `productionQualified` remain false.
+
+Still without complete executable sources in the shared matrix:
+- `identity.registration` for first-party authority
+- `identity.proofing`
+- `identity.lifecycle`
+
+Delegated customer registration remains distinct: DII must not create shadow customer accounts. The new expiry, audit and privacy runners do not implement production deletion, define retention policy, authorize destructive operations, or establish independent evidence trust.
+
+## Execution boundary
+
+The single-profile command is `npm run conformance:storage-mode-profile` from `apps/identity-core`. It requires:
+- `NODE_ENV=staging` or `test`
+- `DII_CONFORMANCE_EXECUTION_APPROVED=true`
+- one explicit storage-mode and identity-authority selection
+- a protected per-cell environment file owned by the executing user and mode 0400 or 0600
+- separately configured, provider-owned synthetic tenants and operation-specific write authorization
+
+Each profile runner launches isolated provider CLIs. The parent process does not enable write authorization. Provider module paths and credentials must be supplied through the protected per-cell configuration. No production endpoint, customer identity, production key or production database may be used.
+
+## Qualification rules
+
+1. All 144 profile/check combinations require real profile-specific execution.
+2. Provider output must be preserved with independent provenance, freshness and integrity verification.
+3. Missing, stale, ambiguous, duplicated, cross-tenant or failed evidence remains incomplete/failed.
+4. Unit tests, CI, mock providers, configuration flags, hand-authored reports and source-file presence do not qualify a profile.
+5. The customer-owned database profile requires customer-supplied endpoint, CA/SAN and trust evidence; no customer database is provisioned by DII.
+6. MIS remains a storage-only authority and does not become a credential vault, IdP, authenticator, or signing authority.
+7. MAS remains the credential/session authority; DII does not receive or persist passwords, verifiers, passkeys, MFA factors or authentication sessions.
+8. The standalone profile must meet its approved no-database/no-unapproved-store architecture.
+9. Strict incremental infrastructure cost remains USD 0.00. Unknown billing is not zero; no paid service, trial, credit or assumed free tier is accepted as proof.
+10. MTS remains independent and must not be changed to qualify DII.
+
+**Disposition:** all eight profiles remain unqualified pending real provider execution, independently verifiable trust roots, evidence review, operational readiness and the separate launch gates.
