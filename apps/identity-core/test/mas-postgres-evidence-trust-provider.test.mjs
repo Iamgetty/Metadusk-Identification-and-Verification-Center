@@ -42,8 +42,12 @@ function fixture({ writable = false, revokedKey = false, revokedTenant = false }
     },
   };
   class FakePool {
-    constructor(options) { this.options=options; this.ended=false; }
+    constructor(options) { this.options=options; this.ended=false; this.readOnlyDepth=0; }
     async query(sql, values=[]) {
+      if ((sql.includes('FROM mas_auth.dii_subject_link_evidence') ||
+           sql.includes('FROM mas_auth.dii_evidence_signing_keys')) && this.readOnlyDepth < 1) {
+        throw new Error('MAS evidence and signing-key reads require an explicit read-only transaction.');
+      }
       if (sql.includes("current_setting('transaction_read_only')")) return { rows:[{transaction_read_only:'on'}] };
       if (sql.includes('to_regclass')) return { rows:[{
         tenant_ready:true,subject_ready:true,keys_ready:true,private_bindings_ready:true,private_events_ready:true,default_read_only:'on',
@@ -87,7 +91,8 @@ function fixture({ writable = false, revokedKey = false, revokedTenant = false }
       const pool=this;
       return {
         async query(sql,values=[]) {
-          if (sql === 'BEGIN READ ONLY' || sql === 'COMMIT' || sql === 'ROLLBACK') return { rows:[] };
+          if (sql === 'BEGIN READ ONLY') { pool.readOnlyDepth += 1; return { rows:[] }; }
+          if (sql === 'COMMIT' || sql === 'ROLLBACK') { pool.readOnlyDepth = Math.max(0,pool.readOnlyDepth-1); return { rows:[] }; }
           return pool.query(sql,values);
         },
         release() {},
