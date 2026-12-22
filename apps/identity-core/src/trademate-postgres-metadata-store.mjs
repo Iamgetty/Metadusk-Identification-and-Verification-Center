@@ -357,14 +357,155 @@ export async function createCustomerMetadataStore({ tenantId, env = process.env,
       'customer_identity_oauth_consents',
       'customer_identity_oauth_pending',
       'customer_identity_oauth_codes',
-      'customer_identity_oauth_revoked',
       'customer_identity_oauth_issued',
+      'customer_identity_oauth_revoked',
     ];
-    const checks = requiredTables.map(table =>
-      `to_regclass('trademate_private.${table}') IS NOT NULL`,
-    );
-    const result = await q(`SELECT $1::text IS NOT NULL AND ${checks.join(' AND ')} AS available`);
-    return result.rowCount === 1 && result.rows[0].available === true;
+    const tableNames = requiredTables.map(name => "'" + name + "'").join(',');
+    try {
+      const result = await q(`
+        SELECT
+          $1::text IS NOT NULL
+          AND current_user = 'trademate_identity'
+          AND EXISTS (
+            SELECT 1 FROM pg_catalog.pg_roles runtime
+            JOIN pg_catalog.pg_database db ON db.datname = current_database()
+            WHERE runtime.rolname = current_user
+              AND NOT runtime.rolsuper AND NOT runtime.rolbypassrls
+              AND NOT runtime.rolcreatedb AND NOT runtime.rolcreaterole
+              AND runtime.oid <> db.datdba
+          )
+          AND EXISTS (
+            SELECT 1 FROM pg_catalog.pg_roles login
+            WHERE login.rolname = session_user
+              AND NOT login.rolsuper AND NOT login.rolbypassrls
+              AND NOT login.rolcreatedb AND NOT login.rolcreaterole
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM pg_catalog.pg_database db
+            JOIN pg_catalog.pg_roles owner ON owner.oid = db.datdba
+            WHERE db.datname = current_database() AND owner.rolname = session_user
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM pg_catalog.pg_roles broad
+            WHERE broad.rolname IN ('pg_read_all_data','pg_write_all_data')
+              AND (pg_catalog.pg_has_role(current_user,broad.oid,'MEMBER')
+                OR pg_catalog.pg_has_role(session_user,broad.oid,'MEMBER'))
+          )
+          AND NOT EXISTS (
+            SELECT 1 FROM pg_catalog.pg_namespace schema
+            JOIN pg_catalog.pg_roles owner ON owner.oid = schema.nspowner
+            WHERE schema.nspname IN ('public','trademate_private')
+              AND owner.rolname IN (current_user,session_user)
+          )
+          AND NOT EXISTS (
+            SELECT 1
+            FROM pg_catalog.pg_class object
+            JOIN pg_catalog.pg_namespace schema ON schema.oid = object.relnamespace
+            JOIN pg_catalog.pg_roles owner ON owner.oid = object.relowner
+            WHERE schema.nspname IN ('public','trademate_private')
+              AND owner.rolname IN (current_user,session_user)
+              AND object.relkind IN ('r','p','S','v','m','f')
+          )
+          AND NOT pg_catalog.has_table_privilege(current_user,'public.users','SELECT')
+          AND NOT pg_catalog.has_table_privilege(current_user,'public.user_credentials','SELECT')
+          AND NOT pg_catalog.has_table_privilege(current_user,'public.user_auth_security','SELECT')
+          AND NOT pg_catalog.has_table_privilege(current_user,'public.user_sessions','SELECT')
+          AND NOT pg_catalog.has_table_privilege(current_user,'public.auth_login_challenges','SELECT')
+          AND NOT pg_catalog.has_table_privilege(session_user,'public.users','SELECT')
+          AND NOT pg_catalog.has_table_privilege(session_user,'public.user_credentials','SELECT')
+          AND NOT pg_catalog.has_table_privilege(session_user,'public.user_auth_security','SELECT')
+          AND NOT pg_catalog.has_table_privilege(session_user,'public.user_sessions','SELECT')
+          AND NOT pg_catalog.has_table_privilege(session_user,'public.auth_login_challenges','SELECT')
+          AND NOT pg_catalog.has_table_privilege(current_user,'trademate_private.customer_identity_rate_limits','SELECT')
+          AND NOT pg_catalog.has_table_privilege(session_user,'trademate_private.customer_identity_rate_limits','SELECT')
+          AND pg_catalog.has_table_privilege(current_user,'trademate_private.customer_identity_tenant_access','SELECT')
+          AND NOT pg_catalog.has_table_privilege(current_user,'trademate_private.customer_identity_tenant_access','INSERT')
+          AND NOT pg_catalog.has_table_privilege(current_user,'trademate_private.customer_identity_tenant_access','UPDATE')
+          AND NOT pg_catalog.has_table_privilege(current_user,'trademate_private.customer_identity_tenant_access','DELETE')
+          AND NOT pg_catalog.has_table_privilege(session_user,'trademate_private.customer_identity_tenant_access','INSERT')
+          AND NOT pg_catalog.has_table_privilege(session_user,'trademate_private.customer_identity_tenant_access','UPDATE')
+          AND NOT pg_catalog.has_table_privilege(session_user,'trademate_private.customer_identity_tenant_access','DELETE')
+          AND pg_catalog.has_table_privilege(current_user,'public.schema_migrations','SELECT')
+          AND NOT pg_catalog.has_table_privilege(current_user,'public.schema_migrations','INSERT')
+          AND NOT pg_catalog.has_table_privilege(current_user,'public.schema_migrations','UPDATE')
+          AND NOT pg_catalog.has_table_privilege(current_user,'public.schema_migrations','DELETE')
+          AND NOT pg_catalog.has_table_privilege(session_user,'public.schema_migrations','INSERT')
+          AND NOT pg_catalog.has_table_privilege(session_user,'public.schema_migrations','UPDATE')
+          AND NOT pg_catalog.has_table_privilege(session_user,'public.schema_migrations','DELETE')
+          AND NOT pg_catalog.has_schema_privilege(current_user,'public','CREATE')
+          AND NOT pg_catalog.has_schema_privilege(session_user,'public','CREATE')
+          AND NOT pg_catalog.has_schema_privilege(current_user,'trademate_private','CREATE')
+          AND NOT pg_catalog.has_schema_privilege(session_user,'trademate_private','CREATE')
+          AND (
+            SELECT access.tenant_id
+            FROM trademate_private.customer_identity_tenant_access access
+            WHERE access.db_role = current_user
+          ) = $1
+          AND (
+            SELECT count(*)::int
+            FROM pg_catalog.pg_class object
+            JOIN pg_catalog.pg_namespace schema ON schema.oid = object.relnamespace
+            WHERE schema.nspname = 'trademate_private'
+              AND object.relname = ANY(ARRAY[${tableNames}]::text[])
+              AND object.relkind IN ('r','p')
+              AND object.relrowsecurity
+          ) = 6
+          AND (
+            SELECT count(DISTINCT policy.polrelid)::int
+            FROM pg_catalog.pg_policy policy
+            JOIN pg_catalog.pg_class object ON object.oid = policy.polrelid
+            JOIN pg_catalog.pg_namespace schema ON schema.oid = object.relnamespace
+            WHERE schema.nspname = 'trademate_private'
+              AND object.relname = ANY(ARRAY[${tableNames}]::text[])
+              AND policy.polname = 'customer_identity_tenant_isolation'
+              AND policy.polcmd = '*'
+              AND (SELECT oid FROM pg_catalog.pg_roles WHERE rolname = current_user) = ANY(policy.polroles)
+          ) = 6
+          AND EXISTS (
+            SELECT 1 FROM pg_catalog.pg_class access
+            JOIN pg_catalog.pg_namespace schema ON schema.oid = access.relnamespace
+            WHERE schema.nspname = 'trademate_private'
+              AND access.relname = 'customer_identity_tenant_access'
+              AND access.relrowsecurity
+          )
+          AND EXISTS (
+            SELECT 1 FROM pg_catalog.pg_policy policy
+            JOIN pg_catalog.pg_class access ON access.oid = policy.polrelid
+            JOIN pg_catalog.pg_namespace schema ON schema.oid = access.relnamespace
+            WHERE schema.nspname = 'trademate_private'
+              AND access.relname = 'customer_identity_tenant_access'
+              AND policy.polname = 'customer_identity_tenant_access_self'
+          )
+          AND EXISTS (
+            SELECT 1 FROM pg_catalog.pg_stat_ssl ssl
+            WHERE ssl.pid = pg_catalog.pg_backend_pid() AND ssl.ssl IS TRUE
+          )
+          AND EXISTS (
+            SELECT 1 FROM public.schema_migrations
+            WHERE migration_name = '063_customer_identity_authentication_adapter.sql'
+          )
+          AND EXISTS (
+            SELECT 1 FROM public.schema_migrations
+            WHERE migration_name = '064_customer_identity_distributed_rate_limit.sql'
+          )
+          AND EXISTS (
+            SELECT 1 FROM public.schema_migrations
+            WHERE migration_name = '065_customer_identity_metadata_oauth_state.sql'
+          )
+          AND EXISTS (
+            SELECT 1 FROM public.schema_migrations
+            WHERE migration_name = '066_customer_identity_rate_limit_contract.sql'
+          )
+          AND EXISTS (
+            SELECT 1 FROM public.schema_migrations
+            WHERE migration_name = '067_customer_identity_tenant_rls.sql'
+              AND checksum = '6eb2ba8ecfd1f3fd41ad23f28c1b33b09c8a8402c805814efe5a9b3dcf0e6528'
+          ) AS available
+      `);
+      return result.rowCount === 1 && result.rows[0].available === true;
+    } catch {
+      return false;
+    }
   };
 
   return {
