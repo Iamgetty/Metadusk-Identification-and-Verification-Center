@@ -150,12 +150,20 @@ export function createDiiMasNodeServiceChannel({
     return Object.freeze({
       serviceIdentity: 'mas',
       async assertOperationAllowed(operation, scope) {
-        assert(operation === 'dii.identity.register', 'MAS is not authorized for this DII operation.');
-        assert(scope && typeof scope === 'object' && !Array.isArray(scope), 'A validated registration scope is required.');
-        assert(typeof scope.tenantId === 'string' && typeof scope.clientId === 'string' &&
-          ['person', 'organisation', 'service'].includes(scope.principalType), 'The registration scope is invalid.');
+        assert(['dii.identity.register', 'dii.identity.resolve'].includes(operation),
+          'MAS is not authorized for this DII operation.');
+        assert(scope && typeof scope === 'object' && !Array.isArray(scope),
+          'A validated tenant and client scope is required.');
+        assert(typeof scope.tenantId === 'string' && scope.tenantId.length > 0 &&
+          typeof scope.clientId === 'string' && scope.clientId.length > 0 &&
+          ['person', 'organisation', 'service'].includes(scope.principalType),
+        'The tenant, client and principal-type scope is invalid.');
+        if (operation === 'dii.identity.resolve') {
+          assert(typeof scope.principalRef === 'string' && scope.principalRef.length > 0,
+            'Subject resolution requires the exact DII principal reference.');
+        }
         assert(await authorizeOperation(Object.freeze({ serviceIdentity: 'mas', operation, ...scope })) === true,
-          'MAS is not authorized for this tenant and client.');
+          'MAS is not authorized for this tenant, client and principal.');
       },
     });
   }
