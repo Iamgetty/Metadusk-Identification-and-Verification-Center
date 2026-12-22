@@ -20,7 +20,17 @@ test('DII VPC cutover target is pinned to the dedicated host and tunnel', () => 
   }), true);
 });
 
-test('DII target rejects the legacy 8788 listener even on the dedicated host and tunnel', () => {\n  assert.equal(isExpectedDiiTarget({\n    service_id: DII_VPC_CUTOVER.diiServiceId,\n    type: 'http',\n    name: 'metadusk-dii-identity-api',\n    http_port: 8788,\n    host: { ipv4: DII_VPC_CUTOVER.diiHost, network: { tunnel_id: DII_VPC_CUTOVER.diiTunnelId } },\n  }), false);\n});\n\ntest('DII target rejects old combined tunnel and old container address', () => {
+test('DII target rejects the legacy 8788 listener even on the dedicated host and tunnel', () => {
+  assert.equal(isExpectedDiiTarget({
+    service_id: DII_VPC_CUTOVER.diiServiceId,
+    type: 'http',
+    name: 'metadusk-dii-identity-api',
+    http_port: 8788,
+    host: { ipv4: DII_VPC_CUTOVER.diiHost, network: { tunnel_id: DII_VPC_CUTOVER.diiTunnelId } },
+  }), false);
+});
+
+test('DII target rejects old combined tunnel and old container address', () => {
   assert.equal(isExpectedDiiTarget({
     service_id: DII_VPC_CUTOVER.diiServiceId,
     type: 'http',
