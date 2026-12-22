@@ -212,9 +212,11 @@ export async function runCustomerIdentityProviderConformance({
       const rejected = typeof expiredToken === 'string'
         ? await services.authenticationService.authenticate(expiredToken, { purpose: 'provider-conformance-expired-session' })
         : null;
-      const cleaned = typeof expiredToken === 'string'
-        ? await provider.revokeSession(expiredToken, Object.freeze({ tenantId }))
-        : false;
+      const cleaned = typeof expiredToken === 'string' &&
+        typeof provider.cleanupExpiredSession === 'function' &&
+        await provider.cleanupExpiredSession({
+          sessionToken: expiredToken, context: Object.freeze({ tenantId }),
+        }) === true;
       record('expired-session-rejection', typeof expiredToken === 'string' && rejected === null,
         'The customer authority rejects a previously issued session whose expiry has elapsed.');
       record('expired-session-fixture-cleanup', cleaned === true,
