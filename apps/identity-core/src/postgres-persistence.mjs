@@ -8,6 +8,7 @@ import { PostgresMasSubjectReferenceRegistry } from './postgres-mas-subject-refe
 import { PostgresMasClientResourceRegistry } from './postgres-mas-client-resource-registry.mjs';
 import { PostgresMasRequestReplayRegistry } from './postgres-mas-request-replay-registry.mjs';
 import { PostgresMasTenantOrganisationRegistry } from './postgres-mas-tenant-organisation-registry.mjs';
+import { PostgresDiiMasRegistrationRepository } from './postgres-dii-mas-registration-repository.mjs';
 import { createPostgresMasSubjectAuthorizers } from './postgres-mas-subject-authorizers.mjs';
 const digest=value=>createHash('sha256').update(value,'utf8').digest();
 const identityFromRow=row=>row?({id:row.id,email:row.email_normalized,displayName:row.display_name,passwordHash:row.password_hash,status:row.status,createdAt:new Date(row.created_at).toISOString(),updatedAt:new Date(row.updated_at).toISOString(),emailVerifiedAt:row.email_verified_at?new Date(row.email_verified_at).toISOString():null}):null;
@@ -388,6 +389,7 @@ export function createPostgresPersistence(pool, {
   evidenceVerifier,
   authorizeMasSubjectLink,
   authorizeMasSubjectRevoke,
+  createMasRegistrationPrincipal,
 } = {}) {
   if(!pool||typeof pool.query!=='function')throw new TypeError('A PostgreSQL pool is required.');
   const oauthStateStore=new PostgresOAuthStateStore(pool);
@@ -425,6 +427,12 @@ export function createPostgresPersistence(pool, {
   const masRequestReplayRegistry = masAuthorityId
     ? new PostgresMasRequestReplayRegistry(pool, { authorityId: masAuthorityId })
     : null;
+  const masRegistrationRepository = masAuthorityId && typeof createMasRegistrationPrincipal === 'function'
+    ? new PostgresDiiMasRegistrationRepository(pool, {
+        authorityId: masAuthorityId,
+        createPrincipal: createMasRegistrationPrincipal,
+      })
+    : null;
   return Object.freeze({
     identityRepository,
     masSubjectReferenceRegistry,
@@ -432,6 +440,7 @@ export function createPostgresPersistence(pool, {
     masSubjectAuthorizers,
     masClientResourceRegistry,
     masRequestReplayRegistry,
+    masRegistrationRepository,
     sessions:new PostgresSessionService(pool),
     applicationRegistry:new PostgresApplicationRegistry(pool),
     organisationRegistry,
