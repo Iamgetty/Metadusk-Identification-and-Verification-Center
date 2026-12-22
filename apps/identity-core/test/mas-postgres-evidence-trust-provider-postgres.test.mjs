@@ -131,6 +131,10 @@ test('DII verifies MAS evidence from a real PostgreSQL read-only role and observ
           'UPDATE mas_auth.dii_tenant_organisation_bindings SET status=$1 WHERE tenant_id=$2',
           ['revoked',tenantId],
         ));
+        await assert.rejects(readerPool.query(
+          'SELECT kms_key_arn FROM mas_auth.dii_evidence_kms_key_bindings WHERE tenant_id=$1',
+          [tenantId],
+        ));
         await admin.query(
           'UPDATE mas_auth.dii_tenant_organisation_bindings SET status=$1,revoked_at=now() WHERE tenant_id=$2',
           ['revoked',tenantId],
