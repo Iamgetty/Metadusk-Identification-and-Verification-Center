@@ -5,6 +5,28 @@ const MAX_BODY_BYTES = 16000;
 const PORT = Number(process.env.DII_EMAIL_EGRESS_PORT || '8080');
 const BIND_HOST = process.env.DII_EMAIL_EGRESS_BIND_HOST || '0.0.0.0';
 
+async function readLimitedResponse(response, maxBytes = 65536) {
+  if (!response.body) return Buffer.alloc(0);
+  const reader = response.body.getReader();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) {
+        await reader.cancel();
+        throw new Error('Upstream response too large.');
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return Buffer.concat(chunks, size);
+}
+
 async function readLimitedBody(request) {
   const chunks = [];
   let size = 0;
@@ -32,7 +54,7 @@ export function createEmailEgressProxy({ fetchImpl = globalThis.fetch } = {}) {
           signal: AbortSignal.timeout(5000),
           redirect: 'error',
         });
-        const body = await upstream.text();
+        const body = await readLimitedResponse(upstream);
         if (body.length > 65536) throw new Error('Access signing-key response too large.');
         response.writeHead(upstream.status, {
           'content-type': upstream.headers.get('content-type') || 'application/json',
@@ -62,7 +84,7 @@ export function createEmailEgressProxy({ fetchImpl = globalThis.fetch } = {}) {
           'content-type': upstream.headers.get('content-type') || 'application/json',
           'cache-control': 'no-store',
         });
-        response.end(await upstream.text());
+        response.end(await readLimitedResponse(upstream));
       } catch {
         response.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         response.end('{"configured":false,"resendReady":false}');
@@ -80,7 +102,7 @@ export function createEmailEgressProxy({ fetchImpl = globalThis.fetch } = {}) {
           'content-type': upstream.headers.get('content-type') || 'application/json',
           'cache-control': 'no-store',
         });
-        response.end(await upstream.text());
+        response.end(await readLimitedResponse(upstream));
       } catch {
         response.writeHead(503, { 'content-type': 'application/json', 'cache-control': 'no-store' });
         response.end('{"configured":false}');
@@ -114,7 +136,7 @@ export function createEmailEgressProxy({ fetchImpl = globalThis.fetch } = {}) {
         'content-type': upstream.headers.get('content-type') || 'application/json',
         'cache-control': 'no-store',
       });
-      response.end(await upstream.text());
+      response.end(await readLimitedResponse(upstream));
     } catch (error) {
       const status = error?.status === 413 ? 413 : 502;
       response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
