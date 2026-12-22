@@ -358,3 +358,24 @@ test('OIDC provider health check requires a supported RS256 signing key', async 
     await provider.close();
   }
 });
+
+
+test('OIDC JWKS health check rejects malformed or weak RSA signing key material', async () => {
+  const malformedKeys = [
+    { n: 'not*base64url' },
+    { n: Buffer.alloc(128, 0x80).toString('base64url') },
+    { n: Buffer.alloc(256, 0x01).toString('base64url') },
+    { n: Buffer.alloc(256, 0x80).toString('base64url'), e: 'AwEAAQ' },
+  ];
+  for (const [index, override] of malformedKeys.entries()) {
+    const jwksKeys = [];
+    const f = fixture(clientId, undefined, {}, 'invalid-material-' + index, 'invalid-material-' + index, { jwksKeys });
+    jwksKeys.push({ ...f.jwk, ...override });
+    const provider = await createOidcAuthorizationCodeProvider(f);
+    try {
+      assert.equal(await provider.healthCheck(), false, 'invalid RSA key material must fail health check: ' + index);
+    } finally {
+      await provider.close();
+    }
+  }
+});
