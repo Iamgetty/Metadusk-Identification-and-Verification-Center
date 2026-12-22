@@ -87,6 +87,42 @@ export function createDiiMasStateAuthorityRepository({
       });
     },
 
+    async resolvePrincipalReference(input) {
+      if (!input || typeof input !== 'object' || Array.isArray(input) ||
+          Object.keys(input).some(key => !['tenantId','principalType','principalRef','clientId'].includes(key)) ||
+          typeof input.tenantId !== 'string' || input.tenantId.length < 1 || input.tenantId.length > 128 ||
+          typeof input.clientId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(input.clientId) ||
+          typeof input.principalRef !== 'string' || !/^dii_prn_[A-Za-z0-9_-]{32,128}$/.test(input.principalRef) ||
+          !['person','service','organisation'].includes(input.principalType)) {
+        throw new TypeError('DII state-authority subject-resolution input is invalid.');
+      }
+      const result = await call('resolveMasIdentity', input);
+      if (!result || result.tenantId !== input.tenantId ||
+          result.clientId !== input.clientId || result.principalType !== input.principalType ||
+          result.principalRef !== input.principalRef ||
+          !['active','disabled','not_found','ambiguous'].includes(result.status)) {
+        throw new Error('DII state-authority subject-resolution result is invalid.');
+      }
+      if (result.status === 'active') {
+        if (typeof result.subjectRef !== 'string' || result.subjectRef.length < 1 || result.subjectRef.length > 512) {
+          throw new Error('DII state-authority subject reference is invalid.');
+        }
+        return Object.freeze({
+          tenantId: result.tenantId, principalType: result.principalType,
+          principalRef: result.principalRef, clientId: result.clientId,
+          status: 'active', subjectRef: result.subjectRef,
+        });
+      }
+      if (Object.hasOwn(result, 'subjectRef')) {
+        throw new Error('Inactive DII state-authority resolution must not disclose a subject reference.');
+      }
+      return Object.freeze({
+        tenantId: result.tenantId, principalType: result.principalType,
+        principalRef: result.principalRef, clientId: result.clientId,
+        status: result.status,
+      });
+    },
+
     async consumeServiceNonce(command) {
       if (!command || typeof command !== 'object' || Array.isArray(command)) {
         throw new TypeError('DII MAS service-nonce command is invalid.');
