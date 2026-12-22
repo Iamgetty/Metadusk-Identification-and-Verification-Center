@@ -111,3 +111,27 @@ test('backup verifier rejects duplicate object identifiers before archive verifi
     await rm(f.directory, { recursive: true, force: true });
   }
 });
+
+test('backup verifier rejects non-canonical ZIP member paths', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'dii-backup-verify-path-'));
+  try {
+    const archives = join(directory, 'archives');
+    await mkdir(archives);
+    const archive = join(archives, objectId + '.zip');
+    const source = join(directory, 'escape.txt');
+    await writeFile(source, 'synthetic path traversal member');
+    const zipped = spawnSync('zip', ['-q', '-UN=.,', archive, '../escape.txt'], { cwd: directory, encoding: 'utf8' });
+    assert.equal(zipped.status, 0, zipped.stderr || 'malicious ZIP fixture creation failed');
+    const bytes = await import('node:fs/promises').then(fs => fs.readFile(archive));
+    const manifest = join(directory, 'manifest.json');
+    await writeFile(manifest, JSON.stringify({
+      formatVersion: 1, namespaceId: 'synthetic-namespace', objectCount: 1,
+      objects: [{ objectId, sha256: createHash('sha256').update(bytes).digest('hex'), bookmark }],
+    }));
+    const result = run(manifest, archives);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /BACKUP_ARCHIVE_MEMBER_PATH_INVALID/);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
