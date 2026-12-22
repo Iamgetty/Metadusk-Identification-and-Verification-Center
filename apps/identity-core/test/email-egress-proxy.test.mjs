@@ -104,3 +104,15 @@ test('email egress proxy exposes only the fixed public Cloudflare Access signing
     assert.equal(calls.length, 1);
   });
 });
+
+test('email egress proxy rejects oversized upstream response bodies', async () => {
+  await withServer(async () => new Response('X'.repeat(65537)), async base => {
+    const response = await fetch(base + '/send', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + 'A'.repeat(160), 'content-type': 'application/json' },
+      body: JSON.stringify({ to: 'user@example.test', purpose: 'email_verification' }),
+    });
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), { error: 'email_relay_unavailable' });
+  });
+});
