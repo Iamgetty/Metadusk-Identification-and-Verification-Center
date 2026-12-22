@@ -9,6 +9,7 @@ import {
 } from '../src/postgres-persistence.mjs';
 import { migrate } from '../src/migrations.mjs';
 import { createPostgresCustomerMetadataStore, CUSTOMER_POSTGRES_METADATA_SCHEMA } from '../src/postgres-customer-metadata-store.mjs';
+import { PostgresMasRequestReplayRegistry } from '../src/postgres-mas-request-replay-registry.mjs';
 import { OpenIdConnectServer } from '../src/oidc-server.mjs';
 import { Ed25519SigningKeyStore } from '../src/oauth-signing-keys.mjs';
 import { OAuthAuthorizationServer } from '../src/oauth-server.mjs';
@@ -28,6 +29,27 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
     assert.ok(Array.isArray(initialMigration.versionsApplied));
     assert.ok(initialMigration.version);
     assert.equal((await migrate(pool)).applied,false);
+
+    const replayRegistry = new PostgresMasRequestReplayRegistry(pool, { authorityId: 'mas-postgres-integration' });
+    assert.equal(await replayRegistry.healthCheck(), true);
+    const replayCreated = Math.floor(Date.now() / 1000);
+    const replayInput = {
+      keyId: 'mas-integration-key-01',
+      correlationId: 'integration-correlation-' + randomBytes(8).toString('hex'),
+      signatureCreated: replayCreated,
+      signatureExpires: replayCreated + 120,
+      rawBody: new TextEncoder().encode('{"integration":"replay-guard"}'),
+    };
+    const concurrentReplay = await Promise.all([
+      replayRegistry.consume(replayInput),
+      replayRegistry.consume(replayInput),
+    ]);
+    assert.equal(concurrentReplay.filter(Boolean).length, 1,
+      'PostgreSQL uniqueness must allow exactly one concurrent request consumption');
+    assert.equal(await replayRegistry.consume({ ...replayInput, correlationId: replayInput.correlationId + '-other' }), true);
+    assert.equal(await replayRegistry.pruneExpired({
+      safeBefore: new Date((replayCreated + 121) * 1000),
+    }), 2);
     await pool.query(`TRUNCATE federation_token_revocations,federation_resources,oauth_token_revocations,
       oauth_signing_keys,oauth_consents,oauth_authorization_codes,service_identities,
       organisation_memberships,organisations,applications,identity_sessions,identity_audit_events,
