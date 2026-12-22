@@ -52,7 +52,7 @@ function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', he
       const header = b64({ alg: 'RS256', kid: headerKid, typ: 'JWT' });
       const payload = b64(claims);
       const input = header + '.' + payload;
-      const signature = sign('RSA-SHA256', Buffer.from(input), privateKey).toString('base64url');
+      const signature = sign('RSA-SHA256', Buffer.from(input), fixtureOptions.signingPrivateKey ?? privateKey).toString('base64url');
       const deliveredSignature = fixtureOptions.tamperSignature
         ? signature.slice(0, Math.floor(signature.length / 2)) + (signature[Math.floor(signature.length / 2)] === 'A' ? 'B' : 'A') + signature.slice(Math.floor(signature.length / 2) + 1)
         : signature;
@@ -377,5 +377,50 @@ test('OIDC JWKS health check rejects malformed or weak RSA signing key material'
     } finally {
       await provider.close();
     }
+  }
+});
+
+
+
+test('OIDC provider refreshes cached JWKS when a rotated signing key appears', async () => {
+  const jwksKeys = [];
+  const options = { jwksKeys };
+  const f = fixture(clientId, undefined, {}, 'old-rotated-key', 'new-rotated-key', options);
+  const rotated = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const rotatedJwk = {
+    ...rotated.publicKey.export({ format: 'jwk' }),
+    kid: 'new-rotated-key',
+    use: 'sig',
+    alg: 'RS256',
+  };
+  jwksKeys.push(f.jwk);
+  const provider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    assert.equal(await provider.healthCheck(), true);
+    jwksKeys.splice(0, jwksKeys.length, rotatedJwk);
+    options.signingPrivateKey = rotated.privateKey;
+    const login = await provider.beginLogin();
+    const state = new URL(login.authorizationUrl).searchParams.get('state');
+    const result = await provider.completeLogin({ code: 'synthetic-code', state });
+    assert.equal(result.identity.subject, 'synthetic-subject');
+    assert.equal(f.requests.filter(request => request.url === issuer + '/jwks').length, 2);
+  } finally {
+    await provider.close();
+  }
+});
+
+test('OIDC unknown signing key forces a JWKS refresh before rejection', async () => {
+  const f = fixture(clientId, undefined, {}, 'known-key', 'unknown-key');
+  const provider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    assert.equal(await provider.healthCheck(), true);
+    const before = f.requests.filter(request => request.url === issuer + '/jwks').length;
+    const login = await provider.beginLogin();
+    const state = new URL(login.authorizationUrl).searchParams.get('state');
+    await assert.rejects(provider.completeLogin({ code: 'synthetic-code', state }), { code: 'INVALID_OIDC_TOKEN' });
+    const after = f.requests.filter(request => request.url === issuer + '/jwks').length;
+    assert.equal(after, before + 1);
+  } finally {
+    await provider.close();
   }
 });
