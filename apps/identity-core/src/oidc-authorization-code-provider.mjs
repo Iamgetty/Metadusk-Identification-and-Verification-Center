@@ -248,7 +248,8 @@ export async function createOidcAuthorizationCodeProvider({ env = process.env, s
       try {
         const session = await stateStore.getOidcSession(sha(sessionToken));
         if (!session || session.tenantId !== tenantId || !session.encryptedAccessToken ||
-            !session.identity || typeof session.identity.subject !== 'string') return null;
+            !session.identity || typeof session.identity.subject !== 'string' ||
+            !Number.isSafeInteger(session.expiresAt) || session.expiresAt <= Date.now()) return null;
         const accessToken = decrypt(encryptionKey, session.encryptedAccessToken);
         const introspection = await callIntrospection(accessToken);
         if (introspection && (introspection.active !== true || introspection.sub !== session.identity.subject ||
