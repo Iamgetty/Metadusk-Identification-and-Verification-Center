@@ -180,7 +180,9 @@ async function loadSigningKeyStore({ ephemeralPreview = false } = {}) {
 async function loadDiiMasSubjectTrustProvider() {
   const modulePath = process.env.IDENTITY_MAS_SUBJECT_TRUST_MODULE;
   if (!modulePath) return null;
-  const loaded = await loadTrustedOperatorModule(modulePath, 'IDENTITY_MAS_SUBJECT_TRUST_MODULE');
+  const loaded = modulePath === 'builtin:mas-postgres-evidence'
+    ? await import('./mas-postgres-evidence-trust-provider.mjs')
+    : await loadTrustedOperatorModule(modulePath, 'IDENTITY_MAS_SUBJECT_TRUST_MODULE');
   const factory = loaded.createDiiMasSubjectTrustProvider ?? loaded.default;
   if (typeof factory !== 'function') {
     throw new Error('MAS subject trust module must export createDiiMasSubjectTrustProvider().');
@@ -448,7 +450,9 @@ async function main() {
 
   let pool = null;
   let persistence = null;
-  let masSubjectTrustProvider = null;
+  // MAS evidence trust is a separate provider and may be required by any DII
+  // storage profile; it must not be coupled to DII's PostgreSQL choice.
+  const masSubjectTrustProvider = await loadDiiMasSubjectTrustProvider();
   if (mode === 'postgres') {
     const customerOwnedFirstParty = authority === 'metadusk' &&
       process.env.IDENTITY_DATABASE_OWNER === 'customer';
@@ -463,7 +467,6 @@ async function main() {
       pool = await createPostgresPool();
       await migrate(pool);
     }
-    masSubjectTrustProvider = await loadDiiMasSubjectTrustProvider();
     persistence = createPostgresPersistence(pool, {
       masAuthorityId: process.env.IDENTITY_MAS_AUTHORITY_ID,
       verifyTenantBindingEvidence: masSubjectTrustProvider?.verifyTenantBindingEvidence,
@@ -639,7 +642,7 @@ async function main() {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be a valid TCP port.');
   if (typeof host !== 'string' || isIP(host) === 0) throw new Error('HOST must be a valid IPv4 or IPv6 address.');
   if (standaloneProduction) process.stdout.write('DII standalone mode: single-instance and non-durable; process restart clears local identity, session, application and organisation state. OAuth/OIDC token issuance and federation are disabled until durable shared persistence is configured.\n');
-  const shutdown = createGracefulShutdown({ server, pool, closeDependencies: [customerServices?.close, customerMetadata?.close, accountSecurityRateLimiter?.close, diiMasRegistrationRuntime?.close, diiMasAuthorizationRuntime?.close, typeof signingKeys.close === 'function' ? signingKeys.close.bind(signingKeys) : null].filter(close => typeof close === 'function') });
+  const shutdown = createGracefulShutdown({ server, pool, closeDependencies: [customerServices?.close, customerMetadata?.close, accountSecurityRateLimiter?.close, masSubjectTrustProvider?.close, diiMasRegistrationRuntime?.close, diiMasAuthorizationRuntime?.close, typeof signingKeys.close === 'function' ? signingKeys.close.bind(signingKeys) : null].filter(close => typeof close === 'function') });
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => {
       shutdown().catch(() => {
