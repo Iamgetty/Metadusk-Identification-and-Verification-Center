@@ -47,6 +47,9 @@ function fixture({ writable = false, revokedKey = false, revokedTenant = false }
         tenant_ready:true,subject_ready:true,keys_ready:true,default_read_only:'on',
         schema_usage:true,schema_create:false,database_create:false,
       }] };
+      if (sql.includes('FROM pg_roles')) return { rows:[{
+        rolsuper:false,rolbypassrls:false,rolcreaterole:false,rolcreatedb:false,rolreplication:false,
+      }] };
       if (sql.includes('has_table_privilege')) {
         return { rows:[Object.fromEntries([
           'tenant_select','subject_select','keys_select',
