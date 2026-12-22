@@ -381,11 +381,11 @@ test('OIDC JWKS health check rejects malformed or weak RSA signing key material'
 });
 
 
+
 test('OIDC provider refreshes cached JWKS when a rotated signing key appears', async () => {
   const jwksKeys = [];
-  const f = fixture(clientId, undefined, {}, 'old-rotated-key', 'new-rotated-key', {
-    jwksKeys,
-  });
+  const options = { jwksKeys };
+  const f = fixture(clientId, undefined, {}, 'old-rotated-key', 'new-rotated-key', options);
   const rotated = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const rotatedJwk = {
     ...rotated.publicKey.export({ format: 'jwk' }),
@@ -394,49 +394,13 @@ test('OIDC provider refreshes cached JWKS when a rotated signing key appears', a
     alg: 'RS256',
   };
   jwksKeys.push(f.jwk);
-  f.fetchImpl = ((original) => async (url, options) => {
-    if (String(url) === issuer + '/token') {
-      f.signingPrivateKey = rotated.privateKey;
-    }
-    return original(url, options);
-  })(f.fetchImpl);
-  const provider = await createOidcAuthorizationCodeProvider({
-    ...f,
-    fetchImpl: async (url, options) => {
-      if (String(url) === issuer + '/token') {
-        const saved = f.fetchImpl;
-        f.fetchImpl = async (requestUrl, requestOptions) => saved(requestUrl, requestOptions);
-      }
-      return f.fetchImpl(url, options);
-    },
-  });
+  const provider = await createOidcAuthorizationCodeProvider(f);
   try {
     assert.equal(await provider.healthCheck(), true);
     jwksKeys.splice(0, jwksKeys.length, rotatedJwk);
+    options.signingPrivateKey = rotated.privateKey;
     const login = await provider.beginLogin();
     const state = new URL(login.authorizationUrl).searchParams.get('state');
-    // The synthetic token is signed by the newly rotated private key.
-    const tokenFetch = f.fetchImpl;
-    f.fetchImpl = async (url, options = {}) => {
-      if (String(url) === issuer + '/token') {
-        const originalPrivateKey = rotated.privateKey;
-        const payloadClaims = {
-          iss: issuer, aud: clientId, sub: 'synthetic-subject',
-          exp: Math.floor(Date.now() / 1000) + 600,
-          iat: Math.floor(Date.now() / 1000), nonce: null,
-        };
-        const header = b64({ alg: 'RS256', kid: 'new-rotated-key', typ: 'JWT' });
-        payloadClaims.nonce = f.stateStore.savedNonce;
-        const payload = b64(payloadClaims);
-        const input = header + '.' + payload;
-        const signature = sign('RSA-SHA256', Buffer.from(input), originalPrivateKey).toString('base64url');
-        return jsonResponse({
-          token_type: 'Bearer', access_token: 'synthetic-access-token',
-          expires_in: 600, id_token: input + '.' + signature,
-        });
-      }
-      return tokenFetch(url, options);
-    };
     const result = await provider.completeLogin({ code: 'synthetic-code', state });
     assert.equal(result.identity.subject, 'synthetic-subject');
     assert.equal(f.requests.filter(request => request.url === issuer + '/jwks').length, 2);
