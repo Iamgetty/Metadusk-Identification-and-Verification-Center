@@ -624,7 +624,7 @@ export class DiiTenantState extends DurableObject {
           if (legacy.length === 1) {
             const row = legacy[0];
             mapping = {
-              tenantId: row.tenantId, clientId: row.clientId, principalType: row.principalType,
+              tenantId: row.tenantId ?? row.publicResult?.tenantId, clientId: row.clientId, principalType: row.principalType,
               principalRef: row.principalRef, subjectRef: row.subjectRef, status: row.status ?? 'active',
             };
             this.ctx.storage.transactionSync(() => {
