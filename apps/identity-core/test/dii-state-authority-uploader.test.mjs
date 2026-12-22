@@ -164,3 +164,57 @@ test('DII backup uploader refuses a default retention shorter than the requested
     await rm(fixture.directory, { recursive: true, force: true });
   }
 });
+
+
+test('DII backup uploader bounds gzip expansion before any object write', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'dii-uploader-gzip-limit-'));
+  try {
+    const archives = join(directory, 'archives');
+    const bin = join(directory, 'bin');
+    await mkdir(archives);
+    await mkdir(bin);
+    const objectId = 'b'.repeat(64);
+    const archivePath = join(archives, objectId + '.zip.gz.b64');
+    const { gzipSync } = await import('node:zlib');
+    const { createHash } = await import('node:crypto');
+    const compressed = gzipSync(Buffer.alloc(4096, 0x41));
+    await writeFile(archivePath, compressed.toString('base64'));
+    const manifestPath = join(directory, 'manifest.json');
+    await writeFile(manifestPath, JSON.stringify({
+      formatVersion: 1, namespaceId: 'synthetic-namespace', objectCount: 1,
+      encoding: 'base64', compression: 'gzip',
+      objects: [{ objectId, sha256: createHash('sha256').update(compressed).digest('hex') }],
+    }));
+    const callsPath = join(directory, 'aws-calls.jsonl');
+    const fakeAws = join(bin, 'aws');
+    await writeFile(fakeAws, `#!/usr/bin/env node
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+fs.appendFileSync(process.env.AWS_CALL_LOG, JSON.stringify(args) + '\\\\n');
+if (args[1] === 'get-bucket-versioning') process.stdout.write(JSON.stringify({ Status: 'Enabled' }));
+else if (args[1] === 'get-object-lock-configuration') process.stdout.write(JSON.stringify({
+  ObjectLockConfiguration: { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE', Days: 365 } } }
+}));
+else { process.stderr.write('unexpected AWS operation'); process.exit(2); }
+`);
+    await chmod(fakeAws, 0o755);
+    const env = {
+      ...process.env,
+      PATH: bin + ':' + process.env.PATH,
+      AWS_CALL_LOG: callsPath,
+      DII_BACKUP_S3_BUCKET: 'dii-dedicated-backup-bucket',
+      DII_BACKUP_MAX_ARCHIVE_BYTES: '1024',
+    };
+    const result = spawnSync(process.execPath, [
+      resolve(import.meta.dirname, '../scripts/upload-dii-state-authority-backup.mjs'),
+      manifestPath, archives,
+    ], { encoding: 'utf8', env });
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /BACKUP_ARCHIVE_SIZE_LIMIT_EXCEEDED/);
+    const calls = (await readFsFile(callsPath, 'utf8')).trim().split(/\\r?\\n/).map(line => JSON.parse(line));
+    assert.deepEqual(calls.map(args => args[1]), ['get-bucket-versioning', 'get-object-lock-configuration']);
+    assert.equal(calls.some(args => args[1] === 'put-object'), false);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+});
