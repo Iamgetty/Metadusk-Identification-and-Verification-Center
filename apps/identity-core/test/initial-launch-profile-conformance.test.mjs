@@ -13,7 +13,7 @@ const allProfiles = DII_STORAGE_MODES.flatMap(storageMode =>
   DII_IDENTITY_AUTHORITIES.map(identityAuthority => ({ storageMode, identityAuthority })),
 );
 
-test('initial launch gate evaluates all six storage and identity-authority combinations', async () => {
+test('initial launch gate evaluates all eight storage and identity-authority combinations', async () => {
   const runs = [];
   for (const profile of allProfiles) {
     runs.push(await runDiiStorageModeCell({
@@ -28,11 +28,11 @@ test('initial launch gate evaluates all six storage and identity-authority combi
   assert.equal(result.evidenceAuthenticated, false);
   assert.equal(result.productionQualified, false);
   assert.equal(result.allModesParityQualified, false);
-  assert.equal(result.profiles.length, 6);
-  assert.equal(result.requiredProfiles.length, 6);
+  assert.equal(result.profiles.length, 8);
+  assert.equal(result.requiredProfiles.length, 8);
   assert.ok(result.errors.some(error => error.startsWith('launch-profile-coverage-incomplete:')));
   assert.equal(result.errors.some(error => error.startsWith('missing-launch-profile:')), false);
-  assert.equal(result.errors.includes('exactly-six-initial-launch-profiles-required'), false);
+  assert.equal(result.errors.includes('exactly-eight-initial-launch-profiles-required'), false);
 });
 
 test('initial launch gate requires every exact authority/storage combination', () => {
