@@ -326,9 +326,9 @@ test('OIDC authorization flow rejects userinfo subject substitution', async () =
 
 
 test('OIDC provider rejects duplicate supported JWKS key identifiers before session persistence', async () => {
-  const g = fixture(clientId, undefined, {}, 'duplicate-key', 'duplicate-key', {
-    jwksKeys: [g.jwk, g.jwk],
-  });
+  const jwksKeys = [];
+  const g = fixture(clientId, undefined, {}, 'duplicate-key', 'duplicate-key', { jwksKeys });
+  jwksKeys.push(g.jwk, g.jwk);
   await assert.rejects(runCallback(g), { code: 'INVALID_OIDC_JWKS' });
   assert.equal(g.calls.some(call => call[0] === 'session'), false);
 });
