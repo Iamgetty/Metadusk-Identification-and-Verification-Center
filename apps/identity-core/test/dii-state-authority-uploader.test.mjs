@@ -43,3 +43,11 @@ test('DII uploader hashes decoded gzip payload and validates Cloudflare export Z
   assert.match(source, /BACKUP_EXPORTED_ARCHIVE_INVALID/);
   assert.match(source, /createHash\('sha256'\)\.update\(digestBytes\)/);
 });
+
+test('DII backup uploader requires an explicit dedicated backup bucket and has no witness-bucket fallback', () => {
+  assert.match(source, /const bucket = process\.env\.DII_BACKUP_S3_BUCKET;/);
+  assert.match(source, /DII_BACKUP_BUCKET_REQUIRED_OR_INVALID/);
+  assert.match(source, /DII_BACKUP_BUCKET_MUST_BE_SEPARATE/);
+  assert.doesNotMatch(source, /DII_BACKUP_S3_BUCKET\s*\?\?/);
+  assert.doesNotMatch(source, /metadusk-dii-kms-signer-artifacts/);
+});
