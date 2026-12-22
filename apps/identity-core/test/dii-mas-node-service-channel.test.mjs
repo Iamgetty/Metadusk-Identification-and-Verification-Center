@@ -18,6 +18,7 @@ function fixture(){
   resolveMasPublicKey:async ({keyId})=>keyId==='mas-key'?{active:true,serviceIdentity:'mas',publicKey:mas.publicKey}:null,
   replayLedger:{async consume(entry){replay.push(entry);return true}},
   diiSigningKeyProvider:async()=>({active:true,keyId:'dii-key',privateKey:dii.privateKey}),
+  authorizeOperation:async scope=>scope.serviceIdentity==='mas'&&scope.tenantId==='tenant-a'&&scope.clientId==='client-a'&&scope.principalType==='person',
   freshness:{maxAgeSeconds:60,maxFutureSkewSeconds:5},
  });
  return {mas,dii,channel,replay};
