@@ -57,7 +57,11 @@ test('binds an exact tenant/authority to an active organisation only with verifi
 });
 
 test('rejects mismatched evidence, inactive organisation and non-admin actor',async()=>{
-  const mismatch=new PostgresMasTenantOrganisationRegistry(poolFor(),{authorityId:'mas-authority-a',verifyBindingEvidence:async input=>({...input,verified:true,tenantId:'tenant-b'})});
+  const mismatch=new PostgresMasTenantOrganisationRegistry(poolFor(),{
+    authorityId:'mas-authority-a',
+    verifyBindingEvidence:async input=>({...input,verified:true,tenantId:'tenant-b'}),
+    verifyBindingEvidenceHealthCheck:async()=>true,
+  });
   await assert.rejects(()=>mismatch.bind(request),{code:'DII_MAS_TENANT_BINDING_EVIDENCE_REJECTED'});
   const inactive=new PostgresMasTenantOrganisationRegistry(poolFor({organisationActive:false}),{authorityId:'mas-authority-a',verifyBindingEvidence:verifier});
   await assert.rejects(()=>inactive.bind(request),{code:'DII_ORGANISATION_NOT_ACTIVE'});
