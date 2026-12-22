@@ -14,8 +14,9 @@ const request = {
   },
 };
 const trustedCaller = {
-  async assertOperationAllowed(operation) {
+  async assertOperationAllowed(operation, scope) {
     assert.equal(operation, 'dii.identity.register');
+    assert.deepEqual(scope, { tenantId: request.tenantId, clientId: request.clientId, principalType: request.principalType });
   },
 };
 
@@ -122,4 +123,32 @@ test('DII fails closed on repository outage and rejects mismatched repository sc
     },
   });
   await assert.rejects(mismatched.registerIdentity({ trustedCaller, request }), /scope mismatch/);
+});
+
+
+test('DII service authorization is bound to the validated tenant, client and principal type', async () => {
+  let repositoryCalls = 0;
+  let authorizedScope;
+  const service = new DiiMasRegistrationService({
+    registrationRepository: {
+      async registerOrRecover(input) {
+        repositoryCalls += 1;
+        return { tenantId: input.tenantId, clientId: input.clientId,
+          registrationRequestRef: input.registrationRequestRef, status: 'created',
+          principalRef: 'principal-001', subjectRef: 'subject-001' };
+      },
+    },
+  });
+  const scopedCaller = { async assertOperationAllowed(operation, scope) {
+    assert.equal(operation, 'dii.identity.register');
+    authorizedScope = scope;
+    if (scope.tenantId !== 'tenant-a' || scope.clientId !== 'client-a') throw new Error('scope denied');
+  } };
+  await service.registerIdentity({ trustedCaller: scopedCaller, request });
+  assert.deepEqual(authorizedScope, { tenantId: 'tenant-a', clientId: 'client-a', principalType: 'person' });
+  await assert.rejects(service.registerIdentity({
+    trustedCaller: scopedCaller,
+    request: { ...request, tenantId: 'tenant-b', registrationRequestRef: 'req-002' },
+  }), /scope denied/);
+  assert.equal(repositoryCalls, 1);
 });
