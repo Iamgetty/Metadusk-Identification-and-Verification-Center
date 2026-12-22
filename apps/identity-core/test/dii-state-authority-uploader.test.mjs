@@ -90,7 +90,7 @@ async function uploaderPreflightFixture({ versioning = 'Enabled', mode = 'COMPLI
   await writeFile(fakeAws, `#!/usr/bin/env node
 const fs = require('node:fs');
 const args = process.argv.slice(2);
-fs.appendFileSync(process.env.AWS_CALL_LOG, JSON.stringify(args) + '\\n');
+fs.appendFileSync(process.env.AWS_CALL_LOG, JSON.stringify(args) + '\n');
 if (args[1] === 'get-bucket-versioning') {
   process.stdout.write(JSON.stringify({ Status: process.env.TEST_VERSIONING }));
 } else if (args[1] === 'get-object-lock-configuration') {
@@ -190,7 +190,7 @@ test('DII backup uploader bounds gzip expansion before any object write', async 
     await writeFile(fakeAws, `#!/usr/bin/env node
 const fs = require('node:fs');
 const args = process.argv.slice(2);
-fs.appendFileSync(process.env.AWS_CALL_LOG, JSON.stringify(args) + '\\n');
+fs.appendFileSync(process.env.AWS_CALL_LOG, JSON.stringify(args) + '\n');
 if (args[1] === 'get-bucket-versioning') process.stdout.write(JSON.stringify({ Status: 'Enabled' }));
 else if (args[1] === 'get-object-lock-configuration') process.stdout.write(JSON.stringify({
   ObjectLockConfiguration: { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE', Days: 365 } } }
@@ -211,7 +211,7 @@ else { process.stderr.write('unexpected AWS operation'); process.exit(2); }
     ], { encoding: 'utf8', env });
     assert.notEqual(result.status, 0);
     assert.match(result.stderr, /BACKUP_ARCHIVE_SIZE_LIMIT_EXCEEDED/);
-    const calls = (await readFsFile(callsPath, 'utf8')).trim().split(/\\r?\\n/).map(line => JSON.parse(line));
+    const calls = (await readFsFile(callsPath, 'utf8')).trim().split(/\r?\n/).map(line => JSON.parse(line));
     assert.deepEqual(calls.map(args => args[1]), ['get-bucket-versioning', 'get-object-lock-configuration']);
     assert.equal(calls.some(args => args[1] === 'put-object'), false);
   } finally {
