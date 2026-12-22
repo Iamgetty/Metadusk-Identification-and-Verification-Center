@@ -32,3 +32,31 @@ services:
       retries: 5
       start_period: 20s
     stop_grace_period: 10s
+
+  dii-first-party-email-egress:
+    image: ${DII_IMAGE:?Set DII_IMAGE to an immutable production image digest}
+    container_name: metadusk-dii-first-party-email-egress
+    entrypoint: ["node"]
+    command: ["deploy/staging/email-egress-proxy.mjs"]
+    environment:
+      DII_EMAIL_EGRESS_BIND_HOST: 172.18.0.1
+      DII_EMAIL_EGRESS_PORT: "8080"
+      NODE_OPTIONS: --dns-result-order=ipv6first
+    network_mode: host
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec,nosuid,nodev
+    cap_drop: ["ALL"]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 96
+    mem_limit: 192m
+    cpus: 0.35
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://172.18.0.1:8080/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 20s
+    stop_grace_period: 10s
