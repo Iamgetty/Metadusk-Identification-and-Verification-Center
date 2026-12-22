@@ -248,7 +248,7 @@ test('DII egress proxy exposes a minimal liveness endpoint and rejects invalid r
       IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN: roleArn,
       IDENTITY_AWS_WORKLOAD_ISSUER: issuer,
     },
-  }), /database destination is invalid/);
+  }), /egress proxy configuration is invalid/);
 });
 
 test('DII egress proxy forwards only signed, allowlisted KMS operations to the regional endpoint', async t => {
