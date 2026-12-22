@@ -21,6 +21,7 @@ export const DII_STORAGE_MODE_RUNNER_IDS = Object.freeze([
   'oidc-provider',
   'webauthn',
   'delegated-registration-lifecycle',
+  'portable-identity',
 ]);
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -54,8 +55,10 @@ export async function runDiiStorageModeCell({
     throw new TypeError('A supported storage mode and identity authority are required.');
   }
   const effectiveRunnerIds = requiredRunnerIds ?? DII_STORAGE_MODE_RUNNER_IDS.filter(id =>
-    id !== 'delegated-registration-lifecycle' ||
-    (storageMode === 'customer-owned' && identityAuthority === 'delegated'),
+    (id !== 'delegated-registration-lifecycle' ||
+      (storageMode === 'customer-owned' && identityAuthority === 'delegated')) &&
+    (id !== 'portable-identity' ||
+      (storageMode === 'dii-state-authority' && identityAuthority === 'first-party')),
   );
   if (!isRecord(runners) || !Array.isArray(effectiveRunnerIds) ||
       effectiveRunnerIds.length === 0 ||

@@ -86,6 +86,15 @@ const RUNNER_CHECKS = Object.freeze({
     'authorization-code', 'pkce-s256', 'state-single-use', 'nonce',
     'id-token-signature', 'userinfo-subject', 'durable-session', 'session-revocation',
   ]),
+  'portable-identity': Object.freeze([
+    'portable-credential-issued', 'portable-proofing-result-bound',
+    'portable-holder-proof-presentation', 'portable-credential-revocation-and-session-invalidation',
+    'portable-credential-recovery-and-key-rotation', 'portable-privacy-export',
+    'portable-privacy-deletion', 'portable-audit-receipt',
+    'portable-audit-history-readback', 'portable-audit-history-signature-verification',
+    'portable-audit-history-merkle-inclusion', 'portable-audit-history-append-only-integrity',
+    'portable-oidc-session-expiry',
+  ]),
   'delegated-registration-lifecycle': Object.freeze([
     'positive-registration-create-readback', 'registration-authentication', 'registration-cross-tenant-denial',
     'lifecycle-suspend-authoritative-readback', 'lifecycle-suspend-session-rejection',
@@ -109,11 +118,15 @@ const SHARED_CHECK_SOURCES = Object.freeze({
     ['identity-provider', ['identity-registration-delegation']],
     ['delegated-registration-lifecycle', ['positive-registration-create-readback', 'registration-authentication', 'registration-cross-tenant-denial', 'synthetic-identity-cleanup']],
   ],
-  'identity.proofing': [],
+  'identity.proofing': [
+    ['portable-identity', ['portable-proofing-result-bound', 'portable-holder-proof-presentation']],
+  ],
   'identity.authentication': [
     ['identity-provider', ['credential-authentication', 'invalid-credential-rejection']],
   ],
   'identity.lifecycle': [
+    ['portable-identity', ['portable-credential-revocation-and-session-invalidation',
+      'portable-credential-recovery-and-key-rotation', 'portable-privacy-deletion']],
     ['delegated-registration-lifecycle', [
       'lifecycle-suspend-authoritative-readback', 'lifecycle-suspend-session-rejection',
       'lifecycle-restore-authoritative-readback', 'lifecycle-restore-fresh-session',
@@ -190,10 +203,17 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
  * No storage mode or authority is inferred here.
  */
 function sharedSourcesFor(checkId, context = {}) {
-  if (['identity.registration', 'identity.lifecycle'].includes(checkId) &&
-      (context.storageMode !== 'customer-owned' || context.identityAuthority !== 'delegated')) {
-    return [];
+  if (checkId === 'identity.registration' &&
+      (context.storageMode !== 'customer-owned' || context.identityAuthority !== 'delegated')) return [];
+  if (checkId === 'identity.lifecycle') {
+    const delegated = context.storageMode === 'customer-owned' && context.identityAuthority === 'delegated';
+    const portable = context.storageMode === 'dii-state-authority' && context.identityAuthority === 'first-party';
+    if (!delegated && !portable) return [];
+    return portable ? (SHARED_CHECK_SOURCES[checkId] ?? []).filter(([id]) => id === 'portable-identity')
+      : (SHARED_CHECK_SOURCES[checkId] ?? []).filter(([id]) => id === 'delegated-registration-lifecycle');
   }
+  if (checkId === 'identity.proofing' &&
+      !(context.storageMode === 'dii-state-authority' && context.identityAuthority === 'first-party')) return [];
   // A DII-side rejection of delegated registration proves only that DII
   // refuses to create a shadow account. It is not evidence that the customer's
   // own registration authority successfully created and read back an identity.

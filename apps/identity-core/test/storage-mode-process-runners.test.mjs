@@ -118,6 +118,7 @@ test('process-backed launch runners expose only implemented provider runners', (
     'identity-provider',
     'metadata',
     'oidc-provider',
+    'portable-identity',
     'privacy-deletion',
     'privacy-export',
     'rate-limiter',

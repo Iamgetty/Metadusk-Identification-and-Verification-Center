@@ -163,7 +163,7 @@ test('runner inventory remains explicit and stable', () => {
   assert.deepEqual(DII_STORAGE_MODE_RUNNER_IDS, [
     'identity-provider', 'audit-history', 'privacy-export', 'privacy-deletion',
     'account-security', 'metadata', 'rate-limiter', 'signing', 'oidc-provider',
-    'webauthn', 'delegated-registration-lifecycle',
+    'webauthn', 'delegated-registration-lifecycle', 'portable-identity',
   ]);
 });
 
