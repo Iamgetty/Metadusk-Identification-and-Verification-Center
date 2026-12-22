@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, sign } from 'node:crypto';
+import { createHash, generateKeyPairSync, sign } from 'node:crypto';
 import { createOidcAuthorizationCodeProvider } from '../src/oidc-authorization-code-provider.mjs';
 
 const issuer = 'https://issuer.example.test';
@@ -16,6 +16,7 @@ function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', he
   const jwk = { ...publicKey.export({ format: 'jwk' }), kid: signingKid, use: 'sig', alg: 'RS256' };
   const state = new Map();
   const calls = [];
+  const requests = [];
   const sessions = new Map();
   let savedNonce = null;
   const stateStore = {
@@ -36,6 +37,7 @@ function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', he
     ...claimOverrides,
   };
   const fetchImpl = async (url, options = {}) => {
+    requests.push({ url: String(url), options });
     if (String(url).includes('.well-known/openid-configuration')) {
       return jsonResponse({
         issuer, authorization_endpoint: issuer + '/authorize',
@@ -69,7 +71,7 @@ function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', he
     IDENTITY_OIDC_SESSION_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64url'),
     IDENTITY_CUSTOMER_TENANT_ID: tenantId,
   };
-  return { env, stateStore, fetchImpl, calls, sessions };
+  return { env, stateStore, fetchImpl, calls, requests, sessions };
 }
 
 async function runCallback(f) {
@@ -257,6 +259,48 @@ test('OIDC ID token rejects an unknown signing key identifier', async () => {
     const login = await provider.beginLogin();
     const state = new URL(login.authorizationUrl).searchParams.get('state');
     await assert.rejects(provider.completeLogin({ code: 'synthetic-code', state }), { code: 'INVALID_OIDC_TOKEN' });
+  } finally {
+    await provider.close();
+  }
+});
+
+
+test('OIDC authorization-code flow binds the S256 challenge to the submitted verifier', async () => {
+  const f = fixture(clientId);
+  const provider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    const login = await provider.beginLogin();
+    const authorization = new URL(login.authorizationUrl);
+    assert.equal(authorization.searchParams.get('code_challenge_method'), 'S256');
+    const challenge = authorization.searchParams.get('code_challenge');
+    assert.match(challenge, /^[A-Za-z0-9_-]{43}$/);
+
+    const state = authorization.searchParams.get('state');
+    await provider.completeLogin({ code: 'synthetic-code', state });
+    const tokenRequest = f.requests.find(request => request.url === issuer + '/token');
+    assert.ok(tokenRequest, 'authorization code must be exchanged at the token endpoint');
+    const form = new URLSearchParams(tokenRequest.options.body);
+    const verifier = form.get('code_verifier');
+    assert.match(verifier, /^[A-Za-z0-9_-]{43,128}$/);
+    assert.equal(createHash('sha256').update(verifier).digest('base64url'), challenge);
+    assert.equal(form.get('redirect_uri'), f.env.IDENTITY_OIDC_REDIRECT_URI);
+  } finally {
+    await provider.close();
+  }
+});
+
+test('OIDC authorization state is consumed once and cannot be replayed', async () => {
+  const f = fixture(clientId);
+  const provider = await createOidcAuthorizationCodeProvider(f);
+  try {
+    const login = await provider.beginLogin();
+    const state = new URL(login.authorizationUrl).searchParams.get('state');
+    await provider.completeLogin({ code: 'synthetic-code', state });
+    await assert.rejects(
+      provider.completeLogin({ code: 'synthetic-code', state }),
+      { code: 'INVALID_OIDC_STATE' },
+    );
+    assert.equal(f.requests.filter(request => request.url === issuer + '/token').length, 1);
   } finally {
     await provider.close();
   }
