@@ -108,6 +108,20 @@ export async function runDiiMasRegistrationRepositoryContract({
   assert(isolated.subjectRef !== created.subjectRef,
     'different client scope must not alias the original subject');
 
+  const isolatedTenantScope = Object.freeze({
+    ...scope,
+    tenantId: scope.tenantId + '-other',
+  });
+  const isolatedTenantInput = request(isolatedTenantScope, firstIdentity);
+  const isolatedTenant = assertResult(
+    await firstRepository.registerOrRecover(isolatedTenantInput),
+    isolatedTenantInput,
+    ['created'],
+    'tenant scope isolation',
+  );
+  assert(isolatedTenant.subjectRef !== created.subjectRef,
+    'different tenant scope must not alias the original subject');
+
   const concurrentScope = Object.freeze({
     ...scope,
     registrationRequestRef: scope.registrationRequestRef + '-concurrent',
@@ -120,7 +134,7 @@ export async function runDiiMasRegistrationRepositoryContract({
     assertResult(
       result,
       concurrentInput,
-      index === 0 ? ['created', 'already_processed'] : ['created', 'already_processed'],
+      ['created', 'already_processed'],
       'concurrent registration ' + index,
     ),
   );
@@ -128,6 +142,34 @@ export async function runDiiMasRegistrationRepositoryContract({
   assert(concurrentRefs.size === 1, 'concurrent same-scope requests must resolve to one subject');
   assert(checkedConcurrent.filter(result => result.status === 'created').length === 1,
     'exactly one concurrent request must report created');
+
+  const crossInstanceScope = Object.freeze({
+    ...scope,
+    registrationRequestRef: scope.registrationRequestRef + '-cross-instance',
+  });
+  const crossInstanceInput = request(crossInstanceScope, firstIdentity);
+  const independentRepositories = await Promise.all(
+    Array.from({ length: 8 }, () => createRepository({ namespace })),
+  );
+  assert(independentRepositories.every(repository =>
+    repository && typeof repository.registerOrRecover === 'function' && repository !== firstRepository),
+  'cross-instance concurrency requires fresh repository adapters');
+  const crossInstanceResults = await Promise.all(
+    independentRepositories.map(repository => repository.registerOrRecover(crossInstanceInput)),
+  );
+  const checkedCrossInstance = crossInstanceResults.map((result, index) =>
+    assertResult(
+      result,
+      crossInstanceInput,
+      ['created', 'already_processed'],
+      'cross-instance concurrent registration ' + index,
+    ),
+  );
+  const crossInstanceRefs = new Set(checkedCrossInstance.map(result => result.subjectRef));
+  assert(crossInstanceRefs.size === 1,
+    'independent repository instances must resolve concurrent requests to one subject');
+  assert(checkedCrossInstance.filter(result => result.status === 'created').length === 1,
+    'exactly one independent repository instance must report created');
 
   const restartedRepository = await createRepository({ namespace });
   assert(restartedRepository && restartedRepository !== firstRepository,
@@ -142,7 +184,7 @@ export async function runDiiMasRegistrationRepositoryContract({
     'restart recovery must return the original durable identity references');
 
   return Object.freeze({
-    contractVersion: '1.0.0',
+    contractVersion: '1.1.0',
     namespace,
     status: 'adapter-contract-passed',
     scenarios: Object.freeze([
@@ -150,7 +192,9 @@ export async function runDiiMasRegistrationRepositoryContract({
       'idempotent-retry',
       'changed-payload-conflict',
       'client-scope-isolation',
+      'tenant-scope-isolation',
       'concurrent-single-subject',
+      'cross-instance-concurrent-single-subject',
       'restart-recovery',
     ]),
     productionQualified: false,
