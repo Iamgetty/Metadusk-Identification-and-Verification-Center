@@ -1063,3 +1063,14 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - The test uses generated credentials and a disposable synthetic tenant/database in CI. It does not pass passwords or verifiers to DII. The deletion check exercises the reviewed SQL operation sequence under the restricted worker role; it does not invoke the permanent production deletion-worker entrypoint.
 - This qualifies the customer-owned database × delegated identity authority registration/lifecycle conformance path in CI. It does not qualify the other seven profiles, establish production provider/certificate custody, or authorize a production deployment or traffic cutover.
 - No production database, DII runtime, AWS/Cloudflare resource, secret/key, MAS, MTS, production worker or traffic was changed.
+
+
+### 2026-12-22 — qualification record merged; public-history security scan passed
+
+- DII PR #399 (migration-backed delegated registration/lifecycle qualification record) was squash-merged as `49efc214195711dfb916acfefb421fd3fa678a19`. Its documentation-only change records the successful TradeMate PR #409 CI harness result and explicitly limits the result to the customer-owned database × delegated identity authority path.
+- DII Verification Platform CI run `51113815562` completed successfully on the PR head. All 11 jobs succeeded, including the production-release-gate verification job; the production image publisher was not run by this workflow and no image publication or deployment is claimed.
+- The complete-history security job checked out all Git refs and ran Gitleaks v8.30.1 across `--all`: **6,963 commits scanned, approximately 19.22 MB, no leaks found**. Gitleaks archive checksum verification passed.
+- The same security job completed dependency audits for identity-core, verification service, SDK and CLI, generated an SPDX SBOM with Syft, and retained the SBOM artifact. The job concluded successfully.
+- Architecture-specific behavior: the x86_64 parser job correctly skipped the ARM64-only full-sidecar step; the aarch64 parser job executed it successfully. Both jobs concluded successfully.
+- This is a successful scan of the repository's available Git history/refs at this run. It does not establish that secrets were never exposed outside Git history or replace ongoing monitoring. No secret values were accessed or printed; no credential rotation was performed.
+- No production database, DII runtime, AWS/Cloudflare resource, IAM, secret/key, MAS, MTS, production worker or traffic was changed.
