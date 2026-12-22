@@ -54,7 +54,7 @@ function createSharedMapTestDouble() {
   };
 }
 
-test('reusable DII repository suite checks idempotency, scope, concurrency and restart recovery', async () => {
+test('reusable DII repository suite checks tenant/client isolation, cross-instance concurrency and restart recovery', async () => {
   const store = createSharedMapTestDouble();
   const result = await runDiiMasRegistrationRepositoryContract({
     namespace: 'dii-contract-test-20261218',
@@ -67,9 +67,12 @@ test('reusable DII repository suite checks idempotency, scope, concurrency and r
     'idempotent-retry',
     'changed-payload-conflict',
     'client-scope-isolation',
+    'tenant-scope-isolation',
     'concurrent-single-subject',
+    'cross-instance-concurrent-single-subject',
     'restart-recovery',
   ]);
+  assert.equal(result.contractVersion, '1.1.0');
 });
 
 test('repository suite fails closed when no adapter factory is supplied', async () => {
