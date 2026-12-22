@@ -1052,3 +1052,14 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - The production entrypoint is dry-run by default and requires separate permanent-execution and legal-approval flags. Those flags must not be enabled for DII qualification or used to process a shared database.
 - Updated the delegated-authority contract to describe this distinction accurately. The provider-backed harness remains test-only and does not qualify the profile until it executes against the actual TradeMate migrations in an isolated CI database with independently reviewable evidence.
 - No TradeMate code, migrations, production worker, DII runtime, MAS, MTS, infrastructure, secrets or traffic were changed.
+
+
+### 2026-12-22 — first migration-backed delegated registration/lifecycle qualification passed
+
+- TradeMate PR #409, `https://github.com/Iamgetty/TradeMate/pull/409`, pinned the DII conformance runner to immutable DII commit `d110304d8aa10e62a47d38da6ded47d80d6cecd0`; it was squash-merged as `c93ed6013f21b8a5f1c3a8b68de5385e7fb8237d` after every required check passed.
+- TradeMate Actions run `51109511551`, latest attempt database-migration job `157838361241`, applied the complete TradeMate migration set to a disposable PostgreSQL test database and executed the DII delegated registration/lifecycle harness against that database.
+- Harness report: `passed: true`; all 11 checks passed: positive registration/readback, authentication, cross-tenant denial, suspend/readback, suspended-session rejection, restore/readback, fresh-session restoration, close/readback, closed-auth rejection, DII lifecycle-mutation rejection, and synthetic identity cleanup.
+- Post-run database assertions passed: zero remaining raw synthetic identity rows and zero anonymized-account secret residue across sessions, credentials, preferences, notifications, verification codes, reset tokens, login challenges, auth-security records and deletion cancellation-token hashes.
+- The test uses generated credentials and a disposable synthetic tenant/database in CI. It does not pass passwords or verifiers to DII. The deletion check exercises the reviewed SQL operation sequence under the restricted worker role; it does not invoke the permanent production deletion-worker entrypoint.
+- This qualifies the customer-owned database × delegated identity authority registration/lifecycle conformance path in CI. It does not qualify the other seven profiles, establish production provider/certificate custody, or authorize a production deployment or traffic cutover.
+- No production database, DII runtime, AWS/Cloudflare resource, secret/key, MAS, MTS, production worker or traffic was changed.
