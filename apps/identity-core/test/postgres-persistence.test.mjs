@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { mkdtempSync, writeFileSync, rmSync, symlinkSync, chmodSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PostgresIdentityRepository, PostgresSessionService, PostgresMaintenanceService } from '../src/postgres-persistence.mjs';
+import { PostgresIdentityRepository, PostgresSessionService, PostgresMaintenanceService, createPostgresPersistence } from '../src/postgres-persistence.mjs';
 
 test('PostgreSQL identity repository uses parameterized inserts and maps persisted identity fields', async () => {
   const calls=[];
@@ -185,4 +185,22 @@ test('customer PostgreSQL TLS safely loads a CA bundle from a root-controlled fi
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+
+test('PostgreSQL persistence forwards trusted MAS link and revoke authorizers without permissive defaults', () => {
+  const pool = { query: async () => ({ rows: [] }), connect: async () => ({ query: async () => ({ rows: [] }), release() {} }) };
+  const authorizeLink = async () => ({ authorized: false });
+  const authorizeRevoke = async () => ({ authorized: false });
+  const configured = createPostgresPersistence(pool, {
+    masAuthorityId: 'mas-production-authority',
+    authorizeMasSubjectLink: authorizeLink,
+    authorizeMasSubjectRevoke: authorizeRevoke,
+  });
+  assert.equal(configured.masSubjectReferenceRegistry.authorizeLink, authorizeLink);
+  assert.equal(configured.masSubjectReferenceRegistry.authorizeRevoke, authorizeRevoke);
+
+  const unconfigured = createPostgresPersistence(pool, { masAuthorityId: 'mas-production-authority' });
+  assert.equal(unconfigured.masSubjectReferenceRegistry.authorizeLink, undefined);
+  assert.equal(unconfigured.masSubjectReferenceRegistry.authorizeRevoke, undefined);
 });
