@@ -5,14 +5,16 @@ import { qualifyAuditWitness } from '../scripts/qualify-first-party-production.m
 const token = 'audit-witness-test-token-' + 'x'.repeat(32);
 const tenantId = 'dii.production.qualification';
 const env = {
-  DII_AUDIT_WITNESS_URL: 'https://audit-witness.example.test/',
-  DII_AUDIT_WITNESS_TOKEN: token,
-  DII_AUDIT_WITNESS_QUALIFICATION_TENANT_ID: tenantId,
+  IDENTITY_MAS_STATE_AUTHORITY_URL: 'https://audit-witness.example.test/',
+  IDENTITY_MAS_STATE_AUTHORITY_TOKEN: token,
+  IDENTITY_RATE_LIMIT_TENANT_ID: tenantId,
 };
 const ready = {
-  status: 'ready', tenantId, atomicCompareAndSet: true, tenantIsolation: true,
-  durable: true, immutableArchive: true, encryptedArchive: true,
-  pointInTimeRecovery: true, encryptedTable: true, archiveConsistent: true,
+  guarantees: {
+    signerRuntime: true, independentWitness: true, witnessTenantIsolation: true,
+    immutableArchive: true, encryptedArchive: true, pointInTimeRecovery: true,
+    archiveConsistent: true,
+  },
 };
 
 test('audit witness qualification authenticates a non-mutating health probe and verifies every durability guarantee', async () => {
@@ -25,7 +27,7 @@ test('audit witness qualification authenticates a non-mutating health probe and 
     },
   });
   assert.equal(passed, true);
-  assert.equal(request.url, 'https://audit-witness.example.test/v1/dii/audit-witness/health');
+  assert.equal(request.url, 'https://audit-witness.example.test/internal/dii-state-authority/v1/dii/portable-identity/healthCheck');
   assert.equal(request.init.method, 'POST');
   assert.equal(request.init.headers.authorization, 'Bearer ' + token);
   assert.equal(request.init.headers['cache-control'], 'no-store');
@@ -37,12 +39,12 @@ test('audit witness qualification authenticates a non-mutating health probe and 
 test('audit witness qualification fails closed when URL, token, or tenant is missing or unsafe', async () => {
   let calls = 0;
   for (const invalid of [
-    { ...env, DII_AUDIT_WITNESS_URL: '' },
-    { ...env, DII_AUDIT_WITNESS_URL: 'http://audit-witness.example.test' },
-    { ...env, DII_AUDIT_WITNESS_URL: 'https://user:pass@audit-witness.example.test' },
-    { ...env, DII_AUDIT_WITNESS_TOKEN: 'short' },
-    { ...env, DII_AUDIT_WITNESS_QUALIFICATION_TENANT_ID: '../other-tenant' },
-    { DII_AUDIT_WITNESS_URL: env.DII_AUDIT_WITNESS_URL },
+    { ...env, IDENTITY_MAS_STATE_AUTHORITY_URL: '' },
+    { ...env, IDENTITY_MAS_STATE_AUTHORITY_URL: 'http://audit-witness.example.test' },
+    { ...env, IDENTITY_MAS_STATE_AUTHORITY_URL: 'https://user:pass@audit-witness.example.test' },
+    { ...env, IDENTITY_MAS_STATE_AUTHORITY_TOKEN: 'short' },
+    { ...env, IDENTITY_RATE_LIMIT_TENANT_ID: '../other-tenant' },
+    { IDENTITY_MAS_STATE_AUTHORITY_URL: env.IDENTITY_MAS_STATE_AUTHORITY_URL },
   ]) {
     assert.equal(await qualifyAuditWitness({
       env: invalid,
@@ -63,15 +65,11 @@ test('audit witness qualification rejects unavailable, malformed, oversized, or 
     env, fetchImpl: async () => new Response(' '.repeat(8193), { status: 200 }),
   }), false);
 
-  for (const [field, value] of Object.entries({
-    status: 'degraded', tenantId: 'another-tenant', atomicCompareAndSet: false,
-    tenantIsolation: false, durable: false, immutableArchive: false,
-    encryptedArchive: false, pointInTimeRecovery: false, encryptedTable: false,
-    archiveConsistent: false,
-  })) {
+  for (const field of Object.keys(ready.guarantees)) {
+    const degraded = { ...ready, guarantees: { ...ready.guarantees, [field]: false } };
     assert.equal(await qualifyAuditWitness({
       env,
-      fetchImpl: async () => Response.json({ ok: true, result: { ...ready, [field]: value } }),
+      fetchImpl: async () => Response.json({ ok: true, result: degraded }),
     }), false, field);
   }
   assert.equal(await qualifyAuditWitness({
