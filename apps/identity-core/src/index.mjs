@@ -450,7 +450,9 @@ async function main() {
 
   let pool = null;
   let persistence = null;
-  let masSubjectTrustProvider = null;
+  // MAS evidence trust is a separate provider and may be required by any DII
+  // storage profile; it must not be coupled to DII's PostgreSQL choice.
+  const masSubjectTrustProvider = await loadDiiMasSubjectTrustProvider();
   if (mode === 'postgres') {
     const customerOwnedFirstParty = authority === 'metadusk' &&
       process.env.IDENTITY_DATABASE_OWNER === 'customer';
@@ -465,7 +467,6 @@ async function main() {
       pool = await createPostgresPool();
       await migrate(pool);
     }
-    masSubjectTrustProvider = await loadDiiMasSubjectTrustProvider();
     persistence = createPostgresPersistence(pool, {
       masAuthorityId: process.env.IDENTITY_MAS_AUTHORITY_ID,
       verifyTenantBindingEvidence: masSubjectTrustProvider?.verifyTenantBindingEvidence,
