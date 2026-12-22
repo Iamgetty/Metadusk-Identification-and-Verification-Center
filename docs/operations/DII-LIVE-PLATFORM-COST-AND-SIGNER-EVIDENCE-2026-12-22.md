@@ -76,8 +76,7 @@ The TradeMate customer-owned database profile remains unqualified. The merged PR
 
 ## 6. Required operator decisions and next qualification steps
 
-1. **Cost:** provide a billing owner-approved path to sustained USD 0.00. The observed AWS usage is non-zero and Cloudflare billing is inaccessible. If the zero-cost rule is immutable, chargeable DII resources must be retired through a separately approved change; do not stop or delete them without explicit approval.
-2. **Signer:** approve whether AWS KMS is the mandatory private-key custody boundary. Reconcile the live Worker-held JWK path with the separately deployed KMS signer before any deployment or live test.
+1. **Signer:** approve whether AWS KMS is the mandatory private-key custody boundary. Reconcile the live Worker-held JWK path with the separately deployed KMS signer before any deployment or live test.
 3. **Key trust:** register the MAS request and DII response public keys against independently verified tenant/service identities, add verifiable key metadata/ownership, and qualify rotation, revocation and compromise response. Do not infer identity from KMS alias names alone.
 4. **Transport:** qualify the actual MAS mTLS client certificate, DII trust bundle, service identity mapping, RFC 9421 signatures, RFC 9530 body digest, nonce freshness, replay persistence, response binding and failure recovery using a live but synthetic-only test environment.
 5. **Tenant/subject evidence:** MAS PR #36 now supplies an Ed25519 verifier and a read-only PostgreSQL evidence repository, with synthetic signature, scope and revocation tests. The production evidence issuance/revocation workflow, MAS key resolver, database pool and DII operator-module composition remain unconnected; no live evidence records have been issued. Connect those components to the actual MAS authority and durable mapping records, then qualify freshness, revocation and fail-closed behavior.
