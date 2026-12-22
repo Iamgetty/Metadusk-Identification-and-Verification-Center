@@ -220,6 +220,57 @@ async function loadDiiMasRegistrationRuntime() {
   };
 }
 
+async function loadDiiMasAuthorizationRuntime(persistence) {
+  if (process.env.IDENTITY_MAS_AUTHORIZATION_ENABLED !== 'true') return null;
+  if (!persistence) throw new Error('MAS authorization requires the selected DII PostgreSQL persistence authority.');
+  const modulePath = process.env.IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE;
+  if (!modulePath) throw new Error('MAS authorization requires IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE.');
+  const loaded = await loadTrustedOperatorModule(modulePath, 'IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE');
+  const factory = loaded.createDiiMasAuthorizationTrustProvider ?? loaded.default;
+  if (typeof factory !== 'function') throw new Error('MAS authorization trust module must export createDiiMasAuthorizationTrustProvider().');
+  const trustProvider = await factory({ env: process.env });
+  let runtime;
+  let server;
+  try {
+    if (!trustProvider || typeof trustProvider.healthCheck !== 'function' ||
+        typeof trustProvider.createDecisionWindow !== 'function') {
+      throw new Error('MAS authorization trust provider must expose healthCheck() and createDecisionWindow().');
+    }
+    const { createDiiMasAuthorizationHttpRuntime, createDiiMasAuthorizationHttpServer,
+      assertDiiMasAuthorizationRuntimeHealthy } =
+      await import('./dii-mas-authorization-http-runtime.mjs');
+    runtime = createDiiMasAuthorizationHttpRuntime({
+      persistence, trustProvider, createDecisionWindow: trustProvider.createDecisionWindow.bind(trustProvider),
+      ...(typeof trustProvider.now === 'function' ? { now: trustProvider.now.bind(trustProvider) } : {}),
+    });
+    const port = Number(process.env.IDENTITY_MAS_AUTHORIZATION_PORT);
+    const host = process.env.IDENTITY_MAS_AUTHORIZATION_HOST;
+    if (!Number.isInteger(port) || port < 1 || port > 65535 || typeof host !== 'string' || isIP(host) === 0) {
+      throw new Error('MAS authorization requires an explicit valid host and port.');
+    }
+    await assertDiiMasAuthorizationRuntimeHealthy(runtime);
+    server = createDiiMasAuthorizationHttpServer({ adapter: runtime.adapter, tlsOptions: runtime.tlsOptions });
+    return {
+      server, host, port, healthCheck: runtime.healthCheck,
+      close: async () => {
+        try {
+          if (server.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+        } finally {
+          if (typeof runtime.close === 'function') await runtime.close();
+        }
+      },
+    };
+  } catch (error) {
+    try {
+      if (server?.listening) await new Promise(resolve => server.close(() => resolve()));
+    } finally {
+      if (typeof runtime?.close === 'function') await runtime.close();
+      else if (typeof trustProvider?.close === 'function') await trustProvider.close();
+    }
+    throw error;
+  }
+}
+
 async function main() {
   if (process.env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK === 'true') {
     const preflight = validateSelfHostedEnvironment(process.env, process.versions.node, process.getuid?.() ?? 0);
@@ -433,11 +484,13 @@ async function main() {
   }
   const readinessChecks = [];
   const diiMasRegistrationRuntime = await loadDiiMasRegistrationRuntime();
+  const diiMasAuthorizationRuntime = await loadDiiMasAuthorizationRuntime(persistence);
   const credentialAuthorityBoundary = resolveCredentialAuthorityBoundary({
     profile: process.env.IDENTITY_RUNTIME_PROFILE,
     masRegistrationRuntime: diiMasRegistrationRuntime,
   });
   if (diiMasRegistrationRuntime) readinessChecks.push(() => diiMasRegistrationRuntime.healthCheck());
+  if (diiMasAuthorizationRuntime) readinessChecks.push(() => diiMasAuthorizationRuntime.healthCheck());
   if (persistence?.masSubjectReferenceRegistry) {
     readinessChecks.push(() => persistence.masSubjectReferenceRegistry.healthCheck());
   }
@@ -533,7 +586,7 @@ async function main() {
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('PORT must be a valid TCP port.');
   if (typeof host !== 'string' || isIP(host) === 0) throw new Error('HOST must be a valid IPv4 or IPv6 address.');
   if (standaloneProduction) process.stdout.write('DII standalone mode: single-instance and non-durable; process restart clears local identity, session, application and organisation state. OAuth/OIDC token issuance and federation are disabled until durable shared persistence is configured.\n');
-  const shutdown = createGracefulShutdown({ server, pool, closeDependencies: [customerServices?.close, customerMetadata?.close, accountSecurityRateLimiter?.close, diiMasRegistrationRuntime?.close, typeof signingKeys.close === 'function' ? signingKeys.close.bind(signingKeys) : null].filter(close => typeof close === 'function') });
+  const shutdown = createGracefulShutdown({ server, pool, closeDependencies: [customerServices?.close, customerMetadata?.close, accountSecurityRateLimiter?.close, diiMasRegistrationRuntime?.close, diiMasAuthorizationRuntime?.close, typeof signingKeys.close === 'function' ? signingKeys.close.bind(signingKeys) : null].filter(close => typeof close === 'function') });
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => {
       shutdown().catch(() => {
@@ -546,6 +599,10 @@ async function main() {
   if (diiMasRegistrationRuntime) {
     diiMasRegistrationRuntime.server.listen(diiMasRegistrationRuntime.port, diiMasRegistrationRuntime.host, () =>
       process.stdout.write('Metadusk DII MAS mTLS registration listener ready on ' + diiMasRegistrationRuntime.host + ':' + diiMasRegistrationRuntime.port + '\\n'));
+  }
+  if (diiMasAuthorizationRuntime) {
+    diiMasAuthorizationRuntime.server.listen(diiMasAuthorizationRuntime.port, diiMasAuthorizationRuntime.host, () =>
+      process.stdout.write('Metadusk DII MAS mTLS authorization listener ready on ' + diiMasAuthorizationRuntime.host + ':' + diiMasAuthorizationRuntime.port + '\\n'));
   }
 }
 
