@@ -125,7 +125,7 @@ export async function runDiiStorageModeCell({
 }
 
 /**
- * Evaluates the six storage-mode/identity-authority combinations. This reports
+ * Evaluates the eight storage-mode/identity-authority combinations. This reports
  * synthetic parity coverage only; it never qualifies production.
  */
 export function evaluateDiiStorageModeCellRuns(cellRuns) {
@@ -140,7 +140,7 @@ export function evaluateDiiStorageModeCellRuns(cellRuns) {
     });
   }
 
-  const allExecutionsObserved = cellRuns.length === 6 && cellRuns.every(run =>
+  const allExecutionsObserved = cellRuns.length === 8 && cellRuns.every(run =>
     isRecord(run) &&
     executedCellReports.has(run) &&
     run.runnerContractVersion === DII_STORAGE_MODE_CELL_RUNNER_VERSION &&
@@ -165,13 +165,13 @@ export function evaluateDiiStorageModeCellRuns(cellRuns) {
     productionQualified: false,
     errors: Object.freeze([
       ...result.errors,
-      ...(!allExecutionsObserved ? ['six-authentic-in-process-cell-executions-required'] : []),
+      ...(!allExecutionsObserved ? ['eight-authentic-in-process-cell-executions-required'] : []),
     ]),
   });
 }
 
 /**
- * Evaluates all six owner-approved launch profiles. Storage choice is
+ * Evaluates all eight owner-approved launch profiles. Storage choice is
  * independent of identity authority: standalone, customer-owned and MIS are
  * each evaluated with first-party and delegated authority.
  *
@@ -231,8 +231,8 @@ export function evaluateDiiInitialLaunchProfileRuns(cellRuns) {
     });
   });
 
-  const exactProfileSet = cellRuns.length === 6 && byKey.size === 6;
-  if (!exactProfileSet) errors.push('exactly-six-initial-launch-profiles-required');
+  const exactProfileSet = cellRuns.length === 8 && byKey.size === 8;
+  if (!exactProfileSet) errors.push('exactly-eight-initial-launch-profiles-required');
   const initialLaunchProfilesPassed = errors.length === 0 &&
     profiles.every(profile => profile.status === 'coverage-complete-unverified');
 
