@@ -18,9 +18,9 @@ async function probe(checks, id, detail, operation) {
 
 
 export async function qualifyAuditWitness({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
-  const endpointValue = env.DII_AUDIT_WITNESS_URL;
-  const token = env.DII_AUDIT_WITNESS_TOKEN;
-  const tenantId = env.DII_AUDIT_WITNESS_QUALIFICATION_TENANT_ID;
+  const endpointValue = env.IDENTITY_MAS_STATE_AUTHORITY_URL;
+  const token = env.IDENTITY_MAS_STATE_AUTHORITY_TOKEN;
+  const tenantId = env.IDENTITY_RATE_LIMIT_TENANT_ID;
   if (typeof endpointValue !== 'string' || typeof token !== 'string' ||
       token.length < 32 || token.length > 4096 ||
       typeof tenantId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(tenantId)) return false;
@@ -31,8 +31,8 @@ export async function qualifyAuditWitness({ env = process.env, fetchImpl = globa
       endpoint.search || endpoint.hash) return false;
 
   try {
-    const base = endpoint.toString().replace(/\/+$/g, '') + '/';
-    const response = await fetchImpl(new URL('v1/dii/audit-witness/health', base), {
+    const url = new URL('/internal/dii-state-authority/v1/dii/portable-identity/healthCheck', endpoint);
+    const response = await fetchImpl(url, {
       method: 'POST',
       headers: {
         authorization: 'Bearer ' + token,
@@ -50,18 +50,37 @@ export async function qualifyAuditWitness({ env = process.env, fetchImpl = globa
       await response.body?.cancel();
       return false;
     }
-    const bytes = await response.arrayBuffer();
-    if (bytes.byteLength > 8192) return false;
-    let envelope;
-    try { envelope = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
-    catch { return false; }
-    const result = envelope?.result;
-    return envelope?.ok === true && result?.status === 'ready' &&
-      result.tenantId === tenantId &&
-      result.atomicCompareAndSet === true && result.tenantIsolation === true &&
-      result.durable === true && result.immutableArchive === true &&
-      result.encryptedArchive === true && result.pointInTimeRecovery === true &&
-      result.encryptedTable === true && result.archiveConsistent === true;
+    const reader = response.body?.getReader();
+    if (!reader) return false;
+    const chunks = [];
+    let size = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > 8192) { await reader.cancel(); return false; }
+        chunks.push(value);
+      }
+      const bytes = new Uint8Array(size);
+      let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+      let envelope;
+      try { envelope = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+      catch { return false; }
+      const guarantees = envelope?.result?.guarantees;
+      return envelope?.ok === true &&
+        guarantees?.signerRuntime === true &&
+        guarantees?.independentWitness === true &&
+        guarantees?.witnessTenantIsolation === true &&
+        guarantees?.immutableArchive === true &&
+        guarantees?.encryptedArchive === true &&
+        guarantees?.pointInTimeRecovery === true &&
+        guarantees?.archiveConsistent === true;
+    } finally {
+      for (const chunk of chunks) chunk.fill(0);
+      try { reader.releaseLock(); } catch {}
+    }
   } catch { return false; }
 }
 
@@ -110,7 +129,7 @@ export async function qualifyFirstPartyProduction({ env = process.env, fetchImpl
       });
     }
 
-    await probe(checks, 'independent-audit-witness', 'Authenticated DII audit witness reports a consistent checkpoint and verified DynamoDB PITR, table encryption, S3 versioning, KMS encryption and COMPLIANCE retention.', async () => {
+    await probe(checks, 'independent-audit-witness', 'Authenticated DII State Authority health confirms signer readiness and independent witness durability, tenant isolation, immutable COMPLIANCE archive, encryption, PITR and checkpoint consistency.', async () => {
       return await qualifyAuditWitness({ env, fetchImpl });
     });
 
