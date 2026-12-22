@@ -39,7 +39,7 @@ test('DII backup uploader supports the Cloudflare export base64-gzip transport w
 
 test('DII uploader hashes decoded gzip payload and validates Cloudflare export ZIP before upload', () => {
   assert.match(source, /Buffer\.from\(encoded, 'base64'\)/);
-  assert.match(source, /gunzipSync\(digestBytes\)/);
+  assert.match(source, /gunzipSync\(digestBytes, \{ maxOutputLength: maxArchiveBytes \}\)/);
   assert.match(source, /BACKUP_EXPORTED_ARCHIVE_INVALID/);
   assert.match(source, /createHash\('sha256'\)\.update\(digestBytes\)/);
 });
