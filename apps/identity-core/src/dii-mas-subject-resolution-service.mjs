@@ -30,6 +30,14 @@ export class DiiMasSubjectResolutionService {
     this.subjectRepository = subjectRepository;
   }
 
+  async healthCheck() {
+    if (typeof this.subjectRepository.healthCheck !== 'function') return false;
+    try {
+      const result = await this.subjectRepository.healthCheck();
+      return result === true || result?.status === 'ready';
+    } catch { return false; }
+  }
+
   async resolveSubject({ trustedCaller, request } = {}) {
     if (!trustedCaller || typeof trustedCaller.assertOperationAllowed !== 'function') {
       throw Object.assign(new Error('Authenticated MAS service caller is required.'), {
