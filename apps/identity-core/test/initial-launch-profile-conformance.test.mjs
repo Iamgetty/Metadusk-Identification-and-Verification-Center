@@ -38,13 +38,13 @@ test('initial launch gate evaluates all eight storage and identity-authority com
 test('initial launch gate requires every exact authority/storage combination', () => {
   const result = evaluateDiiInitialLaunchProfileRuns([]);
   assert.equal(result.initialLaunchProfilesPassed, false);
-  assert.equal(result.profiles.length, 6);
+  assert.equal(result.profiles.length, 8);
   for (const profile of allProfiles) {
     assert.ok(result.errors.includes(
       'missing-launch-profile:' + profile.storageMode + ':' + profile.identityAuthority,
     ));
   }
-  assert.ok(result.errors.includes('exactly-eight-initial-launch-profiles-required'));
+  assert.equal(result.errors.includes('exactly-eight-initial-launch-profiles-required'), false);
 });
 
 test('initial launch gate rejects hand-authored or serialized cell reports', () => {
