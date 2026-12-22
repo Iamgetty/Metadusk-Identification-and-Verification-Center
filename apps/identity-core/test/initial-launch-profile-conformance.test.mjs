@@ -32,7 +32,7 @@ test('initial launch gate evaluates all eight storage and identity-authority com
   assert.equal(result.requiredProfiles.length, 8);
   assert.ok(result.errors.some(error => error.startsWith('launch-profile-coverage-incomplete:')));
   assert.equal(result.errors.some(error => error.startsWith('missing-launch-profile:')), false);
-  assert.equal(result.errors.includes('exactly-eight-initial-launch-profiles-required'), false);
+  assert.ok(result.errors.includes('exactly-eight-initial-launch-profiles-required'));
 });
 
 test('initial launch gate requires every exact authority/storage combination', () => {
