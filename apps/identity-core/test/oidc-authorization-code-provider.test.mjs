@@ -11,7 +11,7 @@ const jsonResponse = value => new Response(JSON.stringify(value), {
   status: 200, headers: { 'content-type': 'application/json' },
 });
 
-function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key') {
+function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key', headerKid = signingKid) {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const jwk = { ...publicKey.export({ format: 'jwk' }), kid: signingKid, use: 'sig', alg: 'RS256' };
   const state = new Map();
@@ -47,7 +47,7 @@ function fixture(audience, azp, claimOverrides = {}, signingKid = 'test-key') {
     if (String(url) === issuer + '/jwks') return jsonResponse({ keys: [jwk] });
     if (String(url) === issuer + '/token') {
       claims.nonce = savedNonce;
-      const header = b64({ alg: 'RS256', kid: signingKid, typ: 'JWT' });
+      const header = b64({ alg: 'RS256', kid: headerKid, typ: 'JWT' });
       const payload = b64(claims);
       const input = header + '.' + payload;
       const signature = sign('RSA-SHA256', Buffer.from(input), privateKey).toString('base64url');
@@ -251,7 +251,7 @@ test('OIDC ID token rejects a duplicate audience list', async () => {
 });
 
 test('OIDC ID token rejects an unknown signing key identifier', async () => {
-  const f = fixture(clientId, undefined, {}, 'untrusted-key-id');
+  const f = fixture(clientId, undefined, {}, 'test-key', 'untrusted-key-id');
   const provider = await createOidcAuthorizationCodeProvider(f);
   try {
     const login = await provider.beginLogin();
