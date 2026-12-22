@@ -76,7 +76,7 @@ The TradeMate customer-owned database profile remains unqualified. The merged PR
 2. **Signer:** approve whether AWS KMS is the mandatory private-key custody boundary. Reconcile the live Worker-held JWK path with the separately deployed KMS signer before any deployment or live test.
 3. **Key trust:** register the MAS request and DII response public keys against independently verified tenant/service identities, add verifiable key metadata/ownership, and qualify rotation, revocation and compromise response. Do not infer identity from KMS alias names alone.
 4. **Transport:** qualify the actual MAS mTLS client certificate, DII trust bundle, service identity mapping, RFC 9421 signatures, RFC 9530 body digest, nonce freshness, replay persistence, response binding and failure recovery using a live but synthetic-only test environment.
-5. **Tenant/subject evidence:** connect the independent MAS tenant-binding and subject-link evidence verifiers to the actual MAS authority and durable mapping records. Verify freshness, revocation and fail-closed behavior.
+5. **Tenant/subject evidence:** MAS PR #36 now supplies an Ed25519 verifier and a read-only PostgreSQL evidence repository, with synthetic signature, scope and revocation tests. The production evidence issuance/revocation workflow, MAS key resolver, database pool and DII operator-module composition remain unconnected; no live evidence records have been issued. Connect those components to the actual MAS authority and durable mapping records, then qualify freshness, revocation and fail-closed behavior.
 6. **MAS durability:** the merged PostgreSQL adapter is CI-conformant only. A customer/operator must supply the database endpoint, CA, least-privilege role, backup/restore and operational evidence. The database migration remains manual and is not applied.
 7. **Eight profiles:** execute the 18 required checks against each selected real provider combination. The optional State Authority profile must not be imposed on the other seven profiles.
 8. **Isolation:** resolve the shared gateway's DII/MTS binding boundary without changing MTS resources, routes or traffic.
@@ -109,3 +109,14 @@ A fresh read-only Cloudflare settings check after PR #372 confirmed that the dep
 - **DII Cloudflare Worker deployment:** not performed; live Worker remains on the old native/canary binding.
 - **MAS–DII HTTP message-signature trust:** still not live-qualified. The standalone token signer result does not qualify RFC 9421 request/response signatures or the MAS transport key registry.
 - **Cost:** strict USD 0.00 remains unproven and is contradicted by non-zero account-wide AWS gross usage. Cloudflare billing remains unknown because billing:read is not granted.
+
+
+## 10. MAS evidence-verifier code now merged
+
+MAS PR #36 is merged. It adds:
+- a signed Ed25519 verifier for tenant-to-organisation and MAS-subject-to-DII-principal/service-identity evidence;
+- exact tenant, authority, organisation, actor, subject and evidence-reference matching;
+- a read-only PostgreSQL evidence repository and schema for MAS-owned binding/link evidence;
+- synthetic PostgreSQL integration tests for signature verification and revocation.
+
+This closes a code-level gap but not the production authority gap. The evidence tables have no production records, the issuer/revocation administration workflow is not implemented, no independent MAS signing-key registry is connected, and DII does not load a live operator module backed by the MAS repository. CI success is not live trust-root qualification.
