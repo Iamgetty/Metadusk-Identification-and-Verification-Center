@@ -115,7 +115,7 @@ test('DII built-in verifier uses separate mTLS PostgreSQL pool, enforces read-on
   assert.equal(pool.ended,true);
 });
 
-test('DII verifier fails closed when the MAS database role has write privileges or evidence is revoked',async()=>{
+test('DII verifier reports write-capable roles as unhealthy and rejects revoked evidence and keys',async()=>{
   const writable=fixture({writable:true});
   const writableProvider=await createDiiMasSubjectTrustProvider({env:writable.env,PoolClass:writable.FakePool,clock:()=>now});
   assert.equal(await writableProvider.healthCheck(),false);
