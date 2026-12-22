@@ -52,3 +52,19 @@ test('dedicated MAS listener refuses to start without explicit mTLS certificate 
   });
   assert.throws(() => createDiiMasRegistrationHttpServer({ adapter: runtime.adapter }), /server key, certificate and client CA/);
 });
+
+test('DII runtime composes the optional durable MAS subject-resolution authority', () => {
+  const registrationService = { async registerIdentity() { return { status: 'created' }; }, async consumeServiceNonce() { return true; } };
+  const subjectResolutionService = { async resolveSubject() { return { status: 'not_found' }; } };
+  const runtime = createDiiMasRegistrationHttpRuntime({
+    registrationService, subjectResolutionService,
+    expectedAuthority: 'dii.example.test',
+    resolvePeerCertificate: async () => ({ active: true, serviceIdentity: 'mas' }),
+    resolveMasPublicKey: async () => ({ active: true, serviceIdentity: 'mas', publicKey: { asymmetricKeyType: 'ed25519' } }),
+    authorizeOperation: async () => true,
+    diiSigningKeyProvider: async () => ({ active: true, keyId: 'dii-v1', privateKey: { asymmetricKeyType: 'ed25519' } }),
+    freshness: { maxAgeSeconds: 60, maxFutureSkewSeconds: 5 },
+  });
+  assert.equal(runtime.adapter.subjectResolutionService, subjectResolutionService);
+  assert.equal(typeof runtime.adapter.resolveSubject, 'function');
+});
