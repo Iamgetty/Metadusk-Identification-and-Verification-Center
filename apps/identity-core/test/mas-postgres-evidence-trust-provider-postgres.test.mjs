@@ -47,6 +47,7 @@ test('DII verifies MAS evidence from a real PostgreSQL read-only role and observ
       identityId,actorIdentityId,evidenceRef:subjectEvidenceRef,organisationId,issuedAt,
     };
     let readerPool;
+    let roleCreated = false;
 
     try {
       await admin.query('CREATE SCHEMA IF NOT EXISTS mas_auth');
@@ -73,6 +74,7 @@ test('DII verifies MAS evidence from a real PostgreSQL read-only role and observ
       )`);
       await admin.query(`CREATE ROLE ${quoteIdentifier(roleName)} LOGIN PASSWORD '${rolePassword}'
         NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT`);
+      roleCreated = true;
       await admin.query(`GRANT CONNECT ON DATABASE ${quoteIdentifier(databaseName)} TO ${quoteIdentifier(roleName)}`);
       await admin.query(`GRANT USAGE ON SCHEMA mas_auth TO ${quoteIdentifier(roleName)}`);
       await admin.query(`GRANT SELECT ON mas_auth.dii_tenant_organisation_bindings,
@@ -148,7 +150,10 @@ test('DII verifies MAS evidence from a real PostgreSQL read-only role and observ
       }
     } finally {
       await admin.query('DROP SCHEMA IF EXISTS mas_auth CASCADE');
-      await admin.query(`DROP ROLE IF EXISTS ${quoteIdentifier(roleName)}`);
+      if (roleCreated) {
+        await admin.query(`DROP OWNED BY ${quoteIdentifier(roleName)}`);
+        await admin.query(`DROP ROLE ${quoteIdentifier(roleName)}`);
+      }
       await admin.end();
     }
   });
