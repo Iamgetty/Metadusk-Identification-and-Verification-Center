@@ -15,6 +15,7 @@ import { OAuthAuthorizationServer } from '../src/oauth-server.mjs';
 import { ProductFederationService } from '../src/product-federation.mjs';
 import { IdentityService } from '../src/identity-service.mjs';
 import { PostgresAccountDeletionService } from '../src/account-deletion-service.mjs';
+import { PostgresMasClientResourceRegistry } from '../src/postgres-mas-client-resource-registry.mjs';
 import { PostgresAccountDeletionDryRun } from '../src/account-deletion-dry-run.mjs';
 
 const connectionString=process.env.IDENTITY_TEST_DATABASE_URL;
@@ -97,6 +98,36 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
 
     const org=await organisations.create({name:'Metadusk Test Org',ownerIdentityId:owner.id});
     assert.equal((await organisations.membership(org.id,owner.id)).role,'owner');
+
+    const masClientResources = new PostgresMasClientResourceRegistry(pool, { authorityId: 'mas-integration-authority' });
+    const masBinding = await masClientResources.bind({
+      tenantId: 'tenant-integration-a', clientId: created.application.clientId,
+      audience: 'https://api.integration.example.test',
+      resource: 'https://api.integration.example.test/contracts',
+      organisationId: org.id, actorIdentityId: owner.id,
+    });
+    assert.equal(masBinding.status, 'active');
+    assert.equal((await masClientResources.resolve({
+      tenantId: 'tenant-integration-a', clientId: created.application.clientId,
+      audience: 'https://api.integration.example.test',
+      resource: 'https://api.integration.example.test/contracts',
+    })).organisationId, org.id);
+    assert.equal(await masClientResources.resolve({
+      tenantId: 'tenant-integration-b', clientId: created.application.clientId,
+      audience: 'https://api.integration.example.test',
+      resource: 'https://api.integration.example.test/contracts',
+    }), null);
+    assert.equal(await masClientResources.revoke({
+      tenantId: 'tenant-integration-a', clientId: created.application.clientId,
+      audience: 'https://api.integration.example.test',
+      resource: 'https://api.integration.example.test/contracts',
+      actorIdentityId: owner.id, reasonCode: 'integration_test',
+    }), true);
+    assert.equal((await masClientResources.resolve({
+      tenantId: 'tenant-integration-a', clientId: created.application.clientId,
+      audience: 'https://api.integration.example.test',
+      resource: 'https://api.integration.example.test/contracts',
+    })).status, 'inactive');
     await assert.rejects(pool.query('DELETE FROM organisation_memberships WHERE organisation_id=$1 AND identity_id=$2',[org.id,owner.id]),{code:'23503'});
     await assert.rejects(pool.query("UPDATE organisation_memberships SET role='admin' WHERE organisation_id=$1 AND identity_id=$2",[org.id,owner.id]),{code:'55000'});
     assert.equal((await organisations.addMember(org.id,member.id,'developer')).role,'developer');
