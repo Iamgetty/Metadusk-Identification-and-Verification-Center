@@ -120,4 +120,8 @@ MAS PR #36 is merged. It adds:
 - synthetic PostgreSQL integration tests for signature verification and revocation.
 
 This closes a code-level gap but not the production authority gap. The evidence tables have no production records, the issuer/revocation administration workflow is not implemented, no independent MAS signing-key registry is connected, and DII does not load a live operator module backed by the MAS repository. CI success is not live trust-root qualification.
-\n\n## 11. Post-launch cost review disposition — 2026-12-22\n\nThe project owner has moved USD 0.00 cost verification out of the launch gate. The AWS usage and Cloudflare billing observations above remain factual evidence for post-launch financial review, not a reason to hold an otherwise qualified DII release. After launch, reconcile invoices, shared-resource allocation, usage drivers, recurring commitments, overages and cost controls. No infrastructure retirement, plan change or paid upgrade is authorized by this documentation change.\n
+
+
+## 11. Post-launch cost review disposition — 2026-12-22
+
+The project owner has moved USD 0.00 cost verification out of the launch gate. The AWS usage and Cloudflare billing observations above remain factual evidence for post-launch financial review, not a reason to hold an otherwise qualified DII release. After launch, reconcile invoices, shared-resource allocation, usage drivers, recurring commitments, overages and cost controls. No infrastructure retirement, plan change or paid upgrade is authorized by this documentation change.
