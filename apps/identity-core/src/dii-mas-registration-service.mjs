@@ -93,7 +93,6 @@ export class DiiMasRegistrationService {
       error.code = 'DII_SERVICE_AUTH_REQUIRED';
       throw error;
     }
-    await trustedCaller.assertOperationAllowed('dii.identity.register');
 
     let normalizedRequest;
     let identity;
@@ -120,6 +119,14 @@ export class DiiMasRegistrationService {
       principalType: normalizedRequest.principalType,
       identity,
     });
+
+    // Authorize only after schema validation, against the exact tenant/client
+    // and principal type; never authorize an unscoped registration request.
+    await trustedCaller.assertOperationAllowed('dii.identity.register', Object.freeze({
+      tenantId: normalizedRequest.tenantId,
+      clientId: normalizedRequest.clientId,
+      principalType: normalizedRequest.principalType,
+    }));
 
     let result;
     try {
