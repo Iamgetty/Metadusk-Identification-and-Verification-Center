@@ -84,3 +84,28 @@ The TradeMate customer-owned database profile remains unqualified. The merged PR
 ## 7. Actions not performed
 
 No AWS resource was stopped, resized, deleted or provisioned. No KMS key was created, rotated or disabled. No secret value was read or printed. No Cloudflare Worker, binding, Durable Object, route, tunnel, plan or secret was changed. No production database migration, DII/MAS deployment, TradeMate customer connection, MTS change or traffic change was performed.
+
+
+## 8. Subsequent source merge and live KMS signer result
+
+After the read-only inventory above, DII PR #372 was merged. It changes the repository source so the dedicated Cloudflare signer proxies to the existing AWS KMS signer API, requires the AWS KMS provider identity, validates the KMS public-key set and verifies returned Ed25519 signatures at the edge. The reviewed Wrangler configuration now contains the KMS API URL and no DII_NATIVE_SIGNER service binding. This is a source change; it does not by itself update the deployed Cloudflare Worker.
+
+The existing AWS KMS signer deployment workflow was configured to run on pushes to main when its handler directory changed. That automatic workflow was unintentionally triggered by the merge. The AWS CloudFormation stack update completed on 2026-12-22 and the only resource shown as updated in the stack events was the existing SignerFunction Lambda. The workflow then successfully:
+- verified the deployed signer API endpoint;
+- checked KMS signer health and provider identity;
+- discovered the active/verification public keys;
+- performed and verified a synthetic Ed25519 signing operation.
+
+The run completed successfully. This qualifies the standalone AWS KMS signer endpoint's health, key discovery and synthetic signing path. It does not qualify the Cloudflare-to-KMS route, MAS mTLS, MAS request/response signatures, tenant/subject evidence, the eight DII profiles or production identity registration. The synthetic KMS signing operation may incur a small non-zero KMS request charge; it is not evidence of USD 0.00.
+
+DII PR #373 has since merged and removed the automatic push trigger. The KMS signer deployment workflow is now manual-dispatch only and the deploy job requires the explicit confirm_production_deploy boolean to be true, in addition to the existing protected dii-production-release environment. No further deployment was initiated.
+
+A fresh read-only Cloudflare settings check after PR #372 confirmed that the deployed metadusk-dii-signer Worker still has the DII_NATIVE_SIGNER service binding to metadusk-dii-signer-canary, has no DII_KMS_SIGNER_URL variable and has not been redeployed. The deployed canary still has the MDI_SIGNING_KEYS_JSON secret binding. Therefore the active Cloudflare route still uses the legacy Worker-held JWK path until a separately approved Cloudflare Worker deployment. Do not claim that the live DII edge signing path has switched to KMS.
+
+## 9. Current signer disposition
+
+- **AWS KMS signer endpoint:** deployed and smoke-tested successfully for health, key discovery and one synthetic signature.
+- **DII Cloudflare Worker source:** KMS proxy implementation merged and CI-verified.
+- **DII Cloudflare Worker deployment:** not performed; live Worker remains on the old native/canary binding.
+- **MAS–DII HTTP message-signature trust:** still not live-qualified. The standalone token signer result does not qualify RFC 9421 request/response signatures or the MAS transport key registry.
+- **Cost:** strict USD 0.00 remains unproven and is contradicted by non-zero account-wide AWS gross usage. Cloudflare billing remains unknown because billing:read is not granted.
