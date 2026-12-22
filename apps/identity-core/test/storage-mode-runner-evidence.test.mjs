@@ -325,3 +325,38 @@ test('portable authority observations cannot be borrowed by any other profile', 
     }
   }
 });
+
+
+test('accepts portable OIDC state assertions without promoting the incomplete OIDC profile', () => {
+  const ids = [
+    'portable-oidc-consent-roundtrip',
+    'portable-oidc-revoked-consent-scope-reset',
+    'portable-oidc-pending-consent-identity-binding',
+    'portable-oidc-oidc-state-nonce-binding',
+    'portable-oidc-pkce-challenge-binding',
+    'portable-oidc-pending-consent-single-use',
+    'portable-oidc-pending-consent-concurrency',
+    'portable-oidc-pending-consent-expiry',
+    'portable-oidc-authorization-code-client-redirect-binding',
+    'portable-oidc-authorization-code-single-use',
+    'portable-oidc-authorization-code-pkce-nonce-binding',
+    'portable-oidc-authorization-code-concurrency',
+    'portable-oidc-authorization-code-expiry',
+    'portable-oidc-token-revocation-persistence',
+    'portable-oidc-consent-revocation-cascade',
+    'portable-oidc-issued-token-after-consent-revocation',
+    'portable-oidc-revocation-recording-race',
+    'portable-oidc-tenant-isolation',
+    'portable-oidc-provider-state-conformance',
+    'portable-oidc-test-state-cleanup',
+  ];
+  const result = normalizeDiiRunnerEvidence([{
+    runnerId: 'portable-identity',
+    report: { runId: randomUUID(), passed: true, checks: ids.map(id => ({ id, passed: true })) },
+  }], { storageMode: 'dii-state-authority', identityAuthority: 'first-party' });
+  assert.equal(result.errors.length, 0);
+  assert.equal(result.checks.find(check => check.id === 'oauth.oidc.state-and-consent').passed, false);
+  assert.equal(result.checks.find(check => check.id === 'oauth.oidc.state-and-consent').status, 'incomplete');
+  assert.equal(result.evidenceAuthenticated, false);
+  assert.equal(result.productionQualified, false);
+});
