@@ -30,6 +30,7 @@ test('DII runtime fails closed when durable replay authority is absent', () => {
     resolvePeerCertificate: async () => ({ active: true, serviceIdentity: 'mas' }),
     resolveMasPublicKey: async () => null,
     diiSigningKeyProvider: async () => null,
+    authorizeOperation: async () => false,
     authorizeOperation: async () => true,
   }), /durable service-nonce consumption/);
 });
@@ -42,6 +43,7 @@ test('dedicated MAS listener refuses to start without explicit mTLS certificate 
     resolveMasPublicKey: async () => ({ active: true, serviceIdentity: 'mas', publicKey: { asymmetricKeyType: 'ed25519' } }),
     replayLedger: { async consume() { return true; } },
     diiSigningKeyProvider: async () => ({ active: true, keyId: 'dii-v1', privateKey: { asymmetricKeyType: 'ed25519' } }),
+    authorizeOperation: async () => false,
   });
   assert.throws(() => createDiiMasRegistrationHttpServer({ adapter: runtime.adapter }), /server key, certificate and client CA/);
 });
