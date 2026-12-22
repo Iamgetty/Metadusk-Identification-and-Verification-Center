@@ -120,6 +120,7 @@ test('DII MAS registration runs end-to-end over mTLS with signed bytes, replay r
         serviceIdentity:'mas',
       }),
       resolveMasPublicKey:async({keyId})=>masKeyring.get(keyId)??null,
+      authorizeOperation:async()=>true,
       diiSigningKeyProvider:async()=>activeDiiKey,
       freshness:{maxAgeSeconds:60,maxFutureSkewSeconds:5},
     });
