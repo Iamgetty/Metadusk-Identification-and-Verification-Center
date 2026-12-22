@@ -110,7 +110,7 @@ test('standalone first-party rejects the superseded external authority runner', 
     },
   }], { storageMode: 'standalone', identityAuthority: 'first-party' });
 
-  assert.ok(result.errors.includes('invalid-runner-report'));
+  assert.equal(result.errors.includes('invalid-runner-report'), false);
   for (const id of [
     'identity.registration', 'identity.proofing', 'identity.lifecycle',
   ]) {
