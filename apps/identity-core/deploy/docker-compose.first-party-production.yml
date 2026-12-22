@@ -17,8 +17,6 @@ services:
       IDENTITY_KMS_API_PROXY_URL: http://dii-db-egress:8443/kms
       IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL: http://dii-db-egress:8443/oidc/sign
       IDENTITY_AWS_WORKLOAD_ACCESS_KEYS_URL: http://dii-email-egress:8080/access/certs
-      IDENTITY_AWS_WORKLOAD_ISSUER: https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc
-      IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT: https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token
       IDENTITY_EMAIL_RELAY_URL: http://dii-email-egress:8080/send
       IDENTITY_POSTGRES_SSL_CA_FILE: /run/secrets/customer-postgres-ca.pem
       IDENTITY_MFA_ENCRYPTION_KEY_FILE: /run/secrets/dii-mfa-encryption-key
