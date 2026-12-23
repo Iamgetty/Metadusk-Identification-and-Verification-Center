@@ -6,6 +6,7 @@ on:
     paths:
       - "apps/identity-core/wrangler.dii-state-authority-isolated.toml"
       - ".github/workflows/dii-isolated-state-authority-config.yml"
+      - ".github/workflows/dii-isolated-state-authority-deploy.yml"
   push:
     branches: ["infra/dii-isolated-state-authority-worker"]
     paths:
@@ -55,5 +56,18 @@ jobs:
               "DII_AUDIT_WITNESS_TOKEN",
           ):
               assert secret in raw, f"Missing documented Worker secret: {secret}"
-          print("Isolated DII State Authority configuration is valid.")
+          deployment_path = pathlib.Path(".github/workflows/dii-isolated-state-authority-deploy.yml")
+          deployment = deployment_path.read_text(encoding="utf-8")
+          assert "workflow_dispatch:" in deployment
+          assert "confirm_production_deploy" in deployment
+          assert "environment: dii-production-release" in deployment
+          assert "metadusk-dii-state-authority-isolated" in deployment
+          assert "DII_ISOLATED_STATE_AUTHORITY_TOKEN" in deployment
+          assert "DII_ISOLATED_SIGNER_SHARED_SECRET" in deployment
+          assert "DII_ISOLATED_QUALIFICATION_SHARED_SECRET" in deployment
+          assert "DII_ISOLATED_AUDIT_WITNESS_TOKEN" in deployment
+          assert "wrangler@4.55.0 deploy" in deployment
+          assert "wrangler@4.55.0 secret put" in deployment
+          assert "routes =" not in raw and "workers_dev = true" not in raw
+          print("Isolated DII Worker configuration and manual deployment gate are valid.")
           PY
