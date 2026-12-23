@@ -1,0 +1,59 @@
+name: DII isolated State Authority configuration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/identity-core/wrangler.dii-state-authority-isolated.toml"
+      - ".github/workflows/dii-isolated-state-authority-config.yml"
+  push:
+    branches: ["infra/dii-isolated-state-authority-worker"]
+    paths:
+      - "apps/identity-core/wrangler.dii-state-authority-isolated.toml"
+      - ".github/workflows/dii-isolated-state-authority-config.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dii-isolated-state-authority-config-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate isolated Worker configuration
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import tomllib
+
+          path = pathlib.Path("apps/identity-core/wrangler.dii-state-authority-isolated.toml")
+          raw = path.read_text(encoding="utf-8")
+          config = tomllib.loads(raw)
+
+          assert config["name"] == "metadusk-dii-state-authority-isolated"
+          assert config["main"] == "./cloudflare/dii-state-authority-worker.mjs"
+          assert config["workers_dev"] is False
+          assert config["durable_objects"]["bindings"] == [
+              {"name": "TENANT_STATE", "class_name": "DiiTenantState"}
+          ]
+          assert config["services"] == [
+              {"binding": "DII_SIGNER", "service": "metadusk-dii-signer"}
+          ]
+          assert config["migrations"] == [
+              {"tag": "v1", "new_sqlite_classes": ["DiiTenantState"]}
+          ]
+          assert config["vars"]["DII_AUDIT_WITNESS_URL"].startswith("https://")
+          for secret in (
+              "DII_STATE_AUTHORITY_TOKEN",
+              "DII_SIGNER_SHARED_SECRET",
+              "DII_QUALIFICATION_SHARED_SECRET",
+              "DII_AUDIT_WITNESS_TOKEN",
+          ):
+              assert secret in raw, f"Missing documented Worker secret: {secret}"
+          print("Isolated DII State Authority configuration is valid.")
+          PY
