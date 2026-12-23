@@ -31,7 +31,7 @@ import { configureHttpServerPolicy } from './http-runtime-policy.mjs';
 import { validateSelfHostedEnvironment } from '../scripts/self-hosted-preflight.mjs';
 import { assertProductionStorageBoundary } from './production-storage-boundary.mjs';
 import { createEphemeralAccountSecurityRateLimiter } from './ephemeral-account-security-rate-limiter.mjs';
-import { createRuntimeCapabilityDocument } from './runtime-capabilities.mjs';
+import { createRuntimeCapabilityDocument, resolveRuntimeStorageMode } from './runtime-capabilities.mjs';
 import { requireFirstPartyMasAuthority } from './first-party-mas-authority-preflight.mjs';
 import { resolveCredentialAuthorityBoundary } from './credential-authority-boundary.mjs';
 import { DiiMasSubjectResolutionService } from './dii-mas-subject-resolution-service.mjs';
@@ -591,7 +591,13 @@ async function main() {
       ? activeAccountSecurityService.capabilities[name]
       : fallback;
   const capabilityDocument = createRuntimeCapabilityDocument({
-    storageMode: process.env.IDENTITY_STORAGE_MODE ?? 'unselected',
+    storageMode: resolveRuntimeStorageMode({
+      standalone: standaloneProduction,
+      customerIdentityProvider: Boolean(customerServices),
+      customerMetadataProvider: Boolean(customerMetadata),
+      customerOwnedDatabase: authority === 'metadusk' && process.env.IDENTITY_DATABASE_OWNER === 'customer',
+      misProvider: selectedPersistenceProvider === 'metadusk-mis',
+    }),
     authority,
     profile: process.env.IDENTITY_RUNTIME_PROFILE ?? (process.env.NODE_ENV === 'production' ? 'production' : 'development'),
     services: {
