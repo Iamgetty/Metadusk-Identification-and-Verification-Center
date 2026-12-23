@@ -28,7 +28,7 @@ export function resolveRuntimeStorageMode({
 } = {}) {
   if (misProvider) return 'metadusk-mis';
   if (standalone) return 'standalone';
-  if (customerIdentityProvider || customerMetadataProvider || customerOwnedDatabase) return 'customer-owned';
+  if (customerOwnedDatabase || (customerIdentityProvider && customerMetadataProvider)) return 'customer-owned';
   return 'unselected';
 }
 
