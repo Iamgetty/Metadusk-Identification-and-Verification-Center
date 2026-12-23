@@ -3,6 +3,13 @@
 # Its Durable Object namespace is provisioned independently on first deployment.
 # Do not route production traffic until independent credentials are provisioned
 # and signer + audit-witness qualification has passed.
+# Before first deployment, provision these as Worker secrets (never vars):
+# DII_STATE_AUTHORITY_TOKEN
+# DII_SIGNER_SHARED_SECRET
+# DII_QUALIFICATION_SHARED_SECRET
+# DII_AUDIT_WITNESS_TOKEN
+# These credentials must be independently issued for this Worker boundary;
+# do not copy credentials from metadusk-dii-state-authority or metadusk-identity.
 
 name = "metadusk-dii-state-authority-isolated"
 main = "./cloudflare/dii-state-authority-worker.mjs"
