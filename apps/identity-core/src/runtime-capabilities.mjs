@@ -5,7 +5,7 @@
  * durability, parity or production qualification; those require conformance
  * evidence for the selected storage mode.
  */
-export const DII_CAPABILITY_DOCUMENT_VERSION = '1.0.0';
+export const DII_CAPABILITY_DOCUMENT_VERSION = '1.1.0';
 export const DII_STORAGE_MODES = Object.freeze([
   'standalone', 'customer-owned', 'metadusk-mis', 'unselected',
 ]);
@@ -17,6 +17,21 @@ const CAPABILITY_KEYS = Object.freeze([
   'abuse.rate-limiting', 'signing', 'signing.key-rotation',
 ]);
 const status = value => value === true ? 'configured' : 'not-configured';
+
+/** Resolve storage from initialized runtime authorities, never a display-only env override. */
+export function resolveRuntimeStorageMode({
+  standalone = false,
+  customerIdentityProvider = false,
+  customerMetadataProvider = false,
+  customerOwnedDatabase = false,
+  misProvider = false,
+} = {}) {
+  if (misProvider) return 'metadusk-mis';
+  if (standalone) return 'standalone';
+  if (customerIdentityProvider || customerMetadataProvider || customerOwnedDatabase) return 'customer-owned';
+  return 'unselected';
+}
+
 
 export function createRuntimeCapabilityDocument({
   storageMode = 'unselected', authority = 'customer', profile = 'development', services = {},
@@ -48,12 +63,16 @@ export function createRuntimeCapabilityDocument({
     'signing.key-rotation': services.keyRotation === true,
   };
   const capabilities = Object.fromEntries(
-    CAPABILITY_KEYS.map(key => [key, Object.freeze({ availability: status(available[key]) })]),
+    CAPABILITY_KEYS.map(key => [key, Object.freeze({ availability: status(available[key]), assurance: 'unverified' })]),
   );
   return Object.freeze({
     schemaVersion: DII_CAPABILITY_DOCUMENT_VERSION,
     storage: Object.freeze({
       mode: storageMode,
+      stateCustody: storageMode === 'standalone' ? 'process-memory-non-durable'
+        : storageMode === 'customer-owned' ? 'customer-controlled'
+          : storageMode === 'metadusk-mis' ? 'metadusk-mis'
+            : 'unresolved',
       diiOwnsDatabase: false,
       qualification: storageMode === 'metadusk-mis' ? 'not-production-ready' : 'not-qualified',
     }),
