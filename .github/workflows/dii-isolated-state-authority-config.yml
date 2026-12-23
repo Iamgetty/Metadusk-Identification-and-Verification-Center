@@ -66,8 +66,8 @@ jobs:
           assert "DII_ISOLATED_SIGNER_SHARED_SECRET" in deployment
           assert "DII_ISOLATED_QUALIFICATION_SHARED_SECRET" in deployment
           assert "DII_ISOLATED_AUDIT_WITNESS_TOKEN" in deployment
-          assert "wrangler deploy" in deployment
-          assert "wrangler secret put" in deployment
+          assert "wrangler@4.55.0 deploy" in deployment
+          assert "wrangler@4.55.0 secret put" in deployment
           assert "routes =" not in raw and "workers_dev = true" not in raw
           print("Isolated DII Worker configuration and manual deployment gate are valid.")
           PY
