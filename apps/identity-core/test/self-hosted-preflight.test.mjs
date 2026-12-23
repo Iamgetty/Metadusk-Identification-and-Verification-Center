@@ -601,13 +601,16 @@ function validStandaloneProductionEnvironment(overrides = {}) {
   };
 }
 
-test('standalone production preflight accepts explicit single-instance non-durable mode', () => {
-  assert.deepEqual(validate(validStandaloneProductionEnvironment(), '24.0.0'), { ok: true, errors: [] });
+test('standalone production preflight remains blocked until full identity parity is qualified', () => {
+  const result = validate(validStandaloneProductionEnvironment(), '24.0.0');
+  assert.equal(result.ok, false);
+  assert.ok(result.errors.some(error => error.includes('not qualified for full identity parity')));
 });
 
-test('standalone production works without any signing service when token issuance is disabled', () => {
+test('standalone production remains blocked even when optional signing is absent', () => {
   const result = validate(validStandaloneProductionEnvironment({ IDENTITY_SIGNING_KEY_PROVIDER_MODULE: '' }), '24.0.0');
-  assert.deepEqual(result, { ok: true, errors: [] });
+  assert.equal(result.ok, false);
+  assert.ok(result.errors.some(error => error.includes('not qualified for full identity parity')));
 });
 
 test('standalone production requires explicit non-durable acknowledgement and single-instance guard', () => {

@@ -250,7 +250,7 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
 
 
 function validateStandaloneProductionEnvironment(env, nodeVersion) {
-  const errors = [];
+  const errors = ['Standalone production is not qualified for full identity parity; production preflight is blocked until the shared capability-conformance suite passes for this mode.'];
   const major = Number(String(nodeVersion).split('.')[0]);
   if (!Number.isInteger(major) || major < 24) errors.push('Node.js 24 or later is required.');
   if (env.NODE_ENV !== 'production') errors.push('Set NODE_ENV=production for standalone production.');
