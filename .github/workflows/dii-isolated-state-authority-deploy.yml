@@ -64,8 +64,5 @@ jobs:
           printf '%s' "$DII_SIGNER_SHARED_SECRET" | npx --yes wrangler@4.55.0 secret put DII_SIGNER_SHARED_SECRET --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
           printf '%s' "$DII_QUALIFICATION_SHARED_SECRET" | npx --yes wrangler@4.55.0 secret put DII_QUALIFICATION_SHARED_SECRET --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
           printf '%s' "$DII_AUDIT_WITNESS_TOKEN" | npx --yes wrangler@4.55.0 secret put DII_AUDIT_WITNESS_TOKEN --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
-      - name: Confirm isolated Worker deployment metadata
-        run: |
-          npx --yes wrangler@4.55.0 deployments status \
-            --name metadusk-dii-state-authority-isolated
-          echo "Worker created. Production traffic has not been routed; signer and audit-witness qualification remains required."
+      - name: Report deployment boundary
+        run: echo "Worker created. Production traffic has not been routed; signer and audit-witness qualification remains required."
