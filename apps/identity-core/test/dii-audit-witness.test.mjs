@@ -62,7 +62,7 @@ function merkleLeaf(receiptId, sequence, eventDigest, createdAt) {
 function merkleNode(left, right) {
   return createHash('sha256').update(Buffer.from([1])).update(left).update(right).digest();
 }
-function fixture({ conditionalFailure = false, existingCheckpoint = null, additionalPublicKeys = [], archivedCheckpoints = [], healthOverrides = {}, archiveObjectOverrides = {} } = {}) {
+function fixture({ conditionalFailure = false, existingCheckpoint = null, additionalPublicKeys = [], archivedCheckpoints = [], healthOverrides = {}, archiveObjectOverrides = {}, isolatedTokenEnabled = false } = {}) {
   const calls = [];
   const archives = new Map();
   const archiveKey = checkpoint => `checkpoints/${tenantId}/${String(checkpoint.treeSize).padStart(16, '0')}-${checkpoint.rootHash}.json`;
@@ -146,33 +146,16 @@ function fixture({ conditionalFailure = false, existingCheckpoint = null, additi
   } };
   return {
     calls,
-    run: createWitnessHandler({ ddbClient, docClient, s3Client, secretsClient, commands: cmd, env: { ...env, DII_AUDIT_PUBLIC_KEYS_JSON: JSON.stringify([{ keyId: 'dii-audit-test-key', publicJwk }, ...additionalPublicKeys]) } }),
+    run: createWitnessHandler({ ddbClient, docClient, s3Client, secretsClient, commands: cmd, env: { ...env, ...(isolatedTokenEnabled ? { DII_ISOLATED_AUDIT_WITNESS_TOKEN_SECRET_ARN: env.DII_AUDIT_WITNESS_TOKEN_SECRET_ARN + ':isolated' } : {}), DII_AUDIT_PUBLIC_KEYS_JSON: JSON.stringify([{ keyId: 'dii-audit-test-key', publicJwk }, ...additionalPublicKeys]) } }),
   };
 }
 async function body(response) { return JSON.parse(response.body); }
 
 test('accepts the independently provisioned isolated authority token without replacing the existing token', async () => {
-  const f = fixture();
-  const isolatedEnv = { ...env, DII_ISOLATED_AUDIT_WITNESS_TOKEN_SECRET_ARN: env.DII_AUDIT_WITNESS_TOKEN_SECRET_ARN + ':isolated' };
-  const isolatedRun = createWitnessHandler({
-    ddbClient: { async send(command) { return command.name === 'DescribeTableCommand'
-      ? { Table: { TableStatus: 'ACTIVE', SSEDescription: { Status: 'ENABLED' } } }
-      : { ContinuousBackupsDescription: { PointInTimeRecoveryDescription: { PointInTimeRecoveryStatus: 'ENABLED' } } }; } },
-    docClient: { async send() { return { Item: null }; } },
-    s3Client: { async send(command) {
-      if (command.name === 'HeadBucketCommand') return { $metadata: { httpStatusCode: 200 } };
-      if (command.name === 'ListObjectsV2Command') return { Contents: [], IsTruncated: false };
-      if (command.name === 'GetObjectLockConfigurationCommand') return { ObjectLockConfiguration: { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE', Days: 365 } } } };
-      if (command.name === 'GetBucketVersioningCommand') return { Status: 'Enabled' };
-      if (command.name === 'GetBucketEncryptionCommand') return { ServerSideEncryptionConfiguration: { Rules: [{ ApplyServerSideEncryptionByDefault: { SSEAlgorithm: 'aws:kms', KMSMasterKeyID: env.DII_AUDIT_ARCHIVE_KMS_KEY_ARN } }] } };
-      throw new Error('unexpected S3 command ' + command.name);
-    } },
-    secretsClient: { async send(command) { return { SecretString: JSON.stringify({ token: command.input.SecretId.endsWith(':isolated') ? isolatedToken : token }) }; } },
-    commands: commands(), env: { ...isolatedEnv, DII_AUDIT_PUBLIC_KEYS_JSON: JSON.stringify([{ keyId: 'dii-audit-test-key', publicJwk }]) },
-  });
-  assert.equal((await isolatedRun(event('read', {}, 'Bearer ' + isolatedToken))).statusCode, 200);
-  assert.equal((await isolatedRun(event('read', {}, 'Bearer ' + token))).statusCode, 200);
-  assert.equal((await isolatedRun(event('read', {}, 'Bearer ' + 'x'.repeat(64)))).statusCode, 401);
+  const f = fixture({ isolatedTokenEnabled: true });
+  assert.equal((await f.run(event('read', {}, 'Bearer ' + isolatedToken))).statusCode, 200);
+  assert.equal((await f.run(event('read', {}, 'Bearer ' + token))).statusCode, 200);
+  assert.equal((await f.run(event('read', {}, 'Bearer ' + 'x'.repeat(64)))).statusCode, 401);
 });
 
 test('health reports ready only when DynamoDB and the locked archive bucket are reachable', async () => {
