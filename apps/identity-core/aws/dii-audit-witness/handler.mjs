@@ -4,8 +4,6 @@ const TENANT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const HASH = /^[a-f0-9]{64}$/;
 const SIGNATURE = /^[A-Za-z0-9_-]{86}$/;
 const MAX_BODY = 65536;
-let cachedTokens = null;
-let cachedTokensAt = 0;
 let runtime = null;
 
 const response = (statusCode, body) => ({
@@ -170,6 +168,9 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
   if (!Number.isInteger(retentionDays) || retentionDays < 1 || retentionDays > 3650) {
     throw new TypeError('DII_AUDIT_RETENTION_DAYS must be between 1 and 3650.');
   }
+
+  let cachedTokens = null;
+  let cachedTokensAt = 0;
 
   async function tokens() {
     if (cachedTokens && Date.now() - cachedTokensAt < 60_000) return cachedTokens;
