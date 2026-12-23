@@ -1,0 +1,71 @@
+name: DII isolated State Authority deployment
+
+# Manual-only. This creates a new DII Worker and its own Durable Object namespace.
+# It never edits the existing State Authority, shared identity Worker, MTS, or routes.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_production_deploy:
+        description: "Explicitly approve creating metadusk-dii-state-authority-isolated"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dii-isolated-state-authority-deployment
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_production_deploy == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: dii-production-release
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      DII_STATE_AUTHORITY_TOKEN: ${{ secrets.DII_ISOLATED_STATE_AUTHORITY_TOKEN }}
+      DII_SIGNER_SHARED_SECRET: ${{ secrets.DII_ISOLATED_SIGNER_SHARED_SECRET }}
+      DII_QUALIFICATION_SHARED_SECRET: ${{ secrets.DII_ISOLATED_QUALIFICATION_SHARED_SECRET }}
+      DII_AUDIT_WITNESS_TOKEN: ${{ secrets.DII_ISOLATED_AUDIT_WITNESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Validate independently issued credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          [[ ${#DII_STATE_AUTHORITY_TOKEN} -ge 32 && ${#DII_STATE_AUTHORITY_TOKEN} -le 4096 ]]
+          [[ ${#DII_SIGNER_SHARED_SECRET} -ge 32 && ${#DII_SIGNER_SHARED_SECRET} -le 512 ]]
+          [[ ${#DII_QUALIFICATION_SHARED_SECRET} -ge 32 && ${#DII_QUALIFICATION_SHARED_SECRET} -le 512 ]]
+          [[ ${#DII_AUDIT_WITNESS_TOKEN} -ge 32 && ${#DII_AUDIT_WITNESS_TOKEN} -le 4096 ]]
+          echo "All isolated Worker credentials are present and meet runtime length constraints."
+      - name: Validate Worker bundle without deployment
+        run: |
+          npx --yes wrangler@4.55.0 deploy \
+            --config apps/identity-core/wrangler.dii-state-authority-isolated.toml \
+            --dry-run
+      - name: Create isolated DII State Authority Worker
+        run: |
+          npx --yes wrangler@4.55.0 deploy \
+            --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
+      - name: Set independent Worker secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf '%s' "$DII_STATE_AUTHORITY_TOKEN" | npx --yes wrangler@4.55.0 secret put DII_STATE_AUTHORITY_TOKEN --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
+          printf '%s' "$DII_SIGNER_SHARED_SECRET" | npx --yes wrangler@4.55.0 secret put DII_SIGNER_SHARED_SECRET --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
+          printf '%s' "$DII_QUALIFICATION_SHARED_SECRET" | npx --yes wrangler@4.55.0 secret put DII_QUALIFICATION_SHARED_SECRET --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
+          printf '%s' "$DII_AUDIT_WITNESS_TOKEN" | npx --yes wrangler@4.55.0 secret put DII_AUDIT_WITNESS_TOKEN --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
+      - name: Confirm isolated Worker deployment metadata
+        run: |
+          npx --yes wrangler@4.55.0 deployments status \
+            --name metadusk-dii-state-authority-isolated
+          echo "Worker created. Production traffic has not been routed; signer and audit-witness qualification remains required."
