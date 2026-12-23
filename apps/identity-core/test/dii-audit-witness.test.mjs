@@ -9,6 +9,7 @@ const template = await readFile(resolve(import.meta.dirname, '../aws/dii-audit-w
 
 const tenantId = 'metadusk-first-party';
 const token = 'synthetic-only-witness-token-with-sufficient-entropy-123456';
+const isolatedToken = 'synthetic-isolated-witness-token-with-sufficient-entropy-654321';
 const keyPair = generateKeyPairSync('ed25519');
 const publicJwk = keyPair.publicKey.export({ format: 'jwk' });
 const env = {
@@ -141,7 +142,7 @@ function fixture({ conditionalFailure = false, existingCheckpoint = null, additi
   const secretsClient = { async send(command) {
     calls.push(command);
     assert.equal(command.name, 'GetSecretValueCommand');
-    return { SecretString: JSON.stringify({ token }) };
+    return { SecretString: JSON.stringify({ token: command.input.SecretId.endsWith(':isolated') ? isolatedToken : token }) };
   } };
   return {
     calls,
@@ -149,6 +150,30 @@ function fixture({ conditionalFailure = false, existingCheckpoint = null, additi
   };
 }
 async function body(response) { return JSON.parse(response.body); }
+
+test('accepts the independently provisioned isolated authority token without replacing the existing token', async () => {
+  const f = fixture();
+  const isolatedEnv = { ...env, DII_ISOLATED_AUDIT_WITNESS_TOKEN_SECRET_ARN: env.DII_AUDIT_WITNESS_TOKEN_SECRET_ARN + ':isolated' };
+  const isolatedRun = createWitnessHandler({
+    ddbClient: { async send(command) { return command.name === 'DescribeTableCommand'
+      ? { Table: { TableStatus: 'ACTIVE', SSEDescription: { Status: 'ENABLED' } } }
+      : { ContinuousBackupsDescription: { PointInTimeRecoveryDescription: { PointInTimeRecoveryStatus: 'ENABLED' } } }; } },
+    docClient: { async send() { return { Item: null }; } },
+    s3Client: { async send(command) {
+      if (command.name === 'HeadBucketCommand') return { $metadata: { httpStatusCode: 200 } };
+      if (command.name === 'ListObjectsV2Command') return { Contents: [], IsTruncated: false };
+      if (command.name === 'GetObjectLockConfigurationCommand') return { ObjectLockConfiguration: { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE', Days: 365 } } } };
+      if (command.name === 'GetBucketVersioningCommand') return { Status: 'Enabled' };
+      if (command.name === 'GetBucketEncryptionCommand') return { ServerSideEncryptionConfiguration: { Rules: [{ ApplyServerSideEncryptionByDefault: { SSEAlgorithm: 'aws:kms', KMSMasterKeyID: env.DII_AUDIT_ARCHIVE_KMS_KEY_ARN } }] } };
+      throw new Error('unexpected S3 command ' + command.name);
+    } },
+    secretsClient: { async send(command) { return { SecretString: JSON.stringify({ token: command.input.SecretId.endsWith(':isolated') ? isolatedToken : token }) }; } },
+    commands: commands(), env: { ...isolatedEnv, DII_AUDIT_PUBLIC_KEYS_JSON: JSON.stringify([{ keyId: 'dii-audit-test-key', publicJwk }]) },
+  });
+  assert.equal((await isolatedRun(event('read', {}, 'Bearer ' + isolatedToken))).statusCode, 200);
+  assert.equal((await isolatedRun(event('read', {}, 'Bearer ' + token))).statusCode, 200);
+  assert.equal((await isolatedRun(event('read', {}, 'Bearer ' + 'x'.repeat(64)))).statusCode, 401);
+});
 
 test('health reports ready only when DynamoDB and the locked archive bucket are reachable', async () => {
   const f = fixture();
