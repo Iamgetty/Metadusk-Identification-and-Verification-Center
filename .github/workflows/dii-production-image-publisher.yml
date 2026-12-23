@@ -54,8 +54,17 @@ jobs:
           DII_BIND_ADDRESS: 10.80.1.64
         run: |
           sudo install -d -m 0750 /etc/metadusk-dii
+          sudo install -m 0600 /dev/null /etc/metadusk-dii/identity.env
           sudo install -m 0600 /dev/null /etc/metadusk-dii/first-party.env
           sudo install -m 0600 /dev/null /etc/metadusk-dii/first-party-egress.env
+
+          # Validate the delegated production runtime independently. This is
+          # the production Compose file used by deploy-dii-production.sh.
+          sudo env DII_IMAGE="$DII_IMAGE" DII_BIND_ADDRESS="$DII_BIND_ADDRESS" docker compose \
+            -f deploy/docker-compose.production.yml config --quiet
+
+          # Also validate the separate first-party profile. It must never be
+          # silently substituted for delegated mode or inherit TradeMate state.
           sudo env DII_IMAGE="$DII_IMAGE" DII_BIND_ADDRESS="$DII_BIND_ADDRESS" docker compose \
             -f deploy/docker-compose.first-party-egress-production.yml \
             -f deploy/docker-compose.first-party-production.yml config --quiet
