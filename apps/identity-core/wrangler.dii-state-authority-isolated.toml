@@ -1,0 +1,43 @@
+# Dedicated DII-only State Authority.
+# This is a new Worker identity; do not deploy over metadusk-dii-state-authority.
+# Its Durable Object namespace is provisioned independently on first deployment.
+# Do not route production traffic until independent credentials are provisioned
+# and signer + audit-witness qualification has passed.
+# Before first deployment, provision these as Worker secrets (never vars):
+# DII_STATE_AUTHORITY_TOKEN
+# DII_SIGNER_SHARED_SECRET
+# DII_QUALIFICATION_SHARED_SECRET
+# DII_AUDIT_WITNESS_TOKEN
+# These credentials must be independently issued for this Worker boundary;
+# do not copy credentials from metadusk-dii-state-authority or metadusk-identity.
+
+name = "metadusk-dii-state-authority-isolated"
+main = "./cloudflare/dii-state-authority-worker.mjs"
+compatibility_date = "2026-12-16"
+workers_dev = false
+
+[[durable_objects.bindings]]
+name = "TENANT_STATE"
+class_name = "DiiTenantState"
+
+[[services]]
+binding = "DII_SIGNER"
+service = "metadusk-dii-signer"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DiiTenantState"]
+
+[vars]
+DII_AUDIT_WITNESS_URL = "https://pmzhwvuz1a.execute-api.eu-north-1.amazonaws.com/prod"
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.05
