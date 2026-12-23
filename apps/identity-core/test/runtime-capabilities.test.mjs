@@ -56,7 +56,8 @@ test('only explicit boolean true marks a capability configured', () => {
 test('resolves storage mode from initialized authorities rather than an environment label', () => {
   assert.equal(resolveRuntimeStorageMode({ standalone: true }), 'standalone');
   assert.equal(resolveRuntimeStorageMode({ customerIdentityProvider: true }), 'customer-owned');
-  assert.equal(resolveRuntimeStorageMode({ customerMetadataProvider: true }), 'customer-owned');
+  assert.equal(resolveRuntimeStorageMode({ customerMetadataProvider: true }), 'unselected');
+  assert.equal(resolveRuntimeStorageMode({ customerIdentityProvider: true, customerMetadataProvider: true }), 'customer-owned');
   assert.equal(resolveRuntimeStorageMode({ customerOwnedDatabase: true }), 'customer-owned');
   assert.equal(resolveRuntimeStorageMode({ misProvider: true }), 'metadusk-mis');
   assert.equal(resolveRuntimeStorageMode({}), 'unselected');
