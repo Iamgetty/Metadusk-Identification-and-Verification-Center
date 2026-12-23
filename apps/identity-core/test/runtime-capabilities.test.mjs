@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRuntimeCapabilityDocument, DII_CAPABILITY_DOCUMENT_VERSION } from '../src/runtime-capabilities.mjs';
+import { createRuntimeCapabilityDocument, resolveRuntimeStorageMode, DII_CAPABILITY_DOCUMENT_VERSION } from '../src/runtime-capabilities.mjs';
 
 test('reports selected storage mode and separates availability from qualification', () => {
   const document = createRuntimeCapabilityDocument({
@@ -10,8 +10,10 @@ test('reports selected storage mode and separates availability from qualificatio
   assert.equal(document.schemaVersion, DII_CAPABILITY_DOCUMENT_VERSION);
   assert.equal(document.storage.mode, 'customer-owned');
   assert.equal(document.storage.diiOwnsDatabase, false);
+  assert.equal(document.storage.stateCustody, 'customer-controlled');
   assert.equal(document.identityAuthority, 'delegated');
   assert.equal(document.capabilities['identity.authentication'].availability, 'configured');
+  assert.equal(document.capabilities['identity.authentication'].assurance, 'unverified');
   assert.equal(document.capabilities['identity.proofing'].availability, 'not-configured');
   assert.equal(document.capabilities['sessions.validation'].availability, 'configured');
   assert.equal(document.qualification.status, 'not-qualified');
@@ -48,4 +50,19 @@ test('only explicit boolean true marks a capability configured', () => {
   assert.equal(document.capabilities['identity.authentication'].availability, 'not-configured');
   assert.equal(document.capabilities.signing.availability, 'not-configured');
   assert.equal(document.capabilities['audit.history'].availability, 'configured');
+});
+
+
+test('resolves storage mode from initialized authorities rather than an environment label', () => {
+  assert.equal(resolveRuntimeStorageMode({ standalone: true }), 'standalone');
+  assert.equal(resolveRuntimeStorageMode({ customerIdentityProvider: true }), 'customer-owned');
+  assert.equal(resolveRuntimeStorageMode({ customerMetadataProvider: true }), 'customer-owned');
+  assert.equal(resolveRuntimeStorageMode({ customerOwnedDatabase: true }), 'customer-owned');
+  assert.equal(resolveRuntimeStorageMode({ misProvider: true }), 'metadusk-mis');
+  assert.equal(resolveRuntimeStorageMode({}), 'unselected');
+});
+
+test('reports non-durable standalone custody and unresolved custody honestly', () => {
+  assert.equal(createRuntimeCapabilityDocument({ storageMode: 'standalone' }).storage.stateCustody, 'process-memory-non-durable');
+  assert.equal(createRuntimeCapabilityDocument().storage.stateCustody, 'unresolved');
 });
