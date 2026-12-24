@@ -7,7 +7,7 @@
 
 DII has four independent technical storage/state arrangements—standalone/no connected database, customer-owned storage, Metadusk MIS, and optional DII State Authority—and two independent identity-authority profiles—delegated and first-party. Storage choice must not reduce identity capability or assurance. The shared suite therefore requires identical conformance checks for every storage/authority combination.
 
-DII State Authority is a distinct opt-in arrangement. It is not a hidden standalone dependency, a default provider, or a fallback for customer-owned storage or MIS. Its synthetic signer/audit-witness qualification proves only that isolated signing and witness path.
+DII State Authority is a distinct opt-in arrangement. It is not a hidden standalone dependency, a default provider, or a fallback for customer-owned storage or MIS. Its synthetic signer/audit-witness qualification proves only that the isolated signing and witness path works.
 
 ## Required matrix
 
