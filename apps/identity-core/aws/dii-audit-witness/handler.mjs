@@ -254,16 +254,32 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
 
   async function archiveObjectIsValid(tenantId, checkpoint) {
     try {
+      const key = checkpointArchiveKey(tenantId, checkpoint);
       const archived = await s3Client.send(new commands.HeadObjectCommand({
         Bucket: env.DII_AUDIT_ARCHIVE_BUCKET,
-        Key: checkpointArchiveKey(tenantId, checkpoint),
+        Key: key,
       }));
-      return archived.ObjectLockMode === 'COMPLIANCE' &&
+      const locked = archived.ObjectLockMode === 'COMPLIANCE' &&
         archived.ObjectLockRetainUntilDate instanceof Date &&
         archived.ObjectLockRetainUntilDate.getTime() > Date.now() &&
         archived.Metadata?.tenant === tenantId &&
         archived.Metadata?.treesize === String(checkpoint.treeSize) &&
         archived.Metadata?.roothash === checkpoint.rootHash;
+      if (!locked) return false;
+      const object = await s3Client.send(new commands.GetObjectCommand({ Bucket: env.DII_AUDIT_ARCHIVE_BUCKET, Key: key }));
+      if (!object.Body || (Number.isFinite(object.ContentLength) && object.ContentLength > MAX_BODY)) return false;
+      const bytes = typeof object.Body.transformToByteArray === 'function'
+        ? Buffer.from(await object.Body.transformToByteArray())
+        : Buffer.isBuffer(object.Body) || object.Body instanceof Uint8Array ? Buffer.from(object.Body) : null;
+      if (!bytes || bytes.length === 0 || bytes.length > MAX_BODY) return false;
+      let payload;
+      try { payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { return false; }
+      const archivedCheckpoint = payload?.checkpoint;
+      return payload?.version === 1 && payload?.tenantId === tenantId &&
+        typeof payload.archivedAt === 'string' && Number.isFinite(Date.parse(payload.archivedAt)) &&
+        validateCheckpoint(archivedCheckpoint, tenantId, publicKeys) &&
+        ['version', 'keyId', 'tenantId', 'treeSize', 'rootHash', 'issuedAt', 'signature']
+          .every(field => archivedCheckpoint[field] === checkpoint[field]);
     } catch (error) {
       if (error?.name === 'NotFound' || error?.name === 'NoSuchKey' ||
           error?.$metadata?.httpStatusCode === 404) return false;
@@ -415,8 +431,8 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
       throw error;
     }
     // DynamoDB CAS is the authoritative monotonic pointer. If the immutable
-    // archive write fails, a repeated advance repairs it; read() remains
-    // available but health stays degraded until the archive matches.
+    // archive write fails, a repeated advance repairs it; reads and health
+    // remain unavailable until the immutable archive matches.
     await ensureArchive(tenantId, checkpoint);
     return { advanced: true, treeSize: checkpoint.treeSize, rootHash: checkpoint.rootHash };
   }
@@ -474,6 +490,7 @@ async function getRuntime(env) {
       HeadBucketCommand: s3Sdk.HeadBucketCommand,
       HeadObjectCommand: s3Sdk.HeadObjectCommand,
       ListObjectsV2Command: s3Sdk.ListObjectsV2Command,
+      GetObjectCommand: s3Sdk.GetObjectCommand,
       GetObjectLockConfigurationCommand: s3Sdk.GetObjectLockConfigurationCommand,
       GetBucketVersioningCommand: s3Sdk.GetBucketVersioningCommand,
       GetBucketEncryptionCommand: s3Sdk.GetBucketEncryptionCommand,
