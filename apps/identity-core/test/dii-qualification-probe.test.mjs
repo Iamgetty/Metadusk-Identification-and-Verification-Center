@@ -19,7 +19,7 @@ function request() {
     method: 'POST', headers: { authorization: 'Bearer ' + token },
   });
 }
-function environment({ signer = signerReady, witness = guarantees } = {}) {
+function environment({ signer = signerReady, witness = guarantees, authorityResponse = null } = {}) {
   const calls = [];
   const env = {
     PROBE_TOKEN: token,
@@ -92,4 +92,38 @@ test('qualification probe appends and verifies a synthetic receipt only after si
   assert.deepEqual(calls.map(path => path.split('/').at(-1)), [
     'signer', 'healthCheck', 'appendAuditEvent', 'verifyAuditHistory',
   ]);
+});
+
+
+test('qualification probe rejects authority responses with a non-JSON content type', async () => {
+  const { env, calls } = environment({
+    authorityResponse: new Response('{"ok":true}', {
+      status: 200, headers: { 'content-type': 'text/plain' },
+    }),
+  });
+  const response = await probe.fetch(request(), env);
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.stage, 'signer');
+  assert.equal(body.diagnostic, 'AUTHORITY_INVALID_RESPONSE_200');
+  assert.deepEqual(calls, ['/internal/qualification/signer']);
+});
+
+test('qualification probe rejects oversized authority responses before parsing', async () => {
+  const oversized = JSON.stringify({ ok: true, padding: 'x'.repeat(17 * 1024) });
+  const { env, calls } = environment({
+    authorityResponse: new Response(oversized, {
+      status: 200,
+      headers: {
+        'content-type': 'application/json',
+        'content-length': String(new TextEncoder().encode(oversized).byteLength),
+      },
+    }),
+  });
+  const response = await probe.fetch(request(), env);
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.stage, 'signer');
+  assert.equal(body.diagnostic, 'AUTHORITY_RESPONSE_TOO_LARGE_200');
+  assert.deepEqual(calls, ['/internal/qualification/signer']);
 });
