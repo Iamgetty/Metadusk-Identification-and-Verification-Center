@@ -2,6 +2,8 @@
 
 **Owner-approved decision — 2026-12-14 (supersedes conflicting earlier persistence requirements)**
 
+**Current matrix clarification — 2026-12-24:** the three customer-facing storage choices below remain unchanged. The later eight-profile conformance matrix separately includes the explicitly opt-in DII State Authority technical arrangement as a fourth state arrangement, crossed with both identity-authority models. That arrangement is not a fourth customer storage choice, is not a standalone fallback, and does not relax the standalone no-hidden-state boundary. See [the current eight-cell conformance gate](./DII-SHARED-STORAGE-MODE-CONFORMANCE.md).
+
 DII is one identity infrastructure product. Identity authority, customer storage selection and service deployment are separate dimensions. DII itself is **zero-database**: it does not own, bundle, provision or require a DII-owned database.
 
 ## 1. Identity authority is independent of storage
