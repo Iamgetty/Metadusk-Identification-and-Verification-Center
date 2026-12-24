@@ -62,8 +62,9 @@ function merkleLeaf(receiptId, sequence, eventDigest, createdAt) {
 function merkleNode(left, right) {
   return createHash('sha256').update(Buffer.from([1])).update(left).update(right).digest();
 }
-function fixture({ conditionalFailure = false, existingCheckpoint = null, additionalPublicKeys = [], archivedCheckpoints = [], healthOverrides = {}, archiveObjectOverrides = {}, isolatedTokenEnabled = false } = {}) {
+function fixture({ conditionalFailure = false, conditionalWinnerCheckpoint = null, existingCheckpoint = null, additionalPublicKeys = [], archivedCheckpoints = [], healthOverrides = {}, archiveObjectOverrides = {}, isolatedTokenEnabled = false } = {}) {
   const calls = [];
+  let currentCheckpoint = existingCheckpoint;
   const archives = new Map();
   const archiveKey = checkpoint => `checkpoints/${tenantId}/${String(checkpoint.treeSize).padStart(16, '0')}-${checkpoint.rootHash}.json`;
   if (existingCheckpoint) archives.set(archiveKey(existingCheckpoint), {
@@ -83,9 +84,12 @@ function fixture({ conditionalFailure = false, existingCheckpoint = null, additi
   const cmd = commands();
   const docClient = { async send(command) {
     calls.push(command);
-    if (command.name === 'GetCommand') return { Item: existingCheckpoint ? { checkpoint: existingCheckpoint } : null };
+    if (command.name === 'GetCommand') return { Item: currentCheckpoint ? { checkpoint: currentCheckpoint } : null };
     if (command.name === 'UpdateCommand') {
-      if (conditionalFailure) throw Object.assign(new Error('conditional'), { name: 'ConditionalCheckFailedException' });
+      if (conditionalFailure) {
+        if (conditionalWinnerCheckpoint) currentCheckpoint = conditionalWinnerCheckpoint;
+        throw Object.assign(new Error('conditional'), { name: 'ConditionalCheckFailedException' });
+      }
       return {};
     }
     throw new Error('unexpected DynamoDB command ' + command.name);
@@ -278,6 +282,21 @@ test('treats an already witnessed identical checkpoint as an idempotent success'
     advanced: true, treeSize: existing.treeSize, rootHash: existing.rootHash,
   });
   assert.equal(f.calls.some(x => x.name === 'PutObjectCommand'), false);
+});
+
+
+test('recovers an identical checkpoint after a competing DynamoDB CAS winner and repairs its archive', async () => {
+  const candidate = checkpoint();
+  const f = fixture({ conditionalFailure: true, conditionalWinnerCheckpoint: candidate });
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 0, expectedRootHash: null, consistencyPath: [], checkpoint: candidate,
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, {
+    advanced: true, treeSize: candidate.treeSize, rootHash: candidate.rootHash,
+  });
+  assert.equal(f.calls.filter(command => command.name === 'UpdateCommand').length, 1);
+  assert.equal(f.calls.filter(command => command.name === 'PutObjectCommand').length, 1);
 });
 
 test('accepts a valid append-only extension from the independently witnessed root', async () => {
