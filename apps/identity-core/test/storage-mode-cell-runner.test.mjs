@@ -6,6 +6,7 @@ import {
   DII_STORAGE_MODE_CELL_RUNNER_VERSION,
   runDiiStorageModeCell,
   evaluateDiiStorageModeCellRuns,
+  evaluateDiiInitialLaunchProfileRuns,
 } from '../src/storage-mode-cell-runner.mjs';
 import {
   DII_IDENTITY_AUTHORITIES,
@@ -189,4 +190,20 @@ test('positive delegated lifecycle runner is required only for the customer-owne
     runners: {},
   });
   assert.equal(misDelegated.errors.includes('runner-not-configured:delegated-registration-lifecycle'), false);
+});
+
+
+test('initial launch profile contract explicitly includes all eight arrangements and authorities', () => {
+  const result = evaluateDiiInitialLaunchProfileRuns([]);
+  assert.equal(result.initialLaunchProfilesPassed, false);
+  assert.equal(result.productionQualified, false);
+  assert.equal(result.requiredProfiles.length, 8);
+  assert.deepEqual(result.requiredProfiles, DII_STORAGE_MODES.flatMap(storageMode =>
+    DII_IDENTITY_AUTHORITIES.map(identityAuthority => ({ storageMode, identityAuthority })),
+  ));
+  assert.ok(result.profiles.some(profile =>
+    profile.storageMode === 'dii-state-authority' && profile.identityAuthority === 'first-party'));
+  assert.ok(result.profiles.some(profile =>
+    profile.storageMode === 'standalone' && profile.identityAuthority === 'first-party' &&
+    profile.status === 'missing'));
 });
