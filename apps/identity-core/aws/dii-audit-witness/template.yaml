@@ -15,6 +15,10 @@ Parameters:
   AuditWitnessTokenSecretArn:
     Type: String
     Description: Existing DII-only Secrets Manager ARN containing the generated witness bearer token.
+  IsolatedAuditWitnessTokenSecretArn:
+    Type: String
+    Default: ''
+    Description: Optional separate Secrets Manager ARN for the isolated DII State Authority bearer token.
   AuditPublicKeysJson:
     Type: String
     NoEcho: false
@@ -24,6 +28,9 @@ Parameters:
     MinValue: 1
     MaxValue: 3650
     Description: Immutable audit checkpoint archive retention in days. Must match the archive bucket's COMPLIANCE default retention.
+
+Conditions:
+  HasIsolatedAuditWitnessToken: !Not [!Equals [!Ref IsolatedAuditWitnessTokenSecretArn, '']]
 
 Resources:
   AuditWitnessRole:
@@ -67,7 +74,9 @@ Resources:
                   - !Sub arn:${AWS::Partition}:s3:::${AuditCheckpointArchiveBucketName}/*
               - Effect: Allow
                 Action: secretsmanager:GetSecretValue
-                Resource: !Ref AuditWitnessTokenSecretArn
+                Resource:
+                  - !Ref AuditWitnessTokenSecretArn
+                  - !If [HasIsolatedAuditWitnessToken, !Ref IsolatedAuditWitnessTokenSecretArn, !Ref AWS::NoValue]
               - Effect: Allow
                 Action:
                   - kms:Encrypt
@@ -97,6 +106,7 @@ Resources:
           DII_AUDIT_ARCHIVE_BUCKET: !Ref AuditCheckpointArchiveBucketName
           DII_AUDIT_ARCHIVE_KMS_KEY_ARN: !Ref AuditArchiveKmsKeyArn
           DII_AUDIT_WITNESS_TOKEN_SECRET_ARN: !Ref AuditWitnessTokenSecretArn
+          DII_ISOLATED_AUDIT_WITNESS_TOKEN_SECRET_ARN: !If [HasIsolatedAuditWitnessToken, !Ref IsolatedAuditWitnessTokenSecretArn, !Ref AWS::NoValue]
           DII_AUDIT_PUBLIC_KEYS_JSON: !Ref AuditPublicKeysJson
           DII_AUDIT_RETENTION_DAYS: !Ref AuditRetentionDays
       Events:
