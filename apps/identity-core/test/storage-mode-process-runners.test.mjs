@@ -169,3 +169,34 @@ test('OIDC profile runner launches the non-interactive PostgreSQL conformance CL
     await rm(cwd, { recursive: true, force: true });
   }
 });
+
+
+test('process-backed runners enforce profile applicability even when invoked directly', async () => {
+  const runners = createDiiProcessBackedRunners({
+    cellEnvironment: {
+      'standalone.first-party': {
+        NODE_ENV: 'test',
+        IDENTITY_CONFORMANCE_TENANT_ID: 'mdi-conformance-direct-guard',
+      },
+      'customer-owned.first-party': {
+        NODE_ENV: 'test',
+        IDENTITY_CONFORMANCE_TENANT_ID: 'mdi-conformance-direct-guard',
+      },
+    },
+  });
+  await assert.rejects(() => runners['oidc-provider']({
+    storageMode: 'standalone',
+    identityAuthority: 'first-party',
+    cellRunId: randomUUID(),
+  }), /not supported for the selected DII profile/);
+  await assert.rejects(() => runners['delegated-registration-lifecycle']({
+    storageMode: 'customer-owned',
+    identityAuthority: 'first-party',
+    cellRunId: randomUUID(),
+  }), /not supported for the selected DII profile/);
+  await assert.rejects(() => runners['portable-identity']({
+    storageMode: 'standalone',
+    identityAuthority: 'first-party',
+    cellRunId: randomUUID(),
+  }), /not supported for the selected DII profile/);
+});
