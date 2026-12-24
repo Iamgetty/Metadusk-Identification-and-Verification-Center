@@ -128,3 +128,42 @@ test('qualification probe rejects oversized authority responses before parsing',
   assert.equal(body.diagnostic, 'AUTHORITY_RESPONSE_TOO_LARGE_200');
   assert.deepEqual(calls, ['/internal/qualification/signer']);
 });
+
+
+test('qualification probe enforces the authority response limit when content-length is absent', async () => {
+  const payload = new TextEncoder().encode(JSON.stringify({
+    ok: true, padding: 'x'.repeat(17 * 1024),
+  }));
+  const stream = new ReadableStream({
+    start(controller) {
+      controller.enqueue(payload.slice(0, 4096));
+      controller.enqueue(payload.slice(4096));
+      controller.close();
+    },
+  });
+  const { env, calls } = environment({
+    authorityResponse: new Response(stream, {
+      status: 200, headers: { 'content-type': 'application/json' },
+    }),
+  });
+  const response = await probe.fetch(request(), env);
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.stage, 'signer');
+  assert.equal(body.diagnostic, 'AUTHORITY_RESPONSE_TOO_LARGE_200');
+  assert.deepEqual(calls, ['/internal/qualification/signer']);
+});
+
+test('qualification probe rejects invalid UTF-8 authority response bodies', async () => {
+  const { env, calls } = environment({
+    authorityResponse: new Response(new Uint8Array([0x7b, 0xff, 0x7d]), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    }),
+  });
+  const response = await probe.fetch(request(), env);
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.stage, 'signer');
+  assert.equal(body.diagnostic, 'AUTHORITY_INVALID_RESPONSE_200');
+  assert.deepEqual(calls, ['/internal/qualification/signer']);
+});
