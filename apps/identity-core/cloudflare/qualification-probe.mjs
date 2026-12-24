@@ -37,6 +37,8 @@ export default {
     if (!env.DII_STATE_AUTHORITY_TOKEN || !env.PROBE_TOKEN) {
       return json({ ok: false, error: 'PROBE_NOT_CONFIGURED' }, 503);
     }
+    let stage = 'signer';
+    const diagnostics = { signerReady: false, witnessReady: false, syntheticReceiptAppended: false, syntheticReceiptVerified: false };
     try {
       const signer = await authority(env, '/internal/qualification/signer');
       const signerReady = signer?.status === 'ready' &&
@@ -44,6 +46,8 @@ export default {
         typeof signer.activeKid === 'string' &&
         Array.isArray(signer.keyIds) && signer.keyIds.includes(signer.activeKid);
 
+      diagnostics.signerReady = signerReady;
+      stage = 'witness_health';
       const tenantId = 'dii-qualification-' + crypto.randomUUID();
       const health = await authority(env, '/v1/dii/portable-identity/healthCheck', 'POST', { tenantId });
       const guarantees = health?.guarantees || {};
@@ -53,6 +57,8 @@ export default {
         guarantees.encryptedArchive === true &&
         guarantees.pointInTimeRecovery === true;
 
+      diagnostics.witnessReady = witnessReady;
+      stage = 'append_audit';
       const appended = await authority(env, '/v1/dii/portable-identity/appendAuditEvent', 'POST', {
         tenantId,
         eventType: 'dii.qualification.synthetic',
@@ -62,20 +68,25 @@ export default {
       if (typeof appended?.receiptId !== 'string' || !appended.receiptId) {
         throw new Error('SYNTHETIC_AUDIT_APPEND_FAILED');
       }
+      diagnostics.syntheticReceiptAppended = true;
+      stage = 'verify_audit';
       const verified = await authority(env, '/v1/dii/portable-identity/verifyAuditHistory', 'POST', {
         tenantId, receiptId: appended.receiptId,
       });
       const receiptVerified = verified?.proof?.receiptId === appended.receiptId &&
         verified?.inclusionProof?.leaf?.receiptId === appended.receiptId &&
         verified?.checkpoint?.tenantId === tenantId;
+      diagnostics.syntheticReceiptVerified = receiptVerified;
 
       return json({
         ok: signerReady && witnessReady && receiptVerified,
         results: { signerReady, witnessReady, syntheticReceiptAppended: true, syntheticReceiptVerified: receiptVerified },
         healthStatus: typeof health?.status === 'string' ? health.status : 'unknown',
       }, signerReady && witnessReady && receiptVerified ? 200 : 503);
-    } catch {
-      return json({ ok: false, error: 'QUALIFICATION_FAILED' }, 503);
+    } catch (error) {
+      const safeError = ['AUTHORITY_INVALID_RESPONSE', 'AUTHORITY_REQUEST_FAILED',
+        'SYNTHETIC_AUDIT_APPEND_FAILED'].includes(error?.message) ? error.message : 'UNEXPECTED';
+      return json({ ok: false, error: 'QUALIFICATION_FAILED', stage, diagnostic: safeError, results: diagnostics }, 503);
     }
   },
 };
