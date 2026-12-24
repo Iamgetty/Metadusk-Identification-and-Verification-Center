@@ -79,7 +79,7 @@ jobs:
               "DII_ISOLATED_STATE_AUTHORITY_TOKEN",
               "DII_DEDICATED_SIGNER_SHARED_SECRET",
               "DII_DEDICATED_QUALIFICATION_SHARED_SECRET",
-              "DII_DEDICATED_KMS_SIGNER_AUTHORIZATION",
+              "DII_KMS_SIGNER_AUTHORIZATION",
               "DII_ISOLATED_AUDIT_WITNESS_TOKEN",
           ):
               assert secret in deployment, f"Missing deployment secret reference: {secret}"
