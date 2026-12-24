@@ -30,12 +30,12 @@ async function readAuthorityJson(response) {
   const invalid = () => new Error('AUTHORITY_INVALID_RESPONSE_' + response.status);
   const oversized = () => new Error('AUTHORITY_RESPONSE_TOO_LARGE_' + response.status);
   const contentType = response.headers.get('content-type') || '';
-  if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
+  if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
     await response.body?.cancel();
     throw invalid();
   }
   const declared = response.headers.get('content-length');
-  if (declared && !/^\\d+$/.test(declared)) {
+  if (declared && !/^\d+$/.test(declared)) {
     await response.body?.cancel();
     throw invalid();
   }
@@ -161,7 +161,7 @@ export default {
       }, signerReady && witnessReady && receiptVerified ? 200 : 503);
     } catch (error) {
       const message = typeof error?.message === 'string' ? error.message : '';
-      const safeError = /^(?:AUTHORITY_INVALID_RESPONSE_\d{3}|AUTHORITY_HTTP_\d{3}_[A-Z0-9_]{1,64}|SYNTHETIC_AUDIT_APPEND_FAILED|SIGNER_NOT_READY|WITNESS_NOT_READY)$/.test(message)
+      const safeError = /^(?:AUTHORITY_INVALID_RESPONSE_\d{3}|AUTHORITY_RESPONSE_TOO_LARGE_\d{3}|AUTHORITY_HTTP_\d{3}_[A-Z0-9_]{1,64}|SYNTHETIC_AUDIT_APPEND_FAILED|SIGNER_NOT_READY|WITNESS_NOT_READY)$/.test(message)
         ? message : 'UNEXPECTED';
       return json({ ok: false, error: 'QUALIFICATION_FAILED', stage, diagnostic: safeError, results: diagnostics }, 503);
     }
