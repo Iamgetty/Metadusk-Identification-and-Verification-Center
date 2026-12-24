@@ -43,3 +43,34 @@ test('fails closed when atomic witness compare-and-set loses a race',async()=>{
  const service=createPortableAuditCheckpointWitness({witness,trustedKeys:new Map([[keyId,f.pair.publicKey]]),clock:()=>now});
  await assert.rejects(service.verifyAndAdvance({tenantId,checkpoint:checkpoint(f.pair,1,f.leaves[0]),consistencyPath:[]}),{code:'PORTABLE_AUDIT_WITNESS_CAS_FAILED'});
 });
+
+test('treats a retry of an already witnessed checkpoint as an idempotent no-op',async()=>{
+ const f=setup(),one=checkpoint(f.pair,1,f.leaves[0]);
+ await f.service.verifyAndAdvance({tenantId,checkpoint:one,consistencyPath:[]});
+ const repeated=await f.service.verifyAndAdvance({tenantId,checkpoint:one,consistencyPath:[]});
+ assert.equal(repeated.verified,true);
+ assert.equal(repeated.appendOnlyVerified,true);
+ assert.equal(repeated.rollbackResistant,true);
+ assert.equal(repeated.treeSize,1);
+ assert.equal(f.calls(),1);
+});
+test('accepts a retry after another request wins the identical checkpoint CAS',async()=>{
+ const f=setup(),one=checkpoint(f.pair,1,f.leaves[0]);
+ let stored=null,advanceCalls=0;
+ const racingWitness={
+  read:async()=>stored,
+  advance:async({checkpoint:c})=>{
+   advanceCalls++;
+   stored=c;
+   return {advanced:false};
+  },
+ };
+ const service=createPortableAuditCheckpointWitness({
+  witness:racingWitness,trustedKeys:new Map([[keyId,f.pair.publicKey]]),clock:()=>now,
+ });
+ await assert.rejects(service.verifyAndAdvance({tenantId,checkpoint:one,consistencyPath:[]}),
+  {code:'PORTABLE_AUDIT_WITNESS_CAS_FAILED'});
+ const retried=await service.verifyAndAdvance({tenantId,checkpoint:one,consistencyPath:[]});
+ assert.equal(retried.appendOnlyVerified,true);
+ assert.equal(advanceCalls,1);
+});
