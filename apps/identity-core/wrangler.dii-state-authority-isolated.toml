@@ -23,9 +23,9 @@ class_name = "DiiTenantState"
 binding = "DII_SIGNER"
 service = "metadusk-dii-signer-isolated"
 
-[[migrations]]
-tag = "v1"
-new_sqlite_classes = ["DiiTenantState"]
+[exports.DiiTenantState]
+type = "durable-object"
+storage = "sqlite"
 
 [vars]
 DII_AUDIT_WITNESS_URL = "https://pmzhwvuz1a.execute-api.eu-north-1.amazonaws.com/prod"
