@@ -5,12 +5,14 @@ on:
     branches: [main]
     paths:
       - "apps/identity-core/wrangler.dii-state-authority-isolated.toml"
+      - "apps/identity-core/wrangler.dii-signer-isolated.toml"
       - ".github/workflows/dii-isolated-state-authority-config.yml"
       - ".github/workflows/dii-isolated-state-authority-deploy.yml"
   push:
     branches: ["infra/dii-isolated-state-authority-worker"]
     paths:
       - "apps/identity-core/wrangler.dii-state-authority-isolated.toml"
+      - "apps/identity-core/wrangler.dii-signer-isolated.toml"
       - ".github/workflows/dii-isolated-state-authority-config.yml"
 
 permissions:
@@ -32,42 +34,56 @@ jobs:
           import pathlib
           import tomllib
 
-          path = pathlib.Path("apps/identity-core/wrangler.dii-state-authority-isolated.toml")
-          raw = path.read_text(encoding="utf-8")
-          config = tomllib.loads(raw)
+          authority_path = pathlib.Path("apps/identity-core/wrangler.dii-state-authority-isolated.toml")
+          authority_raw = authority_path.read_text(encoding="utf-8")
+          authority = tomllib.loads(authority_raw)
+          signer_path = pathlib.Path("apps/identity-core/wrangler.dii-signer-isolated.toml")
+          signer_raw = signer_path.read_text(encoding="utf-8")
+          signer = tomllib.loads(signer_raw)
 
-          assert config["name"] == "metadusk-dii-state-authority-isolated"
-          assert config["main"] == "./cloudflare/dii-state-authority-worker.mjs"
-          assert config["workers_dev"] is False
-          assert config["durable_objects"]["bindings"] == [
+          assert authority["name"] == "metadusk-dii-state-authority-isolated"
+          assert authority["main"] == "./cloudflare/dii-state-authority-worker.mjs"
+          assert authority["workers_dev"] is False
+          assert authority["durable_objects"]["bindings"] == [
               {"name": "TENANT_STATE", "class_name": "DiiTenantState"}
           ]
-          assert config["services"] == [
-              {"binding": "DII_SIGNER", "service": "metadusk-dii-signer"}
+          assert authority["services"] == [
+              {"binding": "DII_SIGNER", "service": "metadusk-dii-signer-isolated"}
           ]
-          assert config["migrations"] == [
+          assert authority["migrations"] == [
               {"tag": "v1", "new_sqlite_classes": ["DiiTenantState"]}
           ]
-          assert config["vars"]["DII_AUDIT_WITNESS_URL"].startswith("https://")
+          assert authority["vars"]["DII_AUDIT_WITNESS_URL"].startswith("https://")
           for secret in (
               "DII_STATE_AUTHORITY_TOKEN",
               "DII_SIGNER_SHARED_SECRET",
               "DII_QUALIFICATION_SHARED_SECRET",
               "DII_AUDIT_WITNESS_TOKEN",
           ):
-              assert secret in raw, f"Missing documented Worker secret: {secret}"
+              assert secret in authority_raw, f"Missing documented Worker secret: {secret}"
+
+          assert signer["name"] == "metadusk-dii-signer-isolated"
+          assert signer["main"] == "./cloudflare/dii-signing-worker.mjs"
+          assert signer["workers_dev"] is False
+          assert signer["vars"]["DII_KMS_SIGNER_URL"].startswith("https://")
+          assert "routes" not in signer and "routes" not in authority
+
           deployment_path = pathlib.Path(".github/workflows/dii-isolated-state-authority-deploy.yml")
           deployment = deployment_path.read_text(encoding="utf-8")
           assert "workflow_dispatch:" in deployment
           assert "confirm_production_deploy" in deployment
           assert "environment: dii-production-release" in deployment
-          assert "metadusk-dii-state-authority-isolated" in deployment
-          assert "DII_ISOLATED_STATE_AUTHORITY_TOKEN" in deployment
-          assert "DII_ISOLATED_SIGNER_SHARED_SECRET" in deployment
-          assert "DII_ISOLATED_QUALIFICATION_SHARED_SECRET" in deployment
-          assert "DII_ISOLATED_AUDIT_WITNESS_TOKEN" in deployment
+          assert "wrangler.dii-state-authority-isolated.toml" in deployment
+          assert "wrangler.dii-signer-isolated.toml" in deployment
+          for secret in (
+              "DII_ISOLATED_STATE_AUTHORITY_TOKEN",
+              "DII_DEDICATED_SIGNER_SHARED_SECRET",
+              "DII_DEDICATED_QUALIFICATION_SHARED_SECRET",
+              "DII_KMS_SIGNER_AUTHORIZATION",
+              "DII_ISOLATED_AUDIT_WITNESS_TOKEN",
+          ):
+              assert secret in deployment, f"Missing deployment secret reference: {secret}"
           assert "wrangler@4.55.0 deploy" in deployment
           assert "wrangler@4.55.0 secret put" in deployment
-          assert "routes =" not in raw and "workers_dev = true" not in raw
-          print("Isolated DII Worker configuration and manual deployment gate are valid.")
+          print("Dedicated signer and isolated DII State Authority configuration and deployment gate are valid.")
           PY

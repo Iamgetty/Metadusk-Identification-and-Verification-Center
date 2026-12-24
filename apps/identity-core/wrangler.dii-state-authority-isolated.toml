@@ -5,11 +5,10 @@
 # and signer + audit-witness qualification has passed.
 # Before first deployment, provision these as Worker secrets (never vars):
 # DII_STATE_AUTHORITY_TOKEN
-# DII_SIGNER_SHARED_SECRET
-# DII_QUALIFICATION_SHARED_SECRET
+# DII_SIGNER_SHARED_SECRET (unique to this isolated signer pair)
+# DII_QUALIFICATION_SHARED_SECRET (unique to this isolated signer pair)
 # DII_AUDIT_WITNESS_TOKEN
-# These credentials must be independently issued for this Worker boundary;
-# do not copy credentials from metadusk-dii-state-authority or metadusk-identity.
+# Never copy credentials from metadusk-dii-state-authority or metadusk-identity.
 
 name = "metadusk-dii-state-authority-isolated"
 main = "./cloudflare/dii-state-authority-worker.mjs"
@@ -22,7 +21,7 @@ class_name = "DiiTenantState"
 
 [[services]]
 binding = "DII_SIGNER"
-service = "metadusk-dii-signer"
+service = "metadusk-dii-signer-isolated"
 
 [[migrations]]
 tag = "v1"

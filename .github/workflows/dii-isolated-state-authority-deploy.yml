@@ -1,12 +1,12 @@
 name: DII isolated State Authority deployment
 
-# Manual-only. This creates a new DII Worker and its own Durable Object namespace.
-# It never edits the existing State Authority, shared identity Worker, MTS, or routes.
+# Manual-only. Deploys only the dedicated isolated signer and its State Authority.
+# It never edits the existing signer, existing State Authority, MTS, or routes.
 on:
   workflow_dispatch:
     inputs:
       confirm_production_deploy:
-        description: "Explicitly approve creating metadusk-dii-state-authority-isolated"
+        description: "Explicitly approve deploying the dedicated isolated signer and State Authority"
         required: true
         type: boolean
         default: false
@@ -28,8 +28,9 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       DII_STATE_AUTHORITY_TOKEN: ${{ secrets.DII_ISOLATED_STATE_AUTHORITY_TOKEN }}
-      DII_SIGNER_SHARED_SECRET: ${{ secrets.DII_ISOLATED_SIGNER_SHARED_SECRET }}
-      DII_QUALIFICATION_SHARED_SECRET: ${{ secrets.DII_ISOLATED_QUALIFICATION_SHARED_SECRET }}
+      DII_SIGNER_SHARED_SECRET: ${{ secrets.DII_DEDICATED_SIGNER_SHARED_SECRET }}
+      DII_QUALIFICATION_SHARED_SECRET: ${{ secrets.DII_DEDICATED_QUALIFICATION_SHARED_SECRET }}
+      DII_KMS_SIGNER_AUTHORIZATION: ${{ secrets.DII_KMS_SIGNER_AUTHORIZATION }}
       DII_AUDIT_WITNESS_TOKEN: ${{ secrets.DII_ISOLATED_AUDIT_WITNESS_TOKEN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -45,18 +46,25 @@ jobs:
           [[ ${#DII_STATE_AUTHORITY_TOKEN} -ge 32 && ${#DII_STATE_AUTHORITY_TOKEN} -le 4096 ]]
           [[ ${#DII_SIGNER_SHARED_SECRET} -ge 32 && ${#DII_SIGNER_SHARED_SECRET} -le 512 ]]
           [[ ${#DII_QUALIFICATION_SHARED_SECRET} -ge 32 && ${#DII_QUALIFICATION_SHARED_SECRET} -le 512 ]]
+          [[ ${#DII_KMS_SIGNER_AUTHORIZATION} -ge 48 && ${#DII_KMS_SIGNER_AUTHORIZATION} -le 512 ]]
           [[ ${#DII_AUDIT_WITNESS_TOKEN} -ge 32 && ${#DII_AUDIT_WITNESS_TOKEN} -le 4096 ]]
           echo "All isolated Worker credentials are present and meet runtime length constraints."
-      - name: Validate Worker bundle without deployment
+      - name: Validate dedicated signer bundle without deployment
+        run: npx --yes wrangler@4.55.0 deploy --config apps/identity-core/wrangler.dii-signer-isolated.toml --dry-run
+      - name: Validate isolated State Authority bundle without deployment
+        run: npx --yes wrangler@4.55.0 deploy --config apps/identity-core/wrangler.dii-state-authority-isolated.toml --dry-run
+      - name: Deploy dedicated isolated signer
+        run: npx --yes wrangler@4.55.0 deploy --config apps/identity-core/wrangler.dii-signer-isolated.toml
+      - name: Set dedicated isolated signer secrets
+        shell: bash
         run: |
-          npx --yes wrangler@4.55.0 deploy \
-            --config apps/identity-core/wrangler.dii-state-authority-isolated.toml \
-            --dry-run
-      - name: Create isolated DII State Authority Worker
-        run: |
-          npx --yes wrangler@4.55.0 deploy \
-            --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
-      - name: Set independent Worker secrets
+          set -euo pipefail
+          printf '%s' "$DII_SIGNER_SHARED_SECRET" | npx --yes wrangler@4.55.0 secret put DII_ISOLATED_SIGNER_SHARED_SECRET --config apps/identity-core/wrangler.dii-signer-isolated.toml
+          printf '%s' "$DII_QUALIFICATION_SHARED_SECRET" | npx --yes wrangler@4.55.0 secret put DII_QUALIFICATION_SHARED_SECRET --config apps/identity-core/wrangler.dii-signer-isolated.toml
+          printf '%s' "$DII_KMS_SIGNER_AUTHORIZATION" | npx --yes wrangler@4.55.0 secret put DII_KMS_SIGNER_AUTHORIZATION --config apps/identity-core/wrangler.dii-signer-isolated.toml
+      - name: Deploy isolated DII State Authority
+        run: npx --yes wrangler@4.55.0 deploy --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
+      - name: Set isolated State Authority secrets
         shell: bash
         run: |
           set -euo pipefail
@@ -65,4 +73,4 @@ jobs:
           printf '%s' "$DII_QUALIFICATION_SHARED_SECRET" | npx --yes wrangler@4.55.0 secret put DII_QUALIFICATION_SHARED_SECRET --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
           printf '%s' "$DII_AUDIT_WITNESS_TOKEN" | npx --yes wrangler@4.55.0 secret put DII_AUDIT_WITNESS_TOKEN --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
       - name: Report deployment boundary
-        run: echo "Worker created. Production traffic has not been routed; signer and audit-witness qualification remains required."
+        run: echo "Only the dedicated isolated signer and isolated State Authority were deployed. No routes, public workers.dev endpoint, production traffic, shared signer, existing State Authority, or MTS resource was changed."
