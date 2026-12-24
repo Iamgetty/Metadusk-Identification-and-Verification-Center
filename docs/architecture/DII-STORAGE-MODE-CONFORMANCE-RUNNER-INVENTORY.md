@@ -132,7 +132,7 @@ A single-profile execution command is now available:
 - Required guard: `NODE_ENV=staging` or `test`, plus `DII_CONFORMANCE_EXECUTION_APPROVED=true`.
 - Required protected configuration: `DII_CONFORMANCE_CELL_ENV_FILE`, an absolute file containing the per-cell synthetic provider environment, owned by the executing user and mode 0400 or 0600.
 - Each cell still invokes the real seven configured runner processes. Each runner requires its own reserved synthetic tenant and any operation-specific write/signing/rotation authorization.
-- The command reports exactly one selected profile and all 18 shared checks. Missing runner mappings remain incomplete. It does not borrow evidence from another profile, evaluate six-profile parity, authenticate evidence provenance, or set productionQualified true.
+- The command reports exactly one selected profile and all 18 shared checks. Missing runner mappings remain incomplete. It does not borrow evidence from another profile, evaluate eight-profile parity, authenticate evidence provenance, or set productionQualified true.
 
 The command is an execution aid, not a qualification result. Do not run it against production, real customer identities, production signing keys, or production provider endpoints. No production profile is declared ready by adding this command.
 
