@@ -300,13 +300,13 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
         (archived.treeSize === checkpoint.treeSize && archived.rootHash !== checkpoint.rootHash))) {
       throw new Error('DII audit witness rollback or fork detected against immutable archive.');
     }
-    if (archived?.treeSize === checkpoint.treeSize &&
-        archived.rootHash === checkpoint.rootHash &&
+    if (!archived || archived.treeSize !== checkpoint.treeSize ||
+        archived.rootHash !== checkpoint.rootHash ||
         !await archiveObjectIsValid(tenantId, checkpoint)) {
-      throw new Error('DII audit witness checkpoint archive is not immutable or has expired.');
+      throw new Error('DII audit witness checkpoint archive is missing, inconsistent, or not immutable.');
     }
-    // If DDB advanced but the process stopped before archive write, the same
-    // advance request can repair the missing immutable object.
+    // Reads fail closed until the immutable archive matches the monotonic
+    // DynamoDB pointer. A repeated advance request can repair an interrupted write.
     return checkpoint;
   }
 
