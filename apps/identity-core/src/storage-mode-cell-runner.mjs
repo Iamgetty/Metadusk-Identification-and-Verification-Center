@@ -177,9 +177,10 @@ export function evaluateDiiStorageModeCellRuns(cellRuns) {
 }
 
 /**
- * Evaluates all eight owner-approved launch profiles. Storage choice is
- * independent of identity authority: standalone, customer-owned and MIS are
- * each evaluated with first-party and delegated authority.
+ * Evaluates all eight owner-approved launch profiles. The four technical
+ * storage/state arrangements (standalone, customer-owned, MIS and opt-in DII
+ * State Authority) are each evaluated with first-party and delegated authority.
+ * The opt-in State Authority profile does not satisfy standalone requirements.
  *
  * The result is synthetic coverage evidence only; it never qualifies production.
  */
