@@ -306,6 +306,14 @@ export function normalizeDiiRunnerEvidence(reports, context = {}) {
       }
       observed.set(check.id, check.passed);
     }
+    // A runner's aggregate result is part of the evidence contract. Do not
+    // allow a malformed or forged envelope to claim success while any emitted
+    // check failed (or claim failure while every emitted check passed).
+    const checksPassed = observed.size > 0 && [...observed.values()].every(value => value === true);
+    if (report.passed !== checksPassed) {
+      errors.push('runner-report-pass-state-inconsistent:' + runnerId);
+      continue;
+    }
     accepted.set(runnerId, Object.freeze({
       runId: report.runId,
       reportPassed: report.passed,
