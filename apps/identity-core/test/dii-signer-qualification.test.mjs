@@ -106,6 +106,15 @@ test('read-only DII signer qualification preserves allowlisted endpoint-specific
     'kms_health_transport_error',
     'kms_keys_transport_error',
     'kms_sign_transport_error',
+    'kms_health_transport_timeout_error',
+    'kms_health_transport_network_error',
+    'kms_health_transport_unknown_error',
+    'kms_keys_transport_timeout_error',
+    'kms_keys_transport_network_error',
+    'kms_keys_transport_unknown_error',
+    'kms_sign_transport_timeout_error',
+    'kms_sign_transport_network_error',
+    'kms_sign_transport_unknown_error',
   ]) {
     await t.test(diagnostic, async () => {
       const { env } = fixture({ upstreamDiagnostic: diagnostic });

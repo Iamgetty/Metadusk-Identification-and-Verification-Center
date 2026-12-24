@@ -221,6 +221,15 @@ function diagnosticFor(error) {
   ].includes(code)) return code;
   return 'kms_upstream_error';
 }
+function logSafeKmsDiagnostic(endpoint, error) {
+  // Only emit a static endpoint label and an allowlisted diagnostic code.
+  // Never log request headers, URLs, response bodies, or exception messages.
+  console.warn('dii_kms_upstream_failure', {
+    endpoint,
+    diagnostic: diagnosticFor(error),
+  });
+}
+
 async function handle(request, env, path, fetchImpl) {
   const routes = ['/internal/signing/v1/health', '/internal/signing/v1/keys', '/internal/signing/v1/sign'];
   if (!routes.includes(path)) return null;
@@ -235,6 +244,7 @@ async function handle(request, env, path, fetchImpl) {
       const health = validateHealth(await kmsRequest(env, '/internal/signing/v1/health', 'GET', undefined, fetchImpl));
       return json(health);
     } catch (error) {
+      logSafeKmsDiagnostic('health', error);
       return json({ error: 'signer_not_ready',
         ...(authMode === 'qualification' ? { diagnostic: diagnosticFor(error) } : {}) }, 503);
     }
@@ -247,6 +257,7 @@ async function handle(request, env, path, fetchImpl) {
       );
       return json(keySet);
     } catch (error) {
+      logSafeKmsDiagnostic('keys', error);
       return json({ error: 'signer_not_ready',
         ...(authMode === 'qualification' ? { diagnostic: diagnosticFor(error) } : {}) }, 503);
     }
@@ -286,6 +297,7 @@ async function handle(request, env, path, fetchImpl) {
     }
     return json(signed);
   } catch (error) {
+    logSafeKmsDiagnostic('sign', error);
     return json({ error: 'signing_unavailable',
       ...(authMode === 'qualification' ? { diagnostic: diagnosticFor(error) } : {}) }, 503);
   }

@@ -62,8 +62,10 @@ async function readJson(response, maxBytes = 8192) {
         'kms_http_5xx', 'kms_invalid_content_type', 'kms_response_oversized',
         'kms_provider_mismatch', 'kms_keyset_invalid', 'kms_signature_invalid',
         'kms_upstream_error', 'kms_health_transport_error', 'kms_keys_transport_error',
-        'kms_sign_transport_error', 'qualification_auth_rejected',
-        'qualification_configuration_invalid'];
+        'kms_sign_transport_error', 'kms_health_transport_timeout_error', 'kms_health_transport_network_error', 'kms_health_transport_unknown_error',
+        'kms_keys_transport_timeout_error', 'kms_keys_transport_network_error', 'kms_keys_transport_unknown_error',
+        'kms_sign_transport_timeout_error', 'kms_sign_transport_network_error', 'kms_sign_transport_unknown_error',
+        'qualification_auth_rejected', 'qualification_configuration_invalid'];
       const diagnostic = payload && typeof payload.diagnostic === 'string' && allowed.includes(payload.diagnostic)
         ? payload.diagnostic : null;
       throw new Error(diagnostic ? `SIGNER_DIAGNOSTIC_${diagnostic}` : 'SIGNER_UPSTREAM_UNAVAILABLE');
@@ -84,6 +86,9 @@ const QUALIFICATION_DIAGNOSTICS = new Set([
   'kms_invalid_content_type', 'kms_response_oversized', 'kms_provider_mismatch',
   'kms_keyset_invalid', 'kms_signature_invalid', 'kms_upstream_error',
   'kms_health_transport_error', 'kms_keys_transport_error', 'kms_sign_transport_error',
+  'kms_health_transport_timeout_error', 'kms_health_transport_network_error', 'kms_health_transport_unknown_error',
+  'kms_keys_transport_timeout_error', 'kms_keys_transport_network_error', 'kms_keys_transport_unknown_error',
+  'kms_sign_transport_timeout_error', 'kms_sign_transport_network_error', 'kms_sign_transport_unknown_error',
   'qualification_auth_rejected', 'qualification_configuration_invalid',
   'signer_transport_error', 'signer_response_invalid', 'signer_response_oversized',
   'signer_response_read_error', 'signer_upstream_unclassified', 'signer_key_discovery_invalid',
