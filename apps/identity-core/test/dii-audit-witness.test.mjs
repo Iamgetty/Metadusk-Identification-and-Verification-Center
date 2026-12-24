@@ -24,7 +24,7 @@ const env = {
 function commands() {
   return Object.fromEntries([
     'GetCommand','UpdateCommand','DescribeTableCommand','DescribeContinuousBackupsCommand','HeadBucketCommand',
-    'HeadObjectCommand','ListObjectsV2Command','GetObjectLockConfigurationCommand','GetBucketVersioningCommand','GetBucketEncryptionCommand','PutObjectCommand','GetSecretValueCommand',
+    'HeadObjectCommand','GetObjectCommand','ListObjectsV2Command','GetObjectLockConfigurationCommand','GetBucketVersioningCommand','GetBucketEncryptionCommand','PutObjectCommand','GetSecretValueCommand',
   ].map(name => [name, class { constructor(input) { this.name = name; this.input = input; } }]));
 }
 function event(operation, body = {}, authorization = 'Bearer ' + token, stage = undefined) {
@@ -67,20 +67,14 @@ function fixture({ conditionalFailure = false, conditionalWinnerCheckpoint = nul
   let currentCheckpoint = existingCheckpoint;
   const archives = new Map();
   const archiveKey = checkpoint => `checkpoints/${tenantId}/${String(checkpoint.treeSize).padStart(16, '0')}-${checkpoint.rootHash}.json`;
-  if (existingCheckpoint && !omitInitialArchive) archives.set(archiveKey(existingCheckpoint), {
+  const archiveRecord = candidate => ({
+    Body: Buffer.from(JSON.stringify({ version: 1, tenantId, checkpoint: candidate, archivedAt: new Date().toISOString() })),
     ObjectLockMode: 'COMPLIANCE',
     ObjectLockRetainUntilDate: new Date(Date.now() + 86400_000),
-    Metadata: {
-      tenant: tenantId, treesize: String(existingCheckpoint.treeSize), roothash: existingCheckpoint.rootHash,
-    },
+    Metadata: { tenant: tenantId, treesize: String(candidate.treeSize), roothash: candidate.rootHash },
   });
-  for (const checkpoint of archivedCheckpoints) archives.set(archiveKey(checkpoint), {
-    ObjectLockMode: 'COMPLIANCE',
-    ObjectLockRetainUntilDate: new Date(Date.now() + 86400_000),
-    Metadata: {
-      tenant: tenantId, treesize: String(checkpoint.treeSize), roothash: checkpoint.rootHash,
-    },
-  });
+  if (existingCheckpoint && !omitInitialArchive) archives.set(archiveKey(existingCheckpoint), archiveRecord(existingCheckpoint));
+  for (const candidate of archivedCheckpoints) archives.set(archiveKey(candidate), archiveRecord(candidate));
   const cmd = commands();
   const docClient = { async send(command) {
     calls.push(command);
@@ -118,6 +112,11 @@ function fixture({ conditionalFailure = false, conditionalWinnerCheckpoint = nul
       if (!archived) throw Object.assign(new Error('not found'), { name: 'NotFound', $metadata: { httpStatusCode: 404 } });
       return { ...archived, ...archiveObjectOverrides };
     }
+    if (command.name === 'GetObjectCommand') {
+      const archived = archives.get(command.input.Key);
+      if (!archived) throw Object.assign(new Error('not found'), { name: 'NotFound', $metadata: { httpStatusCode: 404 } });
+      return { ContentLength: archived.Body.length, Body: { async transformToByteArray() { return Buffer.from(archived.Body); } } };
+    }
     if (command.name === 'GetObjectLockConfigurationCommand') return {
       ObjectLockConfiguration: healthOverrides.objectLockConfiguration ?? { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE', Days: 365 } } },
     };
@@ -131,6 +130,7 @@ function fixture({ conditionalFailure = false, conditionalWinnerCheckpoint = nul
     };
     if (command.name === 'PutObjectCommand') {
       archives.set(command.input.Key, {
+        Body: Buffer.from(command.input.Body),
         ObjectLockMode: command.input.ObjectLockMode,
         ObjectLockRetainUntilDate: command.input.ObjectLockRetainUntilDate,
         Metadata: {
@@ -149,7 +149,7 @@ function fixture({ conditionalFailure = false, conditionalWinnerCheckpoint = nul
     return { SecretString: JSON.stringify({ token: command.input.SecretId.endsWith(':isolated') ? isolatedToken : token }) };
   } };
   return {
-    calls,
+    calls, archives, archiveKey,
     run: createWitnessHandler({ ddbClient, docClient, s3Client, secretsClient, commands: cmd, env: { ...env, ...(isolatedTokenEnabled ? { DII_ISOLATED_AUDIT_WITNESS_TOKEN_SECRET_ARN: env.DII_AUDIT_WITNESS_TOKEN_SECRET_ARN + ':isolated' } : {}), DII_AUDIT_PUBLIC_KEYS_JSON: JSON.stringify([{ keyId: 'dii-audit-test-key', publicJwk }, ...additionalPublicKeys]) } }),
   };
 }
@@ -236,6 +236,18 @@ test('AWS witness template is isolated, encrypted, and immutable by retention po
 test('read fails closed when DynamoDB has advanced but its immutable archive is missing', async () => {
   const existing = checkpoint();
   const f = fixture({ existingCheckpoint: existing, omitInitialArchive: true });
+  const response = await f.run(event('read'));
+  assert.equal(response.statusCode, 503);
+  assert.deepEqual(await body(response), { ok: false, error: 'witness_unavailable' });
+});
+
+test('read fails closed when immutable archive bytes do not contain the signed checkpoint', async () => {
+  const existing = checkpoint();
+  const f = fixture({ existingCheckpoint: existing });
+  f.archives.get(f.archiveKey(existing)).Body = Buffer.from(JSON.stringify({
+    version: 1, tenantId, checkpoint: { ...existing, rootHash: 'f'.repeat(64) },
+    archivedAt: new Date().toISOString(),
+  }));
   const response = await f.run(event('read'));
   assert.equal(response.statusCode, 503);
   assert.deepEqual(await body(response), { ok: false, error: 'witness_unavailable' });
