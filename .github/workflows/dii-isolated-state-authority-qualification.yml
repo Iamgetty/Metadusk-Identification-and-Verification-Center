@@ -50,8 +50,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npx --yes wrangler@4.55.0 deploy --config apps/identity-core/wrangler.dii-qualification-probe.toml
           echo "deployed=true" >> "$GITHUB_OUTPUT"
+          npx --yes wrangler@4.55.0 deploy --config apps/identity-core/wrangler.dii-qualification-probe.toml
       - name: Bind one-time probe and isolated authority credentials
         shell: bash
         run: |
