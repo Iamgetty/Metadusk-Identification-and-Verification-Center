@@ -65,6 +65,15 @@ export function createPortableAuditCheckpointWitness({ witness, trustedKeys, clo
       if (consistency.verified !== true) throw fail(
         'Audit checkpoint does not prove append-only extension from the independently witnessed checkpoint.',
         'PORTABLE_AUDIT_CONSISTENCY_FAILED');
+      // A retry of an already-witnessed checkpoint is a successful no-op.
+      // This also makes a retry safe when a competing request won the CAS.
+      if (checkpoint.treeSize === existing.treeSize &&
+          checkpoint.rootHash === existing.rootHash) {
+        return Object.freeze({
+          verified: true, appendOnlyVerified: true, rollbackResistant: true,
+          tenantId, treeSize: checkpoint.treeSize, rootHash: checkpoint.rootHash,
+        });
+      }
     }
 
     const result = await witness.advance({
