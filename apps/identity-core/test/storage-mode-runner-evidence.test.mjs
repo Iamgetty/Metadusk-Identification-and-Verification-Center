@@ -412,3 +412,29 @@ test('first-party OIDC profile requires complete consent metadata and live autho
   ], { storageMode: 'dii-state-authority', identityAuthority: 'first-party' });
   assert.equal(incompleteProvider.checks.find(check => check.id === 'oauth.oidc.state-and-consent').status, 'incomplete');
 });
+
+
+test('rejects aggregate pass when any emitted runner check failed', () => {
+  const entry = report(['credential-authentication', 'invalid-credential-rejection'], true);
+  entry.report.checks[1].passed = false;
+  const result = normalizeDiiRunnerEvidence([entry]);
+  assert.ok(result.errors.includes('runner-report-pass-state-inconsistent:identity-provider'));
+  assert.equal(result.checks.find(check => check.id === 'identity.authentication').passed, false);
+  assert.equal(result.evidenceAuthenticated, false);
+  assert.equal(result.productionQualified, false);
+});
+
+test('rejects aggregate failure when every emitted runner check passed', () => {
+  const entry = report(['credential-authentication', 'invalid-credential-rejection'], false);
+  entry.report.checks.forEach(check => { check.passed = true; });
+  const result = normalizeDiiRunnerEvidence([entry]);
+  assert.ok(result.errors.includes('runner-report-pass-state-inconsistent:identity-provider'));
+  assert.equal(result.checks.find(check => check.id === 'identity.authentication').passed, false);
+});
+
+test('rejects empty runner check envelopes instead of accepting an aggregate pass', () => {
+  const entry = report([], true);
+  const result = normalizeDiiRunnerEvidence([entry]);
+  assert.ok(result.errors.includes('runner-report-pass-state-inconsistent:identity-provider'));
+  assert.equal(result.checks.find(check => check.id === 'identity.authentication').passed, false);
+});
