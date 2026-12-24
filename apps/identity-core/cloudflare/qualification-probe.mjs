@@ -24,6 +24,59 @@ const UPSTREAM_DIAGNOSTICS = new Set([
   'signer_key_discovery_invalid', 'signer_signature_invalid',
   'signer_qualification_internal_error',
 ]);
+const MAX_AUTHORITY_RESPONSE_BYTES = 16384;
+
+async function readAuthorityJson(response) {
+  const invalid = () => new Error('AUTHORITY_INVALID_RESPONSE_' + response.status);
+  const oversized = () => new Error('AUTHORITY_RESPONSE_TOO_LARGE_' + response.status);
+  const contentType = response.headers.get('content-type') || '';
+  if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
+    await response.body?.cancel();
+    throw invalid();
+  }
+  const declared = response.headers.get('content-length');
+  if (declared && !/^\\d+$/.test(declared)) {
+    await response.body?.cancel();
+    throw invalid();
+  }
+  if (declared && Number(declared) > MAX_AUTHORITY_RESPONSE_BYTES) {
+    await response.body?.cancel();
+    throw oversized();
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw invalid();
+  const chunks = [];
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_AUTHORITY_RESPONSE_BYTES) {
+        try { await reader.cancel(); } catch {}
+        throw oversized();
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    try {
+      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    } catch {
+      throw invalid();
+    } finally {
+      bytes.fill(0);
+    }
+  } finally {
+    for (const chunk of chunks) chunk.fill(0);
+    try { reader.releaseLock(); } catch {}
+  }
+}
+
 async function authority(env, path, method = 'GET', body) {
   const response = await env.DII_STATE_AUTHORITY.fetch(new Request('https://dii-isolated.internal' + path, {
     method,
@@ -35,10 +88,7 @@ async function authority(env, path, method = 'GET', body) {
     ...(body ? { body: JSON.stringify(body) } : {}),
     redirect: 'manual',
   }));
-  let value;
-  try { value = await response.json(); } catch {
-    throw new Error('AUTHORITY_INVALID_RESPONSE_' + response.status);
-  }
+  const value = await readAuthorityJson(response);
   if (!response.ok || value?.ok !== true) {
     const code = typeof value?.error === 'string' &&
       /^[A-Z0-9_]{1,64}$/.test(value.error) ? value.error : 'UNSPECIFIED';
