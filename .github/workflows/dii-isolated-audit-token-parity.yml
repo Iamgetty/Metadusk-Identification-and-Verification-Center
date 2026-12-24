@@ -1,0 +1,65 @@
+name: Verify isolated DII audit-witness token parity
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_verification:
+        description: "Approve comparing the protected GitHub token with the isolated AWS Secrets Manager token"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: dii-isolated-audit-token-parity
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_verification == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: dii-production-release
+    env:
+      DII_ISOLATED_AUDIT_WITNESS_TOKEN: ${{ secrets.DII_ISOLATED_AUDIT_WITNESS_TOKEN }}
+    steps:
+      - name: Configure read-only AWS access
+        uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502 # v4.2.1
+        with:
+          role-to-assume: arn:aws:iam::661406600284:role/MetaduskDIIIsolatedAuditWitnessVerifierRole
+          aws-region: eu-north-1
+          role-session-name: DIIAuditTokenParityCheck
+
+      - name: Compare tokens without revealing either value
+        id: compare
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$DII_ISOLATED_AUDIT_WITNESS_TOKEN"
+          AWS_TOKEN="$(aws secretsmanager get-secret-value \
+            --secret-id arn:aws:secretsmanager:eu-north-1:661406600284:secret:/metadusk/dii/production/isolated-audit-witness-token-rtDxiG \
+            --query SecretString --output text)"
+          export AWS_TOKEN
+          python - <<'PY'
+          import hmac
+          import os
+          import sys
+
+          github_token = os.environ["DII_ISOLATED_AUDIT_WITNESS_TOKEN"]
+          aws_token = os.environ["AWS_TOKEN"]
+          matched = hmac.compare_digest(github_token, aws_token)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"matched={'true' if matched else 'false'}\\n")
+          if not matched:
+              print("Token parity: NO MATCH")
+              sys.exit(1)
+          print("Token parity: MATCH")
+          PY
+          unset AWS_TOKEN
+
+      - name: Report verification boundary
+        if: success()
+        run: echo "Only the boolean comparison result was emitted; neither token nor a token hash was logged."
