@@ -153,10 +153,17 @@ async function kmsRequest(env, path, method = 'GET', body, fetchImpl = globalThi
       redirect: 'error',
       signal: AbortSignal.timeout(9000),
     });
-  } catch {
-    const transportCode = path.endsWith('/health') ? 'kms_health_transport_error' :
-      path.endsWith('/keys') ? 'kms_keys_transport_error' :
-      path.endsWith('/sign') ? 'kms_sign_transport_error' : 'kms_upstream_error';
+  } catch (error) {
+    // Expose only a coarse, allowlisted transport class. Never forward fetch
+    // messages, causes, URLs, or provider-specific error details.
+    const names = [error?.name, error?.cause?.name];
+    const transportClass = names.some(name => name === 'TimeoutError' || name === 'AbortError')
+      ? 'timeout' : names.some(name => name === 'TypeError' || name === 'ConnectTimeoutError' ||
+        name === 'SocketError') ? 'network' : 'unknown';
+    const endpoint = path.endsWith('/health') ? 'health' :
+      path.endsWith('/keys') ? 'keys' : path.endsWith('/sign') ? 'sign' : 'upstream';
+    const transportCode = endpoint === 'upstream' ? 'kms_upstream_error' :
+      `kms_${endpoint}_transport_${transportClass}_error`;
     throw Object.assign(new Error('KMS signer unavailable'), { code: transportCode });
   }
   if (!response.ok) {
@@ -206,6 +213,11 @@ function diagnosticFor(error) {
     'kms_response_oversized', 'kms_provider_mismatch', 'kms_keyset_invalid',
     'kms_signature_invalid', 'kms_upstream_error', 'kms_health_transport_error',
     'kms_keys_transport_error', 'kms_sign_transport_error',
+    'kms_health_transport_timeout_error', 'kms_health_transport_network_error',
+    'kms_health_transport_unknown_error', 'kms_keys_transport_timeout_error',
+    'kms_keys_transport_network_error', 'kms_keys_transport_unknown_error',
+    'kms_sign_transport_timeout_error', 'kms_sign_transport_network_error',
+    'kms_sign_transport_unknown_error',
   ].includes(code)) return code;
   return 'kms_upstream_error';
 }

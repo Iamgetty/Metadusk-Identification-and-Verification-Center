@@ -213,9 +213,9 @@ test('dedicated DII signer reports which KMS endpoint has a transport failure wi
   const auth = 'qualification-test-'.repeat(4);
   const kmsAuth = 'kms-test-auth-'.repeat(5);
   for (const [path, expected] of [
-    ['/health', 'kms_health_transport_error'],
-    ['/keys', 'kms_keys_transport_error'],
-    ['/sign', 'kms_sign_transport_error'],
+    ['/health', 'kms_health_transport_network_error'],
+    ['/keys', 'kms_keys_transport_network_error'],
+    ['/sign', 'kms_sign_transport_network_error'],
   ]) {
     const dedicated = createDiiSigningWorker({ fetchImpl: async input => {
       const url = new URL(input);
@@ -254,6 +254,30 @@ test('dedicated DII signer reports which KMS endpoint has a transport failure wi
     const body = await response.json();
     assert.equal(body.diagnostic, expected);
     assert.equal(JSON.stringify(body).includes('private detail'), false);
+  }
+});
+
+test('dedicated DII signer classifies timeout and unknown transport failures without exposing error details', async () => {
+  const { createDiiSigningWorker } = await import('../cloudflare/dii-signing-worker.mjs');
+  const auth = 'qualification-test-'.repeat(4);
+  const kmsAuth = 'kms-test-auth-'.repeat(5);
+  for (const [failure, expected] of [
+    [new DOMException('private timeout detail', 'TimeoutError'), 'kms_health_transport_timeout_error'],
+    [Object.assign(new Error('private unknown detail'), { name: 'PrivateProviderError' }), 'kms_health_transport_unknown_error'],
+  ]) {
+    const dedicated = createDiiSigningWorker({ fetchImpl: async () => { throw failure; } });
+    const response = await dedicated.fetch(new Request(
+      'https://dii-signer.example/internal/signing/v1/health',
+      { headers: { 'x-dii-qualification-authorization': auth } },
+    ), {
+      DII_QUALIFICATION_SHARED_SECRET: auth,
+      DII_KMS_SIGNER_AUTHORIZATION: kmsAuth,
+      DII_KMS_SIGNER_URL: 'https://xia3xt1i1j.execute-api.eu-north-1.amazonaws.com/prod',
+    });
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.diagnostic, expected);
+    assert.equal(JSON.stringify(body).includes('private'), false);
   }
 });
 
