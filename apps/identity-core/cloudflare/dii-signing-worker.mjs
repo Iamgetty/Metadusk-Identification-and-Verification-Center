@@ -156,9 +156,24 @@ async function kmsRequest(env, path, method = 'GET', body, fetchImpl = globalThi
   } catch (error) {
     // Expose only a coarse, allowlisted transport class. Never forward fetch
     // messages, causes, URLs, or provider-specific error details.
+    // Runtime fetch errors may expose a platform-specific cause code. Map only
+    // known codes into stable categories; never log or return the raw code.
     const names = [error?.name, error?.cause?.name];
-    const transportClass = names.some(name => name === 'TimeoutError' || name === 'AbortError')
-      ? 'timeout' : names.some(name => name === 'TypeError' || name === 'ConnectTimeoutError' ||
+    const causeCodes = [error?.code, error?.cause?.code]
+      .filter(value => typeof value === 'string')
+      .map(value => value.toUpperCase());
+    const timeoutCodes = new Set(['ETIMEDOUT', 'ESOCKETTIMEDOUT', 'UND_ERR_CONNECT_TIMEOUT']);
+    const dnsCodes = new Set(['ENOTFOUND', 'EAI_AGAIN', 'EAI_FAIL']);
+    const tlsCodes = new Set(['CERT_HAS_EXPIRED', 'DEPTH_ZERO_SELF_SIGNED_CERT',
+      'ERR_TLS_CERT_ALTNAME_INVALID', 'ERR_SSL_PROTOCOL_ERROR', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE']);
+    const connectionCodes = new Set(['ECONNREFUSED', 'ECONNRESET', 'EHOSTUNREACH',
+      'ENETUNREACH', 'EPIPE', 'UND_ERR_CONNECT', 'UND_ERR_SOCKET']);
+    const transportClass = names.some(name => name === 'TimeoutError' || name === 'AbortError') ||
+      causeCodes.some(code => timeoutCodes.has(code)) ? 'timeout' :
+      causeCodes.some(code => dnsCodes.has(code)) ? 'dns' :
+      causeCodes.some(code => tlsCodes.has(code)) ? 'tls' :
+      causeCodes.some(code => connectionCodes.has(code)) ? 'connection' :
+      names.some(name => name === 'TypeError' || name === 'ConnectTimeoutError' ||
         name === 'SocketError') ? 'network' : 'unknown';
     const endpoint = path.endsWith('/health') ? 'health' :
       path.endsWith('/keys') ? 'keys' : path.endsWith('/sign') ? 'sign' : 'upstream';
@@ -218,6 +233,9 @@ function diagnosticFor(error) {
     'kms_keys_transport_network_error', 'kms_keys_transport_unknown_error',
     'kms_sign_transport_timeout_error', 'kms_sign_transport_network_error',
     'kms_sign_transport_unknown_error',
+    'kms_health_transport_dns_error', 'kms_keys_transport_dns_error', 'kms_sign_transport_dns_error',
+    'kms_health_transport_tls_error', 'kms_keys_transport_tls_error', 'kms_sign_transport_tls_error',
+    'kms_health_transport_connection_error', 'kms_keys_transport_connection_error', 'kms_sign_transport_connection_error',
   ].includes(code)) return code;
   return 'kms_upstream_error';
 }

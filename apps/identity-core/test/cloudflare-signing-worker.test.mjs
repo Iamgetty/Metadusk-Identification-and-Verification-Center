@@ -372,3 +372,38 @@ test('dedicated DII signer accepts isolated credentials without breaking existin
   assert.equal((await call('x-mdi-signer-authorization', 'x'.repeat(64))).status, 401);
   assert.equal((await call('x-dii-qualification-authorization', 'x'.repeat(64))).status, 401);
 });
+
+
+test('dedicated DII signer classifies allowlisted DNS, TLS and connection causes without leaking provider codes', async () => {
+  const { createDiiSigningWorker } = await import('../cloudflare/dii-signing-worker.mjs');
+  const auth = 'qualification-test-'.repeat(4);
+  const kmsAuth = 'kms-test-auth-'.repeat(5);
+  const cases = [
+    ['ENOTFOUND', 'dns'],
+    ['EAI_AGAIN', 'dns'],
+    ['CERT_HAS_EXPIRED', 'tls'],
+    ['ERR_TLS_CERT_ALTNAME_INVALID', 'tls'],
+    ['ECONNREFUSED', 'connection'],
+    ['ECONNRESET', 'connection'],
+  ];
+  for (const [privateCode, safeClass] of cases) {
+    const dedicated = createDiiSigningWorker({ fetchImpl: async () => {
+      throw Object.assign(new TypeError('private upstream diagnostic'), {
+        cause: Object.assign(new Error('private nested diagnostic'), { code: privateCode }),
+      });
+    } });
+    const response = await dedicated.fetch(new Request(
+      'https://dii-signer.example/internal/signing/v1/health',
+      { headers: { 'x-dii-qualification-authorization': auth } },
+    ), {
+      DII_QUALIFICATION_SHARED_SECRET: auth,
+      DII_KMS_SIGNER_AUTHORIZATION: kmsAuth,
+      DII_KMS_SIGNER_URL: 'https://xia3xt1i1j.execute-api.eu-north-1.amazonaws.com/prod',
+    });
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.diagnostic, `kms_health_transport_${safeClass}_error`);
+    assert.equal(JSON.stringify(body).includes(privateCode), false);
+    assert.equal(JSON.stringify(body).includes('private'), false);
+  }
+});
