@@ -213,6 +213,11 @@ function diagnosticFor(error) {
     'kms_response_oversized', 'kms_provider_mismatch', 'kms_keyset_invalid',
     'kms_signature_invalid', 'kms_upstream_error', 'kms_health_transport_error',
     'kms_keys_transport_error', 'kms_sign_transport_error',
+    'kms_health_transport_timeout_error', 'kms_health_transport_network_error',
+    'kms_health_transport_unknown_error', 'kms_keys_transport_timeout_error',
+    'kms_keys_transport_network_error', 'kms_keys_transport_unknown_error',
+    'kms_sign_transport_timeout_error', 'kms_sign_transport_network_error',
+    'kms_sign_transport_unknown_error',
   ].includes(code)) return code;
   return 'kms_upstream_error';
 }
