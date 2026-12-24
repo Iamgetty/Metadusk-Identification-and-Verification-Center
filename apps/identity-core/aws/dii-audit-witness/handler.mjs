@@ -268,9 +268,22 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
       if (!locked) return false;
       const object = await s3Client.send(new commands.GetObjectCommand({ Bucket: env.DII_AUDIT_ARCHIVE_BUCKET, Key: key }));
       if (!object.Body || (Number.isFinite(object.ContentLength) && object.ContentLength > MAX_BODY)) return false;
-      const bytes = typeof object.Body.transformToByteArray === 'function'
-        ? Buffer.from(await object.Body.transformToByteArray())
-        : Buffer.isBuffer(object.Body) || object.Body instanceof Uint8Array ? Buffer.from(object.Body) : null;
+      let bytes = null;
+      if (object.Body && typeof object.Body[Symbol.asyncIterator] === 'function') {
+        const chunks = [];
+        let total = 0;
+        for await (const chunk of object.Body) {
+          const part = Buffer.from(chunk);
+          total += part.length;
+          if (total > MAX_BODY) return false;
+          chunks.push(part);
+        }
+        bytes = Buffer.concat(chunks, total);
+      } else if (object.Body && typeof object.Body.transformToByteArray === 'function') {
+        bytes = Buffer.from(await object.Body.transformToByteArray());
+      } else if (Buffer.isBuffer(object.Body) || object.Body instanceof Uint8Array) {
+        bytes = Buffer.from(object.Body);
+      }
       if (!bytes || bytes.length === 0 || bytes.length > MAX_BODY) return false;
       let payload;
       try { payload = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); } catch { return false; }
