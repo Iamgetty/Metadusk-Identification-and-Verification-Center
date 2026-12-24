@@ -9,6 +9,7 @@ const template = await readFile(resolve(import.meta.dirname, '../aws/dii-audit-w
 
 const tenantId = 'metadusk-first-party';
 const token = 'synthetic-only-witness-token-with-sufficient-entropy-123456';
+const isolatedToken = 'synthetic-isolated-witness-token-with-sufficient-entropy-654321';
 const keyPair = generateKeyPairSync('ed25519');
 const publicJwk = keyPair.publicKey.export({ format: 'jwk' });
 const env = {
@@ -61,7 +62,7 @@ function merkleLeaf(receiptId, sequence, eventDigest, createdAt) {
 function merkleNode(left, right) {
   return createHash('sha256').update(Buffer.from([1])).update(left).update(right).digest();
 }
-function fixture({ conditionalFailure = false, existingCheckpoint = null, additionalPublicKeys = [], archivedCheckpoints = [], healthOverrides = {}, archiveObjectOverrides = {} } = {}) {
+function fixture({ conditionalFailure = false, existingCheckpoint = null, additionalPublicKeys = [], archivedCheckpoints = [], healthOverrides = {}, archiveObjectOverrides = {}, isolatedTokenEnabled = false } = {}) {
   const calls = [];
   const archives = new Map();
   const archiveKey = checkpoint => `checkpoints/${tenantId}/${String(checkpoint.treeSize).padStart(16, '0')}-${checkpoint.rootHash}.json`;
@@ -141,14 +142,21 @@ function fixture({ conditionalFailure = false, existingCheckpoint = null, additi
   const secretsClient = { async send(command) {
     calls.push(command);
     assert.equal(command.name, 'GetSecretValueCommand');
-    return { SecretString: JSON.stringify({ token }) };
+    return { SecretString: JSON.stringify({ token: command.input.SecretId.endsWith(':isolated') ? isolatedToken : token }) };
   } };
   return {
     calls,
-    run: createWitnessHandler({ ddbClient, docClient, s3Client, secretsClient, commands: cmd, env: { ...env, DII_AUDIT_PUBLIC_KEYS_JSON: JSON.stringify([{ keyId: 'dii-audit-test-key', publicJwk }, ...additionalPublicKeys]) } }),
+    run: createWitnessHandler({ ddbClient, docClient, s3Client, secretsClient, commands: cmd, env: { ...env, ...(isolatedTokenEnabled ? { DII_ISOLATED_AUDIT_WITNESS_TOKEN_SECRET_ARN: env.DII_AUDIT_WITNESS_TOKEN_SECRET_ARN + ':isolated' } : {}), DII_AUDIT_PUBLIC_KEYS_JSON: JSON.stringify([{ keyId: 'dii-audit-test-key', publicJwk }, ...additionalPublicKeys]) } }),
   };
 }
 async function body(response) { return JSON.parse(response.body); }
+
+test('accepts the independently provisioned isolated authority token without replacing the existing token', async () => {
+  const f = fixture({ isolatedTokenEnabled: true });
+  assert.equal((await f.run(event('read', {}, 'Bearer ' + isolatedToken))).statusCode, 200);
+  assert.equal((await f.run(event('read', {}, 'Bearer ' + token))).statusCode, 200);
+  assert.equal((await f.run(event('read', {}, 'Bearer ' + 'x'.repeat(64)))).statusCode, 401);
+});
 
 test('health reports ready only when DynamoDB and the locked archive bucket are reachable', async () => {
   const f = fixture();

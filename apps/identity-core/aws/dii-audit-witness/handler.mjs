@@ -4,8 +4,6 @@ const TENANT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const HASH = /^[a-f0-9]{64}$/;
 const SIGNATURE = /^[A-Za-z0-9_-]{86}$/;
 const MAX_BODY = 65536;
-let cachedToken = null;
-let cachedTokenAt = 0;
 let runtime = null;
 
 const response = (statusCode, body) => ({
@@ -171,28 +169,39 @@ export function createWitnessHandler({ ddbClient, docClient, s3Client, secretsCl
     throw new TypeError('DII_AUDIT_RETENTION_DAYS must be between 1 and 3650.');
   }
 
-  async function token() {
-    if (cachedToken && Date.now() - cachedTokenAt < 60_000) return cachedToken;
-    const secret = await secretsClient.send(new commands.GetSecretValueCommand({
-      SecretId: env.DII_AUDIT_WITNESS_TOKEN_SECRET_ARN,
+  let cachedTokens = null;
+  let cachedTokensAt = 0;
+
+  async function tokens() {
+    if (cachedTokens && Date.now() - cachedTokensAt < 60_000) return cachedTokens;
+    const secretArns = [env.DII_AUDIT_WITNESS_TOKEN_SECRET_ARN, env.DII_ISOLATED_AUDIT_WITNESS_TOKEN_SECRET_ARN]
+      .filter((value, index, values) => typeof value === 'string' && value.length > 0 && values.indexOf(value) === index);
+    if (secretArns.length === 0) throw new Error('DII audit witness service token is not configured.');
+    const values = await Promise.all(secretArns.map(async SecretId => {
+      const secret = await secretsClient.send(new commands.GetSecretValueCommand({ SecretId }));
+      let value = secret.SecretString;
+      try {
+        const parsed = JSON.parse(value);
+        if (typeof parsed?.token === 'string') value = parsed.token;
+      } catch {}
+      if (typeof value !== 'string' || value.length < 32 || value.length > 4096) {
+        throw new Error('DII audit witness service token is not configured.');
+      }
+      return value;
     }));
-    let value = secret.SecretString;
-    try {
-      const parsed = JSON.parse(value);
-      if (typeof parsed?.token === 'string') value = parsed.token;
-    } catch {}
-    if (typeof value !== 'string' || value.length < 32 || value.length > 4096) {
-      throw new Error('DII audit witness service token is not configured.');
-    }
-    cachedToken = value;
-    cachedTokenAt = Date.now();
-    return value;
+    cachedTokens = values;
+    cachedTokensAt = Date.now();
+    return values;
   }
 
   async function authorized(event) {
     const headers = event.headers ?? {};
     const supplied = headers.authorization ?? headers.Authorization ?? '';
-    return safeEqual(supplied, 'Bearer ' + await token());
+    if (typeof supplied !== 'string' || supplied.length > 4103) return false;
+    const accepted = await tokens();
+    let valid = false;
+    for (const value of accepted) valid = safeEqual(supplied, 'Bearer ' + value) || valid;
+    return valid;
   }
 
   async function readRaw(tenantId) {

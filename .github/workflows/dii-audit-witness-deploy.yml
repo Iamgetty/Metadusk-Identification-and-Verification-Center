@@ -3,12 +3,16 @@ name: DII independent audit witness deployment
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - main
-    paths:
-      - "apps/identity-core/aws/dii-audit-witness/**"
-      - ".github/workflows/dii-audit-witness-deploy.yml"
+    inputs:
+      confirm_production_deploy:
+        description: "Confirm deployment of the DII audit-witness stack"
+        required: true
+        type: boolean
+        default: false
+      isolated_audit_token_secret_arn:
+        description: "Optional ARN of the separately provisioned isolated DII audit token secret"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -19,6 +23,7 @@ concurrency:
 
 jobs:
   deploy:
+    if: ${{ inputs.confirm_production_deploy }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     environment: dii-production-release
@@ -77,6 +82,7 @@ jobs:
               AuditCheckpointArchiveBucketName="$AUDIT_CHECKPOINT_ARCHIVE_BUCKET_NAME" \
               AuditArchiveKmsKeyArn="$AUDIT_ARCHIVE_KMS_KEY_ARN" \
               AuditWitnessTokenSecretArn="$AUDIT_WITNESS_TOKEN_SECRET_ARN" \
+              IsolatedAuditWitnessTokenSecretArn="${{ inputs.isolated_audit_token_secret_arn }}" \
               AuditPublicKeysJson="$AUDIT_PUBLIC_KEYS_BASE64" \
               AuditRetentionDays="$AUDIT_RETENTION_DAYS" \
             --tags Project=MetaduskIdentity Workload=DII-Audit-Witness Environment=production ManagedBy=SAM

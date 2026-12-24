@@ -47,19 +47,22 @@ async function authorized(request, env, path) {
     '/internal/signing/v1/keys',
     '/internal/signing/v1/sign',
   ];
-  const qualificationSecret = env.DII_QUALIFICATION_SHARED_SECRET;
+  const qualificationSecrets = [env.DII_QUALIFICATION_SHARED_SECRET, env.DII_ISOLATED_QUALIFICATION_SHARED_SECRET]
+    .filter(value => typeof value === 'string' && value.length >= 32 && value.length <= 512);
   const qualificationSupplied = request.headers.get('x-dii-qualification-authorization') || '';
-  if (qualificationPaths.includes(path) &&
-      typeof qualificationSecret === 'string' && qualificationSecret.length >= 32 &&
-      qualificationSupplied.length >= 32 && qualificationSupplied.length <= 512) {
+  if (qualificationPaths.includes(path) && qualificationSupplied.length >= 32 && qualificationSupplied.length <= 512) {
     const suppliedDigest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(qualificationSupplied)));
-    const expectedDigest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(qualificationSecret)));
-    let difference = 0;
-    for (let i = 0; i < suppliedDigest.length; i++) difference |= suppliedDigest[i] ^ expectedDigest[i];
-    if (difference === 0) return 'qualification';
+    for (const qualificationSecret of qualificationSecrets) {
+      const expectedDigest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(qualificationSecret)));
+      let difference = 0;
+      for (let i = 0; i < suppliedDigest.length; i++) difference |= suppliedDigest[i] ^ expectedDigest[i];
+      expectedDigest.fill(0);
+      if (difference === 0) { suppliedDigest.fill(0); return 'qualification'; }
+    }
+    suppliedDigest.fill(0);
   }
-  const expectedSecrets = [env.DII_STATE_AUTHORITY_SHARED_SECRET, env.MDI_SIGNER_SHARED_SECRET]
-    .filter(value => typeof value === 'string' && value.length >= 32);
+  const expectedSecrets = [env.DII_STATE_AUTHORITY_SHARED_SECRET, env.MDI_SIGNER_SHARED_SECRET, env.DII_ISOLATED_SIGNER_SHARED_SECRET]
+    .filter(value => typeof value === 'string' && value.length >= 32 && value.length <= 512);
   const supplied = request.headers.get('x-mdi-signer-authorization') || '';
   if (supplied.length < 32 || supplied.length > 512) return false;
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', encoder.encode(supplied)));
