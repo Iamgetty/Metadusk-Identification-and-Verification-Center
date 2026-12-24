@@ -36,6 +36,17 @@ const INITIAL_LAUNCH_PROFILES = Object.freeze(DII_STORAGE_MODES.flatMap(storageM
 ));
 const cellKey = run => run.storageMode + ':' + run.identityAuthority;
 
+function runnerSupportsProfile(runnerId, storageMode, identityAuthority) {
+  if (runnerId === 'oidc-provider') return storageMode === 'customer-owned';
+  if (runnerId === 'delegated-registration-lifecycle') {
+    return storageMode === 'customer-owned' && identityAuthority === 'delegated';
+  }
+  if (runnerId === 'portable-identity') {
+    return storageMode === 'dii-state-authority' && identityAuthority === 'first-party';
+  }
+  return true;
+}
+
 /**
  * Executes one storage-mode/identity-authority cell using caller-supplied,
  * already-configured synthetic runner functions.
@@ -55,15 +66,13 @@ export async function runDiiStorageModeCell({
     throw new TypeError('A supported storage mode and identity authority are required.');
   }
   const effectiveRunnerIds = requiredRunnerIds ?? DII_STORAGE_MODE_RUNNER_IDS.filter(id =>
-    (id !== 'delegated-registration-lifecycle' ||
-      (storageMode === 'customer-owned' && identityAuthority === 'delegated')) &&
-    (id !== 'portable-identity' ||
-      (storageMode === 'dii-state-authority' && identityAuthority === 'first-party')),
+    runnerSupportsProfile(id, storageMode, identityAuthority),
   );
   if (!isRecord(runners) || !Array.isArray(effectiveRunnerIds) ||
       effectiveRunnerIds.length === 0 ||
       new Set(effectiveRunnerIds).size !== effectiveRunnerIds.length ||
-      effectiveRunnerIds.some(id => !DII_STORAGE_MODE_RUNNER_IDS.includes(id))) {
+      effectiveRunnerIds.some(id => !DII_STORAGE_MODE_RUNNER_IDS.includes(id)) ||
+      effectiveRunnerIds.some(id => !runnerSupportsProfile(id, storageMode, identityAuthority))) {
     throw new TypeError('A valid runner registry and unique required runner IDs are required.');
   }
 
