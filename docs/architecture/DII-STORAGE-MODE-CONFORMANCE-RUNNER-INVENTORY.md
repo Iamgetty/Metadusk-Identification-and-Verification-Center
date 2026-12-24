@@ -9,7 +9,7 @@
 
 ## Purpose
 
-The shared evaluator introduced in PR #242 defines six cells (three customer storage modes × two identity-authority profiles) and 18 required capability checks. This inventory connects that target to the granular conformance runners that actually exist in the repository. It deliberately distinguishes an implemented test from a capability that is only described in code, a unit test, or an operational runbook.
+The current shared evaluator defines eight cells (four technical storage/state arrangements × two identity-authority profiles) and 18 required capability checks. The earlier six-cell description is superseded. This inventory connects that target to the granular conformance runners that actually exist in the repository. It deliberately distinguishes an implemented test from a capability that is only described in code, a unit test, or an operational runbook.
 
 ## Existing delegated/customer-provider runners
 
@@ -37,6 +37,7 @@ First-party account-security implementation and tests exist, including PostgreSQ
 | Standalone / no connected DB | No complete shared-matrix runner identified | No complete shared-matrix runner identified | Not qualified |
 | Customer-owned DB | Granular customer-provider runners exist; not yet adapted to the shared contract | First-party PostgreSQL implementation/tests exist; not yet adapted to the shared contract | Not qualified |
 | Metadusk MIS | No complete DII MIS identity conformance runner identified | No complete DII MIS identity conformance runner identified | Not qualified |
+| DII State Authority (explicit opt-in) | No complete shared-matrix runner identified | Portable identity runner is mapped only to this profile; full profile remains incomplete | Not qualified |
 
 TradeMate is the customer-owned PostgreSQL integration (Choice 2). This inventory does not change that selection and does not authorize customer migrations, database writes, or live identity processing.
 
@@ -70,7 +71,7 @@ TradeMate is the customer-owned PostgreSQL integration (Choice 2). This inventor
 3. A missing source runner or missing capability mapping is a failed/incomplete check, never an inferred pass.
 4. Keep report contents redacted. Do not aggregate credentials, tokens, tenant identifiers, raw provider errors or personal data into the shared report.
 5. The shared evaluator remains a completeness/parity evaluator only. Its `productionQualified` output remains false; independent provenance, security review and operational acceptance remain separate gates.
-6. Execute one mode/authority cell at a time in isolated staging/test environments. Do not claim parity until all six cells have actually executed the same required checks.
+6. Execute one mode/authority cell at a time in isolated staging/test environments. Do not claim parity until all eight cells have actually executed the same required checks.
 7. Do not add a DII-owned database, process-local durable-state substitute, cache, KV, object store or MIS dependency to make standalone appear qualified. Standalone must be independently designed and qualified with no connected database.
 
 ## Next implementation order
@@ -80,7 +81,7 @@ TradeMate is the customer-owned PostgreSQL integration (Choice 2). This inventor
 3. Add a first-party normalized runner over its existing provider contracts and PostgreSQL integration fixture.
 4. Adapt customer-owned delegated and first-party runs to the shared envelope; qualify TradeMate only against its customer-owned PostgreSQL adapter and read-only schema verification.
 5. Build standalone and MIS adapters and their synthetic test fixtures only when their actual persistence and lifecycle designs are ready.
-6. Execute the complete 3 × 2 matrix and retain exact-head CI/run provenance. Keep all PRs draft until reviewed and explicitly approved.
+6. Execute the complete 4 × 2 matrix and retain exact-head CI/run provenance. Keep all PRs draft until reviewed and explicitly approved.
 
 
 
@@ -111,18 +112,18 @@ The customer identity-provider conformance runner now calls the delegated adapte
 
 ## Portable first-party runner extension (2026-12-15)
 
-The process-backed matrix now has an additional `portable-identity` runner for the `standalone.first-party` cell only. It executes `scripts/run-portable-identity-authority-conformance.mjs` in a separate Node process and requires an absolute, protected fixture module plus the live HTTPS authority endpoint/token in that cell's protected environment file.
+The process-backed matrix has an additional `portable-identity` runner for the `dii-state-authority:first-party` cell only. It is not a standalone runner and does not establish `standalone:first-party` qualification. It executes `scripts/run-portable-identity-authority-conformance.mjs` in a separate Node process and requires an absolute, protected fixture module plus the live HTTPS authority endpoint/token in that cell's protected environment file.
 
 The runner exercises real external authority calls for portable credential issuance, proofing subject binding, holder presentation, revocation/session invalidation, recovery/key rotation, privacy export/deletion, expired OIDC session rejection and audit receipt creation. It is not a synthetic in-memory authority test. Its fixture module must provide real signing, proofing and WebAuthn assertion verifiers suitable for the isolated staging tenant.
 
-The normalizer now receives the cell's storage mode and authority profile. It maps the portable runner's observations only to standalone/first-party capabilities. Delegated registration maps only to the delegated identity-provider runner. Portable evidence is not reused to make customer-owned or MIS cells pass.
+The normalizer now receives the cell's storage mode and authority profile. It maps the portable runner's observations only to DII State Authority/first-party capabilities. Delegated registration maps only to the delegated identity-provider runner. Portable evidence is not reused to make standalone, customer-owned or MIS cells pass.
 
-Still unmapped and therefore always incomplete: audit history/append-only verification, delegated proofing, sessions expiry outside standalone first-party, and first-party registration/proofing/lifecycle for customer-owned and MIS cells. The runner does not claim independent evidence authentication or production qualification.
+Still unmapped and therefore always incomplete: audit history/append-only verification, delegated proofing, sessions expiry outside DII State Authority first-party, and first-party registration/proofing/lifecycle for customer-owned and MIS cells. The runner does not claim independent evidence authentication or production qualification.
 
 
 ## Phased qualification execution entry point (2026-12-18)
 
-The project owner has approved phased release sequencing, subject to governance amendment review. The full six-profile launch and parity requirements remain unchanged.
+The project owner has approved phased release sequencing, subject to governance amendment review. The full eight-profile launch and parity requirements remain unchanged.
 
 A single-profile execution command is now available:
 
@@ -131,7 +132,7 @@ A single-profile execution command is now available:
 - Required guard: `NODE_ENV=staging` or `test`, plus `DII_CONFORMANCE_EXECUTION_APPROVED=true`.
 - Required protected configuration: `DII_CONFORMANCE_CELL_ENV_FILE`, an absolute file containing the per-cell synthetic provider environment, owned by the executing user and mode 0400 or 0600.
 - Each cell still invokes the real seven configured runner processes. Each runner requires its own reserved synthetic tenant and any operation-specific write/signing/rotation authorization.
-- The command reports exactly one selected profile and all 18 shared checks. Missing runner mappings remain incomplete. It does not borrow evidence from another profile, evaluate six-profile parity, authenticate evidence provenance, or set productionQualified true.
+- The command reports exactly one selected profile and all 18 shared checks. Missing runner mappings remain incomplete. It does not borrow evidence from another profile, evaluate eight-profile parity, authenticate evidence provenance, or set productionQualified true.
 
 The command is an execution aid, not a qualification result. Do not run it against production, real customer identities, production signing keys, or production provider endpoints. No production profile is declared ready by adding this command.
 
