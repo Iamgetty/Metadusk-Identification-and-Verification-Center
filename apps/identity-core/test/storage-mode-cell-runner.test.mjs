@@ -169,6 +169,21 @@ test('runner inventory remains explicit and stable', () => {
 });
 
 
+test('PostgreSQL OIDC runner is restricted to customer-owned storage profiles', async () => {
+  await assert.rejects(() => runDiiStorageModeCell({
+    storageMode: 'standalone',
+    identityAuthority: 'first-party',
+    runners: { 'oidc-provider': async () => ({ runId: randomUUID(), passed: true, checks: [] }) },
+    requiredRunnerIds: ['oidc-provider'],
+  }), TypeError);
+  await assert.rejects(() => runDiiStorageModeCell({
+    storageMode: 'metadusk-mis',
+    identityAuthority: 'delegated',
+    runners: { 'oidc-provider': async () => ({ runId: randomUUID(), passed: true, checks: [] }) },
+    requiredRunnerIds: ['oidc-provider'],
+  }), TypeError);
+});
+
 test('positive delegated lifecycle runner is required only for the customer-owned delegated cell', async () => {
   const delegated = await runDiiStorageModeCell({
     storageMode: 'customer-owned',
