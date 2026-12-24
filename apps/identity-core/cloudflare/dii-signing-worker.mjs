@@ -233,6 +233,9 @@ function diagnosticFor(error) {
     'kms_keys_transport_network_error', 'kms_keys_transport_unknown_error',
     'kms_sign_transport_timeout_error', 'kms_sign_transport_network_error',
     'kms_sign_transport_unknown_error',
+    'kms_health_transport_dns_error', 'kms_keys_transport_dns_error', 'kms_sign_transport_dns_error',
+    'kms_health_transport_tls_error', 'kms_keys_transport_tls_error', 'kms_sign_transport_tls_error',
+    'kms_health_transport_connection_error', 'kms_keys_transport_connection_error', 'kms_sign_transport_connection_error',
   ].includes(code)) return code;
   return 'kms_upstream_error';
 }
