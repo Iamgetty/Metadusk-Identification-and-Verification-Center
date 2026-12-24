@@ -1,0 +1,21 @@
+# Dedicated signer for the isolated DII State Authority only.
+# This Worker must not be attached to the existing State Authority or MTS.
+# No public workers.dev endpoint or custom route is enabled.
+name = "metadusk-dii-signer-isolated"
+main = "./cloudflare/dii-signing-worker.mjs"
+compatibility_date = "2026-12-18"
+workers_dev = false
+
+[vars]
+DII_KMS_SIGNER_URL = "https://xia3xt1i1j.execute-api.eu-north-1.amazonaws.com/prod"
+
+[observability]
+enabled = true
+
+[observability.logs]
+enabled = true
+head_sampling_rate = 1
+
+[observability.traces]
+enabled = true
+head_sampling_rate = 0.05
