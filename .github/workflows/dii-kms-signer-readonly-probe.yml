@@ -1,0 +1,97 @@
+name: DII KMS signer read-only endpoint probe
+
+# Authenticated GET requests only: no deploy, signing operation, credential
+# rotation, AWS mutation, or production traffic change.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_read_only_probe:
+        description: "Approve read-only health and public-key checks against the DII KMS signer"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dii-kms-signer-readonly-probe
+  cancel-in-progress: false
+
+jobs:
+  probe:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_read_only_probe == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: dii-production-release
+    env:
+      DII_KMS_SIGNER_AUTHORIZATION: ${{ secrets.DII_KMS_SIGNER_AUTHORIZATION }}
+      DII_KMS_SIGNER_ENDPOINT: https://xia3xt1i1j.execute-api.eu-north-1.amazonaws.com/prod
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Validate protected credential without displaying it
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ ${#DII_KMS_SIGNER_AUTHORIZATION} -ge 48 && ${#DII_KMS_SIGNER_AUTHORIZATION} -le 512 ]]
+          echo "::add-mask::$DII_KMS_SIGNER_AUTHORIZATION"
+      - name: Probe signer health and public key discovery (GET only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const endpoint = process.env.DII_KMS_SIGNER_ENDPOINT;
+          const authorization = process.env.DII_KMS_SIGNER_AUTHORIZATION;
+          if (!authorization || authorization.length < 48 || authorization.length > 512) {
+            throw new Error('Protected signer credential is unavailable or invalid.');
+          }
+          async function get(path) {
+            const response = await fetch(endpoint + '/internal/signing/v1/' + path, {
+              method: 'GET',
+              headers: {
+                'x-dii-kms-signer-authorization': authorization,
+                'cache-control': 'no-store',
+              },
+              redirect: 'error',
+              signal: AbortSignal.timeout(8000),
+            });
+            const text = await response.text();
+            let data;
+            try { data = JSON.parse(text); }
+            catch { throw new Error(path + ': HTTP ' + response.status + ', non-JSON response.'); }
+            if (!response.ok) throw new Error(path + ': HTTP ' + response.status + '.');
+            return data;
+          }
+          const health = await get('health');
+          if (health?.status !== 'ready' || health?.provider !== 'aws-kms' ||
+              typeof health.activeKid !== 'string' || !Array.isArray(health.keyIds) ||
+              health.keyIds.length < 1 || health.keyIds.length > 12 ||
+              !health.keyIds.includes(health.activeKid)) {
+            throw new Error('Health endpoint returned an invalid readiness contract.');
+          }
+          const keySet = await get('keys');
+          const keys = keySet?.keys;
+          if (!Array.isArray(keys) || keys.length < 1 || keys.length > 12) {
+            throw new Error('Public-key endpoint returned an invalid key-set contract.');
+          }
+          const seen = new Set();
+          for (const record of keys) {
+            const jwk = record?.publicJwk;
+            if (typeof record?.kid !== 'string' || seen.has(record.kid) ||
+                !health.keyIds.includes(record.kid) || jwk?.kty !== 'OKP' ||
+                jwk?.crv !== 'Ed25519' || typeof jwk?.x !== 'string' ||
+                !/^[A-Za-z0-9_-]{43}$/.test(jwk.x) ||
+                (jwk.kid !== undefined && jwk.kid !== record.kid)) {
+              throw new Error('Public-key endpoint returned an invalid Ed25519 key record.');
+            }
+            seen.add(record.kid);
+          }
+          if (seen.size !== health.keyIds.length ||
+              health.keyIds.some(kid => !seen.has(kid))) {
+            throw new Error('Health and public-key inventories do not match.');
+          }
+          process.stdout.write('PASS: authenticated KMS health and Ed25519 public-key discovery.\\n');
+          process.stdout.write('No signing operation or infrastructure mutation was performed.\\n');
+          NODE
