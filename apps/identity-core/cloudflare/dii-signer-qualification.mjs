@@ -61,7 +61,8 @@ async function readJson(response, maxBytes = 8192) {
         'kms_configuration_invalid', 'kms_http_401', 'kms_http_403', 'kms_http_404',
         'kms_http_5xx', 'kms_invalid_content_type', 'kms_response_oversized',
         'kms_provider_mismatch', 'kms_keyset_invalid', 'kms_signature_invalid',
-        'kms_upstream_error', 'qualification_auth_rejected',
+        'kms_upstream_error', 'kms_health_transport_error', 'kms_keys_transport_error',
+        'kms_sign_transport_error', 'qualification_auth_rejected',
         'qualification_configuration_invalid'];
       const diagnostic = payload && typeof payload.diagnostic === 'string' && allowed.includes(payload.diagnostic)
         ? payload.diagnostic : null;

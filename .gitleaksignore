@@ -83,3 +83,6 @@ a9a5a6cac3973fa2450f4ee01ef5700f313c4255:docs/security/mas-dii-production-author
 9a9f622e7781beafdf779a7b2a616c8969454ace:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:42
 9a9f622e7781beafdf779a7b2a616c8969454ace:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:43
 8bce8eea8e900d9687e8ef0d41f31240a85921aa:docs/security/mas-dii-production-authorization-trust-profile.md:generic-api-key:84
+
+# Historical-only exact finding: synthetic fixture replaced in the current tree; suppresses only its retained pre-fix commit.
+78eda13caef75f438c02fbf54afd6e9a7c859fd0:apps/identity-core/test/cloudflare-signing-worker.test.mjs:generic-api-key:213
