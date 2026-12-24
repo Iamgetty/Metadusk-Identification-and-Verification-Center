@@ -151,7 +151,7 @@ async function kmsRequest(env, path, method = 'GET', body, fetchImpl = globalThi
       },
       ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       redirect: 'error',
-      signal: AbortSignal.timeout(5000),
+      signal: AbortSignal.timeout(9000),
     });
   } catch {
     const transportCode = path.endsWith('/health') ? 'kms_health_transport_error' :
