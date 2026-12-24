@@ -93,7 +93,7 @@ const QUALIFICATION_DIAGNOSTICS = new Set([
   'signer_transport_error', 'signer_response_invalid', 'signer_response_oversized',
   'signer_response_read_error', 'signer_upstream_unclassified', 'signer_key_discovery_invalid',
   'signer_signature_invalid', 'signer_qualification_internal_error',
-]);;
+]);
 
 function diagnosticError(code) {
   return new Error(`SIGNER_DIAGNOSTIC_${code}`);
