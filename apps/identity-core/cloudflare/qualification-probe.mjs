@@ -21,8 +21,14 @@ async function authority(env, path, method = 'GET', body) {
     redirect: 'manual',
   }));
   let value;
-  try { value = await response.json(); } catch { throw new Error('AUTHORITY_INVALID_RESPONSE'); }
-  if (!response.ok || value?.ok !== true) throw new Error('AUTHORITY_REQUEST_FAILED');
+  try { value = await response.json(); } catch {
+    throw new Error('AUTHORITY_INVALID_RESPONSE_' + response.status);
+  }
+  if (!response.ok || value?.ok !== true) {
+    const code = typeof value?.error === 'string' &&
+      /^[A-Z0-9_]{1,64}$/.test(value.error) ? value.error : 'UNSPECIFIED';
+    throw new Error('AUTHORITY_HTTP_' + response.status + '_' + code);
+  }
   return value.result;
 }
 export default {
@@ -84,8 +90,9 @@ export default {
         healthStatus: typeof health?.status === 'string' ? health.status : 'unknown',
       }, signerReady && witnessReady && receiptVerified ? 200 : 503);
     } catch (error) {
-      const safeError = ['AUTHORITY_INVALID_RESPONSE', 'AUTHORITY_REQUEST_FAILED',
-        'SYNTHETIC_AUDIT_APPEND_FAILED'].includes(error?.message) ? error.message : 'UNEXPECTED';
+      const message = typeof error?.message === 'string' ? error.message : '';
+      const safeError = /^(?:AUTHORITY_INVALID_RESPONSE_\d{3}|AUTHORITY_HTTP_\d{3}_[A-Z0-9_]{1,64}|SYNTHETIC_AUDIT_APPEND_FAILED)$/.test(message)
+        ? message : 'UNEXPECTED';
       return json({ ok: false, error: 'QUALIFICATION_FAILED', stage, diagnostic: safeError, results: diagnostics }, 503);
     }
   },
