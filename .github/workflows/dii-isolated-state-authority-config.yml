@@ -73,8 +73,8 @@ jobs:
           assert "workflow_dispatch:" in deployment
           assert "confirm_production_deploy" in deployment
           assert "environment: dii-production-release" in deployment
-          assert "metadusk-dii-state-authority-isolated" in deployment
-          assert "metadusk-dii-signer-isolated" in deployment
+          assert "wrangler.dii-state-authority-isolated.toml" in deployment
+          assert "wrangler.dii-signer-isolated.toml" in deployment
           for secret in (
               "DII_ISOLATED_STATE_AUTHORITY_TOKEN",
               "DII_DEDICATED_SIGNER_SHARED_SECRET",
