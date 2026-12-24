@@ -84,7 +84,7 @@ jobs:
               "DII_ISOLATED_AUDIT_WITNESS_TOKEN",
           ):
               assert secret in deployment, f"Missing deployment secret reference: {secret}"
-          assert "wrangler@4.55.0 deploy" in deployment
-          assert "wrangler@4.55.0 secret put" in deployment
+          assert "wrangler@4.177.0 deploy" in deployment
+          assert "wrangler@4.177.0 secret put" in deployment
           print("Dedicated signer and isolated DII State Authority configuration and deployment gate are valid.")
           PY

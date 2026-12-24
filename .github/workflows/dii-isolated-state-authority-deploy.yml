@@ -50,27 +50,27 @@ jobs:
           [[ ${#DII_AUDIT_WITNESS_TOKEN} -ge 32 && ${#DII_AUDIT_WITNESS_TOKEN} -le 4096 ]]
           echo "All isolated Worker credentials are present and meet runtime length constraints."
       - name: Validate dedicated signer bundle without deployment
-        run: npx --yes wrangler@4.55.0 deploy --config apps/identity-core/wrangler.dii-signer-isolated.toml --dry-run
+        run: npx --yes wrangler@4.177.0 deploy --config apps/identity-core/wrangler.dii-signer-isolated.toml --dry-run
       - name: Validate isolated State Authority bundle without deployment
-        run: npx --yes wrangler@4.55.0 deploy --config apps/identity-core/wrangler.dii-state-authority-isolated.toml --dry-run
+        run: npx --yes wrangler@4.177.0 deploy --config apps/identity-core/wrangler.dii-state-authority-isolated.toml --dry-run
       - name: Deploy dedicated isolated signer
-        run: npx --yes wrangler@4.55.0 deploy --config apps/identity-core/wrangler.dii-signer-isolated.toml
+        run: npx --yes wrangler@4.177.0 deploy --config apps/identity-core/wrangler.dii-signer-isolated.toml
       - name: Set dedicated isolated signer secrets
         shell: bash
         run: |
           set -euo pipefail
-          printf '%s' "$DII_SIGNER_SHARED_SECRET" | npx --yes wrangler@4.55.0 secret put DII_ISOLATED_SIGNER_SHARED_SECRET --config apps/identity-core/wrangler.dii-signer-isolated.toml
-          printf '%s' "$DII_QUALIFICATION_SHARED_SECRET" | npx --yes wrangler@4.55.0 secret put DII_QUALIFICATION_SHARED_SECRET --config apps/identity-core/wrangler.dii-signer-isolated.toml
-          printf '%s' "$DII_KMS_SIGNER_AUTHORIZATION" | npx --yes wrangler@4.55.0 secret put DII_KMS_SIGNER_AUTHORIZATION --config apps/identity-core/wrangler.dii-signer-isolated.toml
+          printf '%s' "$DII_SIGNER_SHARED_SECRET" | npx --yes wrangler@4.177.0 secret put DII_ISOLATED_SIGNER_SHARED_SECRET --config apps/identity-core/wrangler.dii-signer-isolated.toml
+          printf '%s' "$DII_QUALIFICATION_SHARED_SECRET" | npx --yes wrangler@4.177.0 secret put DII_QUALIFICATION_SHARED_SECRET --config apps/identity-core/wrangler.dii-signer-isolated.toml
+          printf '%s' "$DII_KMS_SIGNER_AUTHORIZATION" | npx --yes wrangler@4.177.0 secret put DII_KMS_SIGNER_AUTHORIZATION --config apps/identity-core/wrangler.dii-signer-isolated.toml
       - name: Deploy isolated DII State Authority
-        run: npx --yes wrangler@4.55.0 deploy --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
+        run: npx --yes wrangler@4.177.0 deploy --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
       - name: Set isolated State Authority secrets
         shell: bash
         run: |
           set -euo pipefail
-          printf '%s' "$DII_STATE_AUTHORITY_TOKEN" | npx --yes wrangler@4.55.0 secret put DII_STATE_AUTHORITY_TOKEN --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
-          printf '%s' "$DII_SIGNER_SHARED_SECRET" | npx --yes wrangler@4.55.0 secret put DII_SIGNER_SHARED_SECRET --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
-          printf '%s' "$DII_QUALIFICATION_SHARED_SECRET" | npx --yes wrangler@4.55.0 secret put DII_QUALIFICATION_SHARED_SECRET --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
-          printf '%s' "$DII_AUDIT_WITNESS_TOKEN" | npx --yes wrangler@4.55.0 secret put DII_AUDIT_WITNESS_TOKEN --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
+          printf '%s' "$DII_STATE_AUTHORITY_TOKEN" | npx --yes wrangler@4.177.0 secret put DII_STATE_AUTHORITY_TOKEN --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
+          printf '%s' "$DII_SIGNER_SHARED_SECRET" | npx --yes wrangler@4.177.0 secret put DII_SIGNER_SHARED_SECRET --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
+          printf '%s' "$DII_QUALIFICATION_SHARED_SECRET" | npx --yes wrangler@4.177.0 secret put DII_QUALIFICATION_SHARED_SECRET --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
+          printf '%s' "$DII_AUDIT_WITNESS_TOKEN" | npx --yes wrangler@4.177.0 secret put DII_AUDIT_WITNESS_TOKEN --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
       - name: Report deployment boundary
         run: echo "Only the dedicated isolated signer and isolated State Authority were deployed. No routes, public workers.dev endpoint, production traffic, shared signer, existing State Authority, or MTS resource was changed."
