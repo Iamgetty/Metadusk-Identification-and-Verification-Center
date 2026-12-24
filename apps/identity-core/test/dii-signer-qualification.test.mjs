@@ -4,7 +4,7 @@ import { generateKeyPairSync, sign } from 'node:crypto';
 import { qualifyDiiSigner } from '../cloudflare/dii-signer-qualification.mjs';
 
 
-function fixture({ tamperSignature = false, wrongKey = false, wrongProvider = false, transportError = false, invalidResponse = false, genericUpstreamFailure = false } = {}) {
+function fixture({ tamperSignature = false, wrongKey = false, wrongProvider = false, transportError = false, invalidResponse = false, genericUpstreamFailure = false, upstreamDiagnostic = null } = {}) {
   const pair = generateKeyPairSync('ed25519');
   const publicJwk = { ...pair.publicKey.export({ format: 'jwk' }), kid: 'dii-test-ed25519' };
   const calls = [];
@@ -21,6 +21,7 @@ function fixture({ tamperSignature = false, wrongKey = false, wrongProvider = fa
           if (transportError) throw new Error('synthetic transport failure');
           if (invalidResponse) return new Response('not-json', { status: 200, headers: { 'content-type': 'text/plain' } });
           if (genericUpstreamFailure) return Response.json({ error: 'unavailable' }, { status: 503 });
+          if (upstreamDiagnostic) return Response.json({ diagnostic: upstreamDiagnostic }, { status: 503 });
           if (url.pathname.endsWith('/health')) {
             return Response.json({
               status: 'ready',
@@ -97,4 +98,21 @@ test('read-only DII signer qualification classifies an upstream failure without 
 test('read-only DII signer qualification rejects a non-KMS signing provider', async () => {
   const { env } = fixture({ wrongProvider: true });
   await assert.rejects(() => qualifyDiiSigner(env), /SIGNER_DIAGNOSTIC_signer_key_discovery_invalid/);
+});
+
+
+test('read-only DII signer qualification preserves allowlisted endpoint-specific KMS transport diagnostics', async t => {
+  for (const diagnostic of [
+    'kms_health_transport_error',
+    'kms_keys_transport_error',
+    'kms_sign_transport_error',
+  ]) {
+    await t.test(diagnostic, async () => {
+      const { env } = fixture({ upstreamDiagnostic: diagnostic });
+      await assert.rejects(
+        () => qualifyDiiSigner(env),
+        new RegExp('SIGNER_DIAGNOSTIC_' + diagnostic),
+      );
+    });
+  }
 });
