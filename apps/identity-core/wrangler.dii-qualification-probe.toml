@@ -1,0 +1,9 @@
+name = "metadusk-dii-qualification-probe"
+main = "./cloudflare/qualification-probe.mjs"
+compatibility_date = "2026-12-24"
+workers_dev = true
+preview_urls = false
+
+[[services]]
+binding = "DII_STATE_AUTHORITY"
+service = "metadusk-dii-state-authority-isolated"

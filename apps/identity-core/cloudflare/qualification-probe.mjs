@@ -1,0 +1,81 @@
+function equal(left, right) {
+  if (typeof left !== 'string' || typeof right !== 'string') return false;
+  let diff = left.length ^ right.length;
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    diff |= (left.charCodeAt(i) || 0) ^ (right.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+const json = (value, status = 200) => Response.json(value, {
+  status, headers: { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' },
+});
+async function authority(env, path, method = 'GET', body) {
+  const response = await env.DII_STATE_AUTHORITY.fetch(new Request('https://dii-isolated.internal' + path, {
+    method,
+    headers: {
+      authorization: 'Bearer ' + env.DII_STATE_AUTHORITY_TOKEN,
+      ...(body ? { 'content-type': 'application/json' } : {}),
+      'cache-control': 'no-store',
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+    redirect: 'manual',
+  }));
+  let value;
+  try { value = await response.json(); } catch { throw new Error('AUTHORITY_INVALID_RESPONSE'); }
+  if (!response.ok || value?.ok !== true) throw new Error('AUTHORITY_REQUEST_FAILED');
+  return value.result;
+}
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname !== '/run' || url.search || request.method !== 'POST') {
+      return json({ ok: false, error: 'NOT_FOUND' }, 404);
+    }
+    if (!equal(request.headers.get('authorization') || '', 'Bearer ' + env.PROBE_TOKEN)) {
+      return json({ ok: false, error: 'UNAUTHORIZED' }, 401);
+    }
+    if (!env.DII_STATE_AUTHORITY_TOKEN || !env.PROBE_TOKEN) {
+      return json({ ok: false, error: 'PROBE_NOT_CONFIGURED' }, 503);
+    }
+    try {
+      const signer = await authority(env, '/internal/qualification/signer');
+      const signerReady = signer?.status === 'ready' &&
+        signer.signatureVerified === true &&
+        typeof signer.activeKid === 'string' &&
+        Array.isArray(signer.keyIds) && signer.keyIds.includes(signer.activeKid);
+
+      const tenantId = 'dii-qualification-' + crypto.randomUUID();
+      const health = await authority(env, '/v1/dii/portable-identity/healthCheck', 'POST', { tenantId });
+      const guarantees = health?.guarantees || {};
+      const witnessReady = guarantees.independentWitness === true &&
+        guarantees.witnessTenantIsolation === true &&
+        guarantees.immutableArchive === true &&
+        guarantees.encryptedArchive === true &&
+        guarantees.pointInTimeRecovery === true;
+
+      const appended = await authority(env, '/v1/dii/portable-identity/appendAuditEvent', 'POST', {
+        tenantId,
+        eventType: 'dii.qualification.synthetic',
+        subject: 'synthetic-qualification-only',
+        idempotencyKey: 'dii-qualification-' + crypto.randomUUID(),
+      });
+      if (typeof appended?.receiptId !== 'string' || !appended.receiptId) {
+        throw new Error('SYNTHETIC_AUDIT_APPEND_FAILED');
+      }
+      const verified = await authority(env, '/v1/dii/portable-identity/verifyAuditHistory', 'POST', {
+        tenantId, receiptId: appended.receiptId,
+      });
+      const receiptVerified = verified?.proof?.receiptId === appended.receiptId &&
+        verified?.inclusionProof?.leaf?.receiptId === appended.receiptId &&
+        verified?.checkpoint?.tenantId === tenantId;
+
+      return json({
+        ok: signerReady && witnessReady && receiptVerified,
+        results: { signerReady, witnessReady, syntheticReceiptAppended: true, syntheticReceiptVerified: receiptVerified },
+        healthStatus: typeof health?.status === 'string' ? health.status : 'unknown',
+      }, signerReady && witnessReady && receiptVerified ? 200 : 503);
+    } catch {
+      return json({ ok: false, error: 'QUALIFICATION_FAILED' }, 503);
+    }
+  },
+};
