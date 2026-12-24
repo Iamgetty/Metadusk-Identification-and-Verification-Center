@@ -42,17 +42,20 @@ This creates eight required launch profiles:
 3. customer-owned database + first-party;
 4. customer-owned database + delegated;
 5. MIS + first-party;
-6. MIS + delegated.
+6. MIS + delegated;
+7. DII State Authority + first-party;
+8. DII State Authority + delegated.
 
 All eight profiles must execute the same 18-check identity conformance suite. A passing synthetic matrix is not production qualification. Every profile requires real integration evidence, authenticated test provenance, security/privacy review and operational acceptance.
 
 ## Zero-database DII boundary
 
-- DII itself remains database-free in all three storage modes.
+- DII itself remains database-free in all four technical storage/state arrangements.
 - DII does not provision or operate a default DII-owned database for customer identity data.
 - Standalone uses neither a customer database nor MIS and must not rely on DII State Authority or any other hidden state authority.
 - Customer-owned mode connects only to the customer's selected store.
 - MIS mode uses the separately operated MIS API and its published versioned contract.
+- DII State Authority mode uses only the explicitly selected State Authority contract; it is never an implicit fallback.
 - No mode may silently change storage providers or fall back to memory or another database.
 - Every deployment and customer runbook must identify the selected storage mode and identity authority.
 
