@@ -149,7 +149,7 @@ function fixture({ conditionalFailure = false, conditionalWinnerCheckpoint = nul
     return { SecretString: JSON.stringify({ token: command.input.SecretId.endsWith(':isolated') ? isolatedToken : token }) };
   } };
   return {
-    calls,
+    calls, archives, archiveKey,
     run: createWitnessHandler({ ddbClient, docClient, s3Client, secretsClient, commands: cmd, env: { ...env, ...(isolatedTokenEnabled ? { DII_ISOLATED_AUDIT_WITNESS_TOKEN_SECRET_ARN: env.DII_AUDIT_WITNESS_TOKEN_SECRET_ARN + ':isolated' } : {}), DII_AUDIT_PUBLIC_KEYS_JSON: JSON.stringify([{ keyId: 'dii-audit-test-key', publicJwk }, ...additionalPublicKeys]) } }),
   };
 }
@@ -236,6 +236,18 @@ test('AWS witness template is isolated, encrypted, and immutable by retention po
 test('read fails closed when DynamoDB has advanced but its immutable archive is missing', async () => {
   const existing = checkpoint();
   const f = fixture({ existingCheckpoint: existing, omitInitialArchive: true });
+  const response = await f.run(event('read'));
+  assert.equal(response.statusCode, 503);
+  assert.deepEqual(await body(response), { ok: false, error: 'witness_unavailable' });
+});
+
+test('read fails closed when immutable archive bytes do not contain the signed checkpoint', async () => {
+  const existing = checkpoint();
+  const f = fixture({ existingCheckpoint: existing });
+  f.archives.get(f.archiveKey(existing)).Body = Buffer.from(JSON.stringify({
+    version: 1, tenantId, checkpoint: { ...existing, rootHash: 'f'.repeat(64) },
+    archivedAt: new Date().toISOString(),
+  }));
   const response = await f.run(event('read'));
   assert.equal(response.statusCode, 503);
   assert.deepEqual(await body(response), { ok: false, error: 'witness_unavailable' });
