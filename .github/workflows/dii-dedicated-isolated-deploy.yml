@@ -1,0 +1,45 @@
+name: Deploy dedicated isolated DII signer and authority
+
+# Explicitly gated, manual-only deployment. No route or public workers.dev URL.
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_isolated_deploy:
+        description: "Approve deployment of the isolated signer and isolated State Authority"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dii-dedicated-isolated-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && inputs.confirm_isolated_deploy == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: dii-production-release
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Validate deployment credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+      - name: Deploy dedicated isolated signer
+        run: npx --yes wrangler@4.55.0 deploy --config apps/identity-core/wrangler.dii-signer-isolated.toml
+      - name: Deploy isolated State Authority with dedicated signer binding
+        run: npx --yes wrangler@4.55.0 deploy --config apps/identity-core/wrangler.dii-state-authority-isolated.toml
+      - name: Confirm deployment boundary
+        run: echo "Only metadusk-dii-signer-isolated and metadusk-dii-state-authority-isolated were deployed; no route, custom domain, production traffic, shared signer, existing State Authority, or MTS resource was changed."
