@@ -147,7 +147,7 @@ test('dedicated DII signer proxies to AWS KMS and independently verifies the ret
   const calls = [];
   const fetchImpl = async (input, init = {}) => {
     const url = new URL(input);
-    calls.push({ path: url.pathname, authorization: init.headers?.['x-dii-kms-signer-authorization'] });
+    calls.push({ path: url.pathname, authorization: init.headers?.['x-dii-kms-signer-authorization'], redirect: init.redirect });
     assert.equal(url.hostname, 'xia3xt1i1j.execute-api.eu-north-1.amazonaws.com');
     assert.equal(init.headers?.['x-dii-kms-signer-authorization'], kmsAuth);
     if (url.pathname.endsWith('/health')) {
@@ -188,6 +188,7 @@ test('dedicated DII signer proxies to AWS KMS and independently verifies the ret
     '/prod/internal/signing/v1/sign',
   ]);
   assert.ok(calls.every(call => call.authorization === kmsAuth));
+  assert.ok(calls.every(call => call.redirect === 'error'), 'every KMS request must reject redirects');
 });
 
 test('dedicated DII signer fails closed without KMS configuration and never falls back to a Worker-held JWK', async () => {
