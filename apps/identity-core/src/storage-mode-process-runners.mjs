@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { runnerSupportsDiiProfile } from './storage-mode-runner-applicability.mjs';
 
 const SCRIPT_BY_RUNNER = Object.freeze({
   'identity-provider': 'run-customer-identity-provider-conformance.mjs',
@@ -143,6 +144,9 @@ export function createDiiProcessBackedRunners({
   const runners = {};
   for (const [runnerId, script] of Object.entries(SCRIPT_BY_RUNNER)) {
     runners[runnerId] = async ({ storageMode, identityAuthority, cellRunId }) => {
+      if (!runnerSupportsDiiProfile(runnerId, storageMode, identityAuthority)) {
+        throw new TypeError('Conformance runner is not supported for the selected DII profile.');
+      }
       const key = storageMode + '.' + identityAuthority;
       const configured = validateCellConfig(cellEnvironment[key] ?? {});
       const nodeEnv = configured.NODE_ENV ?? process.env.NODE_ENV;
