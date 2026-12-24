@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign, verify } from 'node:crypto';
 import { handleSigningRequest, keyConfiguration } from '../src/cloudflare-signing-worker.mjs';
@@ -406,4 +407,14 @@ test('dedicated DII signer classifies allowlisted DNS, TLS and connection causes
     assert.equal(JSON.stringify(body).includes(privateCode), false);
     assert.equal(JSON.stringify(body).includes('private'), false);
   }
+});
+
+
+test('isolated DII signer keeps redirect rejection enabled in code and Worker compatibility settings', async () => {
+  const [source, config] = await Promise.all([
+    readFile(new URL('../cloudflare/dii-signing-worker.mjs', import.meta.url), 'utf8'),
+    readFile(new URL('../wrangler.dii-signer-isolated.toml', import.meta.url), 'utf8'),
+  ]);
+  assert.match(source, /redirect:\s*'error'/);
+  assert.match(config, /compatibility_flags\s*=\s*\[[^\]]*['\"]fetch_redirect_error['\"]/);
 });
