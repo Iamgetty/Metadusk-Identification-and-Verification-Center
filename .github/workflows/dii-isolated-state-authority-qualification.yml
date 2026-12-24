@@ -44,20 +44,20 @@ jobs:
           echo "PROBE_TOKEN=$PROBE_TOKEN" >> "$GITHUB_ENV"
           unset PROBE_TOKEN
       - name: Validate probe bundle without deployment
-        run: npx --yes wrangler@4.55.0 deploy --config apps/identity-core/wrangler.dii-qualification-probe.toml --dry-run
+        run: npx --yes wrangler@4.177.0 deploy --config apps/identity-core/wrangler.dii-qualification-probe.toml --dry-run
       - name: Deploy temporary authenticated probe
         id: deploy
         shell: bash
         run: |
           set -euo pipefail
           echo "deployed=true" >> "$GITHUB_OUTPUT"
-          npx --yes wrangler@4.55.0 deploy --config apps/identity-core/wrangler.dii-qualification-probe.toml
+          npx --yes wrangler@4.177.0 deploy --config apps/identity-core/wrangler.dii-qualification-probe.toml
       - name: Bind one-time probe and isolated authority credentials
         shell: bash
         run: |
           set -euo pipefail
-          printf '%s' "$PROBE_TOKEN" | npx --yes wrangler@4.55.0 secret put PROBE_TOKEN --config apps/identity-core/wrangler.dii-qualification-probe.toml
-          printf '%s' "$DII_STATE_AUTHORITY_TOKEN" | npx --yes wrangler@4.55.0 secret put DII_STATE_AUTHORITY_TOKEN --config apps/identity-core/wrangler.dii-qualification-probe.toml
+          printf '%s' "$PROBE_TOKEN" | npx --yes wrangler@4.177.0 secret put PROBE_TOKEN --config apps/identity-core/wrangler.dii-qualification-probe.toml
+          printf '%s' "$DII_STATE_AUTHORITY_TOKEN" | npx --yes wrangler@4.177.0 secret put DII_STATE_AUTHORITY_TOKEN --config apps/identity-core/wrangler.dii-qualification-probe.toml
       - name: Run isolated signer, witness and synthetic receipt qualification
         shell: bash
         run: |
@@ -95,7 +95,7 @@ jobs:
         if: always() && steps.deploy.outputs.deployed == 'true'
         shell: bash
         run: |
-          npx --yes wrangler@4.55.0 delete --name metadusk-dii-qualification-probe --force
+          npx --yes wrangler@4.177.0 delete --name metadusk-dii-qualification-probe --force
       - name: Clear temporary credential from job environment
         if: always()
         run: echo "PROBE_TOKEN=" >> "$GITHUB_ENV"
