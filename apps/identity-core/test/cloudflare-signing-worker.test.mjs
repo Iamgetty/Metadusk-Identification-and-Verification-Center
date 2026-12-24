@@ -263,3 +263,39 @@ test('dedicated DII signer rejects encoded path separators and unsupported metho
   );
   assert.equal(wrongMethod.status, 405);
 });
+
+
+test('dedicated DII signer accepts isolated credentials without breaking existing credentials', async () => {
+  const { createDiiSigningWorker } = await import('../cloudflare/dii-signing-worker.mjs');
+  const legacySigner = 'synthetic-legacy-signer-secret-with-sufficient-entropy-123';
+  const isolatedSigner = 'synthetic-isolated-signer-secret-with-sufficient-entropy-456';
+  const legacyQualification = 'synthetic-legacy-qualification-secret-with-sufficient-entropy-123';
+  const isolatedQualification = 'synthetic-isolated-qualification-secret-with-sufficient-entropy-456';
+  const kmsAuth = 'synthetic-kms-auth-secret-with-sufficient-entropy-123456789';
+  const worker = createDiiSigningWorker({
+    fetchImpl: async () => Response.json({
+      status: 'ready', provider: 'aws-kms', activeKid: 'dii-test-key', keyIds: ['dii-test-key'],
+    }),
+  });
+  const env = {
+    DII_STATE_AUTHORITY_SHARED_SECRET: legacySigner,
+    DII_ISOLATED_SIGNER_SHARED_SECRET: isolatedSigner,
+    DII_QUALIFICATION_SHARED_SECRET: legacyQualification,
+    DII_ISOLATED_QUALIFICATION_SHARED_SECRET: isolatedQualification,
+    DII_KMS_SIGNER_AUTHORIZATION: kmsAuth,
+    DII_KMS_SIGNER_URL: 'https://xia3xt1i1j.execute-api.eu-north-1.amazonaws.com/prod',
+  };
+  const call = async (header, value) => worker.fetch(new Request(
+    'https://dii-signer.example/internal/signing/v1/health',
+    { headers: { [header]: value } },
+  ), env);
+
+  for (const secret of [legacySigner, isolatedSigner]) {
+    assert.equal((await call('x-mdi-signer-authorization', secret)).status, 200);
+  }
+  for (const secret of [legacyQualification, isolatedQualification]) {
+    assert.equal((await call('x-dii-qualification-authorization', secret)).status, 200);
+  }
+  assert.equal((await call('x-mdi-signer-authorization', 'x'.repeat(64))).status, 401);
+  assert.equal((await call('x-dii-qualification-authorization', 'x'.repeat(64))).status, 401);
+});
