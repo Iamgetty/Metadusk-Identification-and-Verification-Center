@@ -62,16 +62,21 @@ test('qualification probe does not contact the witness or append audit when sign
   assert.equal(body.results.syntheticReceiptAppended, false);
 });
 
-test('qualification probe fails closed when any required witness durability guarantee is false', async () => {
-  const { env, calls } = environment({ witness: { ...guarantees, archiveConsistent: false } });
-  const response = await probe.fetch(request(), env);
-  const body = await response.json();
-  assert.equal(response.status, 503);
-  assert.equal(body.stage, 'witness_health');
-  assert.equal(body.diagnostic, 'WITNESS_NOT_READY');
-  assert.equal(body.results.witnessReady, false);
-  assert.equal(body.results.syntheticReceiptAppended, false);
-  assert.equal(calls.some(path => path.endsWith('/appendAuditEvent')), false);
+test('qualification probe fails closed when any required witness durability guarantee is false or missing', async () => {
+  for (const field of Object.keys(guarantees)) {
+    for (const value of [false, undefined]) {
+      const witness = { ...guarantees, [field]: value };
+      const { env, calls } = environment({ witness });
+      const response = await probe.fetch(request(), env);
+      const body = await response.json();
+      assert.equal(response.status, 503, field + '=' + value);
+      assert.equal(body.stage, 'witness_health', field + ' stage');
+      assert.equal(body.diagnostic, 'WITNESS_NOT_READY', field + ' diagnostic');
+      assert.equal(body.results.witnessReady, false, field + ' readiness');
+      assert.equal(body.results.syntheticReceiptAppended, false, field + ' append');
+      assert.equal(calls.some(path => path.endsWith('/appendAuditEvent')), false, field + ' must not append');
+    }
+  }
 });
 
 test('qualification probe appends and verifies a synthetic receipt only after signer and witness readiness', async () => {
