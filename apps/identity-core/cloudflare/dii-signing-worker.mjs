@@ -154,7 +154,10 @@ async function kmsRequest(env, path, method = 'GET', body, fetchImpl = globalThi
       signal: AbortSignal.timeout(5000),
     });
   } catch {
-    throw Object.assign(new Error('KMS signer unavailable'), { code: 'kms_upstream_error' });
+    const transportCode = path.endsWith('/health') ? 'kms_health_transport_error' :
+      path.endsWith('/keys') ? 'kms_keys_transport_error' :
+      path.endsWith('/sign') ? 'kms_sign_transport_error' : 'kms_upstream_error';
+    throw Object.assign(new Error('KMS signer unavailable'), { code: transportCode });
   }
   if (!response.ok) {
     await response.body?.cancel();
@@ -201,7 +204,8 @@ function diagnosticFor(error) {
     'kms_configuration_missing', 'kms_configuration_invalid', 'kms_http_401',
     'kms_http_403', 'kms_http_404', 'kms_http_5xx', 'kms_invalid_content_type',
     'kms_response_oversized', 'kms_provider_mismatch', 'kms_keyset_invalid',
-    'kms_signature_invalid', 'kms_upstream_error',
+    'kms_signature_invalid', 'kms_upstream_error', 'kms_health_transport_error',
+    'kms_keys_transport_error', 'kms_sign_transport_error',
   ].includes(code)) return code;
   return 'kms_upstream_error';
 }
