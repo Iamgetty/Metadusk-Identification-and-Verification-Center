@@ -210,8 +210,8 @@ test('dedicated DII signer fails closed without KMS configuration and never fall
 
 test('dedicated DII signer reports which KMS endpoint has a transport failure without exposing upstream details', async () => {
   const { createDiiSigningWorker } = await import('../cloudflare/dii-signing-worker.mjs');
-  const auth = 'synthetic-dii-qualification-secret-with-sufficient-entropy-123';
-  const kmsAuth = 'synthetic-dii-kms-auth-secret-with-sufficient-entropy-123456';
+  const auth = 'qualification-test-'.repeat(4);
+  const kmsAuth = 'kms-test-auth-'.repeat(5);
   for (const [path, expected] of [
     ['/health', 'kms_health_transport_error'],
     ['/keys', 'kms_keys_transport_error'],
