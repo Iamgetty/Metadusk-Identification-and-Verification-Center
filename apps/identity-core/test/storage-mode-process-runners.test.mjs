@@ -145,7 +145,7 @@ test('OIDC profile runner launches the non-interactive PostgreSQL conformance CL
       cwd,
       timeoutMs: 5000,
       cellEnvironment: {
-        'standalone.first-party': {
+        'customer-owned.first-party': {
           NODE_ENV: 'test',
           IDENTITY_CONFORMANCE_TENANT_ID: 'mdi-conformance-oidc',
           IDENTITY_CUSTOMER_TENANT_ID: 'mdi-conformance-oidc',
@@ -160,7 +160,7 @@ test('OIDC profile runner launches the non-interactive PostgreSQL conformance CL
       },
     });
     const actual = await runners['oidc-provider']({
-      storageMode: 'standalone',
+      storageMode: 'customer-owned',
       identityAuthority: 'first-party',
       cellRunId: randomUUID(),
     });
