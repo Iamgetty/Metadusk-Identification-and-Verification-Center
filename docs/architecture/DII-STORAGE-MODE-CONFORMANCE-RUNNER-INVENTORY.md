@@ -1,5 +1,8 @@
 # DII storage-mode conformance runner inventory
 
+> **CURRENT MATRIX — 2026-12-24.** The governing matrix is eight profiles: four technical storage/state arrangements (standalone, customer-owned database, MIS, and optional DII State Authority) × two identity-authority models. Earlier six-profile / three-arrangement material in this inventory is historical and superseded. The runner gaps below remain real; the expanded matrix does not qualify any profile.
+
+
 **Status:** inventory only; no storage mode is qualified by this document.
 **Contract:** `DII_STORAGE_MODE_CONFORMANCE_VERSION = 1.0.0`
 **Related:** [shared storage-mode contract](./DII-SHARED-STORAGE-MODE-CONFORMANCE.md)
