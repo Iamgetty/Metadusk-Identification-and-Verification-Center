@@ -50,9 +50,10 @@ jobs:
           assert authority["services"] == [
               {"binding": "DII_SIGNER", "service": "metadusk-dii-signer-isolated"}
           ]
-          assert authority["migrations"] == [
-              {"tag": "v1", "new_sqlite_classes": ["DiiTenantState"]}
-          ]
+          assert authority["exports"] == {
+              "DiiTenantState": {"type": "durable-object", "storage": "sqlite"}
+          }
+          assert "migrations" not in authority, "Do not mix declarative exports with legacy migrations"
           assert authority["vars"]["DII_AUDIT_WITNESS_URL"].startswith("https://")
           for secret in (
               "DII_STATE_AUTHORITY_TOKEN",
