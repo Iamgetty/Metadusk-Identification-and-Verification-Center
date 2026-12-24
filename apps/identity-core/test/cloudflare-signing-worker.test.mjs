@@ -230,9 +230,21 @@ test('dedicated DII signer reports which KMS endpoint has a transport failure wi
       }
       return Response.json({ kid: 'dii-key', signature: 'A'.repeat(86) });
     } });
+    const routePath = path === '/health' ? '/health' : path === '/keys' ? '/keys' : '/sign';
+    const signingInput = [
+      Buffer.from(JSON.stringify({ alg: 'EdDSA', typ: 'JWT', kid: 'dii-key' })).toString('base64url'),
+      Buffer.from(JSON.stringify({ sub: 'synthetic-dii-qualification' })).toString('base64url'),
+    ].join('.');
     const response = await dedicated.fetch(new Request(
-      'https://dii-signer.example/internal/signing/v1/health',
-      { headers: { 'x-dii-qualification-authorization': auth } },
+      `https://dii-signer.example/internal/signing/v1${routePath}`,
+      {
+        method: routePath === '/sign' ? 'POST' : 'GET',
+        headers: {
+          'x-dii-qualification-authorization': auth,
+          ...(routePath === '/sign' ? { 'content-type': 'application/json' } : {}),
+        },
+        ...(routePath === '/sign' ? { body: JSON.stringify({ kid: 'dii-key', signingInput }) } : {}),
+      },
     ), {
       DII_QUALIFICATION_SHARED_SECRET: auth,
       DII_KMS_SIGNER_AUTHORIZATION: kmsAuth,
