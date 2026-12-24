@@ -115,7 +115,7 @@ function fixture({ conditionalFailure = false, conditionalWinnerCheckpoint = nul
     if (command.name === 'GetObjectCommand') {
       const archived = archives.get(command.input.Key);
       if (!archived) throw Object.assign(new Error('not found'), { name: 'NotFound', $metadata: { httpStatusCode: 404 } });
-      return { ContentLength: archived.Body.length, Body: { async transformToByteArray() { return Buffer.from(archived.Body); } } };
+      return { ContentLength: archived.Body.length, Body: { async *[Symbol.asyncIterator]() { const bytes = Buffer.from(archived.Body); for (let offset = 0; offset < bytes.length; offset += 8192) yield bytes.subarray(offset, offset + 8192); } } };
     }
     if (command.name === 'GetObjectLockConfigurationCommand') return {
       ObjectLockConfiguration: healthOverrides.objectLockConfiguration ?? { ObjectLockEnabled: 'Enabled', Rule: { DefaultRetention: { Mode: 'COMPLIANCE', Days: 365 } } },
@@ -248,6 +248,24 @@ test('read fails closed when immutable archive bytes do not contain the signed c
     version: 1, tenantId, checkpoint: { ...existing, rootHash: 'f'.repeat(64) },
     archivedAt: new Date().toISOString(),
   }));
+  const response = await f.run(event('read'));
+  assert.equal(response.statusCode, 503);
+  assert.deepEqual(await body(response), { ok: false, error: 'witness_unavailable' });
+});
+
+test('read rejects an oversized streamed immutable archive before accepting it', async () => {
+  const existing = checkpoint();
+  const f = fixture({ existingCheckpoint: existing });
+  f.archives.get(f.archiveKey(existing)).Body = Buffer.alloc(65537, 0x20);
+  const response = await f.run(event('read'));
+  assert.equal(response.statusCode, 503);
+  assert.deepEqual(await body(response), { ok: false, error: 'witness_unavailable' });
+});
+
+test('read rejects invalid UTF-8 in an immutable archive payload', async () => {
+  const existing = checkpoint();
+  const f = fixture({ existingCheckpoint: existing });
+  f.archives.get(f.archiveKey(existing)).Body = Buffer.from([0xc3, 0x28]);
   const response = await f.run(event('read'));
   assert.equal(response.statusCode, 503);
   assert.deepEqual(await body(response), { ok: false, error: 'witness_unavailable' });
