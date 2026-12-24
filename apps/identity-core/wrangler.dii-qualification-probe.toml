@@ -1,5 +1,5 @@
 name = "metadusk-dii-qualification-probe"
-main = "qualification-probe.mjs"
+main = "./cloudflare/qualification-probe.mjs"
 compatibility_date = "2026-12-24"
 workers_dev = true
 preview_urls = false
