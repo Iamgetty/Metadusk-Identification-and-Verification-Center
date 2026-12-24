@@ -4,6 +4,8 @@
 name = "metadusk-dii-signer-isolated"
 main = "./cloudflare/dii-signing-worker.mjs"
 compatibility_date = "2026-12-18"
+# The KMS fetch uses redirect: 'error', which needs this flag before 2026-12-22.
+compatibility_flags = ["fetch_redirect_error"]
 workers_dev = false
 
 [vars]
