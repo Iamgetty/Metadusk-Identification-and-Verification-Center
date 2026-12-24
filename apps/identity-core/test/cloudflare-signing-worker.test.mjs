@@ -208,6 +208,43 @@ test('dedicated DII signer fails closed without KMS configuration and never fall
   assert.equal(nativeCalls, 0);
 });
 
+test('dedicated DII signer reports which KMS endpoint has a transport failure without exposing upstream details', async () => {
+  const { createDiiSigningWorker } = await import('../cloudflare/dii-signing-worker.mjs');
+  const auth = 'synthetic-dii-qualification-secret-with-sufficient-entropy-123';
+  const kmsAuth = 'synthetic-dii-kms-auth-secret-with-sufficient-entropy-123456';
+  for (const [path, expected] of [
+    ['/health', 'kms_health_transport_error'],
+    ['/keys', 'kms_keys_transport_error'],
+    ['/sign', 'kms_sign_transport_error'],
+  ]) {
+    const dedicated = createDiiSigningWorker({ fetchImpl: async input => {
+      const url = new URL(input);
+      if (url.pathname.endsWith(path)) throw new TypeError('synthetic network failure with private detail');
+      if (url.pathname.endsWith('/health')) {
+        return Response.json({ status: 'ready', provider: 'aws-kms', activeKid: 'dii-key', keyIds: ['dii-key'] });
+      }
+      if (url.pathname.endsWith('/keys')) {
+        return Response.json({ keys: [{ kid: 'dii-key', publicJwk: {
+          kty: 'OKP', crv: 'Ed25519', x: 'A'.repeat(43), use: 'sig', alg: 'EdDSA', kid: 'dii-key',
+        } }] });
+      }
+      return Response.json({ kid: 'dii-key', signature: 'A'.repeat(86) });
+    } });
+    const response = await dedicated.fetch(new Request(
+      'https://dii-signer.example/internal/signing/v1/health',
+      { headers: { 'x-dii-qualification-authorization': auth } },
+    ), {
+      DII_QUALIFICATION_SHARED_SECRET: auth,
+      DII_KMS_SIGNER_AUTHORIZATION: kmsAuth,
+      DII_KMS_SIGNER_URL: 'https://xia3xt1i1j.execute-api.eu-north-1.amazonaws.com/prod',
+    });
+    assert.equal(response.status, 503);
+    const body = await response.json();
+    assert.equal(body.diagnostic, expected);
+    assert.equal(JSON.stringify(body).includes('private detail'), false);
+  }
+});
+
 test('dedicated DII signer rejects KMS responses whose declared provider is not AWS KMS', async () => {
   const auth = 'synthetic-dii-state-authority-shared-secret-123456789';
   const kmsAuth = 'synthetic-dii-kms-signer-authorization-secret-123456789';
