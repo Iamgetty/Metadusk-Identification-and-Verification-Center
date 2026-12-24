@@ -62,12 +62,12 @@ function merkleLeaf(receiptId, sequence, eventDigest, createdAt) {
 function merkleNode(left, right) {
   return createHash('sha256').update(Buffer.from([1])).update(left).update(right).digest();
 }
-function fixture({ conditionalFailure = false, conditionalWinnerCheckpoint = null, existingCheckpoint = null, additionalPublicKeys = [], archivedCheckpoints = [], healthOverrides = {}, archiveObjectOverrides = {}, isolatedTokenEnabled = false } = {}) {
+function fixture({ conditionalFailure = false, conditionalWinnerCheckpoint = null, existingCheckpoint = null, additionalPublicKeys = [], archivedCheckpoints = [], healthOverrides = {}, archiveObjectOverrides = {}, isolatedTokenEnabled = false, omitInitialArchive = false } = {}) {
   const calls = [];
   let currentCheckpoint = existingCheckpoint;
   const archives = new Map();
   const archiveKey = checkpoint => `checkpoints/${tenantId}/${String(checkpoint.treeSize).padStart(16, '0')}-${checkpoint.rootHash}.json`;
-  if (existingCheckpoint) archives.set(archiveKey(existingCheckpoint), {
+  if (existingCheckpoint && !omitInitialArchive) archives.set(archiveKey(existingCheckpoint), {
     ObjectLockMode: 'COMPLIANCE',
     ObjectLockRetainUntilDate: new Date(Date.now() + 86400_000),
     Metadata: {
@@ -231,6 +231,14 @@ test('AWS witness template is isolated, encrypted, and immutable by retention po
   assert.match(template, /Runtime: nodejs24.x/);
   assert.match(template, /metadusk-dii-audit-witness-v3/);
   assert.doesNotMatch(template, /metadusk-identity-vpc|metadusk-identity-worker/);
+});
+
+test('read fails closed when DynamoDB has advanced but its immutable archive is missing', async () => {
+  const existing = checkpoint();
+  const f = fixture({ existingCheckpoint: existing, omitInitialArchive: true });
+  const response = await f.run(event('read'));
+  assert.equal(response.statusCode, 503);
+  assert.deepEqual(await body(response), { ok: false, error: 'witness_unavailable' });
 });
 
 test('read returns the current checkpoint without inventing one', async () => {
