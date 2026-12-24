@@ -70,6 +70,7 @@ export default {
         Array.isArray(signer.keyIds) && signer.keyIds.includes(signer.activeKid);
 
       diagnostics.signerReady = signerReady;
+      if (!signerReady) throw new Error('SIGNER_NOT_READY');
       stage = 'witness_health';
       const tenantId = 'dii-qualification-' + crypto.randomUUID();
       const health = await authority(env, '/v1/dii/portable-identity/healthCheck', 'POST', { tenantId });
@@ -78,9 +79,11 @@ export default {
         guarantees.witnessTenantIsolation === true &&
         guarantees.immutableArchive === true &&
         guarantees.encryptedArchive === true &&
-        guarantees.pointInTimeRecovery === true;
+        guarantees.pointInTimeRecovery === true &&
+        guarantees.archiveConsistent === true;
 
       diagnostics.witnessReady = witnessReady;
+      if (!witnessReady) throw new Error('WITNESS_NOT_READY');
       stage = 'append_audit';
       const appended = await authority(env, '/v1/dii/portable-identity/appendAuditEvent', 'POST', {
         tenantId,
@@ -108,7 +111,7 @@ export default {
       }, signerReady && witnessReady && receiptVerified ? 200 : 503);
     } catch (error) {
       const message = typeof error?.message === 'string' ? error.message : '';
-      const safeError = /^(?:AUTHORITY_INVALID_RESPONSE_\d{3}|AUTHORITY_HTTP_\d{3}_[A-Z0-9_]{1,64}|SYNTHETIC_AUDIT_APPEND_FAILED)$/.test(message)
+      const safeError = /^(?:AUTHORITY_INVALID_RESPONSE_\d{3}|AUTHORITY_HTTP_\d{3}_[A-Z0-9_]{1,64}|SYNTHETIC_AUDIT_APPEND_FAILED|SIGNER_NOT_READY|WITNESS_NOT_READY)$/.test(message)
         ? message : 'UNEXPECTED';
       return json({ ok: false, error: 'QUALIFICATION_FAILED', stage, diagnostic: safeError, results: diagnostics }, 503);
     }
