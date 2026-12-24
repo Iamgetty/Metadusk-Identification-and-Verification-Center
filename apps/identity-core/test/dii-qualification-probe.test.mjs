@@ -29,6 +29,7 @@ function environment({ signer = signerReady, witness = guarantees, authorityResp
         const url = new URL(input.url);
         calls.push(url.pathname);
         if (url.pathname === '/internal/qualification/signer') {
+          if (authorityResponse) return authorityResponse;
           return Response.json({ ok: true, result: signer });
         }
         if (url.pathname.endsWith('/healthCheck')) {
