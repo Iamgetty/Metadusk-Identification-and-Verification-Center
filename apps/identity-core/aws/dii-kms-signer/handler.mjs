@@ -1,3 +1,4 @@
+import { createExpiringSecretCache } from './secret-cache.mjs';
 import { createPublicKey, verify as verifySignature, timingSafeEqual } from 'node:crypto';
 import { KMSClient, DescribeKeyCommand, GetPublicKeyCommand, ListResourceTagsCommand, SignCommand } from '@aws-sdk/client-kms';
 import { SecretsManagerClient, GetSecretValueCommand } from '@aws-sdk/client-secrets-manager';
@@ -9,7 +10,6 @@ const activeKeyId = process.env.DII_KMS_ACTIVE_KEY_ID;
 const tokenSecretArn = process.env.DII_KMS_SIGNER_TOKEN_SECRET_ARN;
 const tenantId = process.env.DII_KMS_TENANT_ID;
 const namespace = process.env.DII_KMS_KEY_NAMESPACE;
-let tokenCache;
 let keyCache;
 
 const response = (statusCode, body) => ({ statusCode, headers: {
@@ -30,14 +30,21 @@ function validInput(input, kid) {
       claims && typeof claims === 'object' && !Array.isArray(claims);
   } catch { return false; }
 }
+const signerTokenCache = createExpiringSecretCache({
+  ttlMs: 60_000,
+  load: async () => {
+    const result = await secrets.send(new GetSecretValueCommand({ SecretId: tokenSecretArn }));
+    const parsed = JSON.parse(result.SecretString || '{}');
+    if (typeof parsed.token !== 'string' || parsed.token.length < 48 || parsed.token.length > 512) {
+      throw new Error('Signer authentication secret is invalid.');
+    }
+    return parsed.token;
+  },
+});
 async function expectedToken() {
-  if (tokenCache) return tokenCache;
-  const result = await secrets.send(new GetSecretValueCommand({ SecretId: tokenSecretArn }));
-  const parsed = JSON.parse(result.SecretString || '{}');
-  if (typeof parsed.token !== 'string' || parsed.token.length < 48) throw new Error('Signer authentication secret is invalid.');
-  tokenCache = parsed.token;
-  return tokenCache;
+  return signerTokenCache.get();
 }
+
 async function authorized(event) {
   const supplied = event.headers?.['x-dii-kms-signer-authorization'] || event.headers?.['X-Dii-Kms-Signer-Authorization'] || '';
   if (typeof supplied !== 'string' || supplied.length < 48 || supplied.length > 512) return false;
