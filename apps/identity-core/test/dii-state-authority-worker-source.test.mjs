@@ -28,6 +28,12 @@ test('state authority endpoint requires bearer authentication and bounded JSON i
   assert.match(worker, /'cache-control': 'no-store'/);
 });
 
+test('bounded State Authority request parsing clears both source chunks and the assembled byte buffer', () => {
+  assert.match(worker, /bytes\.fill\(0\)/);
+  assert.match(worker, /for \(const chunk of chunks\) chunk\.fill\(0\)/);
+  assert.match(worker, /new TextDecoder\('utf-8', \{ fatal: true \}\)\.decode\(bytes\)/);
+});
+
 test('production readiness probes live signer and independent witness before reporting runtime guarantees', () => {
   assert.match(worker, /signer\.fetch\(new Request\([\s\S]*?\/internal\/signing\/v1\/health/);
   assert.match(worker, /_callWitness\('health', \{ tenantId: input\.tenantId \}\)/);
