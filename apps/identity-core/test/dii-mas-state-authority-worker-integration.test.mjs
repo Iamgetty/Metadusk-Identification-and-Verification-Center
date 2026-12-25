@@ -187,6 +187,47 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     ), env);
     assert.equal(unauthorized.status, 401);
 
+    const unsupportedMediaType = await stateAuthorityWorker.fetch(new Request(
+      'https://state-authority.test/v1/dii/portable-identity/healthCheck',
+      {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + testOnlyServiceToken,
+          'content-type': 'text/plain',
+        },
+        body: JSON.stringify({ tenantId: 'dii.mas.service' }),
+      },
+    ), env);
+    assert.equal(unsupportedMediaType.status, 415);
+    assert.deepEqual(await unsupportedMediaType.json(), {
+      ok: false, error: 'UNSUPPORTED_MEDIA_TYPE',
+    });
+
+    const oversizedChunk = new Uint8Array(524289).fill(0x41);
+    let oversizedStreamCancelled = false;
+    const oversizedRequest = new Request(
+      'https://state-authority.test/v1/dii/portable-identity/healthCheck',
+      {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + testOnlyServiceToken,
+          'content-type': 'application/json',
+        },
+        body: new ReadableStream({
+          start(controller) { controller.enqueue(oversizedChunk); },
+          cancel() { oversizedStreamCancelled = true; },
+        }),
+        duplex: 'half',
+      },
+    );
+    const oversizedResponse = await stateAuthorityWorker.fetch(oversizedRequest, env);
+    assert.equal(oversizedResponse.status, 413);
+    assert.deepEqual(await oversizedResponse.json(), { ok: false, error: 'BODY_TOO_LARGE' });
+    assert.equal(oversizedChunk.every(byte => byte === 0), true,
+      'the chunk that crosses the request limit must be zeroized');
+    assert.equal(oversizedStreamCancelled, true,
+      'the request stream must be cancelled after the size limit is exceeded');
+
     const request = {
       tenantId: 'tenant-mas-e2e',
       clientId: 'mas-client-e2e',
