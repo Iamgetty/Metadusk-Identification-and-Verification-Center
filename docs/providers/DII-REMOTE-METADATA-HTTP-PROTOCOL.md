@@ -19,7 +19,7 @@ Never put the token in Git, an image, a URL, a command-line argument or logs.
 
 Every operation is an HTTPS POST:
 
-`POST /v1/metadata/{group}/{method}`
+`POST /v1/dii/metadata/{group}/{method}`
 
 Headers:
 
@@ -42,10 +42,10 @@ The `args` array contains the operation's positional arguments in their original
 Successful responses use:
 
 ```json
-{ "tenantId": "tenant-a", "result": null }
+{ "ok": true, "tenantId": "tenant-a", "result": null }
 ```
 
-Replace `null` with the operation result. The response tenant identifier is mandatory and must exactly match the tenant in the request; the adapter rejects missing or mismatched tenant identifiers. The adapter also rejects non-2xx responses, redirects, non-JSON responses, malformed envelopes, oversized responses and transport failures. It exposes only a generic provider-unavailable error to DII callers.
+Replace `null` with the operation result. Both `ok: true` and the exact response `tenantId` are mandatory; the adapter rejects missing or mismatched tenant identifiers. The adapter also rejects non-2xx responses, redirects, non-JSON responses, malformed envelopes, oversized responses and transport failures. It exposes only a generic provider-unavailable error to DII callers.
 
 ## Required operation routes
 
@@ -81,17 +81,7 @@ For `oauthState/isTokenRevoked`, `result` must be a JSON boolean.
 
 ## Readiness
 
-The adapter calls:
-
-`GET /health/ready`
-
-with the same bearer authentication and `Cache-Control: no-store` header. Return:
-
-```json
-{ "ready": true, "tenantId": "tenant-a" }
-```
-
-Readiness is true only when the service is available, its durable store is healthy, and the response includes the exact configured `tenantId`. Missing or mismatched tenant identity fails readiness.
+The adapter calls `POST /v1/dii/metadata/system/health` with the same bearer authentication, tenant-bound request envelope and `Cache-Control: no-store` header. Return the standard success envelope with `result: { "status": "ready" }`. Readiness is true only when the service is available, its durable store is healthy, the response includes the exact configured `tenantId`, and the result status is `ready`. Missing or mismatched tenant identity fails readiness.
 
 ## Required customer-side guarantees
 
