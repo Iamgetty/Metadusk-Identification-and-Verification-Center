@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, chmod, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { createDiiProcessBackedRunners } from '../src/storage-mode-process-runners.mjs';
+import { createDiiProcessBackedRunners, DII_PROCESS_RUNNER_ENVELOPE_VERSION } from '../src/storage-mode-process-runners.mjs';
 
 test('process-backed runner executes a real isolated CLI and parses its report', async () => {
   const cwd = await mkdtemp(join(tmpdir(), 'dii-process-runner-'));
@@ -27,12 +27,20 @@ test('process-backed runner executes a real isolated CLI and parses its report',
         },
       },
     });
+    const cellRunId = randomUUID();
     const actual = await runners['identity-provider']({
       storageMode: 'standalone',
       identityAuthority: 'first-party',
-      cellRunId: randomUUID(),
+      cellRunId,
     });
-    assert.deepEqual(actual, report);
+    assert.deepEqual(actual, {
+      runnerContractVersion: DII_PROCESS_RUNNER_ENVELOPE_VERSION,
+      runnerId: 'identity-provider',
+      storageMode: 'standalone',
+      identityAuthority: 'first-party',
+      cellRunId,
+      ...report,
+    });
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
@@ -78,12 +86,15 @@ test('child runners do not inherit unrelated parent secrets and reject inherited
         },
       },
     });
+    const cellRunId = randomUUID();
     const actual = await runners['identity-provider']({
       storageMode: 'standalone',
       identityAuthority: 'first-party',
-      cellRunId: randomUUID(),
+      cellRunId,
     });
-    assert.equal(actual.leakedSecret, null);
+    assert.equal(actual.leakedSecret, undefined);
+    assert.equal(actual.cellRunId, cellRunId);
+    assert.equal(actual.runnerId, 'identity-provider');
 
     process.env.NODE_ENV = 'production';
     const inheritedProduction = createDiiProcessBackedRunners({
@@ -159,12 +170,20 @@ test('OIDC profile runner launches the non-interactive PostgreSQL conformance CL
         },
       },
     });
+    const cellRunId = randomUUID();
     const actual = await runners['oidc-provider']({
       storageMode: 'customer-owned',
       identityAuthority: 'first-party',
-      cellRunId: randomUUID(),
+      cellRunId,
     });
-    assert.deepEqual(actual, report);
+    assert.deepEqual(actual, {
+      runnerContractVersion: DII_PROCESS_RUNNER_ENVELOPE_VERSION,
+      runnerId: 'oidc-provider',
+      storageMode: 'customer-owned',
+      identityAuthority: 'first-party',
+      cellRunId,
+      ...report,
+    });
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
