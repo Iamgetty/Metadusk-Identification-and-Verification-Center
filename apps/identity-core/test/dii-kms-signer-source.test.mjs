@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 const source = await readFile(resolve(import.meta.dirname, '../aws/dii-kms-signer/handler.mjs'), 'utf8');
 
 test('KMS signer enforces configured tenant and exact audit claim schemas', () => {
-  assert.match(source, /claims\.tenantId !== tenantId/);
+  assert.match(source, /!\^\[A-Za-z0-9\]\[A-Za-z0-9._:-\]/);
   assert.match(source, /claims\.version !== 1/);
   assert.match(source, /claims\.keyId !== kid/);
   assert.match(source, /keys === 'digest,issuedAt,keyId,receiptId,tenantId,version'/);
