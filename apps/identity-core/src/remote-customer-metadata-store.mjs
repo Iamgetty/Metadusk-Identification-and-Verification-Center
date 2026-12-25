@@ -142,7 +142,7 @@ export function createRemoteCustomerMetadataStore({ tenantId, env = process.env,
   };
   provider.cleanupExpired = async context => {
     if (!context || context.tenantId !== tenantId) throw new TypeError('Customer metadata tenant context mismatch.');
-    return call('maintenance', 'cleanupExpired', []);
+    return call('system', 'cleanupExpired', []);
   };
   return Object.freeze({
     ...provider,
