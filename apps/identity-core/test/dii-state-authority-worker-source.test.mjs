@@ -127,3 +127,14 @@ test('read-only signer qualification bypasses Durable Object state and requires 
   assert.ok(routeStart >= 0 && portableRoute > routeStart);
   assert.doesNotMatch(worker.slice(routeStart, portableRoute), /TENANT_STATE|idFromName|state\.execute/);
 });
+
+
+test('State Authority failure telemetry is restricted to a fixed privacy-minimised allowlist', () => {
+  const expected = "console.error(JSON.stringify({ event: 'dii_state_authority_failure', operation, code }))";
+  assert.ok(worker.includes(expected), 'failure telemetry must emit only the fixed event, operation and symbolic code');
+  const logIndex = worker.indexOf(expected);
+  const logLine = worker.slice(logIndex, worker.indexOf(');', logIndex) + 2);
+  assert.equal(logLine, expected + ';', 'failure log must not include exception text, stack, tenant, identity or request data');
+  assert.match(worker, /const code = typeof error\?\.message === 'string' && \/\^\[A-Z0-9_\]\{1,64\}\$\//);
+  assert.doesNotMatch(worker, /console\.(?:log|info|warn)\([^\n]*(?:error|input|request|tenantId)/i);
+});
