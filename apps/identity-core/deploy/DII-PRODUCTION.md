@@ -146,16 +146,11 @@ and rate-limiter endpoints and credentials must be real customer-owned values.
 The installer rejects placeholders, extra keys, database settings, invalid
 key material, and wrong gateway/signer hostnames.
 
-Apply the separate runtime read policy only after the secret exists:
+After the provider-config secret exists and its JSON passes the installer validation, the only pending IAM policy operation is the narrowly scoped provider-config read policy. Perform it under an approved IAM change:
 
 ```bash
 aws iam put-role-policy \
   --role-name MetaduskDIIProductionRuntimeRole \
-  --policy-name DIIProductionEcrPullOnly \
-  --policy-document file://deploy/iam/dii-production-ecr-pull-policy.json
-
-aws iam put-role-policy \
-  --role-name MetaduskDIIandMTSProductionRole \
   --policy-name DIIProductionProviderConfigReadOnly \
   --policy-document file://deploy/iam/dii-production-provider-config-reader-policy.json
 ```
