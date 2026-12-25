@@ -14,16 +14,24 @@ import {
   DII_STORAGE_MODES,
   DII_STORAGE_MODE_CONFORMANCE_VERSION,
 } from '../src/storage-mode-conformance.mjs';
+import { DII_PROCESS_RUNNER_ENVELOPE_VERSION } from '../src/storage-mode-process-runners.mjs';
 
-function successfulRunner(ids) {
-  return async context => ({
+function runnerEnvelope(context, runnerId, report) {
+  return {
+    runnerContractVersion: DII_PROCESS_RUNNER_ENVELOPE_VERSION,
+    runnerId,
+    storageMode: context.storageMode,
+    identityAuthority: context.identityAuthority,
+    cellRunId: context.cellRunId,
+    ...report,
+  };
+}
+
+function successfulRunner(ids, runnerId = 'identity-provider') {
+  return async context => runnerEnvelope(context, runnerId, {
     runId: randomUUID(),
     passed: true,
     checks: ids.map(id => ({ id, passed: true })),
-    contextObserved: {
-      storageMode: context.storageMode,
-      identityAuthority: context.identityAuthority,
-    },
   });
 }
 
@@ -78,12 +86,12 @@ test('runner exceptions and malformed or duplicate run IDs fail closed without l
       'identity-provider': async () => {
         throw new Error('private provider secret');
       },
-      'account-security': async () => ({
+      'account-security': async context => runnerEnvelope(context, 'account-security', {
         runId: duplicateId,
         passed: true,
         checks: [],
       }),
-      metadata: async () => ({
+      metadata: async context => runnerEnvelope(context, 'metadata', {
         runId: duplicateId,
         passed: true,
         checks: [],
@@ -120,7 +128,7 @@ test('eight executed profiles retain all current evidence gaps and cannot qualif
         storageMode,
         identityAuthority,
         runners: {
-          'identity-provider': async () => ({
+          'identity-provider': async context => runnerEnvelope(context, 'identity-provider', {
             runId: randomUUID(),
             passed: true,
             checks: [
