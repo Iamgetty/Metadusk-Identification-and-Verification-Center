@@ -1170,18 +1170,26 @@ function constantTimeEqual(left, right) {
 }
 
 async function readBoundedJson(request) {
+  const contentType = request.headers.get('content-type') ?? '';
+  if (!/^application\/(?:[a-z0-9.+-]*\+)?json(?:\s*;|$)/i.test(contentType)) {
+    throw new Error('UNSUPPORTED_MEDIA_TYPE');
+  }
   const declared = request.headers.get('content-length');
   if (declared && (!/^\d+$/.test(declared) || Number(declared) > 524288)) throw new Error('BODY_TOO_LARGE');
   const reader = request.body?.getReader();
   if (!reader) throw new Error('BODY_MISSING');
   const chunks = [];
   let size = 0;
+  let complete = false;
   try {
     while (true) {
       const { done, value } = await reader.read();
-      if (done) break;
+      if (done) { complete = true; break; }
       size += value.byteLength;
-      if (size > 524288) throw new Error('BODY_TOO_LARGE');
+      if (size > 524288) {
+        value.fill(0);
+        throw new Error('BODY_TOO_LARGE');
+      }
       chunks.push(value);
     }
     const bytes = new Uint8Array(size);
@@ -1193,6 +1201,7 @@ async function readBoundedJson(request) {
       bytes.fill(0);
     }
   } finally {
+    if (!complete) try { await reader.cancel(); } catch {}
     for (const chunk of chunks) chunk.fill(0);
     try { reader.releaseLock(); } catch {}
   }
@@ -1249,8 +1258,11 @@ export default {
     let input;
     try { input = await readBoundedJson(request); }
     catch (error) {
-      return Response.json({ ok: false, error: error.message === 'BODY_TOO_LARGE' ? 'BODY_TOO_LARGE' : 'INVALID_JSON' },
-        { status: error.message === 'BODY_TOO_LARGE' ? 413 : 400, headers: { 'cache-control': 'no-store' } });
+      const code = error.message === 'BODY_TOO_LARGE' ? 'BODY_TOO_LARGE'
+        : error.message === 'UNSUPPORTED_MEDIA_TYPE' ? 'UNSUPPORTED_MEDIA_TYPE' : 'INVALID_JSON';
+      const status = code === 'BODY_TOO_LARGE' ? 413 : code === 'UNSUPPORTED_MEDIA_TYPE' ? 415 : 400;
+      return Response.json({ ok: false, error: code },
+        { status, headers: { 'cache-control': 'no-store' } });
     }
     if (!validObject(input) || (typeof input.tenantId !== 'string' || !TENANT.test(input.tenantId))) {
       return Response.json({ ok: false, error: 'INVALID_REQUEST' }, { status: 400, headers: { 'cache-control': 'no-store' } });
