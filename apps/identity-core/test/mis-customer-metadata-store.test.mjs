@@ -25,7 +25,7 @@ test('MIS socket maps the existing DII metadata transport to the versioned MIS r
     tenantId, env,
     fetchImpl: async (url, options = {}) => {
       calls.push({ url: String(url), options });
-      if (String(url).endsWith('/health/ready')) return json({ ok: true, ready: true, tenantId });
+      if (String(url).endsWith('/v1/dii/metadata/system/health')) return json({ ok: true, tenantId, result: { status: 'ready' } });
       return json({ ok: true, tenantId, result: { id: 'mdi_app_synthetic_01', status: 'active' } });
     },
   });
@@ -48,7 +48,7 @@ test('MIS cleanup maps to the system cleanup operation', async () => {
     tenantId, env,
     fetchImpl: async (url, options = {}) => {
       calls.push({ url: String(url), options });
-      if (String(url).endsWith('/health/ready')) return json({ ok: true, ready: true, tenantId });
+      if (String(url).endsWith('/v1/dii/metadata/system/health')) return json({ ok: true, tenantId, result: { status: 'ready' } });
       return json({ ok: true, tenantId, result: { deleted: 0 } });
     },
   });
