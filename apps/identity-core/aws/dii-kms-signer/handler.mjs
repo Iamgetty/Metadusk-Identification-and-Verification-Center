@@ -29,7 +29,7 @@ function validInput(input, kid) {
         header.typ !== 'JWT' || header.kid !== kid ||
         Object.keys(header).some(k => !['alg', 'typ', 'kid'].includes(k)) ||
         !claims || typeof claims !== 'object' || Array.isArray(claims) ||
-        claims.version !== 1 || claims.keyId !== kid || claims.tenantId !== tenantId ||
+        claims.version !== 1 || claims.keyId !== kid || typeof claims.tenantId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(claims.tenantId) ||
         !Number.isSafeInteger(claims.issuedAt) || claims.issuedAt < 1) return false;
     const keys = Object.keys(claims).sort().join(',');
     if (keys === 'digest,issuedAt,keyId,receiptId,tenantId,version') {
