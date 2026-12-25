@@ -12,7 +12,7 @@ test('HTTP metadata adapter sends tenant-scoped operations to the customer API',
   const calls = [];
   globalThis.fetch = async (url, options) => {
     calls.push({ url: String(url), options, body: JSON.parse(options.body) });
-    return response({ ok: true, result: false });
+    return response({ ok: true, tenantId: 'tenant-a', result: String(url).endsWith('/system/health') ? { status: 'ready' } : false });
   };
   try {
     const provider = createCustomerMetadataStore({ env: {
@@ -20,7 +20,7 @@ test('HTTP metadata adapter sends tenant-scoped operations to the customer API',
       IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'x'.repeat(48),
     }});
     assert.equal(await provider.oauthState.isTokenRevoked('opaque-token', { tenantId: 'tenant-a' }), false);
-    assert.equal(await provider.healthCheck({ tenantId: 'tenant-a' }), false);
+    assert.equal(await provider.healthCheck({ tenantId: 'tenant-a' }), true);
     assert.equal(calls[0].url, 'https://metadata.customer.test/v1/dii/metadata/oauthState/isTokenRevoked');
     assert.equal(calls[0].options.headers.authorization, 'Bearer ' + 'x'.repeat(48));
     assert.deepEqual(calls[0].body, { tenantId: 'tenant-a', args: ['opaque-token'] });
@@ -58,4 +58,18 @@ test('distributed rate limiter sends checks and requires an affirmative health r
       { operation: 'health' },
     ]);
   } finally { globalThis.fetch = originalFetch; }
+});
+
+
+test('HTTP metadata adapter rejects missing or cross-tenant response bindings', async () => {
+  const provider = createCustomerMetadataStore({ env: {
+    IDENTITY_CUSTOMER_METADATA_API_URL: 'https://metadata.customer.test',
+    IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'x'.repeat(48),
+  }, fetchImpl: async () => response({ ok: true, tenantId: 'tenant-b', result: { id: 'foreign' } }) });
+  await assert.rejects(provider.applications.find('application-a', { tenantId: 'tenant-a' }), /invalid envelope/);
+  const missingTenant = createCustomerMetadataStore({ env: {
+    IDENTITY_CUSTOMER_METADATA_API_URL: 'https://metadata.customer.test',
+    IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'x'.repeat(48),
+  }, fetchImpl: async () => response({ ok: true, result: null }) });
+  await assert.rejects(missingTenant.applications.find('application-a', { tenantId: 'tenant-a' }), /invalid envelope/);
 });
