@@ -13,7 +13,13 @@ test('process-backed runner executes a real isolated CLI and parses its report',
     const report = {
       runId: randomUUID(),
       passed: true,
-      checks: [{ id: 'credential-authentication', passed: true }],
+      tenantId: 'must-not-cross-runner-boundary',
+      secret: 'must-not-cross-runner-boundary',
+      checks: [{
+        id: 'credential-authentication',
+        passed: true,
+        detail: 'must-not-cross-runner-boundary',
+      }],
     };
     await writeFile(join(cwd, 'scripts', 'run-customer-identity-provider-conformance.mjs'),
       'process.stdout.write(JSON.stringify(' + JSON.stringify(report) + ') + "\\n");\n');
@@ -39,8 +45,11 @@ test('process-backed runner executes a real isolated CLI and parses its report',
       storageMode: 'standalone',
       identityAuthority: 'first-party',
       cellRunId,
-      ...report,
+      runId: report.runId,
+      passed: true,
+      checks: [{ id: 'credential-authentication', passed: true }],
     });
+    assert.equal(JSON.stringify(actual).includes('must-not-cross-runner-boundary'), false);
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }
