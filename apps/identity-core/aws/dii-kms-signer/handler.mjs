@@ -20,7 +20,7 @@ const response = (statusCode, body) => ({ statusCode, headers: {
 const b64url = value => Buffer.from(value).toString('base64url');
 function validInput(input, kid) {
   if (typeof input !== 'string' || input.length < 20 || input.length > 32768 ||
-      !/^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$/.test(input)) return false;
+      !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(input)) return false;
   try {
     const [h, p] = input.split('.');
     const header = JSON.parse(Buffer.from(h, 'base64url').toString('utf8'));
