@@ -54,7 +54,8 @@ The rate limiter must be distributed when required by the selected runtime.
    `IDENTITY_PRODUCTION_RELEASE_APPROVED=false` and a qualification-only
    release ID so provider qualification cannot authorize a release.
 6. Create `/etc/metadusk-dii/image.env` from `deploy/image.env.example`.
-   Set `DII_IMAGE` to the immutable ECR digest and retain
+   Set `DII_IMAGE` to the immutable ECR digest, `DII_SOURCE_COMMIT` to the exact
+   40-character source commit recorded by the publisher, and retain
    `DII_BIND_ADDRESS=10.80.1.64`. Keep it root-owned, mode 0600. Port 8788
    must bind only to this private ENI; do not expose it publicly.
 7. After an immutable image is published, run the live provider qualification:
@@ -70,9 +71,12 @@ The rate limiter must be distributed when required by the selected runtime.
    `sudo bash deploy/scripts/deploy-dii-production.sh --check`.
    Only after explicit deployment approval, run
    `sudo DII_PRODUCTION_DEPLOY_APPROVED=true bash deploy/scripts/deploy-dii-production.sh --apply`.
-   The helper runs static preflight and live provider qualification against
-   the candidate digest before replacing the running container; it verifies
-   readiness on the private ENI and rolls back only the DII container/image.
+   The helper verifies the GitHub-signed SLSA provenance and SPDX SBOM attestations
+   for the exact OCI digest, requires the provenance source commit to match
+   `DII_SOURCE_COMMIT` on `main`, then runs static preflight and live provider
+   qualification against that digest before replacing the running container.
+   It verifies readiness on the private ENI and rolls back only the DII container/image.
+   The host requires the GitHub CLI (`gh`) and an ECR login before attestation verification.
 9. Once DII is healthy, install the existing dedicated private-tunnel
    credential without printing it:
    `sudo bash deploy/scripts/install-cloudflare-tunnel-credential.sh`.

@@ -26,6 +26,10 @@ done
 mapfile -t image_lines < <(grep -E '^DII_IMAGE=' "$IMAGE_ENV" || true)
 [[ ${#image_lines[@]} -eq 1 ]] || die "image.env must contain exactly one DII_IMAGE entry"
 IMAGE="${image_lines[0]#DII_IMAGE=}"
+mapfile -t source_lines < <(grep -E '^DII_SOURCE_COMMIT=' "$IMAGE_ENV" || true)
+[[ ${#source_lines[@]} -eq 1 ]] || die "image.env must contain exactly one DII_SOURCE_COMMIT entry"
+SOURCE_COMMIT="${source_lines[0]#DII_SOURCE_COMMIT=}"
+[[ "$SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ ]] || die "DII_SOURCE_COMMIT must be the exact 40-character source commit SHA"
 mapfile -t bind_lines < <(grep -E '^DII_BIND_ADDRESS=' "$IMAGE_ENV" || true)
 [[ ${#bind_lines[@]} -eq 1 ]] || die "image.env must contain exactly one DII_BIND_ADDRESS entry"
 BIND_ADDRESS="${bind_lines[0]#DII_BIND_ADDRESS=}"
@@ -85,7 +89,14 @@ rollback() {
 }
 trap rollback EXIT
 
+command -v gh >/dev/null || die "GitHub CLI is required to verify release attestations"
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "${IMAGE%%/*}"
+IMAGE_URI="oci://$IMAGE"
+WORKFLOW="Iamgetty/Metadusk-Identification-and-Verification-Center/.github/workflows/dii-production-image-publisher.yml"
+echo "Verifying signed SLSA provenance for the exact image digest and source commit."
+gh attestation verify "$IMAGE_URI" --repo Iamgetty/Metadusk-Identification-and-Verification-Center --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$SOURCE_COMMIT" || die "image provenance attestation verification failed"
+echo "Verifying the SPDX SBOM attestation for the exact image digest."
+gh attestation verify "$IMAGE_URI" --repo Iamgetty/Metadusk-Identification-and-Verification-Center --signer-workflow "$WORKFLOW" --predicate-type https://spdx.dev/Document/v2.3 || die "image SBOM attestation verification failed"
 docker pull "$IMAGE"
 
 # Both static preflight and live provider qualification MUST run against the candidate digest.
