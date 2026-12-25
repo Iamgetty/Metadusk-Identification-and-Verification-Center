@@ -82,7 +82,7 @@ export function createRemoteCustomerMetadataStore({ tenantId, env = process.env,
     try {
       const requestBody = JSON.stringify({ tenantId, args });
       if (Buffer.byteLength(requestBody, 'utf8') > MAX_RESPONSE_BYTES) throw fail();
-      response = await fetchImpl(new URL('/v1/metadata/' + group + '/' + method, base), {
+      response = await fetchImpl(new URL('/v1/dii/metadata/' + group + '/' + method, base), {
         method: 'POST',
         headers: {
           authorization: 'Bearer ' + token,
@@ -101,7 +101,7 @@ export function createRemoteCustomerMetadataStore({ tenantId, env = process.env,
     }
     const payload = await readJson(response);
     if (!payload || typeof payload !== 'object' || Array.isArray(payload) ||
-        payload.tenantId !== tenantId || !Object.hasOwn(payload, 'result')) {
+        payload.ok !== true || payload.tenantId !== tenantId || !Object.hasOwn(payload, 'result')) {
       throw fail();
     }
     const result = payload.result;
@@ -125,8 +125,10 @@ export function createRemoteCustomerMetadataStore({ tenantId, env = process.env,
     if (!context || context.tenantId !== tenantId) return false;
     let response;
     try {
-      response = await fetchImpl(new URL('/health/ready', base), {
-        headers: { authorization: 'Bearer ' + token, accept: 'application/json', 'cache-control': 'no-store' },
+      response = await fetchImpl(new URL('/v1/dii/metadata/system/health', base), {
+        method: 'POST',
+        headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json', accept: 'application/json', 'cache-control': 'no-store' },
+        body: JSON.stringify({ tenantId, args: [] }),
         redirect: 'error',
         signal: AbortSignal.timeout(5000),
       });
@@ -135,7 +137,7 @@ export function createRemoteCustomerMetadataStore({ tenantId, env = process.env,
         return false;
       }
       const payload = await readJson(response);
-      return payload?.ready === true && payload.tenantId === tenantId;
+      return payload?.ok === true && payload.tenantId === tenantId && payload.result?.status === 'ready';
     } catch { return false; }
   };
   provider.cleanupExpired = async context => {
