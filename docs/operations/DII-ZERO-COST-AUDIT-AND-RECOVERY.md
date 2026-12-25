@@ -124,3 +124,5 @@ The following was checked against the live AWS eu-north-1 and Cloudflare control
 - No production Durable Object was restored. The earlier production namespace export/readback and isolated zero-audit-event row-level restore remain bounded evidence only; neither proves recovery of non-empty production audit history.
 - A production restore/import rehearsal must use a separate isolated target and verify SQLite integrity, tenant binding, audit sequence, Merkle proofs, signed checkpoint and equality/monotonicity against the independent witness. It must not target live production objects.
 - No AWS resources, Cloudflare settings, Worker bindings, routes, secrets, keys, production data, or MTS resources were changed or deleted. No secret values or customer identity records were retrieved.
+
+Related privacy evidence: the DII State Authority Worker observability follow-up is recorded in [PR #500](https://github.com/Iamgetty/Metadusk-Identification-and-Verification-Center/pull/500), merged as `f8999c9ef5f0a4c2acd8bbfed48a144b51f83fba`. NP-01 remains open.
