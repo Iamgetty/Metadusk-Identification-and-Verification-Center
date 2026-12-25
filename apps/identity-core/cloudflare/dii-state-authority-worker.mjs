@@ -1185,9 +1185,13 @@ async function readBoundedJson(request) {
       chunks.push(value);
     }
     const bytes = new Uint8Array(size);
-    let offset = 0;
-    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
-    return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    try {
+      let offset = 0;
+      for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    } finally {
+      bytes.fill(0);
+    }
   } finally {
     for (const chunk of chunks) chunk.fill(0);
     try { reader.releaseLock(); } catch {}
