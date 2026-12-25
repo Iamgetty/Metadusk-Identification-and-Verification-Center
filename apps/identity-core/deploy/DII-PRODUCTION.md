@@ -40,15 +40,18 @@ The rate limiter must be distributed when required by the selected runtime.
    permissions and the DII ECR pull policy. Keep any narrowly scoped legacy
    integration permissions only while their specific DII integration remains
    active; do not attach this role to the MTS EC2 host.
-5. Add the pull-only policy from
-   `deploy/iam/dii-production-ecr-pull-policy.json` to the DII instance role.
-   It grants ECR authorization plus image pull/describe actions only for
-   `metadusk/dii-production`; it grants no push or repository mutation.
-6. After the provider-config secret exists, add the narrowly scoped read policy
-   from `deploy/iam/dii-production-provider-config-reader-policy.json` to
-   the same DII instance role. It grants only GetSecretValue/DescribeSecret
-   for that one provider-config secret.
-5. From the deployed release directory, run
+5. The DII ECR pull-only policy is already installed on
+   `MetaduskDIIProductionRuntimeRole` (verified by read-only IAM inventory
+   on 2026-12-25). Do not add or replace it. It grants image pull/describe
+   access only for `metadusk/dii-production`; it grants no push or
+   repository mutation.
+6. After the provider-config secret exists and its JSON has passed the
+   installer validation, add the narrowly scoped read policy from
+   `deploy/iam/dii-production-provider-config-reader-policy.json` to the
+   same DII instance role under an approved IAM change. It grants only
+   GetSecretValue/DescribeSecret for that one provider-config secret.
+7. From the deployed release directory, run
+
    `sudo python3 deploy/scripts/install-production-provider-config.py`.
    It validates the exact delegated profile, shared gateway issuer/callback,
    dedicated signer hostname, customer HTTPS endpoints, public signing-key
@@ -56,18 +59,18 @@ The rate limiter must be distributed when required by the selected runtime.
    atomically as root:root 0600. It does not print secret values. It leaves
    `IDENTITY_PRODUCTION_RELEASE_APPROVED=false` and a qualification-only
    release ID so provider qualification cannot authorize a release.
-6. Create `/etc/metadusk-dii/image.env` from `deploy/image.env.example`.
+8. Create `/etc/metadusk-dii/image.env` from `deploy/image.env.example`.
    Set `DII_IMAGE` to the immutable ECR digest, `DII_SOURCE_COMMIT` to the exact
    40-character source commit recorded by the publisher, and retain
    `DII_BIND_ADDRESS=10.80.1.64`. Keep it root-owned, mode 0600. Port 8788
    must bind only to this private ENI; do not expose it publicly.
-7. After an immutable image is published, run the live provider qualification:
+9. After an immutable image is published, run the live provider qualification:
    `sudo bash deploy/scripts/qualify-dii-production-providers.sh`.
    This runs against the selected digest without deploying it and does not
    require release approval. It checks OIDC discovery/JWKS, metadata API,
    distributed rate limiter, remote signer key agreement, and a synthetic
    Ed25519 sign/verify round-trip.
-8. A production deployment requires a separately approved release ID and
+10. A production deployment requires a separately approved release ID and
    explicit authorization. Set `IDENTITY_PRODUCTION_RELEASE_APPROVED=true`
    and the approved `IDENTITY_PRODUCTION_RELEASE_ID` in the protected
    `identity.env`, then run the dry-run helper first:
@@ -80,7 +83,7 @@ The rate limiter must be distributed when required by the selected runtime.
    qualification against that digest before replacing the running container.
    It verifies readiness on the private ENI and rolls back only the DII container/image.
    The host requires the GitHub CLI (`gh`) and an ECR login before attestation verification.
-9. Once DII is healthy, install the existing dedicated private-tunnel
+11. Once DII is healthy, install the existing dedicated private-tunnel
    credential without printing it:
    `sudo bash deploy/scripts/install-cloudflare-tunnel-credential.sh`.
    Install the hardened unit and start the connector:
@@ -94,7 +97,7 @@ The rate limiter must be distributed when required by the selected runtime.
 
    Keep the tunnel's catch-all 404 ingress and WARP routing disabled; do not
    add a customer-facing hostname or public ingress route.
-10. Confirm the dedicated tunnel is healthy and the origin returns HTTP 200.
+12. Confirm the dedicated tunnel is healthy and the origin returns HTTP 200.
     Then run the DII-only VPC service qualification/cutover described below.
     The MTS service must pass its baseline checks before and after.
 
