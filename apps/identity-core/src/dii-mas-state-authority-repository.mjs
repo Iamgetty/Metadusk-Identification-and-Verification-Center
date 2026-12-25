@@ -13,12 +13,12 @@ function assertEndpoint(value) {
 
 async function readBoundedJsonResponse(response, maxBytes = 65536) {
   const contentType = response.headers.get('content-type') ?? '';
-  if (!/^application\\/(?:[a-z0-9.+-]*\\+)?json(?:\\s*;|$)/i.test(contentType)) {
+  if (!/^application\/(?:[a-z0-9.+-]*\+)?json(?:\s*;|$)/i.test(contentType)) {
     await response.body?.cancel();
     throw new Error('DII state authority returned an invalid response content type.');
   }
   const declared = response.headers.get('content-length');
-  if (declared && (!/^\\d+$/.test(declared) || Number(declared) > maxBytes)) {
+  if (declared && (!/^\d+$/.test(declared) || Number(declared) > maxBytes)) {
     await response.body?.cancel();
     throw new Error('DII state authority response exceeded its size limit.');
   }
