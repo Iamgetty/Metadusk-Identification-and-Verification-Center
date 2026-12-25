@@ -54,3 +54,24 @@ A separate read-only GET of the deployed `metadusk-dii-state-authority` script s
 - No Worker settings, bindings, secrets, versions, routes, or traffic were changed.
 
 This extends the confirmed persistence finding to the DII State Authority Worker. NP-01 remains **OPEN**; the no-persistence requirement cannot be considered met from the current configuration. Query-string redaction is disabled on this Worker as well. The privacy/security reviewer must include this Worker in the field-level and retention/access review.
+
+## Follow-up — DII application telemetry source review — 2026-12-25
+
+**Source reviewed:** `apps/identity-core/src/http-server.mjs` and `apps/identity-core/test/http-observability.test.mjs` at main commit `36dbeda0c14be0ad0abe34a00bcb84727d71715e`.
+
+- The HTTP completion logger constructs an allowlisted record with exactly five fields: generated request ID, HTTP method, status code, bounded duration, and fixed event name.
+- The record omits request path/query, headers, IP address, user agent, request/response bodies, identity claims and tokens.
+- Existing tests assert the exact five-key shape and verify that a synthetic password, session token, email address, MFA challenge and code are absent from telemetry. They also verify that the request path is not included and that logger failure does not break the HTTP response.
+- The latest PR #499 workflow's Identity core tests job completed successfully. This is repository test evidence, not a new production runtime test.
+
+**Important sink limitation:** the HTTP server's default logger writes the allowlisted record to stdout. The tests inject an in-memory logger and do not qualify the deployed container logging driver, host stdout/stderr handling, Cloudflare invocation logs/traces, or any downstream collector. Therefore this source-level allowlist does not close NP-01 and does not establish that operational metadata is non-persistent.
+
+### Remaining source/runtime qualification
+
+1. Confirm the exact deployed DII image commit and effective container logging driver without exposing environment variables or secret mounts.
+2. Verify host stdout/stderr, journald, systemd, crash/core-dump, swap and monitoring-agent behavior on the existing DII host using sanitized read-only evidence.
+3. Obtain Cloudflare's actual event/trace field schema, retention duration, access roles, export/support paths and deletion behavior for all five Workers.
+4. Reconcile the approved DII telemetry policy with the fact that built-in invocation logs and traces are persistently enabled and sampled at 100%.
+5. Have the independent privacy/security reviewer approve the final field and sink inventory before any production settings change is proposed.
+
+No production configuration or application code was changed by this source review. NP-01 remains **OPEN**.
