@@ -57,7 +57,7 @@ export function createCustomerMetadataStore({ env = process.env, fetchImpl = glo
       const bytes = Buffer.concat(chunks.map(chunk=>Buffer.from(chunk)),size);
       try {
         const payload=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));
-        if (!payload || typeof payload !== 'object' || Array.isArray(payload) || payload.ok !== true || !Object.hasOwn(payload,'result')) {
+        if (!payload || typeof payload !== 'object' || Array.isArray(payload) || payload.ok !== true || payload.tenantId !== tenantId || !Object.hasOwn(payload,'result')) {
           throw new Error('Customer metadata API returned an invalid envelope.');
         }
         return payload.result;
