@@ -8,7 +8,7 @@ The customer service remains the system of record. It must implement the metadat
 
 Set these protected environment variables:
 
-- `IDENTITY_CUSTOMER_METADATA_STORE_MODULE=/app/adapters/http-customer-metadata-store.mjs`
+- `IDENTITY_CUSTOMER_METADATA_STORE_MODULE=builtin:remote-http`
 - `IDENTITY_CUSTOMER_METADATA_API_URL=https://metadata.customer.example` — HTTPS origin only; no path, query, fragment or embedded credentials.
 - `IDENTITY_CUSTOMER_METADATA_API_TOKEN` — bearer token of at least 32 characters, supplied through the runtime secret manager.
 - `IDENTITY_CUSTOMER_TENANT_ID` — the same tenant identifier used by the identity provider.
