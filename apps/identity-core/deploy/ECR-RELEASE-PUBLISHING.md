@@ -19,9 +19,9 @@ Publishing is a separate, manually dispatched GitHub Actions operation from `mai
 3. Select the exact confirmation `PUBLISH-DII-PRODUCTION-IMAGE`.
 4. The workflow re-runs qualification, then assumes `MetaduskDIIProductionArtifactPublisher` through GitHub OIDC.
 5. The role can publish only to `metadusk/dii-production` in `eu-north-1`; it cannot deploy, pull arbitrary repositories, or modify infrastructure.
-6. The workflow publishes an immutable `release-<release-id>` tag, captures the ECR digest, and retains the digest URI and source commit as a workflow artifact.
+6. The workflow publishes an immutable `release-<release-id>` tag and captures the ECR digest. It generates an SPDX SBOM from that exact image digest, then creates GitHub-signed SBOM and SLSA build-provenance attestations bound to the same image digest. The workflow summary records both attestation references.
 
-A release tag is immutable. Use a new release ID for each distinct artifact; do not overwrite a previously published tag.
+A release tag is immutable. Use a new release ID for each distinct artifact; do not overwrite a previously published tag. The image is still built as a single-platform manifest with BuildKit provenance disabled so ECR Basic Scanning can inspect it; provenance is generated separately and cryptographically bound to the published digest. The SBOM is generated from the pushed image, not merely from the source directory.
 
 ## Release boundary
 

@@ -92,6 +92,7 @@ jobs:
     permissions:
       contents: read
       id-token: write
+      attestations: write
     env:
       AWS_REGION: eu-north-1
       AWS_ACCOUNT_ID: "661406600284"
@@ -145,6 +146,7 @@ jobs:
           digest="$(aws ecr describe-images --repository-name "$ECR_REPOSITORY" --image-ids imageTag="$tag" --query 'imageDetails[0].imageDigest' --output text)"
           [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
           echo "image_uri=$image@$digest" >> "$GITHUB_OUTPUT"
+          echo "image_digest=$digest" >> "$GITHUB_OUTPUT"
           echo "image_tag=$tag" >> "$GITHUB_OUTPUT"
 
       - name: Wait for ECR scan and enforce vulnerability gate
@@ -188,3 +190,37 @@ jobs:
 
           echo "ECR scan passed the critical/high vulnerability gate."
           echo "- Vulnerability gate: PASS (zero critical/high findings)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Generate SBOM for the published image digest
+        id: sbom
+        uses: anchore/sbom-action@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          image: ${{ steps.publish.outputs.image_uri }}
+          format: spdx-json
+          output-file: ${{ runner.temp }}/dii-production-image.spdx.json
+          upload-artifact: false
+          upload-release-assets: false
+          dependency-snapshot: false
+
+      - name: Attest image SBOM
+        id: sbom-attestation
+        uses: actions/attest@59d89421af93a897026c735860bf21b6eb4f7b26 # v4.1.0
+        with:
+          subject-name: ${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPOSITORY }}
+          subject-digest: ${{ steps.publish.outputs.image_digest }}
+          sbom-path: ${{ runner.temp }}/dii-production-image.spdx.json
+
+      - name: Attest immutable image build provenance
+        id: provenance-attestation
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ env.AWS_ACCOUNT_ID }}.dkr.ecr.${{ env.AWS_REGION }}.amazonaws.com/${{ env.ECR_REPOSITORY }}
+          subject-digest: ${{ steps.publish.outputs.image_digest }}
+
+      - name: Record attestation references
+        shell: bash
+        run: |
+          {
+            echo ""
+            echo "- SBOM attestation: ${{ steps.sbom-attestation.outputs.attestation-url }}"
+            echo "- Build provenance attestation: ${{ steps.provenance-attestation.outputs.attestation-url }}"
+          } >> "$GITHUB_STEP_SUMMARY"
