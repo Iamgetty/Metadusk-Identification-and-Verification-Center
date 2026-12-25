@@ -1,6 +1,6 @@
 # DII customer-hosted metadata HTTP protocol
 
-The built-in `builtin:remote-http` adapter lets DII call a customer's own durable metadata/OAuth service without requiring a DII database or a customer-written Node.js module.
+The built-in HTTP metadata adapter in `apps/identity-core/src/remote-customer-metadata-store.mjs` lets DII call a customer's own durable metadata/OAuth service without requiring a DII database or a customer-written Node.js module.
 
 The customer service remains the system of record. It must implement the metadata-store contract versions **1.1.0** and **1.2.0**, enforce tenant isolation, and provide the transactionality and consistency guarantees described below. The adapter is transport only; it does not add local caching, retries, queues, or persistence.
 
@@ -19,7 +19,7 @@ Never put the token in Git, an image, a URL, a command-line argument or logs.
 
 Every operation is an HTTPS POST:
 
-`POST /v1/metadata/{group}/{method}`
+`POST /v1/dii/metadata/{group}/{method}`
 
 Headers:
 
@@ -42,10 +42,10 @@ The `args` array contains the operation's positional arguments in their original
 Successful responses use:
 
 ```json
-{ "tenantId": "tenant-a", "result": null }
+{ "ok": true, "tenantId": "tenant-a", "result": null }
 ```
 
-Replace `null` with the operation result. The response tenant identifier is mandatory and must exactly match the tenant in the request; the adapter rejects missing or mismatched tenant identifiers. The adapter also rejects non-2xx responses, redirects, non-JSON responses, malformed envelopes, oversized responses and transport failures. It exposes only a generic provider-unavailable error to DII callers.
+Replace `null` with the operation result. Both `ok: true` and the exact response `tenantId` are mandatory; the adapter rejects missing or mismatched tenant identifiers. The adapter also rejects non-2xx responses, redirects, non-JSON responses, malformed envelopes, oversized responses and transport failures. It exposes only a generic provider-unavailable error to DII callers.
 
 ## Required operation routes
 
@@ -62,7 +62,7 @@ The adapter also exposes the optional contract capabilities when the remote serv
 - Applications: `updateScopes`.
 - Service identities: `list`, `updateScopes`.
 - OAuth state: `getAuthorizationCodeChallenge`, `createRefreshToken`, `rotateRefreshToken`, `revokeRefreshToken`, `listConsents`, `saveOidcLoginState`, `consumeOidcLoginState`, `saveOidcSession`, `getOidcSession`, `deleteOidcSession`, `saveOidcIdentity`, `getOidcIdentity`.
-- Maintenance: `POST /v1/metadata/maintenance/cleanupExpired` with an empty `args` array.
+- Maintenance: `POST /v1/dii/metadata/maintenance/cleanupExpired` with an empty `args` array.
 
 ### OIDC state and session argument contract
 
@@ -81,17 +81,7 @@ For `oauthState/isTokenRevoked`, `result` must be a JSON boolean.
 
 ## Readiness
 
-The adapter calls:
-
-`GET /health/ready`
-
-with the same bearer authentication and `Cache-Control: no-store` header. Return:
-
-```json
-{ "ready": true, "tenantId": "tenant-a" }
-```
-
-Readiness is true only when the service is available, its durable store is healthy, and the response includes the exact configured `tenantId`. Missing or mismatched tenant identity fails readiness.
+The adapter calls `POST /v1/dii/metadata/system/health` with the same bearer authentication, tenant-bound request envelope and `Cache-Control: no-store` header. Return the standard success envelope with `result: { "status": "ready" }`. Readiness is true only when the service is available, its durable store is healthy, the response includes the exact configured `tenantId`, and the result status is `ready`. Missing or mismatched tenant identity fails readiness.
 
 ## Required customer-side guarantees
 
