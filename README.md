@@ -38,7 +38,7 @@ Metadusk Identity is the Digital Identity Infrastructure (DII) service within MI
 ### Identity authority
 
 1. **Delegated identity** — DII integrates with a customer's existing identity authority. The customer remains responsible for its users and account lifecycle. TradeMate is the first customer.
-2. **First-party identity** — DII is the identity authority for Metadusk and manages Metadusk account registration, lifecycle, authentication, verification, MFA/recovery, sessions, applications, organisations, OAuth/OIDC, revocation and audit events.
+2. **First-party identity** — DII is the identity authority for Metadusk and owns identity records/lifecycle, proofing decisions, organisation relationships and authorization. MAS is the independent authentication service and owns credentials, authenticators, MFA/recovery, authentication sessions, token issuance/validation and JWKS. DII consumes MAS-authenticated principals through a versioned, authenticated integration; no external identity provider is required.
 
 ### Customer storage choices
 

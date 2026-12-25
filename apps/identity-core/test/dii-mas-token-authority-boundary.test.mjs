@@ -30,6 +30,7 @@ test('first-party token boundary disables DII-owned OAuth and OIDC routes before
    ['GET','/oauth2/userinfo'],
    ['POST','/oauth2/userinfo'],
    ['POST','/oauth2/federation/revoke'],
+   ['GET','/oauth2/jwks'],
   ];
   for(const [method,path] of requests){
    const response=await fetch(origin+path,{method,headers:{'content-type':'application/x-www-form-urlencoded'},body:method==='POST'?'grant_type=client_credentials':undefined});
@@ -37,11 +38,6 @@ test('first-party token boundary disables DII-owned OAuth and OIDC routes before
    assert.equal((await response.json()).error.code,'token_authority_moved',path);
   }
   assert.equal(calls,0);
-  const jwksResponse=await fetch(origin+'/oauth2/jwks');
-  assert.equal(jwksResponse.status,200);
-  const jwks=await jwksResponse.json();
-  assert.equal(jwks.keys[0].kid,'legacy-public-key');
-  assert.equal(calls,3);
  }finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()))}
 });
 
@@ -60,8 +56,23 @@ test('first-party password authority blocks legacy MFA, email verification, dele
   const requests=[
    ['POST','/v1/sessions/mfa'],
    ['POST','/v1/sessions/mfa/verify'],
+   ['POST','/v1/sessions/revoke-all'],
+   ['POST','/v1/account/password'],
+   ['POST','/v1/account-recovery/requests'],
+   ['POST','/v1/account-recovery/complete'],
    ['POST','/v1/account-deletion/cancel'],
+   ['POST','/v1/account-deletion/requests'],
+   ['POST','/v1/email-verification/requests'],
    ['POST','/v1/email-verification/complete'],
+   ['POST','/v1/mfa/enrollments'],
+   ['POST','/v1/mfa/enrollments/confirm'],
+   ['POST','/v1/mfa/disable/challenges'],
+   ['POST','/v1/mfa/disable'],
+   ['GET','/v1/sessions'],
+   ['DELETE','/v1/sessions/session-123'],
+   ['DELETE','/v1/sessions/current'],
+   ['GET','/v1/organisations/org-123/security/members/identity-123/sessions'],
+   ['DELETE','/v1/organisations/org-123/security/members/identity-123/sessions/session-123'],
    ['POST','/v1/oidc/authorize'],
    ['GET','/v1/oidc/callback?code=legacy&state=legacy'],
   ];
