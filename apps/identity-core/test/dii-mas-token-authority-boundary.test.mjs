@@ -30,6 +30,7 @@ test('first-party token boundary disables DII-owned OAuth and OIDC routes before
    ['GET','/oauth2/userinfo'],
    ['POST','/oauth2/userinfo'],
    ['POST','/oauth2/federation/revoke'],
+   ['GET','/oauth2/jwks'],
   ];
   for(const [method,path] of requests){
    const response=await fetch(origin+path,{method,headers:{'content-type':'application/x-www-form-urlencoded'},body:method==='POST'?'grant_type=client_credentials':undefined});
@@ -37,11 +38,6 @@ test('first-party token boundary disables DII-owned OAuth and OIDC routes before
    assert.equal((await response.json()).error.code,'token_authority_moved',path);
   }
   assert.equal(calls,0);
-  const jwksResponse=await fetch(origin+'/oauth2/jwks');
-  assert.equal(jwksResponse.status,200);
-  const jwks=await jwksResponse.json();
-  assert.equal(jwks.keys[0].kid,'legacy-public-key');
-  assert.equal(calls,3);
  }finally{await new Promise((resolve,reject)=>server.close(error=>error?reject(error):resolve()))}
 });
 
