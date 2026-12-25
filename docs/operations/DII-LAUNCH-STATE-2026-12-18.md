@@ -84,3 +84,12 @@ Before a controlled DII release can proceed:
 Email delivery through the Resend relay is optional for the initial delegated-OIDC profile; if enabled, the sender/domain, active relay configuration and controlled delivery must be qualified separately. The legacy State Authority binding is not an approved dependency of this initial profile and must not be used as a substitute for the selected customer-owned providers.
 
 No production image was published, no container was started/replaced, no secret was created/read, no tunnel configuration or VPC Service was changed, no customer identity was processed, and no MTS resource was modified.
+
+
+### Cloudflare deployed-configuration recheck — 2026-12-25
+
+- The deployed `metadusk-identity` gateway still has the expected DII and MTS VPC service bindings. It also has a service binding to the legacy `metadusk-dii-state-authority`; the current owner-approved initial delegated profile does not depend on that authority. Do not use it as a substitute for the selected customer-owned providers or change it as part of this launch checkpoint.
+- The dedicated signer Worker is deployed and its required secret bindings are present by name. No secret values were retrieved. Its signing-path qualification is separate from the complete delegated provider qualification.
+- The active email relay has the Resend and Cloudflare Access secret bindings and an OIDC issuer variable, but the approved sender variable `DII_EMAIL_FROM` is absent from its current deployed settings. Email remains optional for the initial delegated-OIDC launch; if enabled, the relay needs a reviewed deployment with the approved verified-domain sender and a controlled test delivery.
+- The gateway and email relay have persistent invocation logs/traces configured. Before any customer identity traffic, the independent privacy/security acceptance must verify event content, access controls and retention; the configuration inventory alone does not establish whether sensitive payload fields are emitted.
+- The dedicated DII tunnel has four active connections, but its ingress configuration remains catch-all HTTP 404. Tunnel health is not origin readiness or proof that the DII VPC Service reaches the production application.
