@@ -11,6 +11,52 @@ function assertEndpoint(value) {
   return url.origin;
 }
 
+async function readBoundedJsonResponse(response, maxBytes = 65536) {
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!/^application\/(?:[a-z0-9.+-]*\+)?json(?:\s*;|$)/i.test(contentType)) {
+    await response.body?.cancel();
+    throw new Error('DII state authority returned an invalid response content type.');
+  }
+  const declared = response.headers.get('content-length');
+  if (declared && (!/^\d+$/.test(declared) || Number(declared) > maxBytes)) {
+    await response.body?.cancel();
+    throw new Error('DII state authority response exceeded its size limit.');
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('DII state authority returned an empty response.');
+  const chunks = [];
+  let size = 0;
+  let complete = false;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) { complete = true; break; }
+      size += value.byteLength;
+      if (size > maxBytes) {
+        value.fill(0);
+        throw new Error('DII state authority response exceeded its size limit.');
+      }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    try {
+      return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+    } catch {
+      throw new Error('DII state authority returned invalid JSON.');
+    } finally {
+      bytes.fill(0);
+    }
+  } finally {
+    if (!complete) {
+      try { await reader.cancel(); } catch {}
+    }
+    for (const chunk of chunks) chunk.fill(0);
+    try { reader.releaseLock(); } catch {}
+  }
+}
+
 function assertEnvelope(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
       value.ok !== true || !Object.hasOwn(value, 'result')) {
@@ -57,7 +103,7 @@ export function createDiiMasStateAuthorityRepository({
       await response.body?.cancel();
       throw new Error('DII state authority is unavailable.');
     }
-    return assertEnvelope(await response.json());
+    return assertEnvelope(await readBoundedJsonResponse(response));
   }
 
   return Object.freeze({
