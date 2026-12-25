@@ -42,3 +42,45 @@ This is a live inventory checkpoint, not a production release approval.
 - Production image publication remains behind the explicit `PUBLISH-DII-PRODUCTION-IMAGE` workflow approval. Production deployment and VPC cutover remain separate approval steps. Do not route the staging image through the dedicated production tunnel.
 
 No MTS resources, Worker bindings, tunnel configuration, AWS resources or routes were changed by the DII gateway/tunnel work except the isolated DII gateway binding and the inactive DII tunnel's catch-all-only configuration described above.
+
+
+---
+
+# DII launch state refresh — 2026-12-25
+
+This is a read-only launch checkpoint. It does not authorize production deployment, provider activation, route changes or customer traffic.
+
+## Repository and build evidence
+
+- Current `main`: `3ad55db70839a78bfcfda071ac9dd058363b8ad7`.
+- PR #484 (runner report/profile binding and output minimization) merged to this SHA. Its exact-head checks completed with 29 successes, one skipped and no failures.
+- Post-merge Verification Platform CI run [#51759662193](https://github.com/Iamgetty/Metadusk-Identification-and-Verification-Center/actions/runs/51759662193) completed successfully; the commit check-run summary reports 12 successful checks and no failures.
+- The existing immutable ECR image `release-dii-production-20261223-f4bed2b9` is digest `sha256:1f4b3ccdd2d7c965cea540068adb9885259545d0020ab9a4d36ba6927a2e42cc`. It was built from source commit `f4bed2b9d93bf6d007fb2de6a0748bc1ed3cf469` (PR #438), not the current `main` SHA. Its ECR scan completed; the API returned no severity-count entries. This image is not provenance-matched to current main and must not be treated as the final release artifact.
+- No image publication for current main and no production container deployment are evidenced by this checkpoint.
+
+## AWS DII host and provider configuration
+
+- The DII EC2 host `i-0ecdbd413082e2c08` is running, EC2 system and instance status checks are OK, and SSM reports Online. This confirms host/agent reachability only; it does not confirm the application process, listener or readiness.
+- The production ECR repository exists and contains immutable release tags.
+- The required Secrets Manager secret `metadusk/dii/production/provider-config` does not exist. No secret values were read.
+- The approved delegated-production profile requires actual customer-owned OIDC, metadata API, distributed rate-limiter and dedicated signer configuration. Example values are not acceptable. The provider qualification runbook must pass against the selected immutable image before deployment.
+- The dedicated DII tunnel is currently reported healthy with four active Cloudflare connections, but its remote ingress is still a catch-all HTTP 404 rule. A healthy connector is not a working DII origin.
+- The shared gateway remains deployed with its DII and MTS service boundaries. No VPC Service target or MTS binding was changed during this checkpoint.
+
+## Release disposition
+
+**Not launched.** The remaining engineering and evidence work is now bounded to the selected delegated, database-free launch profile; first-party account lifecycle, TradeMate onboarding, MAS integration and MTS verification activation are not initial DII launch dependencies.
+
+Before a controlled DII release can proceed:
+
+1. Supply and validate the real customer-owned delegated OIDC, metadata API and distributed rate-limiter configuration through the approved secret mechanism; confirm signer URL/public-key agreement without exposing credentials.
+2. Build and scan a new immutable image from the reviewed current-main release candidate, then record its exact source SHA, digest, SBOM and scan result.
+3. Complete the approved live provider qualification against that digest.
+4. Confirm the dedicated DII host runtime is ready on its private interface, then separately authorize deployment.
+5. Activate the DII-only private tunnel origin and verify the DII VPC Service reaches that origin. Preserve the MTS VPC Service, Worker binding and runtime unchanged.
+6. Complete the independent DII security assessment, provider/vendor assurance, privacy/legal review, operational ownership and recovery acceptance required by issue #182.
+7. Obtain explicit written approval for the exact DII image/configuration deployment and a separate scoped authorization for route/customer traffic activation.
+
+Email delivery through the Resend relay is optional for the initial delegated-OIDC profile; if enabled, the sender/domain, active relay configuration and controlled delivery must be qualified separately. The legacy State Authority binding is not an approved dependency of this initial profile and must not be used as a substitute for the selected customer-owned providers.
+
+No production image was published, no container was started/replaced, no secret was created/read, no tunnel configuration or VPC Service was changed, no customer identity was processed, and no MTS resource was modified.
