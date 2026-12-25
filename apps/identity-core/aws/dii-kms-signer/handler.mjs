@@ -24,10 +24,25 @@ function validInput(input, kid) {
     const [h, p] = input.split('.');
     const header = JSON.parse(Buffer.from(h, 'base64url').toString('utf8'));
     const claims = JSON.parse(Buffer.from(p, 'base64url').toString('utf8'));
-    return header && !Array.isArray(header) && header.alg === 'EdDSA' &&
-      header.typ === 'JWT' && header.kid === kid &&
-      Object.keys(header).every(k => ['alg', 'typ', 'kid'].includes(k)) &&
-      claims && typeof claims === 'object' && !Array.isArray(claims);
+    if (!header || Array.isArray(header) || header.alg !== 'EdDSA' ||
+        header.typ !== 'JWT' || header.kid !== kid ||
+        Object.keys(header).some(k => !['alg', 'typ', 'kid'].includes(k)) ||
+        !claims || typeof claims !== 'object' || Array.isArray(claims) ||
+        claims.version !== 1 || claims.keyId !== kid ||
+        typeof claims.tenantId !== 'string' ||
+        !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(claims.tenantId) ||
+        !Number.isSafeInteger(claims.issuedAt) || claims.issuedAt < 1) return false;
+    const claimNames = Object.keys(claims).sort().join(',');
+    if (claimNames === 'digest,issuedAt,keyId,receiptId,tenantId,version') {
+      return typeof claims.receiptId === 'string' &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(claims.receiptId) &&
+        typeof claims.digest === 'string' && /^[a-f0-9]{64}$/.test(claims.digest);
+    }
+    if (claimNames === 'issuedAt,keyId,rootHash,tenantId,treeSize,version') {
+      return Number.isSafeInteger(claims.treeSize) && claims.treeSize >= 1 &&
+        typeof claims.rootHash === 'string' && /^[a-f0-9]{64}$/.test(claims.rootHash);
+    }
+    return false;
   } catch { return false; }
 }
 const signerTokenCache = createExpiringSecretCache({
