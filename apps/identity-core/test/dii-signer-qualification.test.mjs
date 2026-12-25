@@ -98,8 +98,10 @@ test('read-only DII signer qualification transport telemetry excludes exception 
     console.warn = originalWarn;
   }
   assert.equal(records.length, 2);
+  assert.deepEqual(records.map(record => record[1].endpoint).sort(), ['health', 'keys']);
   for (const record of records) {
-    assert.deepEqual(record, ['dii_signer_transport_failure', { endpoint: 'health' }]);
+    assert.deepEqual(record[0], 'dii_signer_transport_failure');
+    assert.deepEqual(Object.keys(record[1]), ['endpoint']);
     assert.doesNotMatch(JSON.stringify(record), /private\\.example|synthetic-secret|person@example\\.com|token=/);
   }
 });
