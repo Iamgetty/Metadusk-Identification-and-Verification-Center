@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { createDiiProcessBackedRunners } from '../src/storage-mode-process-runners.mjs';
+import { createDiiProcessBackedRunners, DII_PROCESS_RUNNER_ENVELOPE_VERSION } from '../src/storage-mode-process-runners.mjs';
 
 test('portable identity profile receives only its explicitly allowlisted synthetic configuration', async () => {
   const cwd = await mkdtemp(join(tmpdir(), 'dii-portable-runner-'));
@@ -27,13 +27,13 @@ test('portable identity profile receives only its explicitly allowlisted synthet
     const child = [
       'const keys = ' + JSON.stringify(observedKeys) + ';',
       'const values = Object.fromEntries(keys.map(key => [key, process.env[key] ?? null]));',
+      'const checks = keys.map(key => ({ id: "allowlisted-env:" + key, passed: values[key] === "synthetic-" + key.toLowerCase() }));',
+      'checks.push({ id: "write-authorization", passed: process.env.IDENTITY_ALLOW_CONFORMANCE_WRITES === "true" });',
+      'checks.push({ id: "unrelated-secret-excluded", passed: process.env.DII_UNRELATED_PRODUCTION_SECRET == null });',
       'process.stdout.write(JSON.stringify({',
       'runId: ' + JSON.stringify(randomUUID()) + ',',
-      'passed: true,',
-      'checks: [],',
-      'values,',
-      'writeAuthorization: process.env.IDENTITY_ALLOW_CONFORMANCE_WRITES ?? null,',
-      'unrelatedSecret: process.env.DII_UNRELATED_PRODUCTION_SECRET ?? null,',
+      'passed: checks.every(check => check.passed),',
+      'checks,',
       '}));',
     ].join('\n');
     await writeFile(join(cwd, 'scripts', 'run-portable-identity-authority-conformance.mjs'), child);
@@ -52,15 +52,26 @@ test('portable identity profile receives only its explicitly allowlisted synthet
         },
       },
     });
+    const cellRunId = randomUUID();
     const report = await runners['portable-identity']({
       storageMode: 'dii-state-authority',
       identityAuthority: 'first-party',
-      cellRunId: randomUUID(),
+      cellRunId,
     });
 
-    assert.deepEqual(report.values, expected);
-    assert.equal(report.writeAuthorization, 'true');
-    assert.equal(report.unrelatedSecret, null);
+    assert.equal(report.runnerContractVersion, DII_PROCESS_RUNNER_ENVELOPE_VERSION);
+    assert.equal(report.runnerId, 'portable-identity');
+    assert.equal(report.storageMode, 'dii-state-authority');
+    assert.equal(report.identityAuthority, 'first-party');
+    assert.equal(report.cellRunId, cellRunId);
+    assert.equal(report.passed, true);
+    assert.equal(report.checks.length, observedKeys.length + 2);
+    assert.ok(report.checks.every(check => check.passed === true));
+    assert.deepEqual(report.checks.map(check => check.id), [
+      ...observedKeys.map(key => 'allowlisted-env:' + key),
+      'write-authorization',
+      'unrelated-secret-excluded',
+    ]);
   } finally {
     if (previousAuthorization === undefined) delete process.env.IDENTITY_ALLOW_CONFORMANCE_WRITES;
     else process.env.IDENTITY_ALLOW_CONFORMANCE_WRITES = previousAuthorization;
