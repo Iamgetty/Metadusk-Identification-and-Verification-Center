@@ -73,3 +73,12 @@ test('HTTP metadata adapter rejects missing or cross-tenant response bindings', 
   }, fetchImpl: async () => response({ ok: true, result: null }) });
   await assert.rejects(missingTenant.applications.find('application-a', { tenantId: 'tenant-a' }), /invalid envelope/);
 });
+
+
+test('HTTP metadata adapter rejects non-JSON success responses', async () => {
+  const provider = createCustomerMetadataStore({ env: {
+    IDENTITY_CUSTOMER_METADATA_API_URL: 'https://metadata.customer.test',
+    IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'x'.repeat(48),
+  }, fetchImpl: async () => new Response('not-json', { status: 200, headers: { 'content-type': 'text/plain' } }) });
+  await assert.rejects(provider.applications.find('application-a', { tenantId: 'tenant-a' }), /invalid content type/);
+});
