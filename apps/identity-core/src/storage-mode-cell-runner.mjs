@@ -7,6 +7,7 @@ import {
 } from './storage-mode-conformance.mjs';
 import { normalizeDiiRunnerEvidence } from './storage-mode-runner-evidence.mjs';
 import { runnerSupportsDiiProfile } from './storage-mode-runner-applicability.mjs';
+import { DII_PROCESS_RUNNER_ENVELOPE_VERSION } from './storage-mode-process-runners.mjs';
 
 export const DII_STORAGE_MODE_CELL_RUNNER_VERSION = '1.0.0';
 
@@ -90,7 +91,16 @@ export async function runDiiStorageModeCell({
       continue;
     }
 
-    if (!isRecord(report) || typeof report.runId !== 'string' ||
+    if (!isRecord(report) ||
+        report.runnerContractVersion !== DII_PROCESS_RUNNER_ENVELOPE_VERSION ||
+        report.runnerId !== runnerId ||
+        report.storageMode !== storageMode ||
+        report.identityAuthority !== identityAuthority ||
+        report.cellRunId !== cellRunId) {
+      executionErrors.push('runner-report-envelope-invalid:' + runnerId);
+      continue;
+    }
+    if (typeof report.runId !== 'string' ||
         !UUID.test(report.runId) || seenRunIds.has(report.runId) ||
         typeof report.passed !== 'boolean' || !Array.isArray(report.checks)) {
       executionErrors.push('runner-report-invalid:' + runnerId);
@@ -119,6 +129,10 @@ export async function runDiiStorageModeCell({
     failedChecks: Object.freeze(failedChecks),
     sourceRuns: Object.freeze(sourceReports.map(({ runnerId, report }) => Object.freeze({
       runnerId,
+      runnerContractVersion: report.runnerContractVersion,
+      storageMode: report.storageMode,
+      identityAuthority: report.identityAuthority,
+      cellRunId: report.cellRunId,
       runId: report.runId,
     }))),
     errors: Object.freeze([...executionErrors, ...normalized.errors]),
