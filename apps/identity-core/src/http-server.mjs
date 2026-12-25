@@ -35,6 +35,32 @@ function basicClient(req){
  }catch{return null}finally{bytes?.fill(0)}
 }
 const denied=(res)=>send(res,403,{error:{code:'forbidden',message:'The identity does not have permission to perform this action.'}});
+
+function isLegacyMasCredentialRoute(method, path) {
+  if (method === 'POST' && [
+    '/v1/identities', '/v1/sessions', '/v1/sessions/mfa', '/v1/sessions/mfa/verify',
+    '/v1/sessions/revoke-all', '/v1/account/password',
+    '/v1/account-recovery/requests', '/v1/account-recovery/complete',
+    '/v1/account-deletion/cancel', '/v1/account-deletion/requests',
+    '/v1/email-verification/requests', '/v1/email-verification/complete',
+    '/v1/mfa/enrollments', '/v1/mfa/enrollments/confirm',
+    '/v1/mfa/disable/challenges', '/v1/mfa/disable', '/v1/oidc/authorize',
+  ].includes(path)) return true;
+
+  if (method === 'GET' && (
+    path === '/v1/oidc/callback' ||
+    path === '/v1/sessions' ||
+    /^\\/v1\\/organisations\\/[^/]+\\/security\\/members\\/[^/]+\\/sessions$/.test(path)
+  )) return true;
+
+  if (method === 'DELETE' && (
+    path === '/v1/sessions/current' ||
+    /^\\/v1\\/sessions\\/[^/]+$/.test(path) ||
+    /^\\/v1\\/organisations\\/[^/]+\\/security\\/members\\/[^/]+\\/sessions\\/[^/]+$/.test(path)
+  )) return true;
+
+  return false;
+}
 export function createIdentityHttpServer({identityService,authenticationService,diiMasRegistrationHttpAdapter=null,accountSecurityService,accountDeletionService,accountSecurityRateLimiter,oidcLoginProvider=null,readinessCheck=async()=>true,applicationRegistry,organisationRegistry,organisationService,serviceIdentityRegistry,authorizationService,oauthServer,oidcServer,awsWorkloadOidc,federationRegistry,federationService,capabilityDocument=null,disableLegacyPasswordFlows=false,disableLegacyTokenFlows=false,logger=record=>process.stdout.write(JSON.stringify(record)+'\n')}){
  if(!identityService||!authenticationService)throw new TypeError('Identity services are required.');
  if(typeof logger!=='function')throw new TypeError('HTTP request logger must be a function.');
@@ -47,7 +73,7 @@ export function createIdentityHttpServer({identityService,authenticationService,
  const limitAccountSecurity=async(action,subject=null)=>{if(typeof accountSecurityRateLimiter!=='function')return true;try{const allowed=await accountSecurityRateLimiter({action,subject,requestContext:providerRequestContext(req)});if(allowed===true)return true;send(res,429,{error:{code:'rate_limited',message:'Too many account-security requests. Please try again later.'}});return false}catch{send(res,503,{error:{code:'security_control_unavailable',message:'Account-security protection is temporarily unavailable.'}});return false}};
  try{
   if(disableLegacyTokenFlows&&((method==='POST'&&['/oauth2/token','/oauth2/revoke','/oauth2/introspect','/oauth2/authorize','/oauth2/consent','/oauth2/consent/revoke','/oauth2/federation/revoke'].includes(path))||(method==='GET'&&['/.well-known/oauth-authorization-server','/.well-known/openid-configuration','/oauth2/authorize','/oauth2/consents','/oauth2/userinfo'].includes(path))||(method==='POST'&&path==='/oauth2/userinfo')))return send(res,410,{error:{code:'token_authority_moved',message:'DII legacy OAuth/OIDC token operations are disabled pending the MAS token integration.'}});
-  if(disableLegacyPasswordFlows&&((method==='POST'&&['/v1/identities','/v1/sessions','/v1/sessions/mfa','/v1/sessions/mfa/verify','/v1/account/password','/v1/account-recovery/requests','/v1/account-recovery/complete','/v1/account-deletion/cancel','/v1/email-verification/complete','/v1/oidc/authorize'].includes(path))||(method==='GET'&&path==='/v1/oidc/callback')))return send(res,410,{error:{code:'credential_authority_moved',message:'Password registration and authentication are managed by Metadusk Authentication System.'}});
+  if(disableLegacyPasswordFlows&&isLegacyMasCredentialRoute(method,path))return send(res,410,{error:{code:'credential_authority_moved',message:'Authentication credentials, authenticators, recovery and sessions are managed by Metadusk Authentication System.'}});
   if(method==='GET'&&path==='/.well-known/dii-capabilities'){if(!capabilityDocument)return send(res,503,{error:{code:'capability_discovery_unavailable',message:'Runtime capability discovery is unavailable.'}});return send(res,200,capabilityDocument)}
   if(awsWorkloadOidc&&method==='GET'&&path===awsWorkloadOidc.discoveryPath)return send(res,200,awsWorkloadOidc.metadata());
   if(awsWorkloadOidc&&method==='GET'&&path===awsWorkloadOidc.jwksPath)return send(res,200,awsWorkloadOidc.jwks());
