@@ -10,6 +10,7 @@ const tokenSecretArn = process.env.DII_KMS_SIGNER_TOKEN_SECRET_ARN;
 const tenantId = process.env.DII_KMS_TENANT_ID;
 const namespace = process.env.DII_KMS_KEY_NAMESPACE;
 let tokenCache;
+let tokenCacheExpiresAt = 0;
 let keyCache;
 
 const response = (statusCode, body) => ({ statusCode, headers: {
@@ -19,23 +20,37 @@ const response = (statusCode, body) => ({ statusCode, headers: {
 const b64url = value => Buffer.from(value).toString('base64url');
 function validInput(input, kid) {
   if (typeof input !== 'string' || input.length < 20 || input.length > 32768 ||
-      !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(input)) return false;
+      !/^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+$/.test(input)) return false;
   try {
     const [h, p] = input.split('.');
     const header = JSON.parse(Buffer.from(h, 'base64url').toString('utf8'));
     const claims = JSON.parse(Buffer.from(p, 'base64url').toString('utf8'));
-    return header && !Array.isArray(header) && header.alg === 'EdDSA' &&
-      header.typ === 'JWT' && header.kid === kid &&
-      Object.keys(header).every(k => ['alg', 'typ', 'kid'].includes(k)) &&
-      claims && typeof claims === 'object' && !Array.isArray(claims);
+    if (!header || Array.isArray(header) || header.alg !== 'EdDSA' ||
+        header.typ !== 'JWT' || header.kid !== kid ||
+        Object.keys(header).some(k => !['alg', 'typ', 'kid'].includes(k)) ||
+        !claims || typeof claims !== 'object' || Array.isArray(claims) ||
+        claims.version !== 1 || claims.keyId !== kid || claims.tenantId !== tenantId ||
+        !Number.isSafeInteger(claims.issuedAt) || claims.issuedAt < 1) return false;
+    const keys = Object.keys(claims).sort().join(',');
+    if (keys === 'digest,issuedAt,keyId,receiptId,tenantId,version') {
+      return typeof claims.receiptId === 'string' &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(claims.receiptId) &&
+        typeof claims.digest === 'string' && /^[a-f0-9]{64}$/.test(claims.digest);
+    }
+    if (keys === 'issuedAt,keyId,rootHash,tenantId,treeSize,version') {
+      return Number.isSafeInteger(claims.treeSize) && claims.treeSize >= 1 &&
+        typeof claims.rootHash === 'string' && /^[a-f0-9]{64}$/.test(claims.rootHash);
+    }
+    return false;
   } catch { return false; }
 }
 async function expectedToken() {
-  if (tokenCache) return tokenCache;
+  if (tokenCache && Date.now() < tokenCacheExpiresAt) return tokenCache;
   const result = await secrets.send(new GetSecretValueCommand({ SecretId: tokenSecretArn }));
   const parsed = JSON.parse(result.SecretString || '{}');
   if (typeof parsed.token !== 'string' || parsed.token.length < 48) throw new Error('Signer authentication secret is invalid.');
   tokenCache = parsed.token;
+  tokenCacheExpiresAt = Date.now() + 60_000;
   return tokenCache;
 }
 async function authorized(event) {
