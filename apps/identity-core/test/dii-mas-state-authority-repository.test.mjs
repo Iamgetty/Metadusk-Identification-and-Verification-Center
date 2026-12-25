@@ -74,3 +74,44 @@ test('adapter fails closed on invalid authority envelopes and failed HTTP respon
     expiresAt: 2000000000, correlationId: 'c',
   }), /nonce result is invalid/);
 });
+
+
+test('adapter rejects oversized state-authority responses before JSON parsing', async () => {
+  const declaredOversize = createDiiMasStateAuthorityRepository({
+    endpoint: 'https://authority.example', serviceToken: token,
+    fetchImpl: async () => new Response(' '.repeat(65537), {
+      headers: { 'content-type': 'application/json' },
+    }),
+  });
+  await assert.rejects(() => declaredOversize.healthCheck(), /size limit/);
+
+  const streamedOversize = createDiiMasStateAuthorityRepository({
+    endpoint: 'https://authority.example', serviceToken: token,
+    fetchImpl: async () => new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new Uint8Array(40000));
+        controller.enqueue(new Uint8Array(30000));
+        controller.close();
+      },
+    }), { headers: { 'content-type': 'application/json' } }),
+  });
+  await assert.rejects(() => streamedOversize.healthCheck(), /size limit/);
+});
+
+test('adapter rejects non-JSON and malformed UTF-8 authority responses', async () => {
+  const nonJson = createDiiMasStateAuthorityRepository({
+    endpoint: 'https://authority.example', serviceToken: token,
+    fetchImpl: async () => new Response('not json', {
+      headers: { 'content-type': 'text/plain' },
+    }),
+  });
+  await assert.rejects(() => nonJson.healthCheck(), /content type/);
+
+  const invalidUtf8 = createDiiMasStateAuthorityRepository({
+    endpoint: 'https://authority.example', serviceToken: token,
+    fetchImpl: async () => new Response(new Uint8Array([0xc3, 0x28]), {
+      headers: { 'content-type': 'application/json' },
+    }),
+  });
+  await assert.rejects(() => invalidUtf8.healthCheck(), /invalid JSON/);
+});
