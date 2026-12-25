@@ -5,7 +5,7 @@ import { constants as fsConstants } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { createDiiProcessBackedRunners } from '../src/storage-mode-process-runners.mjs';
+import { createDiiProcessBackedRunners, DII_PROCESS_RUNNER_ENVELOPE_VERSION } from '../src/storage-mode-process-runners.mjs';
 
 test('delegated lifecycle CLI package command points to the existing conformance entrypoint', async () => {
   const packageJson = JSON.parse(await (await import('node:fs/promises')).readFile(new URL('../package.json', import.meta.url), 'utf8'));
@@ -46,12 +46,22 @@ test('process-backed delegated lifecycle runner launches the conformance directo
         },
       },
     });
+    const cellRunId = randomUUID();
     const actual = await runners['delegated-registration-lifecycle']({
       storageMode: 'customer-owned',
       identityAuthority: 'delegated',
-      cellRunId: randomUUID(),
+      cellRunId,
     });
-    assert.deepEqual(actual, report);
+    assert.deepEqual(actual, {
+      runnerContractVersion: DII_PROCESS_RUNNER_ENVELOPE_VERSION,
+      runnerId: 'delegated-registration-lifecycle',
+      storageMode: 'customer-owned',
+      identityAuthority: 'delegated',
+      cellRunId,
+      runId: report.runId,
+      passed: true,
+      checks: report.checks,
+    });
   } finally {
     if (previousExecution === undefined) delete process.env.DII_CONFORMANCE_EXECUTION_APPROVED;
     else process.env.DII_CONFORMANCE_EXECUTION_APPROVED = previousExecution;

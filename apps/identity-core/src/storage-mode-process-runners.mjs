@@ -78,6 +78,8 @@ const AUTHORIZATION_FLAGS = new Set([
   'IDENTITY_ALLOW_CONFORMANCE_ROTATION',
 ]);
 
+export const DII_PROCESS_RUNNER_ENVELOPE_VERSION = '1.0.0';
+
 const MAX_OUTPUT_BYTES = 1024 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -231,7 +233,20 @@ export function createDiiProcessBackedRunners({
             typeof report.passed !== 'boolean' || !Array.isArray(report.checks)) {
           throw new Error('Conformance runner did not emit a valid passing or failing report.');
         }
-        return report;
+        return Object.freeze({
+          runnerContractVersion: DII_PROCESS_RUNNER_ENVELOPE_VERSION,
+          runnerId,
+          storageMode,
+          identityAuthority,
+          cellRunId,
+          runId: report.runId,
+          passed: report.passed,
+          checks: Object.freeze(report.checks.map(check =>
+            check && typeof check === 'object' && !Array.isArray(check)
+              ? Object.freeze({ id: check.id, passed: check.passed })
+              : check,
+          )),
+        });
       } finally {
         clearTimeout(timer);
         stdout = '';
