@@ -134,7 +134,7 @@ test('State Authority failure telemetry is restricted to a fixed privacy-minimis
   assert.ok(worker.includes(expected), 'failure telemetry must emit only the fixed event, operation and symbolic code');
   const logIndex = worker.indexOf(expected);
   const logLine = worker.slice(logIndex, worker.indexOf(');', logIndex) + 2);
-  assert.doesNotMatch(logLine, /error|stack|tenant|subject|identity|email|token|secret|header|body|request/i);
+  assert.equal(logLine, expected + ';', 'failure log must not include exception text, stack, tenant, identity or request data');
   assert.match(worker, /const code = typeof error\?\.message === 'string' && \/\^\[A-Z0-9_\]\{1,64\}\$\//);
   assert.doesNotMatch(worker, /console\.(?:log|info|warn)\([^\n]*(?:error|input|request|tenantId)/i);
 });
