@@ -102,3 +102,25 @@ A read-only inventory of the deployed production Durable Object namespace `fc94a
 - The existing bucket lifecycle expires objects after 30 days. The per-object COMPLIANCE retention protects this snapshot for the recorded retention period; this is not a permanent backup strategy.
 
 This operation did not create infrastructure, change production Durable Objects, rotate secrets, or alter Worker bindings. It is an export and verified S3 readback only. A SQLite `PRAGMA integrity_check`, authenticated restore/import, comparison against the independent witness, and isolated restore drill for these production objects have **not** been performed. Do not treat this snapshot as proof of production recovery readiness. The next recovery step must use a reserved isolated target and the approved fail-closed restore procedure; never import into the live production objects.
+
+## Read-only recovery and witness requalification — 2026-12-25
+
+The following was checked against the live AWS eu-north-1 and Cloudflare control planes. This section supersedes earlier statements in this runbook that the State Authority's witness token bindings were absent; it does not claim a successful authenticated production operation or restore.
+
+### Independent AWS audit witness
+
+- Lambda `metadusk-dii-audit-witness-v3` is present and reports `Active`, with `LastUpdateStatus=Successful`. It is fronted by the dedicated HTTP API `metadusk-dii-audit-witness-v3`; the deployed route is `POST /v1/dii/audit-witness/{proxy+}`. API Gateway route authorization is `NONE`; the Lambda application implements bearer-token validation. No request was sent to the endpoint during this inspection.
+- The deployed State Authority Worker has the `DII_AUDIT_WITNESS_URL` plain-text binding and a `DII_AUDIT_WITNESS_TOKEN` secret binding. It also has its existing `DII_STATE_AUTHORITY_TOKEN` secret binding. Secret values were not read. The Worker architecture shows incoming DII service bindings from `metadusk-dii-edge` and the shared `metadusk-identity` gateway, and its outgoing `DII_SIGNER` service binding. This confirms configured wiring, not observed successful requests.
+- The active witness table `metadusk-dii-audit-witness-v2` has one item and DynamoDB point-in-time recovery enabled for 35 days. The earlier `metadusk-dii-audit-witness` table is empty and has PITR disabled; it is not evidence of the current checkpoint. Neither table currently has DynamoDB deletion protection enabled.
+- The DII audit checkpoint archive bucket has versioning, KMS encryption, all four S3 Block Public Access protections, an HTTPS-only bucket policy, and a 365-day COMPLIANCE default retention rule. Its only listed object is the current checkpoint archive; the object is in COMPLIANCE mode with retention through 2027-12-24.
+- The current DynamoDB checkpoint and S3 archive agree on tenant, tree size 1 and root hash. The checkpoint signature was independently verified against the public key returned by AWS KMS for the matching Ed25519 key. The checkpoint is a genesis checkpoint (`treeSize=1`), not evidence of subsequent append-only advances.
+- The separate DII signer deployment-artifacts bucket is not the audit checkpoint archive. It has versioning and Object Lock capability but no default retention rule, and a 30-day current/noncurrent lifecycle expiry. Do not use that bucket's settings as evidence for audit-checkpoint retention.
+- The regional inventory returned no AWS Backup vaults and no AWS Config recorder in `eu-north-1`. This is a bounded regional inventory, not an account-wide claim.
+
+### Remaining qualification
+
+- No authenticated health request, valid checkpoint advance, invalid-signature negative request, concurrent-writer test, rollback/fork test, or witness recovery request was run in this inspection.
+- Only a single genesis checkpoint is present. Ongoing monotonicity, multi-tenant isolation under load, and archive reconciliation after DynamoDB recovery remain unproven by this snapshot.
+- No production Durable Object was restored. The earlier production namespace export/readback and isolated zero-audit-event row-level restore remain bounded evidence only; neither proves recovery of non-empty production audit history.
+- A production restore/import rehearsal must use a separate isolated target and verify SQLite integrity, tenant binding, audit sequence, Merkle proofs, signed checkpoint and equality/monotonicity against the independent witness. It must not target live production objects.
+- No AWS resources, Cloudflare settings, Worker bindings, routes, secrets, keys, production data, or MTS resources were changed or deleted. No secret values or customer identity records were retrieved.
