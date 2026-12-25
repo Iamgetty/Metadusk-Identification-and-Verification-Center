@@ -8,7 +8,7 @@ const env = {
   IDENTITY_CUSTOMER_METADATA_API_URL: 'https://metadata.customer.example',
   IDENTITY_CUSTOMER_METADATA_API_TOKEN: 'x'.repeat(48),
 };
-const json = value => new Response(JSON.stringify({ tenantId, ...value }), {
+const json = value => new Response(JSON.stringify({ ok: true, tenantId, ...value }), {
   status: 200,
   headers: { 'content-type': 'application/json' },
 });
@@ -31,7 +31,7 @@ test('remote metadata calls are tenant-bound and carry only method arguments', a
   });
   const result = await provider.oauthState.consumePending('state-digest', { tenantId });
   assert.deepEqual(result, { consumed: true });
-  assert.equal(request.url, 'https://metadata.customer.example/v1/metadata/oauthState/consumePending');
+  assert.equal(request.url, 'https://metadata.customer.example/v1/dii/metadata/oauthState/consumePending');
   assert.equal(request.options.method, 'POST');
   assert.equal(request.options.redirect, 'error');
   assert.equal(request.options.headers.authorization, 'Bearer ' + env.IDENTITY_CUSTOMER_METADATA_API_TOKEN);
@@ -40,13 +40,13 @@ test('remote metadata calls are tenant-bound and carry only method arguments', a
 
 test('remote metadata readiness is tenant-bound and requires explicit ready=true', async () => {
   const healthy = createRemoteCustomerMetadataStore({
-    tenantId, env, fetchImpl: async () => json({ ready: true, tenantId }),
+    tenantId, env, fetchImpl: async (url, options) => { assert.equal(String(url), 'https://metadata.customer.example/v1/dii/metadata/system/health'); assert.equal(options.method, 'POST'); assert.deepEqual(JSON.parse(options.body), { tenantId, args: [] }); return json({ result: { status: 'ready' } }); },
   });
   assert.equal(await healthy.healthCheck({ tenantId }), true);
   assert.equal(await healthy.healthCheck({ tenantId: 'another-tenant' }), false);
 
   const unhealthy = createRemoteCustomerMetadataStore({
-    tenantId, env, fetchImpl: async () => json({ ready: false, tenantId }),
+    tenantId, env, fetchImpl: async () => json({ result: { status: 'degraded' } }),
   });
   assert.equal(await unhealthy.healthCheck({ tenantId }), false);
 });
@@ -86,7 +86,7 @@ test('remote metadata provider rejects a response for another tenant', async () 
 test('remote metadata readiness rejects responses that omit tenant identity', async () => {
   const missingTenant = createRemoteCustomerMetadataStore({
     tenantId, env,
-    fetchImpl: async () => new Response(JSON.stringify({ ready: true }), {
+    fetchImpl: async () => new Response(JSON.stringify({ ok: true, ready: true }), {
       status: 200, headers: { 'content-type': 'application/json' },
     }),
   });
@@ -101,4 +101,15 @@ test('remote metadata provider rejects oversized request payloads before network
   });
   await assert.rejects(() => provider.applications.find('x'.repeat(1024 * 1024), { tenantId }));
   assert.equal(called, false);
+});
+
+
+test('remote metadata provider rejects a success response without ok=true', async () => {
+  const invalidEnvelope = createRemoteCustomerMetadataStore({
+    tenantId, env,
+    fetchImpl: async () => new Response(JSON.stringify({ tenantId, result: { secret: 'not-trusted' } }), {
+      status: 200, headers: { 'content-type': 'application/json' },
+    }),
+  });
+  await assert.rejects(() => invalidEnvelope.applications.find('application-id', { tenantId }));
 });
