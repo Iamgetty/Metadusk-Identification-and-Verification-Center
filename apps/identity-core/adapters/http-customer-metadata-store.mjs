@@ -37,6 +37,11 @@ export function createCustomerMetadataStore({ env = process.env, fetchImpl = glo
       await response.body?.cancel().catch(() => undefined);
       throw new Error('Customer metadata API rejected the request.');
     }
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
+      await response.body?.cancel().catch(() => undefined);
+      throw new Error('Customer metadata API returned an invalid content type.');
+    }
     const length = response.headers.get('content-length');
     if (length && (!/^\d+$/.test(length) || Number(length) > 262144)) {
       await response.body?.cancel().catch(() => undefined);
