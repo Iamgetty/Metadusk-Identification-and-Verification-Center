@@ -130,7 +130,7 @@ async function signerRequest(env, path, method = 'GET', body) {
       signal: AbortSignal.timeout(8000),
     }));
   } catch (error) {
-    const endpoint = path === '/health' ? 'health' : path === '/keys' ? 'keys' : 'sign';
+    const endpoint = path.endsWith('/health') ? 'health' : path.endsWith('/keys') ? 'keys' : 'sign';
     // Transport exceptions can contain URLs, credentials or provider data.
     // Emit only a fixed event and a static endpoint label.
     console.warn('dii_signer_transport_failure', { endpoint });
