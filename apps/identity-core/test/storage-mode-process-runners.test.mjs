@@ -200,3 +200,27 @@ test('process-backed runners enforce profile applicability even when invoked dir
     cellRunId: randomUUID(),
   }), /not supported for the selected DII profile/);
 });
+
+
+test('process-backed runners reject invalid profile and run identifiers before launch', async () => {
+  const runners = createDiiProcessBackedRunners({ cellEnvironment: {} });
+  const validRunId = randomUUID();
+
+  await assert.rejects(() => runners['identity-provider']({
+    storageMode: 'unknown-mode',
+    identityAuthority: 'first-party',
+    cellRunId: validRunId,
+  }), /supported DII profile and valid cell run ID/);
+
+  await assert.rejects(() => runners['identity-provider']({
+    storageMode: 'standalone',
+    identityAuthority: 'unknown-authority',
+    cellRunId: validRunId,
+  }), /supported DII profile and valid cell run ID/);
+
+  await assert.rejects(() => runners['identity-provider']({
+    storageMode: 'standalone',
+    identityAuthority: 'first-party',
+    cellRunId: 'not-a-uuid',
+  }), /supported DII profile and valid cell run ID/);
+});
