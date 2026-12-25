@@ -145,3 +145,12 @@ This addendum supersedes the earlier six-cell / three-storage-mode descriptions 
 The current implementation adds process-backed audit-history, privacy-export and privacy-deletion runner paths, plus explicit expired-session evidence from the customer identity provider. These mappings remain coverage plumbing: real provider execution and independent evidence provenance are still required. The normalized results remain unauthenticated and non-production-qualified. First-party registration, proofing and lifecycle gaps remain unresolved. No profile is qualified by this inventory.
 
 See [DII Eight-Profile Conformance Gap Register](../launch/DII-EIGHT-PROFILE-CONFORMANCE-GAP-REGISTER.md) for the current matrix, runner contracts and qualification boundaries. The customer-owned database profile still requires customer-supplied endpoint and CA/trust evidence. Strict incremental infrastructure cost remains USD 0.00; unknown billing is not zero. MTS remains independent.
+
+
+## 2026-12-25 — process-runner invocation envelope
+
+The process-backed runner adapter now wraps each parsed child-process report in envelope version `1.0.0`. The envelope binds the report to the runner ID, selected storage mode, identity-authority profile, cell-run UUID and source report run UUID. The cell orchestrator rejects mismatched runner/profile/cell metadata before passing source checks to the normalizer.
+
+The process boundary copies only the source run ID, aggregate pass state and check IDs/pass booleans into the returned envelope. Arbitrary report fields, tenant identifiers, credentials and per-check detail strings are not propagated into the cell result. The cell's source-run summary retains the non-secret invocation metadata needed to correlate the executed runner with its profile.
+
+This is invocation binding and output minimization, **not cryptographic provenance**. The envelope is constructed by the local process adapter and does not authenticate the child binary, CI workflow, provider, environment file or report origin. `evidenceAuthenticated` and `productionQualified` remain false; all real-provider and independent-assurance requirements remain unchanged.
