@@ -1,6 +1,6 @@
 # DII customer-hosted metadata HTTP protocol
 
-The built-in `builtin:remote-http` adapter lets DII call a customer's own durable metadata/OAuth service without requiring a DII database or a customer-written Node.js module.
+The built-in HTTP metadata adapter at `/app/adapters/http-customer-metadata-store.mjs` lets DII call a customer's own durable metadata/OAuth service without requiring a DII database or a customer-written Node.js module.
 
 The customer service remains the system of record. It must implement the metadata-store contract versions **1.1.0** and **1.2.0**, enforce tenant isolation, and provide the transactionality and consistency guarantees described below. The adapter is transport only; it does not add local caching, retries, queues, or persistence.
 
@@ -8,7 +8,7 @@ The customer service remains the system of record. It must implement the metadat
 
 Set these protected environment variables:
 
-- `IDENTITY_CUSTOMER_METADATA_STORE_MODULE=builtin:remote-http`
+- `IDENTITY_CUSTOMER_METADATA_STORE_MODULE=/app/adapters/http-customer-metadata-store.mjs`
 - `IDENTITY_CUSTOMER_METADATA_API_URL=https://metadata.customer.example` — HTTPS origin only; no path, query, fragment or embedded credentials.
 - `IDENTITY_CUSTOMER_METADATA_API_TOKEN` — bearer token of at least 32 characters, supplied through the runtime secret manager.
 - `IDENTITY_CUSTOMER_TENANT_ID` — the same tenant identifier used by the identity provider.
@@ -62,7 +62,7 @@ The adapter also exposes the optional contract capabilities when the remote serv
 - Applications: `updateScopes`.
 - Service identities: `list`, `updateScopes`.
 - OAuth state: `getAuthorizationCodeChallenge`, `createRefreshToken`, `rotateRefreshToken`, `revokeRefreshToken`, `listConsents`, `saveOidcLoginState`, `consumeOidcLoginState`, `saveOidcSession`, `getOidcSession`, `deleteOidcSession`, `saveOidcIdentity`, `getOidcIdentity`.
-- Maintenance: `POST /v1/metadata/maintenance/cleanupExpired` with an empty `args` array.
+- Maintenance: `POST /v1/dii/metadata/system/cleanupExpired` with an empty `args` array.
 
 ### OIDC state and session argument contract
 
