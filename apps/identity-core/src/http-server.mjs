@@ -50,13 +50,13 @@ function isLegacyMasCredentialRoute(method, path) {
   if (method === 'GET' && (
     path === '/v1/oidc/callback' ||
     path === '/v1/sessions' ||
-    /^\\/v1\\/organisations\\/[^/]+\\/security\\/members\\/[^/]+\\/sessions$/.test(path)
+    /^\/v1\/organisations\/[^/]+\\/security\\/members\\/[^/]+\\/sessions$/.test(path)
   )) return true;
 
   if (method === 'DELETE' && (
     path === '/v1/sessions/current' ||
-    /^\\/v1\\/sessions\\/[^/]+$/.test(path) ||
-    /^\\/v1\\/organisations\\/[^/]+\\/security\\/members\\/[^/]+\\/sessions\\/[^/]+$/.test(path)
+    /^\/v1\/sessions\/[^/]+$/.test(path) ||
+    /^\/v1\/organisations\/[^/]+\\/security\\/members\\/[^/]+\\/sessions\\/[^/]+$/.test(path)
   )) return true;
 
   return false;
