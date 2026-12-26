@@ -198,3 +198,47 @@ test('portable runtime close is idempotent and disables health and provider crea
   await assert.rejects(() => runtime.createDelegatedOidcProvider(), /runtime is closed/);
   assert.equal(requestCount, requestsAfterFirstClose);
 });
+
+
+test('portable runtime health probe cannot report ready or continue probing after concurrent close', async () => {
+  let authorityHealthCalls = 0;
+  let releaseHealthProbe;
+  let signalHealthProbeStarted;
+  const healthProbeStarted = new Promise(resolve => { signalHealthProbeStarted = resolve; });
+  const healthProbeGate = new Promise(resolve => { releaseHealthProbe = resolve; });
+
+  const runtime = await createPortableIdentityRuntime({
+    env,
+    tenantId,
+    signingKeyStore: { signClaims: async () => 'signed', verifyToken: () => null },
+    proofingVerifier: { verify: async () => ({ verified: true }) },
+    holderProofVerifier: { verifyAssertion: async () => true },
+    fetchImpl: async url => {
+      const urlText = String(url);
+      if (urlText.endsWith('/healthCheck')) {
+        authorityHealthCalls += 1;
+        if (authorityHealthCalls === 3) {
+          signalHealthProbeStarted();
+          await healthProbeGate;
+        }
+        return readyResponse();
+      }
+      if (urlText.endsWith('/audit-witness/health')) {
+        return new Response(JSON.stringify({ ok: true, result: {
+          status: 'ready', atomicCompareAndSet: true, tenantIsolation: true, durable: true,
+        } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return readyResponse();
+    },
+  });
+
+  const health = runtime.healthCheck();
+  await healthProbeStarted;
+  await runtime.close();
+  releaseHealthProbe();
+
+  assert.equal(await health, false);
+  assert.equal(authorityHealthCalls, 3,
+    'health probe must not start OIDC-state or witness probes after runtime closure');
+  assert.equal(await runtime.healthCheck(), false);
+});
