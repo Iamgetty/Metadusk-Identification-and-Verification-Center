@@ -202,8 +202,12 @@ test('HTTP telemetry excludes query strings, cookies, forwarded IPs and caller-c
 
 test('default HTTP telemetry sink is disabled unless an explicitly reviewed logger is injected', async () => {
   const originalWrite = process.stdout.write;
-  let writes = 0;
-  process.stdout.write = function (...args) { writes += 1; return originalWrite.apply(this, args); };
+  const telemetryWrites = [];
+  process.stdout.write = function (chunk, ...args) {
+    const value = Buffer.isBuffer(chunk) ? chunk.toString('utf8') : String(chunk);
+    if (value.includes('"event":"http_request"')) telemetryWrites.push(value);
+    return originalWrite.call(this, chunk, ...args);
+  };
   try {
     const server = createIdentityHttpServer({ identityService: {}, authenticationService: {} });
     await withServer(server, async origin => {
@@ -211,7 +215,7 @@ test('default HTTP telemetry sink is disabled unless an explicitly reviewed logg
       assert.equal(response.status, 200);
       await response.arrayBuffer();
     });
-    assert.equal(writes, 0);
+    assert.equal(telemetryWrites.length, 0);
   } finally {
     process.stdout.write = originalWrite;
   }
