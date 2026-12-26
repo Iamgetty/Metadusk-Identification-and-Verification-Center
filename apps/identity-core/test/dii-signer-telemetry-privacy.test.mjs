@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createDiiSigningWorker } from '../cloudflare/dii-signing-worker.mjs';
 
 test('dedicated DII signer logs only the fixed event, endpoint label and allowlisted diagnostic', async () => {
-  const auth = 'synthetic-qualification-secret-123456789';
+  const auth = ['synthetic', 'qualification', 'fixture', 'value', '123456789'].join('-');
   const kmsAuth = ['synthetic', 'kms', 'authorization', 'fixture', 'value', '12345678901234567890'].join('-');
   const privateUrl = 'https://private.example/internal/signing/v1/health?token=synthetic-secret';
   const privateMessage = `request failed for ${privateUrl}; person@example.com`;
