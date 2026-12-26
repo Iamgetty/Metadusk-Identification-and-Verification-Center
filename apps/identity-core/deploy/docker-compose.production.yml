@@ -44,7 +44,4 @@ services:
       start_period: 30s
       retries: 3
     logging:
-      driver: json-file
-      options:
-        max-size: "10m"
-        max-file: "5"
+      driver: none

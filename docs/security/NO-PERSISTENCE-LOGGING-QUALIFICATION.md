@@ -137,3 +137,15 @@ NP-01 can be marked closed only when:
 ## Current decision
 
 **NP-01 remains OPEN. Production remains NOT APPROVED.** This repository change does not prove that any deployed environment meets the policy. No production host, provider, credential, key, trust anchor or live customer data was accessed or changed.
+
+
+## DII runtime hardening update — 2026-12-26
+
+Repository-side safeguards are being added for the DII runtime separately from MTS:
+
+- The DII HTTP server's default request-completion logger is a no-op. Structured request telemetry is emitted only when a logger is explicitly injected by a deployment/integration that has separately approved its fields and sink.
+- Both DII production Compose profiles set the identity container logging driver to `none`.
+- The dedicated DII Cloudflare tunnel container uses Docker's `none` logging driver, and its systemd stdout/stderr are discarded rather than journalled.
+- Regression tests assert the default HTTP server emits no stdout and that all three DII runtime templates retain the no-persistence settings.
+
+These are source/template safeguards only. They do not change the already-running DII container, Cloudflare Worker observability settings, AWS CloudWatch log groups, EC2 journald/systemd state, or any production service. The deployed Workers still have persisted invocation logs/traces enabled in the 2026-12-25 read-only snapshot; the two DII Lambda log groups still have no expiry policy. Do not claim NP-01 closed until the exact deployed configuration is separately reviewed and authorized, effective runtime settings are verified, and synthetic canary searches cover every sink. Do not shorten/delete existing CloudWatch records before legal-hold and incident-response review.
