@@ -66,6 +66,20 @@ docker compose \
   up -d identity-first-party
 ```
 
+### Guarded first-party release deployment
+
+Create `/etc/metadusk-dii/first-party-image.env` from `identity-first-party-image.env.example`. Set `DII_IMAGE` to the exact immutable ECR digest and `DII_SOURCE_COMMIT` to its 40-character source commit; keep `DII_BIND_ADDRESS=10.80.1.64`. This file contains no secrets and must be `root:root`, mode `0600`. The helper also requires the first-party identity and egress environment files to be root-owned mode `0600` or `0640`.
+
+Use the dedicated first-party deployment helper, not the delegated `deploy-dii-production.sh`. It defaults to `--check`. Apply requires the approved release flag and `DII_FIRST_PARTY_DEPLOY_APPROVED=true` in the invoking shell. It verifies SLSA provenance and SPDX SBOM for the exact image before pulling, runs static preflight, starts only DII-dedicated egress services, performs live provider qualification with the qualification-only release flag forced false, then starts and health-checks the first-party API. It never changes Cloudflare, VPC services, Worker bindings, routes, DNS or public traffic.
+
+```sh
+cd /opt/metadusk-dii/release/apps/identity-core
+bash deploy/scripts/deploy-dii-first-party-production.sh --check
+# Apply is a separate production action and requires explicit approval:
+DII_FIRST_PARTY_DEPLOY_APPROVED=true \
+  bash deploy/scripts/deploy-dii-first-party-production.sh --apply
+```
+
 The dedicated egress stack starts only the AWS KMS/STS/OIDC signer and the DII email relay proxy. It does not start, mount, or route to the TradeMate database proxy.
 
 - The first-party API requires its own Cloudflare Worker/VPC Service route to private port `8789`. Do not change the existing MTS VPC Service or Worker binding when creating it.
