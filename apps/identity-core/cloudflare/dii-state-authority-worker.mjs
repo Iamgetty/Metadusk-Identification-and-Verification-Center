@@ -1,6 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { createPortableAuditMerkleIndex } from '../src/portable-audit-merkle-index.mjs';
 import { qualifyDiiSigner } from './dii-signer-qualification.mjs';
+import { safeStateAuthorityErrorCode } from './dii-state-authority-error-code.mjs';
 
 const CONTRACT_VERSION = '1.2.0';
 const AUDITED_OPERATIONS = new Set([
@@ -1274,8 +1275,7 @@ export default {
       const result = await state.execute(operation, input);
       return Response.json({ ok: true, result }, { headers: { 'cache-control': 'no-store' } });
     } catch (error) {
-      const code = typeof error?.message === 'string' && /^[A-Z0-9_]{1,64}$/.test(error.message)
-        ? error.message : 'UNEXPECTED_ERROR';
+      const code = safeStateAuthorityErrorCode(error);
       console.error(JSON.stringify({ event: 'dii_state_authority_failure', operation, code }));
       return Response.json({ ok: false, error: 'AUTHORITY_UNAVAILABLE' }, { status: 503, headers: { 'cache-control': 'no-store' } });
     }
