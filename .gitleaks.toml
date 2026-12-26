@@ -7,14 +7,14 @@ useDefault = true
 description = "Exact historical synthetic in-memory test password false positive; scoped to one immutable test line and commit."
 condition = "AND"
 commits = ["24fd2cfe29e600ed8c38ffe56842c40875b0d878"]
-paths = ['''^apps/identity-core/test/native-identity-provider\\.test\\.mjs$''']
+paths = ['''^apps/identity-core/test/native-identity-provider\.test\.mjs$''']
 regexTarget = "line"
-regexes = ['''^\\s+password:\\s+'.+',$''']
+regexes = ['''^\s+password:\s+'.+',$''']
 
 [[allowlists]]
 description = "Exact historical synthetic DII signer qualification fixture; scoped to the original test commit, file and literal assignment."
 condition = "AND"
 commits = ["6c8f193c69440d6e763069896ae7761088ab69e0"]
-paths = ['''^apps/identity-core/test/dii-signer-telemetry-privacy\\.test\\.mjs$''']
+paths = ['''^apps/identity-core/test/dii-signer-telemetry-privacy\.test\.mjs$''']
 regexTarget = "line"
-regexes = ['''^\\s+const auth = 'synthetic-qualification-secret-123456789';$''']
+regexes = ['''^\s+const auth = 'synthetic-qualification-secret-123456789';$''']
