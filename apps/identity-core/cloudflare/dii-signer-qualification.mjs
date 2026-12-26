@@ -130,15 +130,10 @@ async function signerRequest(env, path, method = 'GET', body) {
       signal: AbortSignal.timeout(8000),
     }));
   } catch (error) {
-    const errorName = typeof error?.name === 'string' && /^[A-Za-z]{1,32}$/.test(error.name)
-      ? error.name : 'UnknownError';
-    const rawMessage = typeof error?.message === 'string' ? error.message : '';
-    const errorMessage = rawMessage
-      .replace(/https?:\/\/[^\s"'<>]+/gi, '[url]')
-      .replace(/[A-Za-z0-9_-]{32,}/g, '[redacted]')
-      .replace(/[\r\n\t]+/g, ' ')
-      .slice(0, 160);
-    console.warn('dii_signer_transport_failure', { errorName, errorMessage, path });
+    const endpoint = path.endsWith('/health') ? 'health' : path.endsWith('/keys') ? 'keys' : 'sign';
+    // Transport exceptions can contain URLs, credentials or provider data.
+    // Emit only a fixed event and a static endpoint label.
+    console.warn('dii_signer_transport_failure', { endpoint });
     throw diagnosticError('signer_transport_error');
   }
   try {

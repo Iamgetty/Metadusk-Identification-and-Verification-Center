@@ -84,6 +84,28 @@ test('read-only DII signer qualification classifies a service-binding transport 
   await assert.rejects(() => qualifyDiiSigner(env), /SIGNER_DIAGNOSTIC_signer_transport_error/);
 });
 
+test('read-only DII signer qualification transport telemetry excludes exception content', async () => {
+  const { env } = fixture({ transportError: true });
+  const originalWarn = console.warn;
+  const records = [];
+  console.warn = (...args) => records.push(args);
+  try {
+    env.DII_SIGNER.fetch = async () => {
+      throw new Error('https://private.example/path?token=synthetic-secret person@example.com');
+    };
+    await assert.rejects(() => qualifyDiiSigner(env), /SIGNER_DIAGNOSTIC_signer_transport_error/);
+  } finally {
+    console.warn = originalWarn;
+  }
+  assert.equal(records.length, 2);
+  assert.deepEqual(records.map(record => record[1].endpoint).sort(), ['health', 'keys']);
+  for (const record of records) {
+    assert.deepEqual(record[0], 'dii_signer_transport_failure');
+    assert.deepEqual(Object.keys(record[1]), ['endpoint']);
+    assert.doesNotMatch(JSON.stringify(record), /private\.example|synthetic-secret|person@example\.com|token=/);
+  }
+});
+
 test('read-only DII signer qualification classifies an invalid signer response safely', async () => {
   const { env } = fixture({ invalidResponse: true });
   await assert.rejects(() => qualifyDiiSigner(env), /SIGNER_DIAGNOSTIC_signer_response_invalid/);
