@@ -128,7 +128,9 @@ test('returns a safe validation error for malformed verification evidence', asyn
       body: JSON.stringify({ ...evidenceRequest, evidence: [] }),
     });
     assert.equal(response.status, 400);
-    assert.equal((await response.json()).error.code, 'invalid_verification_request');
+    const body = await response.json();
+    assert.equal(body.error.code, 'invalid_verification_request');
+    assert.equal(body.error.message, 'The verification request is invalid.');
   });
 });
 
@@ -195,7 +197,9 @@ test('maps adapter evidence rejection to a safe 400 without calling provider ver
       body: JSON.stringify(evidenceRequest),
     });
     assert.equal(response.status, 400);
-    assert.equal((await response.json()).error.code, 'invalid_evidence');
+    const body = await response.json();
+    assert.equal(body.error.code, 'invalid_evidence');
+    assert.equal(body.error.message, 'The submitted evidence is invalid or unsupported.');
     assert.equal(verifyCalled, false);
   });
 });
