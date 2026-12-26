@@ -154,6 +154,8 @@ async function sendResend(input, env) {
   });
   if (!response.ok) {
     // Do not expose provider response bodies, recipient data, or credentials to callers.
+    // Cancel the unread response stream so rejected provider bodies are not retained.
+    await response.body?.cancel().catch(() => undefined);
     throw new Error("Resend rejected the transactional email (" + response.status + ").");
   }
   const result = await response.json();
