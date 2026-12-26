@@ -25,6 +25,14 @@ test('first-party deployment pins image and exact source commit to the dedicated
   assert.ok(script.includes('[[ "$BIND_ADDRESS" == "10.80.1.64" ]]'));
 });
 
+test('first-party deployment verifies exact runtime/egress role and key allowlist parity', () => {
+  assert.ok(script.includes('IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN IDENTITY_AWS_WORKLOAD_ISSUER IDENTITY_AWS_WORKLOAD_KMS_KEY_ID IDENTITY_AWS_WORKLOAD_KMS_KID'));
+  assert.ok(script.includes('IDENTITY_KMS_ACTIVE_KEY_ID IDENTITY_KMS_NEXT_KEY_ID IDENTITY_AWS_WORKLOAD_KMS_KEY_ID'));
+  assert.ok(script.includes('TRADEMATE_RDS_(HOST|PORT|PROXY_PORT)'));
+  assert.ok(script.includes('DII_EGRESS_DATABASE_MODE=disabled'));
+});
+
+
 test('first-party deployment verifies provenance and SBOM before pulling the image', () => {
   const provenance = script.indexOf('gh attestation verify "$IMAGE_URI"');
   const sbom = script.indexOf('--predicate-type https://spdx.dev/Document/v2.3');
