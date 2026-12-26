@@ -1,18 +1,40 @@
 # DII runtime capability discovery
 
-**Contract version:** 1.0.0
+**Contract version:** 1.1.0
 
-DII exposes `GET /.well-known/dii-capabilities` as a public, non-sensitive discovery document. It reports the explicitly selected storage mode, identity-authority model and runtime wiring for capability families. It does not expose tenant identifiers, customer endpoints, credentials, key material or provider exception details.
+DII exposes `GET /.well-known/dii-capabilities` as a public, non-sensitive discovery document. It reports the storage mode resolved from initialized runtime authorities, the independently selected identity-authority model, runtime profile and capability wiring. It does not expose tenant identifiers, customer endpoints, credentials, key material or provider exception details.
 
-Set `IDENTITY_STORAGE_MODE` to one of:
+## Storage-mode resolution
 
-- `standalone` — no customer database and no MIS connected;
-- `customer-owned` — customer-controlled database/storage integration;
-- `metadusk-mis` — separate MIS facility, only after release and qualification;
-- unset — reported as `unselected`; DII never infers storage mode from identity authority or runtime profile.
+Storage mode is derived from the authorities actually initialized by the runtime. It is not selected by a display-only environment label, inferred from identity authority, or inferred from the runtime profile.
 
-Each capability is reported as `configured` or `not-configured` based on runtime service wiring. This is an availability/configuration signal only. It does not prove correctness, durability, tenant isolation, replay resistance, recovery quality or security assurance. Overall qualification therefore remains `not-qualified` until exact-head conformance and production qualification evidence exists for the selected mode and authority profile. MIS remains not production-ready until its independent release gate passes.
+The runtime reports one of:
 
-Proofing, audit/history, privacy export and key rotation remain `not-configured` until their runtime services are explicitly wired. Do not mark them configured by environment flag or documentation assertion alone.
+- `standalone` — the explicitly selected standalone profile, with no connected customer database or MIS;
+- `customer-owned` — a configured customer-owned database adapter, or both customer identity and customer metadata authorities;
+- `metadusk-mis` — an initialized MIS provider;
+- `unselected` — no complete supported storage arrangement has been initialized.
 
-The endpoint reports `diiOwnsDatabase: false in every mode. The three storage choices are independent of delegated versus first-party identity authority.
+An initialized MIS provider takes precedence, followed by the standalone profile, then a complete customer-owned arrangement. A partial customer-provider configuration remains `unselected`; DII must not imply a complete storage mode from one provider alone.
+
+The reported `stateCustody` values describe runtime wiring, not a durability guarantee:
+
+- `process-memory-non-durable` for standalone;
+- `customer-controlled` for customer-owned;
+- `metadusk-mis` for MIS;
+- `unresolved` when no storage arrangement is selected.
+
+DII reports `diiOwnsDatabase: false` in every mode. Storage choice is independent of identity authority: `first-party` means DII is the identity authority, while `delegated` means the customer retains identity authority. Neither value selects a storage mode.
+
+## Capability and qualification semantics
+
+The version 1.1.0 document reports 18 capability families. Each capability has:
+
+- `availability`: `configured` only when the corresponding runtime service is explicitly wired; otherwise `not-configured`;
+- `assurance`: `unverified` until the selected mode and authority profile pass the required conformance and assurance work.
+
+A `configured` value is only a runtime-wiring signal. It does not prove correctness, durability, tenant isolation, replay resistance, recovery quality or security assurance. Do not mark capabilities configured by environment flag or documentation assertion alone.
+
+Overall qualification remains `not-qualified` until exact-release conformance and production qualification evidence exists for the selected storage mode and authority profile. MIS is additionally reported as `not-production-ready` until its independent release gate passes. The discovery document is not a production-readiness assertion.
+
+Proofing, audit/history, privacy export and key rotation remain `not-configured` until their corresponding runtime services are explicitly wired. Missing state authorities must fail closed for operations that depend on them; they must not fall back to process-local state or an unapproved persistence system.
