@@ -13,11 +13,11 @@ test('first-party deployment is isolated from delegated and TradeMate deployment
   assert.match(script, /docker-compose\.first-party-egress-production\.yml/);
   assert.doesNotMatch(script, /docker-compose\.production\.yml/);
   assert.doesNotMatch(script, /dii-db-egress/);
-  assert.match(script, /DII_EGRESS_DATABASE_MODE: \\"disabled\\"/);
+  assert.ok(script.includes('DII_EGRESS_DATABASE_MODE: "disabled"'));
 });
 
 test('first-party deployment pins image and exact source commit to the dedicated eu-north-1 ECR repository', () => {
-  assert.match(script, /metadusk\\/dii-production@sha256:/);
+  assert.ok(script.includes('metadusk/dii-production@sha256:'));
   assert.match(script, /eu-north-1/);
   assert.match(script, /DII_SOURCE_COMMIT/);
   assert.match(script, /\^\[a-f0-9\]\{40\}\$/);
@@ -29,7 +29,7 @@ test('first-party deployment verifies provenance and SBOM before pulling the ima
   const sbom = script.indexOf('--predicate-type https://spdx.dev/Document/v2.3');
   const pull = script.indexOf('docker pull "$IMAGE"');
   assert.ok(provenance >= 0 && sbom > provenance && pull > sbom);
-  assert.match(script, /--source-ref refs\\/heads\\/main/);
+  assert.ok(script.includes('--source-ref refs/heads/main'));
   assert.match(script, /--source-digest "\$SOURCE_COMMIT"/);
 });
 
@@ -47,7 +47,7 @@ test('first-party deployment runs preflight and real provider qualification befo
   const identity = script.indexOf('up -d identity-first-party');
   assert.ok(preflight >= 0 && egress > preflight && qualification > egress && identity > qualification);
   assert.match(script, /IDENTITY_PRODUCTION_RELEASE_APPROVED=false/);
-  assert.match(script, /health\\/ready/);
+  assert.ok(script.includes('/health/ready'));
 });
 
 test('first-party deployment does not modify Cloudflare or shared MTS routing', () => {
