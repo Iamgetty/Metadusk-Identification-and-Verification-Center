@@ -72,3 +72,36 @@ test('fails closed on tenant omission, HTTP errors, invalid envelopes and transp
   });
   await assert.rejects(() => transport.registerCredential({ tenantId: 'tenant-a' }), /unavailable/);
 });
+
+
+test('bounds streamed authority responses and rejects malformed UTF-8', async () => {
+  let cancelled = false;
+  const oversized = createHttpPortableIdentityCredentialAuthority({
+    env,
+    fetchImpl: async () => new Response(new ReadableStream({
+      start(controller) { controller.enqueue(new Uint8Array(524289)); },
+      cancel() { cancelled = true; },
+    })),
+  });
+  await assert.rejects(() => oversized.registerCredential({ tenantId: 'tenant-a' }),
+    /exceeded the permitted size/);
+  assert.equal(cancelled, true);
+  const malformed = createHttpPortableIdentityCredentialAuthority({
+    env, fetchImpl: async () => new Response(new Uint8Array([0xc3, 0x28])),
+  });
+  await assert.rejects(() => malformed.registerCredential({ tenantId: 'tenant-a' }));
+});
+
+test('rejects declared oversized responses before parsing', async () => {
+  let cancelled = false;
+  const authority = createHttpPortableIdentityCredentialAuthority({
+    env,
+    fetchImpl: async () => new Response(new ReadableStream({
+      start() {},
+      cancel() { cancelled = true; },
+    }), { headers: { 'content-length': '524289' } }),
+  });
+  await assert.rejects(() => authority.registerCredential({ tenantId: 'tenant-a' }),
+    /exceeded the permitted size/);
+  assert.equal(cancelled, true);
+});
