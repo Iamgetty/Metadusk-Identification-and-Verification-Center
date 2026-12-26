@@ -34,6 +34,28 @@ function basicClient(req){
   return{clientId,clientSecret};
  }catch{return null}finally{bytes?.fill(0)}
 }
+const OAUTH_ERROR_DESCRIPTIONS = Object.freeze({
+  INVALID_CLIENT: 'Client authentication failed.',
+  UNAUTHORIZED_CLIENT: 'The client is not authorized to use this grant.',
+  INVALID_SCOPE: 'Requested scopes exceed the client grant.',
+  INVALID_AUDIENCE: 'Requested audience is not allowed.',
+  INVALID_REDIRECT_URI: 'The redirect URI is invalid.',
+  INVALID_STATE: 'The authorization state is invalid.',
+  INVALID_NONCE: 'The authorization nonce is invalid.',
+  INVALID_PKCE: 'The proof-key challenge is invalid.',
+  INVALID_GRANT: 'The authorization grant is invalid or expired.',
+  INVALID_IDENTITY: 'The authenticated identity is invalid.',
+  INVALID_CONSENT: 'The requested consent is invalid.',
+  INVALID_TOKEN: 'The supplied token is invalid.',
+  INVALID_TOKEN_TYPE: 'The supplied token type is not supported.',
+  INVALID_TARGET: 'The requested token target is not allowed.',
+  INVALID_RESOURCE_NAME: 'The resource name is invalid.',
+  INVALID_RESOURCE_AUDIENCE: 'The resource audience is invalid.',
+  INVALID_RESOURCE_OWNER: 'The resource owner is invalid.',
+  INVALID_RESOURCE_CLIENTS: 'The resource client configuration is invalid.',
+  INVALID_RESOURCE_SCOPES: 'The resource scopes are invalid.',
+  RESOURCE_AUDIENCE_EXISTS: 'A resource with this audience already exists.',
+});
 const denied=(res)=>send(res,403,{error:{code:'forbidden',message:'The identity does not have permission to perform this action.'}});
 
 function isLegacyMasCredentialRoute(method, path) {
@@ -316,7 +338,7 @@ export function createIdentityHttpServer({identityService,authenticationService,
   m=/^\/v1\/organisations\/([^/]+)\/service-identities\/([^/]+)$/.exec(path);
   if(m&&method==='DELETE'){if(!await authorize(actor,m[1],'service-identities:manage'))return denied(res);return await serviceIdentityRegistry.revoke(m[2],m[1])?send(res,204,{}):send(res,404,{error:{code:'service_identity_not_found',message:'Service identity not found.'}})}
   return send(res,404,{error:{code:'not_found',message:'The requested endpoint does not exist.'}});
- }catch(error){const code=error?.code??'request_failed';if(path.startsWith('/oauth2/')||path==='/.well-known/openid-configuration'){const status=error?.status??({INVALID_CLIENT:401,UNAUTHORIZED_CLIENT:400,INVALID_SCOPE:400,INVALID_AUDIENCE:400,INVALID_REDIRECT_URI:400,INVALID_STATE:400,INVALID_NONCE:400,INVALID_PKCE:400,INVALID_GRANT:400,INVALID_IDENTITY:401,INVALID_CONSENT:400,INVALID_TOKEN:401,INVALID_TOKEN_TYPE:400,INVALID_TARGET:400,INVALID_RESOURCE_NAME:400,INVALID_RESOURCE_AUDIENCE:400,INVALID_RESOURCE_OWNER:400,INVALID_RESOURCE_CLIENTS:400,INVALID_RESOURCE_SCOPES:400,RESOURCE_AUDIENCE_EXISTS:409,INVALID_TARGET:400,UNAUTHORIZED_CLIENT:400,INVALID_SUBJECT_TOKEN:401}[code]??500);return send(res,status,{error:status>=500?'server_error':code.toLowerCase(),error_description:status>=500?'The token request could not be completed.':error.message})}const status=error?.status??({IDENTITY_EXISTS:409,INVALID_EMAIL:400,INVALID_DISPLAY_NAME:400,INVALID_PASSWORD:400,INVALID_CREDENTIALS:401,PASSWORD_REUSE:409,INVALID_STATUS:400,INVALID_APPLICATION_NAME:400,INVALID_APPLICATION_TYPE:400,INVALID_REDIRECT_URIS:400,INVALID_APPLICATION_SCOPES:400,INVALID_ORGANISATION_NAME:400,INVALID_MEMBER_ROLE:400,INVALID_SERVICE_IDENTITY_NAME:400,INVALID_SERVICE_SCOPES:400,INVALID_ORGANISATION_ID:400,MEMBERSHIP_EXISTS:409,OWNER_ROLE_PROTECTED:409,IDENTITY_NOT_FOUND:404,INVALID_CUSTOMER_IDENTITY:502,INVALID_CUSTOMER_SESSION:502,CUSTOMER_IDENTITY_PROVIDER_UNAVAILABLE:503,ACCOUNT_SECURITY_UNAVAILABLE:503,MFA_METHOD_NOT_SUPPORTED:501,MFA_ALREADY_ENABLED:409,INVALID_MFA_RESPONSE:401,INVALID_RECOVERY_REQUEST:400,ACCOUNT_DELETION_OWNERSHIP_BLOCKED:409,ACCOUNT_DELETION_GRACE_EXPIRED:409,IDENTITY_NOT_ACTIVE:409,DII_SERVICE_AUTH_REQUIRED:401,DII_SERVICE_OPERATION_FORBIDDEN:403,INVALID_DII_REGISTRATION_REQUEST:400,DII_REGISTRATION_UNAVAILABLE:503,DII_REGISTRATION_INVALID_RESULT:502}[code]??500);return send(res,status,{error:{code:status>=500?'internal_error':code.toLowerCase(),message:status>=500?'The request could not be completed.':error.message}})}
+ }catch(error){const code=error?.code??'request_failed';if(path.startsWith('/oauth2/')||path==='/.well-known/openid-configuration'){const status=error?.status??({INVALID_CLIENT:401,UNAUTHORIZED_CLIENT:400,INVALID_SCOPE:400,INVALID_AUDIENCE:400,INVALID_REDIRECT_URI:400,INVALID_STATE:400,INVALID_NONCE:400,INVALID_PKCE:400,INVALID_GRANT:400,INVALID_IDENTITY:401,INVALID_CONSENT:400,INVALID_TOKEN:401,INVALID_TOKEN_TYPE:400,INVALID_TARGET:400,INVALID_RESOURCE_NAME:400,INVALID_RESOURCE_AUDIENCE:400,INVALID_RESOURCE_OWNER:400,INVALID_RESOURCE_CLIENTS:400,INVALID_RESOURCE_SCOPES:400,RESOURCE_AUDIENCE_EXISTS:409,INVALID_TARGET:400,UNAUTHORIZED_CLIENT:400,INVALID_SUBJECT_TOKEN:401}[code]??500);return send(res,status,{error:status>=500?'server_error':code.toLowerCase(),error_description:status>=500?'The token request could not be completed.':(OAUTH_ERROR_DESCRIPTIONS[code]??'The token request could not be completed.')})}const status=error?.status??({IDENTITY_EXISTS:409,INVALID_EMAIL:400,INVALID_DISPLAY_NAME:400,INVALID_PASSWORD:400,INVALID_CREDENTIALS:401,PASSWORD_REUSE:409,INVALID_STATUS:400,INVALID_APPLICATION_NAME:400,INVALID_APPLICATION_TYPE:400,INVALID_REDIRECT_URIS:400,INVALID_APPLICATION_SCOPES:400,INVALID_ORGANISATION_NAME:400,INVALID_MEMBER_ROLE:400,INVALID_SERVICE_IDENTITY_NAME:400,INVALID_SERVICE_SCOPES:400,INVALID_ORGANISATION_ID:400,MEMBERSHIP_EXISTS:409,OWNER_ROLE_PROTECTED:409,IDENTITY_NOT_FOUND:404,INVALID_CUSTOMER_IDENTITY:502,INVALID_CUSTOMER_SESSION:502,CUSTOMER_IDENTITY_PROVIDER_UNAVAILABLE:503,ACCOUNT_SECURITY_UNAVAILABLE:503,MFA_METHOD_NOT_SUPPORTED:501,MFA_ALREADY_ENABLED:409,INVALID_MFA_RESPONSE:401,INVALID_RECOVERY_REQUEST:400,ACCOUNT_DELETION_OWNERSHIP_BLOCKED:409,ACCOUNT_DELETION_GRACE_EXPIRED:409,IDENTITY_NOT_ACTIVE:409,DII_SERVICE_AUTH_REQUIRED:401,DII_SERVICE_OPERATION_FORBIDDEN:403,INVALID_DII_REGISTRATION_REQUEST:400,DII_REGISTRATION_UNAVAILABLE:503,DII_REGISTRATION_INVALID_RESULT:502}[code]??500);return send(res,status,{error:{code:status>=500?'internal_error':code.toLowerCase(),message:status>=500?'The request could not be completed.':error.message}})}
  };
  return createServer(handler);
 }
