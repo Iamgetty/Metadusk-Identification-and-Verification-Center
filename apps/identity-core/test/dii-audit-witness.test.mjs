@@ -495,3 +495,18 @@ test('health fails closed when an existing archive object has expired or lacks C
     assert.equal(result.durable, false);
   }
 });
+
+
+test('a competing CAS winner with a different checkpoint is never overwritten or archived', async () => {
+  const winner = checkpoint({ rootHash: 'c'.repeat(64) });
+  const losingCandidate = checkpoint({ rootHash: 'b'.repeat(64) });
+  const f = fixture({ conditionalFailure: true, conditionalWinnerCheckpoint: winner });
+  const response = await f.run(event('advance', {
+    expectedTreeSize: 0, expectedRootHash: null, consistencyPath: [], checkpoint: losingCandidate,
+  }));
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual((await body(response)).result, { advanced: false });
+  assert.equal(f.calls.filter(command => command.name === 'UpdateCommand').length, 1);
+  assert.equal(f.calls.some(command => command.name === 'PutObjectCommand'), false);
+  assert.equal(f.archives.has(f.archiveKey(losingCandidate)), false);
+});
