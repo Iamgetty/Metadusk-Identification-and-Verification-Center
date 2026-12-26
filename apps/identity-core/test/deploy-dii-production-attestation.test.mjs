@@ -35,7 +35,7 @@ test('DII deployment verifies an SPDX SBOM attestation for the same immutable im
 
 test('DII deployment remains dry-run by default and requires explicit apply approval', () => {
   assert.match(script, /MODE="\$\{1:---check\}"/);
-  assert.match(script, /\[\[ "\$MODE" == "--apply" \]\]/);
+  assert.ok(script.includes('[[ "$MODE" == "--apply" ]]'));
   assert.match(script, /DII_PRODUCTION_DEPLOY_APPROVED=true/);
   assert.match(script, /CHECK ONLY: no image pull, container change, or service restart was performed/);
 });
