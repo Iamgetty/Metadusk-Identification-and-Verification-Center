@@ -791,3 +791,12 @@ The order is a work-priority sequence, not permission to skip dependencies or re
 - Production release authorization: **Not granted**
 
 This amendment is pending review and merge. Until it is merged to the authoritative branch, the current main-branch launch contract remains the effective repository policy. No profile is presently declared production-qualified by this amendment.
+
+
+## Owner-approved post-launch assurance reclassification — 2026-12-26
+
+The following external assessments and formal approvals are **post-launch obligations**, not pre-launch blockers: independent security assessment and signed report; privacy/legal and jurisdictional review, DPIA/TIA and formal approvals; provider/vendor owner assurance and sign-offs; formal operational and recovery approvals including RTO/RPO; independent State Authority operational assessment; and independent tenant-isolation assessment. Track each as outstanding until actually completed; this reclassification is not a waiver or a claim of approval.
+
+Before launch, continue repository-side engineering, internal regression/CI checks, and minimum safeguards needed for safe operation. In particular, continue internal logging/data-persistence engineering and evidence gathering for NP-01; this does not require changing production retention, encryption, Cloudflare observability, AWS logging, routes, or infrastructure without separate authorization. Any control necessary to prevent unsafe production operation remains an engineering release requirement.
+
+This owner direction supersedes older roadmap passages that place the listed independent assessments or formal approvals in the pre-launch critical path. It does not authorize production deployment, image publication, infrastructure/configuration changes, migrations, secret/key changes, route/traffic changes, provider activation, or live identity processing.
