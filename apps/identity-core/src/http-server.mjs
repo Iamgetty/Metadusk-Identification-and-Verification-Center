@@ -83,7 +83,7 @@ function isLegacyMasCredentialRoute(method, path) {
 
   return false;
 }
-export function createIdentityHttpServer({identityService,authenticationService,diiMasRegistrationHttpAdapter=null,accountSecurityService,accountDeletionService,accountSecurityRateLimiter,oidcLoginProvider=null,readinessCheck=async()=>true,applicationRegistry,organisationRegistry,organisationService,serviceIdentityRegistry,authorizationService,oauthServer,oidcServer,awsWorkloadOidc,federationRegistry,federationService,capabilityDocument=null,disableLegacyPasswordFlows=false,disableLegacyTokenFlows=false,logger=record=>process.stdout.write(JSON.stringify(record)+'\n')}){
+export function createIdentityHttpServer({identityService,authenticationService,diiMasRegistrationHttpAdapter=null,accountSecurityService,accountDeletionService,accountSecurityRateLimiter,oidcLoginProvider=null,readinessCheck=async()=>true,applicationRegistry,organisationRegistry,organisationService,serviceIdentityRegistry,authorizationService,oauthServer,oidcServer,awsWorkloadOidc,federationRegistry,federationService,capabilityDocument=null,disableLegacyPasswordFlows=false,disableLegacyTokenFlows=false,logger=()=>{}}){
  if(!identityService||!authenticationService)throw new TypeError('Identity services are required.');
  if(typeof logger!=='function')throw new TypeError('HTTP request logger must be a function.');
  const authorize=async(identityId,orgId,permission)=>Boolean(authorizationService&&(await authorizationService.decide({identityId,organisationId:orgId,permission})).allowed);
