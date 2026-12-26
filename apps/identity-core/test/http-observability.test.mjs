@@ -198,3 +198,33 @@ test('HTTP telemetry excludes query strings, cookies, forwarded IPs and caller-c
   assert.equal(telemetry.includes('cookie'), false);
   assert.equal(telemetry.includes('x-forwarded-for'), false);
 });
+
+
+test('default HTTP telemetry sink is disabled unless an explicitly reviewed logger is injected', async () => {
+  const originalWrite = process.stdout.write;
+  let writes = 0;
+  process.stdout.write = function (...args) { writes += 1; return originalWrite.apply(this, args); };
+  try {
+    const server = createIdentityHttpServer({ identityService: {}, authenticationService: {} });
+    await withServer(server, async origin => {
+      const response = await fetch(origin + '/health/live');
+      assert.equal(response.status, 200);
+      await response.arrayBuffer();
+    });
+    assert.equal(writes, 0);
+  } finally {
+    process.stdout.write = originalWrite;
+  }
+});
+
+test('DII production deployment templates disable container and tunnel log persistence', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const production = await readFile(new URL('../deploy/docker-compose.production.yml', import.meta.url), 'utf8');
+  const firstParty = await readFile(new URL('../deploy/docker-compose.first-party-production.yml', import.meta.url), 'utf8');
+  const tunnel = await readFile(new URL('../deploy/systemd/cloudflared-dii.service', import.meta.url), 'utf8');
+  assert.match(production, /logging:\s*driver:\s*none/m);
+  assert.match(firstParty, /logging:\s*driver:\s*none/m);
+  assert.match(tunnel, /--log-driver none/);
+  assert.match(tunnel, /StandardOutput=null/);
+  assert.match(tunnel, /StandardError=null/);
+});
