@@ -60,7 +60,7 @@ test('first-party deployment runs preflight and real provider qualification befo
 });
 
 test('first-party deployment does not modify Cloudflare or shared MTS routing', () => {
-  assert.doesNotMatch(script, /cloudflare|VPC_SERVICE_CUTOVER|MTS_BACKEND|wrangler/i);
+  assert.doesNotMatch(script, /cloudflareRequest|api\\.cloudflare\\.com|VPC_SERVICE_CUTOVER|MTS_BACKEND|wrangler/i);
   assert.match(script, /No Cloudflare VPC service, Worker binding, route, DNS or public traffic was changed/);
 });
 
