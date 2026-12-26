@@ -100,10 +100,15 @@ export async function createPortableIdentityRuntime({
       oidcProviders.add(provider);
       return provider;
     },
-    healthCheck: async () => !closed &&
-      await authority.healthCheck({ tenantId }) === true &&
-      await oidcStateStore.healthCheck() === true &&
-      await auditCheckpointWitnessTransport.healthCheck({ tenantId }) === true,
+    healthCheck: async () => {
+      if (closed) return false;
+      const authorityReady = await authority.healthCheck({ tenantId });
+      if (closed || authorityReady !== true) return false;
+      const oidcReady = await oidcStateStore.healthCheck();
+      if (closed || oidcReady !== true) return false;
+      const witnessReady = await auditCheckpointWitnessTransport.healthCheck({ tenantId });
+      return !closed && witnessReady === true;
+    },
     close: async () => {
       if (closed) return;
       closed = true;
