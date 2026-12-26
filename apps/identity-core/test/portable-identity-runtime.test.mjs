@@ -169,3 +169,32 @@ test('portable runtime fails closed when independent audit witness is not durabl
     },
   }), error => error.code === 'PORTABLE_AUDIT_WITNESS_NOT_READY');
 });
+
+
+test('portable runtime close is idempotent and disables health and provider creation', async () => {
+  let requestCount = 0;
+  const runtime = await createPortableIdentityRuntime({
+    env,
+    tenantId,
+    signingKeyStore: { signClaims: async () => 'signed', verifyToken: () => null },
+    proofingVerifier: { verify: async () => ({ verified: true }) },
+    holderProofVerifier: { verifyAssertion: async () => true },
+    fetchImpl: async url => {
+      requestCount += 1;
+      if (String(url).endsWith('/audit-witness/health')) {
+        return new Response(JSON.stringify({ ok: true, result: {
+          status: 'ready', atomicCompareAndSet: true, tenantIsolation: true, durable: true,
+        } }), { status: 200, headers: { 'content-type': 'application/json' } });
+      }
+      return readyResponse();
+    },
+  });
+
+  await runtime.close();
+  const requestsAfterFirstClose = requestCount;
+  await runtime.close();
+
+  assert.equal(await runtime.healthCheck(), false);
+  await assert.rejects(() => runtime.createDelegatedOidcProvider(), /runtime is closed/);
+  assert.equal(requestCount, requestsAfterFirstClose);
+});
