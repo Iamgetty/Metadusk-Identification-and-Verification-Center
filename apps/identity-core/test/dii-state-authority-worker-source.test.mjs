@@ -135,6 +135,8 @@ test('State Authority failure telemetry is restricted to a fixed privacy-minimis
   const logIndex = worker.indexOf(expected);
   const logLine = worker.slice(logIndex, worker.indexOf(');', logIndex) + 2);
   assert.equal(logLine, expected + ';', 'failure log must not include exception text, stack, tenant, identity or request data');
-  assert.match(worker, /const code = typeof error\?\.message === 'string' && \/\^\[A-Z0-9_\]\{1,64\}\$\//);
+  assert.match(worker, /safeStateAuthorityErrorCode\(error\)/);
+  assert.match(worker, /dii-state-authority-error-code\.mjs/);
+  assert.doesNotMatch(worker, /const code = typeof error\?\.message === 'string' && \/\^\[A-Z0-9_\]\{1,64\}\$\//);
   assert.doesNotMatch(worker, /console\.(?:log|info|warn)\([^\n]*(?:error|input|request|tenantId)/i);
 });

@@ -1,0 +1,16 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { safeStateAuthorityErrorCode } from '../cloudflare/dii-state-authority-error-code.mjs';
+
+test('State Authority diagnostics preserve only explicitly approved symbolic codes', () => {
+  assert.equal(safeStateAuthorityErrorCode(new Error('TENANT_ISOLATION_VIOLATION')), 'TENANT_ISOLATION_VIOLATION');
+  assert.equal(safeStateAuthorityErrorCode(new Error('AUDIT_WITNESS_FORK_DETECTED')), 'AUDIT_WITNESS_FORK_DETECTED');
+});
+
+test('State Authority diagnostics redact arbitrary uppercase and private exception messages', () => {
+  assert.equal(safeStateAuthorityErrorCode(new Error('CUSTOMER_PASSWORD_RESET_TOKEN')), 'UNEXPECTED_ERROR');
+  assert.equal(safeStateAuthorityErrorCode(new Error('PRIVATE_DATABASE_HOST_PASSWORD')), 'UNEXPECTED_ERROR');
+  assert.equal(safeStateAuthorityErrorCode(new Error('unexpected detail')), 'UNEXPECTED_ERROR');
+  assert.equal(safeStateAuthorityErrorCode(null), 'UNEXPECTED_ERROR');
+  assert.equal(safeStateAuthorityErrorCode({ get message() { throw new Error('private getter detail'); } }), 'UNEXPECTED_ERROR');
+});
