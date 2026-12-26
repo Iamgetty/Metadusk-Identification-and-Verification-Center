@@ -149,3 +149,24 @@ Repository-side safeguards are being added for the DII runtime separately from M
 - Regression tests assert the default HTTP server emits no stdout and that all three DII runtime templates retain the no-persistence settings.
 
 These are source/template safeguards only. They do not change the already-running DII container, Cloudflare Worker observability settings, AWS CloudWatch log groups, EC2 journald/systemd state, or any production service. The deployed Workers still have persisted invocation logs/traces enabled in the 2026-12-25 read-only snapshot; the two DII Lambda log groups still have no expiry policy. Do not claim NP-01 closed until the exact deployed configuration is separately reviewed and authorized, effective runtime settings are verified, and synthetic canary searches cover every sink. Do not shorten/delete existing CloudWatch records before legal-hold and incident-response review.
+
+
+## DII dedicated-host read-only inspection — 2026-12-26
+
+The owner authorized a strictly read-only SSM inspection of the dedicated DII host `i-0ecdbd413082e2c08` in `eu-north-1`. Command `58f00710-0344-43e2-9ae1-422347cb661b` completed successfully (response code 0).
+
+Sanitized findings:
+
+- Docker's daemon-default logging driver is `json-file`.
+- Every running container returned by the DII name/image filter uses `json-file`, including the DII Cloudflare Tunnel, identity launch candidate, two retained identity release containers, email egress, DB egress and Mailpit.
+- `cloudflared-dii.service` is active and reports `StandardOutput=journal` and `StandardError=journal`.
+- `metadusk-dii-ipv6-egress.service` is active and reports `StandardOutput=journal` and `StandardError=inherit`.
+- No DII identity systemd service appeared in the installed service-unit list; identity workloads are containerized.
+- The effective journald drop-in `/etc/systemd/journald.conf.d/60-metadusk-no-persistence.conf` specifies `Storage=none`, `ForwardToSyslog=no`, `ForwardToConsole=no`, and `ForwardToWall=no`.
+- `journalctl --disk-usage` reports 12.7 MB of archived and active journal files. No journal events or file contents were read; the metadata alone does not establish whether the files are stale or currently receiving writes.
+
+Disposition: the PR #526 Compose/systemd safeguards are not reflected in the currently running container/tunnel configuration. The daemon default and active per-container drivers remain `json-file`; the tunnel service still directs output to journald. The journald no-persistence directive is present, but the on-disk footprint requires separate interpretation. NP-01 remains OPEN.
+
+No environment values, secret values, key material, Docker logs, journal events, customer data or request payloads were read. No configuration, service, deployment, route, traffic, AWS resource or MTS resource was changed.
+
+A fixed, parameter-free DII SSM inventory document is being added in this repository so future repeat checks can report only sanitized container, systemd and journald metadata. It is repository source only; it has not been published or deployed to AWS Systems Manager and has not been run.
