@@ -1,0 +1,30 @@
+{
+  "schemaVersion": "2.2",
+  "description": "Fixed read-only inventory of DII container logging and host output sinks. No arbitrary parameters, secrets, request payloads, log events, network calls, or mutations.",
+  "mainSteps": [
+    {
+      "action": "aws:runShellScript",
+      "name": "readOnlyDIIObservabilityInventory",
+      "inputs": {
+        "runCommand": [
+          "set +e",
+          "echo DII_DOCKER_DEFAULT_LOG_DRIVER",
+          "docker info 2>/dev/null | awk -F': ' '/Logging Driver:/ {print \"default_log_driver=\" $2; found=1; exit} END {if (!found) print \"default_log_driver=unknown\"}'",
+          "echo DII_RUNNING_CONTAINER_METADATA_ONLY",
+          "ids=\"$(docker ps -q --filter name=metadusk-dii-)\"",
+          "if [ -n \"$ids\" ]; then docker inspect $ids | python3 -c 'import json,sys; data=json.load(sys.stdin); [print(\"name=\"+x.get(\"Name\",\"\").lstrip(\"/\")+\" state=\"+x.get(\"State\",{}).get(\"Status\",\"unknown\")+\" image=\"+x.get(\"Config\",{}).get(\"Image\",\"unknown\")+\" log_driver=\"+x.get(\"HostConfig\",{}).get(\"LogConfig\",{}).get(\"Type\",\"unknown\")) for x in data]'; else echo no_matching_running_containers; fi",
+          "echo DII_SYSTEMD_UNIT_OUTPUT_METADATA",
+          "for u in cloudflared-dii.service metadusk-dii-ipv6-egress.service; do echo unit=$u; systemctl show \"$u\" -p Id -p LoadState -p ActiveState -p StandardOutput -p StandardError --no-pager 2>/dev/null; done",
+          "echo DII_RELATED_UNIT_NAMES",
+          "systemctl list-unit-files --type=service --no-legend 2>/dev/null | awk 'tolower($1) ~ /dii|cloudflared/ {print \"unit=\" $1}'",
+          "echo JOURNALD_EFFECTIVE_DIRECTIVES",
+          "systemd-analyze cat-config systemd/journald.conf 2>/dev/null | grep -E '^[[:space:]]*(Storage|ForwardToSyslog|ForwardToConsole|ForwardToWall|SystemMaxUse|RuntimeMaxUse|MaxRetentionSec|MaxFileSec)[[:space:]]*=' || true",
+          "echo JOURNAL_DISK_USAGE_METADATA_ONLY",
+          "journalctl --disk-usage 2>&1",
+          "echo OPTIONAL_LOG_FORWARDER_SERVICE_STATES",
+          "for u in rsyslog.service syslog-ng.service amazon-cloudwatch-agent.service; do printf '%s=' \"$u\"; systemctl is-active \"$u\" 2>/dev/null || true; done"
+        ]
+      }
+    }
+  ]
+}
