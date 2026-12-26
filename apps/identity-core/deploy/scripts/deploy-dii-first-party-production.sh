@@ -16,7 +16,7 @@ REGION="${AWS_REGION:-eu-north-1}"
 APPROVAL="${DII_FIRST_PARTY_DEPLOY_APPROVED:-false}"
 MODE="${1:---check}"
 WORKFLOW="Iamgetty/Metadusk-Identification-and-Verification-Center/.github/workflows/dii-production-image-publisher.yml"
-REGEX='^[0-9]{12}\\.dkr\\.ecr\\.eu-north-1\\.amazonaws\\.com/metadusk/dii-production@sha256:[a-f0-9]{64}$'
+REGEX='^[0-9]{12}\.dkr\.ecr\.eu-north-1\.amazonaws\.com/metadusk/dii-production@sha256:[a-f0-9]{64}$'
 
 die() { echo "DII first-party deployment: $*" >&2; exit 1; }
 [[ $# -le 1 && ( "$MODE" == "--check" || "$MODE" == "--apply" ) ]] || die "usage: $0 [--check|--apply]"
