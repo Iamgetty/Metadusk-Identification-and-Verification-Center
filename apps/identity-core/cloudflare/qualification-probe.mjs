@@ -27,6 +27,11 @@ const UPSTREAM_DIAGNOSTICS = new Set([
   'signer_key_discovery_invalid', 'signer_signature_invalid',
   'signer_qualification_internal_error',
 ]);
+const AUTHORITY_ERROR_CODES = new Set([
+  'AUTHORITY_UNAVAILABLE', 'BODY_TOO_LARGE', 'INVALID_JSON', 'INVALID_REQUEST',
+  'METHOD_NOT_ALLOWED', 'NOT_FOUND', 'SERVICE_AUTH_NOT_CONFIGURED',
+  'SIGNER_QUALIFICATION_FAILED', 'UNAUTHORIZED', 'UNSUPPORTED_MEDIA_TYPE',
+]);
 const MAX_AUTHORITY_RESPONSE_BYTES = 16384;
 
 async function readAuthorityJson(response) {
@@ -93,8 +98,8 @@ async function authority(env, path, method = 'GET', body) {
   }));
   const value = await readAuthorityJson(response);
   if (!response.ok || value?.ok !== true) {
-    const code = typeof value?.error === 'string' &&
-      /^[A-Z0-9_]{1,64}$/.test(value.error) ? value.error : 'UNSPECIFIED';
+    const code = typeof value?.error === 'string' && AUTHORITY_ERROR_CODES.has(value.error)
+      ? value.error : 'UNSPECIFIED';
     const upstreamDiagnostic = typeof value?.diagnostic === 'string' &&
       UPSTREAM_DIAGNOSTICS.has(value.diagnostic) ? '_' + value.diagnostic.toUpperCase() : '';
     throw new Error('AUTHORITY_HTTP_' + response.status + '_' + code + upstreamDiagnostic);

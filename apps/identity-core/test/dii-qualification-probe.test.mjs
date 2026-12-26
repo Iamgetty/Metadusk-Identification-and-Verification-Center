@@ -167,3 +167,18 @@ test('qualification probe rejects invalid UTF-8 authority response bodies', asyn
   assert.equal(body.diagnostic, 'AUTHORITY_INVALID_RESPONSE_200');
   assert.deepEqual(calls, ['/internal/qualification/signer']);
 });
+
+
+test('qualification probe does not reflect an unrecognized upstream error string', async () => {
+  const privateDiagnostic = 'PRIVATE_DATABASE_PASSWORD_TOKEN';
+  const { env, calls } = environment({
+    authorityResponse: Response.json({ ok: false, error: privateDiagnostic }, { status: 503 }),
+  });
+  const response = await probe.fetch(request(), env);
+  const body = await response.json();
+  assert.equal(response.status, 503);
+  assert.equal(body.stage, 'signer');
+  assert.equal(body.diagnostic, 'AUTHORITY_HTTP_503_UNSPECIFIED');
+  assert.equal(JSON.stringify(body).includes(privateDiagnostic), false);
+  assert.deepEqual(calls, ['/internal/qualification/signer']);
+});
