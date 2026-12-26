@@ -61,7 +61,7 @@ test('AWS workload OIDC token endpoint maps invalid Access assertions to 401', a
   });
   assert.equal(response.status, 401);
   assert.deepEqual(await response.json(), {
-    error: { code: 'invalid_client', message: 'Cloudflare Access workload authentication failed.' },
+    error: { code: 'invalid_client', message: 'The request could not be completed.' },
   });
 });
 
