@@ -4,7 +4,7 @@ import { createDiiSigningWorker } from '../cloudflare/dii-signing-worker.mjs';
 
 test('dedicated DII signer logs only the fixed event, endpoint label and allowlisted diagnostic', async () => {
   const auth = 'synthetic-qualification-secret-123456789';
-  const kmsAuth = 'synthetic-kms-authorization-secret-123456789';
+  const kmsAuth = 'synthetic-kms-authorization-secret-12345678901234567890';
   const privateUrl = 'https://private.example/internal/signing/v1/health?token=synthetic-secret';
   const privateMessage = `request failed for ${privateUrl}; person@example.com`;
   const entries = [];
@@ -23,7 +23,7 @@ test('dedicated DII signer logs only the fixed event, endpoint label and allowli
     ), {
       DII_QUALIFICATION_SHARED_SECRET: auth,
       DII_KMS_SIGNER_AUTHORIZATION: kmsAuth,
-      DII_KMS_SIGNER_URL: 'https://signer.example/prod',
+      DII_KMS_SIGNER_URL: 'https://xia3xt1i1j.execute-api.eu-north-1.amazonaws.com/prod',
     });
 
     assert.equal(response.status, 503);
