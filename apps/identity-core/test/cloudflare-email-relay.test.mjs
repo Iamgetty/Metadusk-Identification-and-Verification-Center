@@ -200,9 +200,10 @@ test('relay suppresses rejected Resend diagnostics and cancels the unread provid
     body: requestBody,
   }), env);
   assert.equal(response.status, 502);
-  assert.equal(await response.text(), 'Email delivery failed');
+  const body = await response.text();
+  assert.equal(body, 'Email delivery failed');
+  assert.equal(body.includes(privateDiagnostic), false);
   assert.equal(providerBodyCancelled, true);
-  assert.equal((await response.text()).includes(privateDiagnostic), false);
 });
 
 test('relay suppresses malformed successful Resend response bodies', async t => {
@@ -222,6 +223,7 @@ test('relay suppresses malformed successful Resend response bodies', async t => 
     body: requestBody,
   }), env);
   assert.equal(response.status, 502);
-  assert.equal(await response.text(), 'Email delivery failed');
-  assert.equal((await response.text()).includes(privateDiagnostic), false);
+  const body = await response.text();
+  assert.equal(body, 'Email delivery failed');
+  assert.equal(body.includes(privateDiagnostic), false);
 });
