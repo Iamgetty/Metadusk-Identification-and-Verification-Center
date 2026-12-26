@@ -13,7 +13,7 @@ test('first-party deployment is isolated from delegated and TradeMate deployment
   assert.match(script, /docker-compose\.first-party-egress-production\.yml/);
   assert.doesNotMatch(script, /docker-compose\.production\.yml/);
   assert.doesNotMatch(script, /dii-db-egress/);
-  assert.match(script, /DII_EGRESS_DATABASE_MODE=disabled/);
+  assert.match(script, /DII_EGRESS_DATABASE_MODE: \\"disabled\\"/);
 });
 
 test('first-party deployment pins image and exact source commit to the dedicated eu-north-1 ECR repository', () => {
