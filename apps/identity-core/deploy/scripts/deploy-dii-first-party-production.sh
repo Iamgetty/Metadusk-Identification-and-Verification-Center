@@ -52,7 +52,7 @@ grep -qx 'IDENTITY_AUTHORITY=metadusk' "$IDENTITY_ENV" || die "Metadusk must rem
 grep -qx 'IDENTITY_AUTO_MIGRATE=false' "$IDENTITY_ENV" || die "automatic customer database migrations are forbidden"
 grep -qx 'AWS_REGION=eu-north-1' "$IDENTITY_ENV" || die "first-party runtime must use eu-north-1"
 grep -qx 'AWS_EC2_METADATA_DISABLED=true' "$IDENTITY_ENV" || die "identity runtime must not fall back to EC2 instance credentials"
-grep -qx 'DII_EGRESS_DATABASE_MODE=disabled' "$EGRESS_ENV" || die "first-party AWS egress must keep database proxy mode disabled"
+grep -Fq 'DII_EGRESS_DATABASE_MODE: "disabled"' "$EGRESS_COMPOSE" || die "first-party AWS egress must keep database proxy mode disabled"
 
 command -v docker >/dev/null || die "docker is unavailable"
 docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is required"
