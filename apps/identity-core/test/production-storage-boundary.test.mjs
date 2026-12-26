@@ -72,3 +72,26 @@ test('delegated PostgreSQL must be explicitly customer-owned', () => {
     databaseOwner: 'metadusk',
   }), error => error.code === 'DII_DATABASE_OWNERSHIP_FORBIDDEN');
 });
+
+
+test('standalone remains blocked regardless of a supplied database owner or persistence mode', () => {
+  for (const persistenceMode of ['memory', 'postgres']) {
+    for (const databaseOwner of [undefined, 'customer', 'metadusk']) {
+      assert.throws(() => assertProductionStorageBoundary({
+        profile: 'standalone',
+        authority: 'metadusk',
+        persistenceMode,
+        databaseOwner,
+      }), error => error.code === 'STANDALONE_PARITY_NOT_QUALIFIED');
+    }
+  }
+});
+
+test('first-party production cannot be selected with delegated authority', () => {
+  assert.throws(() => assertProductionStorageBoundary({
+    profile: 'first-party-production',
+    authority: 'customer',
+    persistenceMode: 'postgres',
+    databaseOwner: 'customer',
+  }), /First-party production requires Metadusk identity authority/);
+});
