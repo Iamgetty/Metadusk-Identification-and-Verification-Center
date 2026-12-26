@@ -1113,3 +1113,16 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - NP-01 remains open: running container and tunnel settings do not yet match PR #526's repository templates. No production configuration change was made. No logs, environment values, secrets, keys, customer data or request payloads were accessed. No MTS resources were changed.
 - Follow-up repository-only work: add `apps/identity-core/deploy/ssm/DII-ReadOnly-Observability-Qualification-Document.json` and a test that constrains it to fixed, sanitized metadata inspection. This SSM document is not deployed to AWS and has not been executed. No SSM document or IAM resource was created/updated in AWS.
 - Branch: `feat/dii-readonly-np01-host-qualification`. Initial commits: `6cf3afb8c35e50e32965b5bc43c6c385d800b37c` (fixed read-only document) and `bb8120ddff676d24c701a30a55bcf2906fe0e506` (document safety test). CI and review results are pending until PR creation.
+
+
+## 2026-12-26 — NP-01 authorised DII tunnel remediation
+
+- Owner authorized DII-only production remediation on DII EC2 `i-0ecdbd413082e2c08` in `eu-north-1`.
+- Installed the merged PR #526 canonical `cloudflared-dii.service` template into the release checkout and `/etc/systemd/system/cloudflared-dii.service`; preserved the previous unit at `/etc/systemd/system/cloudflared-dii.service.pre-np01-20261226`.
+- Restarted only `cloudflared-dii.service`. Verified active/running, systemd stdout/stderr both `null`, tunnel container Docker logging driver `none`, and attachment to the DII private and IPv6-egress networks.
+- Cloudflare API read-back: `metadusk-dii-production-vpc` healthy, one active connection after restart.
+- Identity candidate remains healthy on the unchanged staging image `staging-main-33bcd72` with `json-file`. A guarded same-image recreation aborted at its configuration-preservation preflight before cutover; original container remained running and no logs were deleted.
+- DII email-egress remains healthy with `json-file`; its temporary Compose file was unavailable, so it was not recreated. Two older DII release containers remain untouched.
+- DII IPv6-egress systemd unit still uses journald output; it was not restarted because the egress network also carries the TradeMate customer DB-egress workload. TradeMate DB-egress was not modified. No MTS resource was changed.
+- No daemon-wide Docker default, AWS CloudWatch retention/KMS, existing logs, secrets/keys, IAM, application image/version, environment, database, route, VPC target, DNS or traffic setting was changed. No log contents were read or deleted. NP-01 remains OPEN.
+- Repository documentation update branch: `docs/dii-np01-tunnel-remediation-evidence`; PR and head SHA to be recorded after creation.
