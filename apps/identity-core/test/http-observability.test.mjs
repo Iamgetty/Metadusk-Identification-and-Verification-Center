@@ -162,3 +162,39 @@ test('readiness endpoint returns ready only when every dependency is healthy', a
     assert.deepEqual(await response.json(), { status: 'ready', service: 'metadusk-identity-core' });
   });
 });
+
+
+test('HTTP telemetry excludes query strings, cookies, forwarded IPs and caller-controlled headers', async () => {
+  const records = [];
+  const server = createIdentityHttpServer({
+    identityService: {}, authenticationService: {}, logger: record => records.push(record),
+  });
+  const secrets = [
+    'query-access-token-should-never-be-logged',
+    'private@example.test',
+    'cookie-session-secret-value',
+    'forwarded-client-ip-secret',
+    'caller-agent-secret',
+  ];
+  await withServer(server, async origin => {
+    const response = await fetch(origin + '/health/live?access_token=' + encodeURIComponent(secrets[0]) +
+      '&email=' + encodeURIComponent(secrets[1]), {
+      headers: {
+        authorization: 'Bearer ' + 'a'.repeat(48),
+        cookie: '__Host-mdi_session=' + secrets[2],
+        'x-forwarded-for': secrets[3],
+        'user-agent': secrets[4],
+      },
+    });
+    assert.equal(response.status, 200);
+    await response.arrayBuffer();
+  });
+  assert.equal(records.length, 1);
+  assert.deepEqual(Object.keys(records[0]).sort(),
+    ['durationMs', 'event', 'method', 'requestId', 'statusCode'].sort());
+  const telemetry = JSON.stringify(records);
+  for (const secret of secrets) assert.equal(telemetry.includes(secret), false);
+  assert.equal(telemetry.includes('authorization'), false);
+  assert.equal(telemetry.includes('cookie'), false);
+  assert.equal(telemetry.includes('x-forwarded-for'), false);
+});
