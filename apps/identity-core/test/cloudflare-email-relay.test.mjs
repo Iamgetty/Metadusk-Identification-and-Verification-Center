@@ -175,3 +175,55 @@ test('relay rejects a modified recipient or message body under a valid assertion
   }), env);
   assert.equal(response.status, 401);
 });
+
+
+test('relay suppresses rejected Resend diagnostics and cancels the unread provider response', async t => {
+  let providerBodyCancelled = false;
+  const privateDiagnostic = 'private-provider-account-token-recipient@example.com';
+  t.mock.method(globalThis, 'fetch', async (url, options = {}) => {
+    if (String(url) === jwksUrl) return Response.json({ keys: [publicJwk] });
+    assert.equal(String(url), 'https://api.resend.com/emails');
+    assert.equal(options.redirect, 'manual');
+    return new Response(new ReadableStream({
+      start(controller) { controller.enqueue(new TextEncoder().encode(privateDiagnostic)); },
+      cancel() { providerBodyCancelled = true; },
+    }), { status: 502, headers: { 'content-type': 'text/plain' } });
+  });
+  const requestBody = JSON.stringify({
+    to: 'person@example.com', subject: 'Verify', text: 'Test message',
+    purpose: 'email_verification', idempotencyKey: 'dii-' + 'e'.repeat(64),
+  });
+  const bodySha256 = createHash('sha256').update(requestBody).digest('hex');
+  const response = await worker.fetch(new Request('https://relay.example/send', {
+    method: 'POST',
+    headers: { authorization: relayAssertion('email_verification', {}, bodySha256), 'content-type': 'application/json' },
+    body: requestBody,
+  }), env);
+  assert.equal(response.status, 502);
+  const body = await response.text();
+  assert.equal(body, 'Email delivery failed');
+  assert.equal(body.includes(privateDiagnostic), false);
+  assert.equal(providerBodyCancelled, true);
+});
+
+test('relay suppresses malformed successful Resend response bodies', async t => {
+  const privateDiagnostic = 'private-resend-response-token';
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (String(url) === jwksUrl) return Response.json({ keys: [publicJwk] });
+    return new Response(privateDiagnostic, { status: 200, headers: { 'content-type': 'application/json' } });
+  });
+  const requestBody = JSON.stringify({
+    to: 'person@example.com', subject: 'Verify', text: 'Test message',
+    purpose: 'email_verification', idempotencyKey: 'dii-' + 'f'.repeat(64),
+  });
+  const bodySha256 = createHash('sha256').update(requestBody).digest('hex');
+  const response = await worker.fetch(new Request('https://relay.example/send', {
+    method: 'POST',
+    headers: { authorization: relayAssertion('email_verification', {}, bodySha256), 'content-type': 'application/json' },
+    body: requestBody,
+  }), env);
+  assert.equal(response.status, 502);
+  const body = await response.text();
+  assert.equal(body, 'Email delivery failed');
+  assert.equal(body.includes(privateDiagnostic), false);
+});
