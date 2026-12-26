@@ -169,4 +169,24 @@ Disposition: the PR #526 Compose/systemd safeguards are not reflected in the cur
 
 No environment values, secret values, key material, Docker logs, journal events, customer data or request payloads were read. No configuration, service, deployment, route, traffic, AWS resource or MTS resource was changed.
 
-A fixed, parameter-free DII SSM inventory document is being added in this repository so future repeat checks can report only sanitized container, systemd and journald metadata. It is repository source only; it has not been published or deployed to AWS Systems Manager and has not been run.
+PR #527 merged a fixed, parameter-free DII SSM inventory document and safety regression test into `main`. The document remains repository-only; it has not been published or deployed to AWS Systems Manager and has not been run.
+
+
+## Owner-authorized tunnel remediation — 2026-12-26
+
+The owner authorized DII-only production remediation on the DII host. The merged canonical `apps/identity-core/deploy/systemd/cloudflared-dii.service` template from PR #526 was installed to both the release checkout and `/etc/systemd/system/cloudflared-dii.service`. The prior system unit was preserved as `/etc/systemd/system/cloudflared-dii.service.pre-np01-20261226`.
+
+Post-change verification:
+- `cloudflared-dii.service` is active/running with `StandardOutput=null` and `StandardError=null`.
+- `metadusk-dii-production-vpc-cloudflared` is running with Docker log driver `none` and is attached to the DII IPv6-egress and private networks.
+- Cloudflare API reports the `metadusk-dii-production-vpc` tunnel healthy with one active connection after the restart.
+
+Remaining live runtime gaps:
+- `metadusk-dii-identity-launch-candidate` remains healthy on the same `staging-main-33bcd72` image with `json-file`. It is manually launched, not managed by the available production Compose project. A guarded same-image recreation was rejected by a configuration-preservation preflight before cutover; the original container remained running and no existing logs were deleted.
+- `metadusk-dii-email-egress-main-33bcd72` remains healthy with `json-file`; its recorded temporary Compose file was unavailable, so no recreation was attempted.
+- Two retained DII release containers remain unchanged with their existing logging driver.
+- The DII IPv6-egress systemd unit still directs output to journald. It was not restarted because its egress network also carries the TradeMate customer DB-egress workload.
+- TradeMate customer DB-egress was explicitly left untouched. No MTS resource was changed.
+- AWS Lambda log-group retention/KMS controls and the existing journald disk footprint remain unresolved. No CloudWatch retention, encryption, deletion-protection, log deletion or log-content read was performed.
+
+No Docker daemon-wide logging default, application image/version, application environment, route, VPC target, DNS, secret/key, IAM, database or traffic configuration was changed. NP-01 remains OPEN.
