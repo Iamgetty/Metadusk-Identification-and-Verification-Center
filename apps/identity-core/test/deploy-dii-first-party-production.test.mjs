@@ -22,7 +22,7 @@ test('first-party deployment pins image and exact source commit to the dedicated
   assert.match(script, /eu-north-1/);
   assert.match(script, /DII_SOURCE_COMMIT/);
   assert.match(script, /\^\[a-f0-9\]\{40\}\$/);
-  assert.match(script, /DII_BIND_ADDRESS.*10\.80\.1\.64/);
+  assert.ok(script.includes('[[ "$BIND_ADDRESS" == "10.80.1.64" ]]'));
 });
 
 test('first-party deployment verifies provenance and SBOM before pulling the image', () => {
