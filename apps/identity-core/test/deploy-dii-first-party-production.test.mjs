@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 const script = await readFile(
   resolve(import.meta.dirname, '../deploy/scripts/deploy-dii-first-party-production.sh'),
@@ -53,4 +54,13 @@ test('first-party deployment runs preflight and real provider qualification befo
 test('first-party deployment does not modify Cloudflare or shared MTS routing', () => {
   assert.doesNotMatch(script, /cloudflare|VPC_SERVICE_CUTOVER|MTS_BACKEND|wrangler/i);
   assert.match(script, /No Cloudflare VPC service, Worker binding, route, DNS or public traffic was changed/);
+});
+
+test('first-party deployment helper has valid Bash syntax', () => {
+  const result = spawnSync('bash', ['-n', resolve(import.meta.dirname, '../deploy/scripts/deploy-dii-first-party-production.sh')], {
+    encoding: 'utf8',
+    timeout: 5000,
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 0, result.stderr || 'bash -n failed');
 });
