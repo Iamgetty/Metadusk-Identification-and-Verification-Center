@@ -1126,3 +1126,16 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - DII IPv6-egress systemd unit still uses journald output; it was not restarted because the egress network also carries the TradeMate customer DB-egress workload. TradeMate DB-egress was not modified. No MTS resource was changed.
 - No daemon-wide Docker default, AWS CloudWatch retention/KMS, existing logs, secrets/keys, IAM, application image/version, environment, database, route, VPC target, DNS or traffic setting was changed. No log contents were read or deleted. NP-01 remains OPEN.
 - Repository documentation update branch: `docs/dii-np01-tunnel-remediation-evidence`; PR and head SHA to be recorded after creation.
+
+
+## 2026-12-26 — first-party production deployment path implementation
+
+- Repository baseline: `main` at `07a1880939dfb53570c5348342f9e759ed1ae256`. Read root `AGENTS.md`, the consolidation ledger, first-party Compose files, first-party runtime environment template, first-party installation guide, qualification harness, delegated deployment helper, and launch roadmap before changes.
+- Implemented on branch `feat/dii-first-party-release-deployment-2026-12-26`, current head `57d1c3a52c1ee60947af30e81dc59cd60e050e8b`.
+- Added `apps/identity-core/deploy/scripts/deploy-dii-first-party-production.sh`: dry-run by default; apply requires a separate invoking-shell approval; eu-north-1-only; root-owned protected config files; immutable dedicated-ECR digest and exact source SHA; SLSA provenance and SPDX SBOM verification before image pull; first-party-only Compose; static preflight; DII-dedicated egress startup with database proxy mode explicitly disabled; real first-party provider qualification; readiness health check; rollback to a prior immutable image where one is present.
+- Added `apps/identity-core/deploy/identity-first-party-image.env.example` as a non-secret image/source/bind-address pointer.
+- Added `apps/identity-core/test/deploy-dii-first-party-production.test.mjs` to constrain profile isolation, immutable artifact/attestation ordering, approval gates, qualification-before-API ordering, no Cloudflare/MTS route mutation, and Bash syntax.
+- Updated `apps/identity-core/deploy/DII-FIRST-PARTY-PRODUCTION-INSTALLATION.md` with the helper and protected image-pointer procedure.
+- No production command was executed. No image was published or pulled; no host files, containers, AWS, Cloudflare, VPC services, Worker bindings, routes, DNS, IAM, keys, secrets, customer database, MTS or TradeMate resources were changed.
+- Test status at ledger update: tests are added but have not yet run in this environment; exact-head GitHub Actions results are pending PR creation. Do not claim deployment or production qualification from this code change.
+- Scope note: helper only implements the PostgreSQL-backed first-party profile already defined by its Compose files. It does not imply standalone or MIS qualification and does not change the eight-profile release contract.
