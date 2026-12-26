@@ -53,6 +53,20 @@ grep -qx 'IDENTITY_AUTO_MIGRATE=false' "$IDENTITY_ENV" || die "automatic custome
 grep -qx 'AWS_REGION=eu-north-1' "$IDENTITY_ENV" || die "first-party runtime must use eu-north-1"
 grep -qx 'AWS_EC2_METADATA_DISABLED=true' "$IDENTITY_ENV" || die "identity runtime must not fall back to EC2 instance credentials"
 grep -Fq 'DII_EGRESS_DATABASE_MODE: "disabled"' "$EGRESS_COMPOSE" || die "first-party AWS egress must keep database proxy mode disabled"
+grep -qx 'DII_EGRESS_DATABASE_MODE=disabled' "$EGRESS_ENV" || die "first-party egress environment must keep database proxy mode disabled"
+for name in IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN IDENTITY_AWS_WORKLOAD_ISSUER IDENTITY_AWS_WORKLOAD_KMS_KEY_ID IDENTITY_AWS_WORKLOAD_KMS_KID; do
+  runtime_value="$(read_exactly_one "$name" "$IDENTITY_ENV")"
+  egress_value="$(read_exactly_one "$name" "$EGRESS_ENV")"
+  [[ "$runtime_value" == "$egress_value" ]] || die "$name must match exactly between first-party runtime and egress environments"
+done
+allowed_keys="$(read_exactly_one IDENTITY_KMS_ALLOWED_KEY_IDS "$EGRESS_ENV")"
+for name in IDENTITY_KMS_ACTIVE_KEY_ID IDENTITY_KMS_NEXT_KEY_ID IDENTITY_AWS_WORKLOAD_KMS_KEY_ID; do
+  key_id="$(read_exactly_one "$name" "$IDENTITY_ENV")"
+  [[ ",$allowed_keys," == *",$key_id,"* ]] || die "first-party egress key allowlist must include $name"
+done
+if grep -Eq '^TRADEMATE_RDS_(HOST|PORT|PROXY_PORT)=' "$EGRESS_ENV"; then
+  die "first-party egress environment must not contain TradeMate RDS settings"
+fi
 
 command -v docker >/dev/null || die "docker is unavailable"
 docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is required"
