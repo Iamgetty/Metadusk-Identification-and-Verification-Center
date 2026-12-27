@@ -59,6 +59,7 @@ async function main() {
         typeof fixtures.createRepository !== 'function' ||
         typeof fixtures.cleanup !== 'function' ||
         typeof fixtures.verifyCleanup !== 'function' ||
+        typeof fixtures.verifyNoCredentialMaterial !== 'function' ||
         typeof fixtures.healthCheck !== 'function' ||
         await fixtures.healthCheck() !== true) {
       throw new Error('First-party registration fixtures must prove an isolated synthetic customer-owned PostgreSQL test adapter and healthy cleanup contract.');
@@ -68,6 +69,7 @@ async function main() {
       createRepository: options => fixtures.createRepository(options),
       cleanup: options => fixtures.cleanup(options),
       verifyCleanup: options => fixtures.verifyCleanup(options),
+      verifyNoCredentialMaterial: options => fixtures.verifyNoCredentialMaterial(options),
     });
     process.stdout.write(JSON.stringify({
       ...report,
