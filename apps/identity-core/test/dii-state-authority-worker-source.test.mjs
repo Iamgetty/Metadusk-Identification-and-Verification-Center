@@ -124,6 +124,8 @@ test('first-party DII identity-state operations are isolated from portable crede
   const identityStateRoute = worker.slice(worker.indexOf("const allowed = identityStateRoute"), worker.indexOf(": OPERATIONS;", worker.indexOf("const allowed = identityStateRoute")));
   assert.match(identityStateRoute, /'updateDiiIdentityProfile'/, 'profile updates must be reachable through the authenticated identity-state route');
   assert.match(worker, /profileVersion: 1, auditReceipt: receipt/, 'identity creation must return the initial profile version');
+  assert.match(worker, /profileVersion: existing\.profileVersion \?\? 1/);
+  assert.match(worker, /profileVersion: latest\.profileVersion \?\? 1/);
   assert.match(worker, /\/v1\/dii\/identity-state\//);
   assert.match(worker, /assertNoMasAuthenticationMaterial\(input\)/);
   assert.match(worker, /'dii-identity'/);
