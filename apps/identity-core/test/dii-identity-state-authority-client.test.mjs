@@ -317,7 +317,7 @@ test('client exposes tenant-scoped organisation and membership operations with r
   assert.equal((await client.updateOrganisationMemberRole({...base,identityId:member.identityId,role:'developer',
     expectedVersion:2,idempotencyKey:'organisation-role-key-0001'})).version,3);
   assert.equal((await client.removeOrganisationMember({...base,identityId:member.identityId,
-    expectedVersion:3,idempotencyKey:'organisation-remove-key-0001'})).removed,true);
+    expectedVersion:3,idempotencyKey:'org-remove-0001'})).removed,true);
   assert.equal(seen.length,7);
   assert.ok(seen.every(({body})=>body.tenantId===tenantId));
   assert.ok(seen.every(({operation})=>[
