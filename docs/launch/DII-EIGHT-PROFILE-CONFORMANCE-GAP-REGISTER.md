@@ -75,3 +75,15 @@ Each profile runner launches isolated provider CLIs. The parent process does not
 10. MTS remains independent and must not be changed to qualify DII.
 
 **Disposition:** all eight profiles remain unqualified pending real provider execution, independently verifiable trust roots, evidence review, operational readiness and the separate launch gates.
+
+
+## Implementation evidence update — 2026-12-27
+
+The following source implementation is now merged to `main`:
+
+- PR #537, merge commit `cfa4cb842727840d89da711a076b9e96dab5d90c`, adds tenant-scoped DII identity-state operations to the existing State Authority Worker: identity create/recover/read, proofing-decision/evidence-reference binding, status transitions, lifecycle outbox claim/acknowledgement, audit receipt append/read/verification, and export/deletion.
+- PR #538, merge commit `cc16e0acf8956ab721ed9a296ba70f123a099d51`, links MAS registration to DII identity state using the same subject reference, emits DII identity audit history, backfills legacy MAS registrations on subject resolution, propagates DII status to MAS principal resolution, and removes linked identity data after acknowledged lifecycle delivery while retaining a non-PII replay-prevention tombstone.
+
+PR #538's complete Verification Platform CI passed after retry, including service typecheck/tests, Identity Core unit and PostgreSQL integration tests, SDK and CLI tests, secret/dependency/SBOM checks, isolated runtime qualification jobs, and the production-release-gate check. The DII signer configuration, provider/VPC qualification, production image publisher qualification, and GitHub-hosted staging smoke workflows also passed.
+
+These are source and synthetic integration-test results only. They do not prove a live MAS revocation consumer transport, production State Authority runtime adapter, real provider execution, independent evidence trust, or production qualification. No profile status is promoted by these merges. The 8 profiles × 18 checks (144 combinations) remain unqualified until each required profile-specific provider execution and evidence requirements are met.
