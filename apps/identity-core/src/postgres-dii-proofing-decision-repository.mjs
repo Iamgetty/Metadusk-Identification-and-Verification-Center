@@ -109,6 +109,7 @@ export class PostgresDiiProofingDecisionRepository {
     try {
       await this.pool.query('SELECT 1 FROM dii_proofing_decisions LIMIT 1');
       await this.pool.query('SELECT 1 FROM dii_proofing_decision_idempotency LIMIT 1');
+      await this.pool.query('SELECT 1 FROM dii_proofing_decision_audit LIMIT 1');
       return true;
     } catch {
       return false;
@@ -126,6 +127,51 @@ export class PostgresDiiProofingDecisionRepository {
       [tenantId, subjectRef],
     );
     return decisionFromRow(rows[0]);
+  }
+
+  async verifyEvidenceReference({ tenantId, evidenceRef } = {}) {
+    requiredText(tenantId, 'tenantId', TENANT, 128);
+    requiredText(evidenceRef, 'evidenceRef', OPAQUE_REF, 256);
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const { rows } = await client.query(
+        `SELECT tenant_id,subject_ref,decision_id,evidence_ref,evidence_digest,
+                decision,issuer,assurance_level,decided_at,proofing_version,updated_at
+           FROM dii_proofing_decisions
+          WHERE tenant_id=$1 AND evidence_ref=$2
+          FOR SHARE`,
+        [tenantId, evidenceRef],
+      );
+      const row = rows[0];
+      if (!row) {
+        await client.query('COMMIT');
+        return Object.freeze({ verified: false, tenantId, proofingReference: evidenceRef });
+      }
+      const subjectActive = await this.assertSubjectActive(Object.freeze({
+        client, tenantId, subjectRef: row.subject_ref,
+      }));
+      const verified = subjectActive === true && row.decision === 'approved';
+      const result = Object.freeze(verified ? {
+        verified: true,
+        tenantId,
+        proofingReference: evidenceRef,
+        subject: row.subject_ref,
+        assuranceLevel: row.assurance_level,
+        verifiedAt: new Date(row.decided_at).getTime(),
+      } : {
+        verified: false,
+        tenantId,
+        proofingReference: evidenceRef,
+      });
+      await client.query('COMMIT');
+      return result;
+    } catch (error) {
+      try { await client.query('ROLLBACK'); } catch { /* preserve original failure */ }
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async bindProofingDecision(command) {

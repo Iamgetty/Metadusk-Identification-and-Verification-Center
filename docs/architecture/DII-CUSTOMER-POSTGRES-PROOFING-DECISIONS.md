@@ -21,3 +21,11 @@ The adapter exposes `bindProofingDecision`, `getProofingDecision` and `healthChe
 Migration `0024_dii_proofing_decisions.sql` creates the decision, idempotency and audit tables. Customer operators apply the migration through their own change-control process. DII's customer-owned runtime verifies schema state read-only; it must not auto-apply customer migrations.
 
 The synthetic PostgreSQL integration suite exercises concurrent first decisions, stale-version rejection, idempotent replay, changed-payload conflict and tenant separation. No live customer database is connected or migrated by this source change.
+
+## Portable credential proofing verifier
+
+`createCustomerPostgresProofingVerifier({ repository })` adapts the repository to the portable credential service's `proofingVerifier.verify({ tenantId, proofingReference })` contract. The proofing reference resolves to the tenant-scoped `evidence_ref` and must be unique within that tenant.
+
+Every verification performs a fresh PostgreSQL transaction, reads the current proofing decision under a shared row lock, and rechecks the customer's authoritative subject lifecycle through the configured verifier using the same transaction client. Only an approved decision for an active subject returns `verified: true`. Missing references, review/rejected decisions and inactive subjects fail closed. There is no in-memory proofing cache.
+
+The customer provider module can construct this adapter from its customer-owned pool and lifecycle verifier, then pass it as the existing `proofingVerifier` dependency when composing the portable identity runtime. This does not change runtime defaults or activate a customer database automatically.
