@@ -12,6 +12,7 @@ import { createPostgresCustomerMetadataStore, CUSTOMER_POSTGRES_METADATA_SCHEMA 
 import { PostgresMasRequestReplayRegistry } from '../src/postgres-mas-request-replay-registry.mjs';
 import { PostgresDiiMasRegistrationRepository } from '../src/postgres-dii-mas-registration-repository.mjs';
 import { PostgresDiiProofingDecisionRepository } from '../src/postgres-dii-proofing-decision-repository.mjs';
+import { createCustomerPostgresProofingVerifier } from '../adapters/customer-postgres-proofing-verifier.mjs';
 import { OpenIdConnectServer } from '../src/oidc-server.mjs';
 import { Ed25519SigningKeyStore } from '../src/oauth-signing-keys.mjs';
 import { OAuthAuthorizationServer } from '../src/oauth-server.mjs';
@@ -182,6 +183,64 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
       { code: 'DII_IDEMPOTENCY_CONFLICT' },
       'changed payload under an already-used idempotency key must be rejected',
     );
+
+    // The portable verifier must resolve only the current tenant-scoped
+    // customer decision and recheck lifecycle state on every invocation.
+    const customerProofingVerifier = createCustomerPostgresProofingVerifier({
+      repository: proofingRepository,
+    });
+    const reviewVerification = await customerProofingVerifier.verify({
+      tenantId: proofingTenant, proofingReference: proofingUpdateCommand.evidenceRef,
+    });
+    assert.equal(reviewVerification.verified, false,
+      'review decisions must never satisfy a proofing verification');
+    assert.equal((await customerProofingVerifier.verify({
+      tenantId: proofingTenant, proofingReference: 'missing-evidence-reference-0001',
+    })).verified, false, 'unknown evidence references must fail closed');
+    assert.equal((await customerProofingVerifier.verify({
+      tenantId: proofingTenant + '-other', proofingReference: proofingUpdateCommand.evidenceRef,
+    })).verified, false, 'evidence references must not cross tenant boundaries');
+
+    const approvedVerificationCommand = {
+      ...proofingBase,
+      decisionId: 'proofing-decision-verified-' + randomBytes(6).toString('hex'),
+      evidenceRef: 'evidence-reference-approved-' + randomBytes(6).toString('hex'),
+      idempotencyKey: 'proofing-idempotency-verified-' + randomBytes(6).toString('hex'),
+      expectedProofingVersion: 2,
+      decision: 'approved',
+    };
+    await proofingRepository.bindProofingDecision(approvedVerificationCommand);
+    const approvedVerification = await customerProofingVerifier.verify({
+      tenantId: proofingTenant, proofingReference: approvedVerificationCommand.evidenceRef,
+    });
+    assert.equal(approvedVerification.verified, true);
+    assert.equal(approvedVerification.subject, proofingSubject);
+    assert.equal(approvedVerification.assuranceLevel, 'substantial');
+
+    const rejectedVerificationCommand = {
+      ...approvedVerificationCommand,
+      decisionId: 'proofing-decision-rejected-' + randomBytes(6).toString('hex'),
+      evidenceRef: 'evidence-reference-rejected-' + randomBytes(6).toString('hex'),
+      idempotencyKey: 'proofing-idempotency-rejected-' + randomBytes(6).toString('hex'),
+      expectedProofingVersion: 3,
+      decision: 'rejected',
+    };
+    await proofingRepository.bindProofingDecision(rejectedVerificationCommand);
+    assert.equal((await customerProofingVerifier.verify({
+      tenantId: proofingTenant, proofingReference: rejectedVerificationCommand.evidenceRef,
+    })).verified, false, 'rejected decisions must fail closed');
+
+    const activeAgainVerificationCommand = {
+      ...approvedVerificationCommand,
+      decisionId: 'proofing-decision-active-' + randomBytes(6).toString('hex'),
+      evidenceRef: 'evidence-reference-active-' + randomBytes(6).toString('hex'),
+      idempotencyKey: 'proofing-idempotency-active-' + randomBytes(6).toString('hex'),
+      expectedProofingVersion: 4,
+    };
+    await proofingRepository.bindProofingDecision(activeAgainVerificationCommand);
+    assert.equal((await customerProofingVerifier.verify({
+      tenantId: proofingTenant, proofingReference: activeAgainVerificationCommand.evidenceRef,
+    })).verified, true);
     await pool.query(
       'UPDATE dii_test_customer_subject_lifecycle SET status=$3 WHERE tenant_id=$1 AND subject_ref=$2',
       [proofingTenant, proofingSubject, 'suspended'],
@@ -191,20 +250,23 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
         ...proofingBase,
         decisionId: 'proofing-decision-suspended-' + randomBytes(6).toString('hex'),
         idempotencyKey: 'proofing-idempotency-suspended-' + randomBytes(6).toString('hex'),
-        expectedProofingVersion: 2,
+        expectedProofingVersion: 5,
       }),
       { code: 'DII_SUBJECT_NOT_ACTIVE' },
       'a suspended customer subject must not accept a new proofing decision',
     );
     assert.equal((await proofingRepository.getProofingDecision({
       tenantId: proofingTenant, subjectRef: proofingSubject,
-    })).proofingVersion, 2);
+    })).proofingVersion, 5);
     const proofingAuditCount = await pool.query(
       'SELECT count(*)::int AS count FROM dii_proofing_decision_audit WHERE tenant_id=$1 AND subject_ref=$2',
       [proofingTenant, proofingSubject],
     );
-    assert.equal(proofingAuditCount.rows[0].count, 2,
+    assert.equal(proofingAuditCount.rows[0].count, 5,
       'rejected proofing on a suspended subject must not append an audit receipt');
+    assert.equal((await customerProofingVerifier.verify({
+      tenantId: proofingTenant, proofingReference: activeAgainVerificationCommand.evidenceRef,
+    })).verified, false, 'a suspended customer subject must invalidate previously approved proofing');
 
     const otherTenantProofing = await proofingRepository.bindProofingDecision({
       ...proofingBase,
