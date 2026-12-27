@@ -25,6 +25,8 @@ test('organisation runtime constructs only the State Authority-backed registry',
         guarantees:{durableState:true,strictTenantIsolation:true},blockers:['runtime-not-qualified']}});
     },
   });
+  assert.equal(typeof runtime.identityRepository.findById,'function');
+  assert.equal(typeof runtime.identityRepository.updateProfile,'function');
   assert.equal(typeof runtime.organisationRegistry.create,'function');
   assert.equal(typeof runtime.organisationRegistry.listForIdentity,'function');
   assert.equal(await runtime.healthCheck(),false);
