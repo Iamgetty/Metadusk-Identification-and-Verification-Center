@@ -26,6 +26,7 @@ const RESERVED_NAMESPACE = /^dii-reg-conformance-[0-9a-f-]{36}$/i;
 export async function runFirstPartyRegistrationConformance({
   createRepository,
   cleanup,
+  verifyCleanup,
   namespace = 'dii-reg-conformance-' + randomUUID(),
 } = {}) {
   const runId = randomUUID();
@@ -35,7 +36,8 @@ export async function runFirstPartyRegistrationConformance({
 
   if (!RESERVED_NAMESPACE.test(namespace) ||
       typeof createRepository !== 'function' ||
-      typeof cleanup !== 'function') {
+      typeof cleanup !== 'function' ||
+      typeof verifyCleanup !== 'function') {
     for (const [id] of SCENARIOS) record(id, false);
     record('first-party-registration-synthetic-cleanup', false);
     return Object.freeze({
@@ -55,7 +57,8 @@ export async function runFirstPartyRegistrationConformance({
     for (const [id] of SCENARIOS) record(id, false);
   } finally {
     try {
-      cleanupPassed = await cleanup({ namespace }) === true;
+      cleanupPassed = await cleanup({ namespace }) === true &&
+        await verifyCleanup({ namespace }) === true;
     } catch {
       cleanupPassed = false;
     }
