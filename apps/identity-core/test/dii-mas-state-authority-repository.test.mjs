@@ -115,3 +115,21 @@ test('adapter rejects non-JSON and malformed UTF-8 authority responses', async (
   });
   await assert.rejects(() => invalidUtf8.healthCheck(), /invalid JSON/);
 });
+
+
+test('adapter rejects oversized requests before invoking the authority transport', async () => {
+  let called = false;
+  const repository = createDiiMasStateAuthorityRepository({
+    endpoint: 'https://authority.example',
+    serviceToken: token,
+    fetchImpl: async () => {
+      called = true;
+      return Response.json({ ok: true, result: { status: 'created' } });
+    },
+  });
+  await assert.rejects(() => repository.registerOrRecover({
+    ...registration,
+    identity: { displayName: 'x'.repeat(33000) },
+  }), /request exceeded its size limit/);
+  assert.equal(called, false);
+});

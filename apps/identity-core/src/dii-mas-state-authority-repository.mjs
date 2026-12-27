@@ -1,5 +1,6 @@
 const AUTHORITY_PATH = '/internal/dii-state-authority/v1/dii/portable-identity/';
 const SYSTEM_NONCE_TENANT = 'dii.mas.service';
+const MAX_REQUEST_BYTES = 32768;
 
 function assertEndpoint(value) {
   let url;
@@ -87,6 +88,12 @@ export function createDiiMasStateAuthorityRepository({
   }
 
   async function call(operation, input) {
+    let body;
+    try { body = JSON.stringify(input); }
+    catch { throw new TypeError('DII state-authority request is not serializable.'); }
+    if (typeof body !== 'string' || new TextEncoder().encode(body).byteLength > MAX_REQUEST_BYTES) {
+      throw new TypeError('DII state-authority request exceeded its size limit.');
+    }
     const response = await fetchImpl(new URL(AUTHORITY_PATH + operation, origin), {
       method: 'POST',
       headers: {
@@ -95,7 +102,7 @@ export function createDiiMasStateAuthorityRepository({
         accept: 'application/json',
         'cache-control': 'no-store',
       },
-      body: JSON.stringify(input),
+      body,
       redirect: 'error',
       signal: AbortSignal.timeout(timeoutMs),
     });
