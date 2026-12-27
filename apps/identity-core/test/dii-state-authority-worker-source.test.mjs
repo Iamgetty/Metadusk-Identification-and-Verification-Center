@@ -112,7 +112,7 @@ test('MAS identity email validator accepts ordinary addresses and rejects whites
 
 test('first-party DII identity-state operations are isolated from portable credentials and MAS-owned authentication state', () => {
   for (const operation of [
-    'healthCheckDiiIdentityState', 'createOrRecoverDiiIdentity', 'getDiiIdentity',
+    'healthCheckDiiIdentityState', 'createOrRecoverDiiIdentity', 'getDiiIdentity', 'updateDiiIdentityProfile',
     'bindDiiProofingDecision', 'transitionDiiIdentityStatus',
     'claimDiiLifecycleOutbox', 'completeDiiLifecycleOutbox',
     'appendDiiAuditReceipt', 'readDiiAuditHistory', 'verifyDiiAuditHistory',
