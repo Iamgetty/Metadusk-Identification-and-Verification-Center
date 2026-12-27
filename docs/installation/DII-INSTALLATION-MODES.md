@@ -1,10 +1,10 @@
 # DII customer installation modes
 
-DII is one product with four explicit technical storage/state arrangements. Customers select exactly one arrangement during installation; they do not build separate DII support services. The selected arrangement is independent of the first-party or delegated identity-authority profile.
+DII is one product with four customer-facing installation modes. Customers select one mode during installation; they do not build separate DII support services. Three modes describe persistence choices (Standalone, Customer Database and Metadusk MIS). The fourth, Delegated Customer Identity, describes who retains identity authority and may be combined only with a supported customer-owned persistence arrangement. Identity authority and storage are separate dimensions.
 
 ## DII's native IAM and identity-provider role
 
-DII is the IAM and identity-provider product; an external IdP is not needed for DII to authenticate users or provide identity services. In its first-party authority mode, DII itself manages identities and lifecycle, authentication, MFA/recovery, sessions/revocation, authorization, OAuth 2.0 / OpenID Connect provider endpoints, token issuance/validation, JWKS, application/client registration, SSO and federation.
+DII is the identity and policy authority in first-party mode; MAS is the independent authentication product. DII owns identity records and lifecycle, proofing decisions, organisation relationships and authorization policy. MAS owns credentials/verifiers, authenticators, MFA/recovery, authentication sessions and revocation, token issuance/validation, signing keys and JWKS. DII consumes MAS-authenticated principals through the approved authenticated integration. An external IdP is not required for first-party DII.
 
 External systems such as Google, Microsoft Entra ID, Okta and Auth0 are optional federation connectors for customers who explicitly want social login, enterprise SSO or an external identity source. They are not required setup dependencies.
 
@@ -18,7 +18,7 @@ The current standalone runtime's disabled OAuth/OIDC issuance and JWKS are imple
 
 **Implementation status:** not yet production-qualified. The existing in-memory runtime is a development/preview implementation only. Its process-local identities, sessions, registries and protocol state are volatile; OAuth/OIDC issuance and JWKS are currently disabled in that runtime. Those are implementation gaps, not approved standalone product limitations. The production startup guard must remain fail-closed until the standalone implementation passes the same core capability and security conformance requirements as the other storage modes.
 
-Standalone must not acquire a hidden or implicit dependency on a DII-operated database, Durable Object/SQLite, KV, object storage, cache, signer-side registry, customer database, MIS, or DII State Authority. DII State Authority is a separate, explicit fourth arrangement; it is never an implicit standalone dependency. The portable-credential/external-state-authority proposal is not a substitute for the approved standalone storage boundary.
+Approved first-party standalone uses the separately operated DII State Authority as its explicitly selected durable state plane. This is an internal implementation dependency of that profile, not a customer-selected storage mode and not a DII-owned database. It must be configured explicitly and fail closed when unavailable. Do not add customer PostgreSQL, MIS, hidden KV/R2/DO sidecars, process-local persistence or a portable-credential fallback. Delegated installations and customer-selected persistence modes must not acquire this State Authority dependency.
 
 The standalone implementation must demonstrate safe semantics for identity lifecycle, holder/authenticator binding, MFA and recovery, replay prevention, sessions and revocation, OAuth/OIDC state and token lifecycle, privacy export/deletion, audit/history, tenant isolation and abuse controls while respecting this storage boundary. Any capability that is not genuinely implemented and qualified must remain unavailable in the runtime capability document; no volatile substitute may be described as durable or globally consistent.
 
@@ -52,20 +52,27 @@ See [DII ↔ MIS persistence integration contract](../integration/DII-MIS-PERSIS
 Before enabling it, Metadusk must publish and qualify a versioned DII-to-MIS persistence contract covering tenant isolation, atomic single-use operations, session and token revocation, concurrency, expiry, deletion, backup/restore and failure semantics. MIS must pass the same adapter conformance suites as the customer database implementation. No MIS runtime dependency, secret, endpoint or deployment resource is required by DII today.
 
 
-## 4. DII State Authority — explicit Metadusk-operated state arrangement
+## 4. Delegated Customer Identity — customer-retained identity authority
 
-This is a separate, opt-in arrangement for deployments that explicitly select DII State Authority. It is not part of standalone, customer-owned PostgreSQL or MIS, and it must never be silently selected as a fallback. DII State Authority provides the durable, consistency-controlled state assigned by its versioned service contract, including tenant-scoped identity lifecycle, credential and session revocation, atomic single-use protocol state, and durable audit checkpoints where those capabilities are enabled.
+The customer retains authority over its identities, identity data, credentials and account lifecycle. DII integrates with the customer's existing identity provider or customer-operated identity adapter and supplies the agreed delegated identity infrastructure, policy integration and interoperability boundary. DII must not become the customer's credential vault, authentication-session store or identity authority in this mode.
 
-The State Authority service and its isolated signer/audit-witness path have passed a synthetic qualification covering signer readiness, witness readiness, receipt append and receipt verification. That qualification proves the isolated signing-and-witness path only; it does not by itself qualify all DII identity capabilities, any of the eight storage/authority runtime profiles, production customer traffic, or a production cutover. The full State Authority profile must still pass real runtime conformance for tenant isolation, cross-instance consistency, atomicity, revocation propagation, audit integrity, privacy export/deletion, failure handling, backup and restore.
+The customer identity-provider adapter and the selected persistence/integration profile must be qualified before this option becomes selectable for production. Delegated mode does not require MAS to take over customer credentials, and it does not imply a Metadusk-owned database. Preserve tenant and authority binding across every request; fail closed when the customer provider is unavailable or returns an untrusted subject. This mode is distinct from the first-party standalone State Authority profile.
+
+## Internal first-party persistence component: DII State Authority
+
+The DII State Authority is the explicitly selected durable state plane for first-party standalone only. It is not a customer-facing installation mode, a fourth storage choice, or a universal dependency. It provides tenant-scoped DII identity lifecycle, proofing references, idempotency, status/revocation versions, privacy workflow state and privacy-minimised audit receipts under its versioned contract. MAS authentication material remains outside it.
+
+The existing signer/audit-witness synthetic qualification proves only that isolated signing-and-witness path; it does not qualify the complete DII identity runtime, tenant isolation, cross-instance consistency, privacy workflows, backup/restore or production traffic. Those internal technical gates remain fail-closed until real runtime conformance is demonstrated. Production infrastructure and traffic changes remain separately approval-gated.
 
 A deployment selecting this arrangement must declare it explicitly and fail closed when its authority is unavailable. Do not use it to satisfy the no-DII-storage standalone requirement, and do not add it as a dependency to customer-owned database or MIS deployments. The existing isolated service must remain isolated from public ingress and production traffic until separately approved release gates and cutover authorization are satisfied.
 
 ## Selection and support boundary
 
-- The four technical storage/state arrangements are mutually exclusive per DII deployment.
+- The four customer-facing installation modes are Standalone, Customer Database, Metadusk MIS and Delegated Customer Identity. Storage selection and identity authority are separate dimensions.
 - A customer may change modes only through a reviewed migration/cutover plan; do not switch persistence providers by changing one environment variable against live data.
-- Standalone is intended to be a full-capability, zero-DII-storage mode; the current memory-backed implementation is not launch-qualified. Do not market its present preview limitations as the product contract.
-- Customer-owned storage, MIS and DII State Authority are explicit alternatives, and each requires its own real-provider qualification. A customer may choose standalone without any of them.
+- Standalone is intended to be full-capability and database-free; first-party standalone uses the explicitly selected DII State Authority for durable state. The current memory-backed implementation is not launch-qualified.
+- Customer Database and Metadusk MIS are customer persistence choices. Delegated Customer Identity retains customer identity authority and requires a qualified customer-provider integration.
+- DII State Authority is internal to first-party standalone and is not a customer-selectable mode or fallback for other installations.
 - DII-bundled database adapters are optional. No database is provisioned or owned by Metadusk on behalf of a customer.
 - External OIDC, metadata HTTP and distributed rate-limiter integrations remain optional adapter choices; they are not prerequisites when the customer selects the bundled PostgreSQL adapters.
 
