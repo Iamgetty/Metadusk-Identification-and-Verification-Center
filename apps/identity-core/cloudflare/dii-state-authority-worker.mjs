@@ -634,6 +634,7 @@ export class DiiTenantState extends DurableObject {
           this._put('dii-lifecycle-outbox', outboxId, {
             eventId: outboxId, tenantId: input.tenantId, identityId: input.identityId,
             principalRef: latest.registrationKey ? input.identityId : null,
+            clientId: latest.clientId ?? null, principalType: latest.principalType ?? null,
             subjectRef: latest.subjectRef, eventType: 'identity.status.changed',
             status: input.status, statusVersion: latest.statusVersion,
             reasonCode: input.reasonCode, createdAt: nowSeconds(), deliveryStatus: 'pending',
