@@ -121,8 +121,10 @@ test('first-party DII identity-state operations are isolated from portable crede
     assert.ok(worker.includes(`case '${operation}'`) || operation === 'healthCheckDiiIdentityState',
       operation + ' must be implemented or dispatched');
   }
-  const identityStateRoute = worker.slice(worker.indexOf("const allowed = identityStateRoute"), worker.indexOf(": OPERATIONS;", worker.indexOf("const allowed = identityStateRoute")));
-  assert.match(identityStateRoute, /'updateDiiIdentityProfile'/, 'profile updates must be reachable through the authenticated identity-state route');
+  assert.match(worker, /const DII_IDENTITY_STATE_OPERATIONS = new Set\([\s\S]*?'updateDiiIdentityProfile'/,
+    'profile updates must be registered in the authenticated identity-state operation set');
+  assert.match(worker, /const allowed = identityStateRoute\s*\?\s*DII_IDENTITY_STATE_OPERATIONS/,
+    'identity-state routes must dispatch through the dedicated operation allowlist');
   assert.match(worker, /profileVersion: 1, auditReceipt: receipt/, 'identity creation must return the initial profile version');
   assert.match(worker, /profileVersion: existing\.profileVersion \?\? 1/);
   assert.match(worker, /profileVersion: latest\.profileVersion \?\? 1/);
