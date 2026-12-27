@@ -673,12 +673,18 @@ export class DiiTenantState extends DurableObject {
           if (!event || event.deliveryStatus === 'delivered' ||
               event.leaseOwner !== input.workerId || event.leaseToken !== input.leaseToken ||
               !event.leaseUntil || event.leaseUntil <= nowSeconds()) return;
-          event.deliveryStatus = input.outcome === 'delivered' ? 'delivered' : 'pending';
-          event.leaseOwner = null;
-          event.leaseToken = null;
-          event.leaseUntil = null;
-          event.lastAttemptAt = nowSeconds();
-          this._put('dii-lifecycle-outbox', input.eventId, event);
+          if (input.outcome === 'delivered') {
+            // Once the downstream authority acknowledges the lifecycle event,
+            // remove its subject reference rather than retaining it indefinitely.
+            this._delete('dii-lifecycle-outbox', input.eventId);
+          } else {
+            event.deliveryStatus = 'pending';
+            event.leaseOwner = null;
+            event.leaseToken = null;
+            event.leaseUntil = null;
+            event.lastAttemptAt = nowSeconds();
+            this._put('dii-lifecycle-outbox', input.eventId, event);
+          }
           completed = true;
         });
         return { completed };
