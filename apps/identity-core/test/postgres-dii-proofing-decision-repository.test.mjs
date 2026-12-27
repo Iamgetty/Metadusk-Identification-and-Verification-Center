@@ -89,8 +89,8 @@ const command = Object.freeze({
 
 test('persists a tenant-scoped proofing decision, audit receipt and idempotency result atomically', async () => {
   const pool = poolFor();
-  const repository = new PostgresDiiProofingDecisionRepository(pool);
-  const result = await repository.bindDecision(command);
+  const repository = new PostgresDiiProofingDecisionRepository(pool, { assertSubjectActive: async () => true });
+  const result = await repository.bindProofingDecision(command);
   assert.equal(result.bound, true);
   assert.equal(result.proofingVersion, 1);
   assert.equal(result.tenantId, command.tenantId);
@@ -104,9 +104,9 @@ test('persists a tenant-scoped proofing decision, audit receipt and idempotency 
 
 test('same idempotency key and command returns the original receipt without advancing the version', async () => {
   const pool = poolFor();
-  const repository = new PostgresDiiProofingDecisionRepository(pool);
-  const first = await repository.bindDecision(command);
-  const replay = await repository.bindDecision(command);
+  const repository = new PostgresDiiProofingDecisionRepository(pool, { assertSubjectActive: async () => true });
+  const first = await repository.bindProofingDecision(command);
+  const replay = await repository.bindProofingDecision(command);
   assert.deepEqual(replay, first);
   assert.equal(pool.decisions.get(command.tenantId + '|' + command.subjectRef).proofing_version, 1);
   assert.equal(pool.audit.length, 1);
@@ -114,10 +114,10 @@ test('same idempotency key and command returns the original receipt without adva
 
 test('rejects idempotency-key reuse with different decision content', async () => {
   const pool = poolFor();
-  const repository = new PostgresDiiProofingDecisionRepository(pool);
-  await repository.bindDecision(command);
+  const repository = new PostgresDiiProofingDecisionRepository(pool, { assertSubjectActive: async () => true });
+  await repository.bindProofingDecision(command);
   await assert.rejects(
-    repository.bindDecision({ ...command, decision: 'review' }),
+    repository.bindProofingDecision({ ...command, decision: 'review' }),
     { code: 'DII_IDEMPOTENCY_CONFLICT' },
   );
   assert.equal(pool.audit.length, 1);
@@ -125,10 +125,10 @@ test('rejects idempotency-key reuse with different decision content', async () =
 
 test('rejects a stale proofing version and leaves the stored decision unchanged', async () => {
   const pool = poolFor();
-  const repository = new PostgresDiiProofingDecisionRepository(pool);
-  await repository.bindDecision(command);
+  const repository = new PostgresDiiProofingDecisionRepository(pool, { assertSubjectActive: async () => true });
+  await repository.bindProofingDecision(command);
   await assert.rejects(
-    repository.bindDecision({
+    repository.bindProofingDecision({
       ...command,
       decisionId: 'decision-reference-0002',
       expectedProofingVersion: 0,
@@ -142,9 +142,9 @@ test('rejects a stale proofing version and leaves the stored decision unchanged'
 
 test('isolates identical subject references across tenants', async () => {
   const pool = poolFor();
-  const repository = new PostgresDiiProofingDecisionRepository(pool);
-  const first = await repository.bindDecision(command);
-  const second = await repository.bindDecision({
+  const repository = new PostgresDiiProofingDecisionRepository(pool, { assertSubjectActive: async () => true });
+  const first = await repository.bindProofingDecision(command);
+  const second = await repository.bindProofingDecision({
     ...command,
     tenantId: 'tenant-proofing-b',
     idempotencyKey: 'proofing-request-000002',
@@ -156,33 +156,49 @@ test('isolates identical subject references across tenants', async () => {
 
 test('rolls back the decision when its audit receipt cannot be persisted', async () => {
   const pool = poolFor({ failAudit: true });
-  const repository = new PostgresDiiProofingDecisionRepository(pool);
+  const repository = new PostgresDiiProofingDecisionRepository(pool, { assertSubjectActive: async () => true });
   let connection;
   const connect = pool.connect;
   pool.connect = async () => {
     connection = await connect();
     return connection;
   };
-  await assert.rejects(repository.bindDecision(command), /audit write failed/);
+  await assert.rejects(repository.bindProofingDecision(command), /audit write failed/);
   assert.ok(pool.calls.some(call => call.sql === 'ROLLBACK'));
   assert.equal(connection.released, true);
 });
 
 test('rejects unsupported fields and invalid decision values before opening a transaction', async () => {
   const pool = poolFor();
-  const repository = new PostgresDiiProofingDecisionRepository(pool);
-  await assert.rejects(repository.bindDecision({ ...command, passwordHash: 'not-accepted' }),
+  const repository = new PostgresDiiProofingDecisionRepository(pool, { assertSubjectActive: async () => true });
+  await assert.rejects(repository.bindProofingDecision({ ...command, passwordHash: 'not-accepted' }),
     /unsupported fields/);
-  await assert.rejects(repository.bindDecision({ ...command, decision: 'pending' }),
+  await assert.rejects(repository.bindProofingDecision({ ...command, decision: 'pending' }),
     /decision value is invalid/);
   assert.equal(pool.calls.length, 0);
 });
 
+test('rejects proofing when the customer-owned subject lifecycle is not active', async () => {
+  const pool = poolFor();
+  const repository = new PostgresDiiProofingDecisionRepository(pool, {
+    assertSubjectActive: async ({ tenantId, subjectRef }) => {
+      assert.equal(tenantId, command.tenantId);
+      assert.equal(subjectRef, command.subjectRef);
+      return false;
+    },
+  });
+  await assert.rejects(repository.bindProofingDecision(command),
+    { code: 'DII_SUBJECT_NOT_ACTIVE' });
+  assert.equal(pool.decisions.size, 0);
+  assert.equal(pool.audit.length, 0);
+  assert.ok(pool.calls.some(call => call.sql === 'ROLLBACK'));
+});
+
 test('reads the persisted decision using both tenant and subject reference', async () => {
   const pool = poolFor();
-  const repository = new PostgresDiiProofingDecisionRepository(pool);
-  await repository.bindDecision(command);
-  const result = await repository.getDecision({
+  const repository = new PostgresDiiProofingDecisionRepository(pool, { assertSubjectActive: async () => true });
+  await repository.bindProofingDecision(command);
+  const result = await repository.getProofingDecision({
     tenantId: command.tenantId, subjectRef: command.subjectRef,
   });
   assert.equal(result.proofingVersion, 1);
@@ -195,6 +211,6 @@ test('health check fails closed when the customer proofing schema is unavailable
     query: async () => { throw new Error('missing schema'); },
     connect: async () => ({}),
   };
-  const repository = new PostgresDiiProofingDecisionRepository(pool);
+  const repository = new PostgresDiiProofingDecisionRepository(pool, { assertSubjectActive: async () => true });
   assert.equal(await repository.healthCheck(), false);
 });
