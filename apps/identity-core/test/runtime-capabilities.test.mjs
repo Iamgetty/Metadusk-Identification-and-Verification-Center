@@ -28,7 +28,7 @@ test('reports optional State Authority independently from customer storage', () 
     storageMode: 'standalone', stateAuthorityProvider: true,
   });
   assert.deepEqual(configured.stateAuthority, {
-    availability: 'configured', assurance: 'unverified', scope: 'mas-registration',
+    availability: 'configured', assurance: 'unverified', scope: 'dii-identity-state-and-mas-registration',
   });
   assert.equal(configured.storage.mode, 'standalone');
   assert.equal(configured.storage.diiOwnsDatabase, false);
