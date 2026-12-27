@@ -58,11 +58,11 @@ regexes = ['''^\s+idempotencyKey: 'application-revoke-idempotency-0001',$''']
 description = "Exact synthetic DII service-identity and authorization-policy idempotency fixtures in the integration test; not credentials or service secrets."
 condition = "AND"
 commits = ["ef29cccb446e424dc9a34ba9a827f41e781bafaf"]
-paths = ['''^apps/identity-core/test/dii-mas-state-authority-worker-integration\\.test\\.mjs$''']
+paths = ['''^apps/identity-core/test/dii-mas-state-authority-worker-integration\.test\.mjs$''']
 regexTarget = "line"
 regexes = [
-  '''^\\s+idempotencyKey: 'svc-other-owner-0001',$''',
-  '''^\\s+idempotencyKey: 'policy-wrong-owner-0001',$''',
-  '''^\\s+idempotencyKey: 'policy-invalid-key-0001',$''',
-  '''^\\s+idempotencyKey: 'policy-revoked-subject-0001',$''',
+  '''^\s+idempotencyKey: 'svc-other-owner-0001',$''',
+  '''^\s+idempotencyKey: 'policy-wrong-owner-0001',$''',
+  '''^\s+idempotencyKey: 'policy-invalid-key-0001',$''',
+  '''^\s+idempotencyKey: 'policy-revoked-subject-0001',$''',
 ]
