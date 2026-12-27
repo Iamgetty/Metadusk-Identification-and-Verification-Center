@@ -793,7 +793,7 @@ export class DiiTenantState extends DurableObject {
             !validOpaqueRef(service.ownerIdentityId) || typeof service.name !== 'string' ||
             service.name.trim() !== service.name || service.name.length < 2 || service.name.length > 100 ||
             typeof service.description !== 'string' || service.description.length > 500 ||
-            /[\\u0000-\\u001f\\u007f]/.test(service.name + service.description) ||
+            /[\u0000-\u001f\u007f]/.test(service.name + service.description) ||
             typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
             input.idempotencyKey.length > 256) throw new Error('DII_SERVICE_IDENTITY_METADATA_INVALID');
         const org = this._get('dii-organisation', service.organisationId);
@@ -862,7 +862,7 @@ export class DiiTenantState extends DurableObject {
             (patch.name !== undefined && (typeof patch.name !== 'string' || patch.name.trim() !== patch.name ||
               patch.name.length < 2 || patch.name.length > 100)) ||
             (patch.description !== undefined && (typeof patch.description !== 'string' || patch.description.length > 500)) ||
-            /[\\u0000-\\u001f\\u007f]/.test([patch.name, patch.description].filter(Boolean).join(''))) {
+            /[\u0000-\u001f\u007f]/.test([patch.name, patch.description].filter(Boolean).join(''))) {
           throw new Error('DII_SERVICE_IDENTITY_UPDATE_INVALID');
         }
         const commandDigest = await digest(json([input.tenantId,input.serviceIdentityId,input.ownerIdentityId,input.expectedVersion,patch]));
@@ -1016,12 +1016,19 @@ export class DiiTenantState extends DurableObject {
       }
 
       case 'createDiiOrganisation': {
-        if (!onlyKeys(input, ['tenantId','organisationId','ownerIdentityId','name','idempotencyKey']) ||
-            !validOpaqueRef(input.organisationId) || !validOpaqueRef(input.ownerIdentityId) ||
-            typeof input.name !== 'string' || input.name.trim().length < 2 ||
-            input.name.trim().length > 120 || /[\\u0000-\\u001f\\u007f]/.test(input.name) ||
-            typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
-            input.idempotencyKey.length > 256) throw new Error('DII_ORGANISATION_CREATE_INVALID');
+        if (!onlyKeys(input, ['tenantId','organisationId','ownerIdentityId','name','idempotencyKey'])) {
+          throw new Error('DII_ORGANISATION_CREATE_INVALID_KEYS');
+        }
+        if (!validOpaqueRef(input.organisationId)) throw new Error('DII_ORGANISATION_CREATE_INVALID_ORGANISATION_REFERENCE');
+        if (!validOpaqueRef(input.ownerIdentityId)) throw new Error('DII_ORGANISATION_CREATE_INVALID_OWNER_REFERENCE');
+        if (typeof input.name !== 'string' || input.name.trim().length < 2 ||
+            input.name.trim().length > 120 || /[\u0000-\u001f\u007f]/.test(input.name)) {
+          throw new Error('DII_ORGANISATION_CREATE_INVALID_NAME');
+        }
+        if (typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
+            input.idempotencyKey.length > 256) {
+          throw new Error('DII_ORGANISATION_CREATE_INVALID_IDEMPOTENCY'); 
+        }
         const commandDigest = await digest(json([input.tenantId,input.organisationId,input.ownerIdentityId,input.name.trim()]));
         const cached = this._idempotent(operation,input.idempotencyKey);
         if (cached) {
