@@ -275,7 +275,7 @@ function sharedSourcesFor(checkId, context = {}) {
     return sources.filter(([runnerId]) => portable
       ? runnerId === 'portable-identity'
       : runnerId !== 'portable-identity' &&
-        (runnerId !== 'identity-provider' || delegated) &&
+        (runnerId !== 'identity-provider' || !firstPartyCustomer) &&
         (runnerId !== 'delegated-registration-lifecycle' || delegated) &&
         (runnerId !== 'first-party-registration' || firstPartyCustomer) &&
         (checkId !== 'identity.lifecycle' || delegated));
