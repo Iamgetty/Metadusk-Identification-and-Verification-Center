@@ -20,6 +20,7 @@ metadusk-identity/
 - [Architecture](architecture/mivc-architecture-and-service-boundaries.md)
 - [Governance](governance/service-capability-register.md)
 - [All seven services](services/)
+- [Canonical DII first-party launch path](docs/launch/DII-CANONICAL-LAUNCH-PATH.md)
 
 ---
 
@@ -46,7 +47,7 @@ Metadusk Identity is the Digital Identity Infrastructure (DII) service within MI
 2. **DII + customer-owned database:** the customer connects and controls its own database through supported DII adapters and versioned contracts. TradeMate explicitly selects this choice with its existing TradeMate-owned PostgreSQL database.
 3. **DII + Metadusk MIS:** optional storage through the separate Metadusk Information Storage facility. MIS is under development and is not a production option or a launch dependency for Choices 1 or 2.
 
-All four technical storage/state arrangements—standalone, customer-owned database, Metadusk MIS, and optional DII State Authority—must provide the same identification and verification capabilities and assurance quality. Each is crossed with delegated and first-party identity authority, producing eight required profiles and 144 profile/check combinations across the 18-check suite. DII State Authority is a separately selected, opt-in arrangement, never an implicit standalone dependency or fallback. Storage selection changes state custody, durability, retention, backup and recovery responsibilities—not identification quality or core capability. The current database-free runtime tests and synthetic signer/audit-witness qualification do not prove full profile parity or production readiness.
+The three customer storage choices remain standalone, customer-owned database, and optional MIS. The first-party standalone profile has a separate, explicitly selected durable DII State Authority requirement under the owner-approved 2026-12-27 ADR; this is not a fourth customer storage choice and is not a universal dependency for delegated or customer-selected profiles. The State Authority is not an implicit fallback: first-party standalone must select it explicitly and fail closed when it is unavailable. The State Authority implementation and first-party runtime are still being integrated and qualified; neither the legacy PostgreSQL first-party profile nor the process-memory standalone preview is the approved first-party production path. See [the canonical DII launch path](docs/launch/DII-CANONICAL-LAUNCH-PATH.md). Storage selection changes state custody, durability, retention, backup and recovery responsibilities—not identification quality or core capability. CI, synthetic fixtures and configuration flags do not prove production readiness.
 
 TradeMate uses Choice 2. TradeMate retains ownership of its database and customer account lifecycle; DII must not create shadow Metadusk accounts or take over TradeMate password, MFA, recovery or deletion authority. Customer migrations remain customer-applied; DII verifies schema compatibility read-only and never runs customer migrations automatically.
 
