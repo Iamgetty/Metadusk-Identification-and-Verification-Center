@@ -394,7 +394,6 @@ function validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerU
   if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(releaseId) || /^(?:replace|inject|placeholder|todo)(?:[-_:]|$)/i.test(releaseId)) errors.push('Production requires a valid, non-placeholder IDENTITY_PRODUCTION_RELEASE_ID.');
   if (env.IDENTITY_AUTHORITY !== 'metadusk') errors.push('First-party production requires IDENTITY_AUTHORITY=metadusk.');
   if (env.IDENTITY_PERSISTENCE !== 'postgres') errors.push('First-party production requires durable PostgreSQL persistence.');
-  if (!env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID) || /^(?:replace|inject|placeholder|todo)(?:[-_:]|$)/i.test(env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID)) errors.push('A valid, non-placeholder IDENTITY_DII_STATE_AUTHORITY_TENANT_ID is required for the first-party DII identity-state authority.');
   if (env.IDENTITY_DATABASE_OWNER !== 'customer') errors.push('First-party production requires IDENTITY_DATABASE_OWNER=customer.');
   if (env.IDENTITY_AUTO_MIGRATE !== 'false') errors.push('Customer-owned production migrations require IDENTITY_AUTO_MIGRATE=false.');
   if (env.IDENTITY_STAGING_DURABLE === 'true' || env.IDENTITY_STAGING_EPHEMERAL_PREVIEW === 'true') errors.push('Staging runtime profiles cannot be enabled in first-party production.');
