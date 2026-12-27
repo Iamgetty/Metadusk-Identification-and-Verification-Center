@@ -67,6 +67,7 @@ export function verifyPortableAuditMerkleConsistency({
     if (!verifyCheckpoint(oldCheckpoint, publicKey, { expectedKeyId, tenantId, nowSeconds }) ||
         !verifyCheckpoint(newCheckpoint, publicKey, { expectedKeyId, tenantId, nowSeconds }) ||
         newCheckpoint.treeSize < oldCheckpoint.treeSize ||
+        newCheckpoint.issuedAt < oldCheckpoint.issuedAt ||
         !Array.isArray(consistencyPath) || consistencyPath.length > 64) return invalid();
 
     const oldRoot = decodeHash(oldCheckpoint.rootHash);

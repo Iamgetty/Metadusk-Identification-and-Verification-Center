@@ -76,3 +76,16 @@ test('verifies JWS-signed checkpoints for append-only consistency', () => {
   const newCheckpoint = { ...fx.newTwo, signature: makeJws(fx.newTwo) };
   assert.equal(verify(fx, oldCheckpoint, newCheckpoint, [fx.leaves[1].toString('hex')]).verified, true);
 });
+
+
+test('rejects a newer tree checkpoint issued before the prior checkpoint', () => {
+  const fx = fixture();
+  const regressed = checkpoint(fx.pair, 3, hashNode(hashNode(fx.leaves[0], fx.leaves[1]), fx.leaves[2]));
+  regressed.issuedAt = nowSeconds - 1;
+  const payload = JSON.stringify([
+    regressed.version, regressed.keyId, regressed.tenantId,
+    regressed.treeSize, regressed.rootHash, regressed.issuedAt,
+  ]);
+  regressed.signature = sign(null, Buffer.from(payload), fx.pair.privateKey).toString('base64url');
+  assert.equal(verify(fx, fx.oldTwo, regressed, [fx.leaves[2].toString('hex')]).verified, false);
+});
