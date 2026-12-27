@@ -1087,22 +1087,65 @@ export class DiiTenantState extends DurableObject {
           // Backfill the principal index for records created before this resolver
           // was introduced. The original registration record remains authoritative.
           const legacy = this.ctx.storage.sql.exec(
-            'SELECT value_json FROM state_records WHERE kind = ?',
+            'SELECT record_key, value_json FROM state_records WHERE kind = ?',
             'mas-identity',
-          ).toArray().map(row => parse(row.value_json))
-            .filter(row => row?.principalRef === principalRef);
+          ).toArray().map(item => ({ key: item.record_key, value: parse(item.value_json) }))
+            .filter(item => item.value?.principalRef === principalRef);
           if (legacy.length > 1) {
             return { tenantId, principalType, principalRef, clientId, status: 'ambiguous' };
           }
           if (legacy.length === 1) {
-            const row = legacy[0];
+            const item = legacy[0];
+            const row = item.value;
             mapping = {
-              tenantId: row.tenantId ?? row.publicResult?.tenantId, clientId: row.clientId, principalType: row.principalType,
-              principalRef: row.principalRef, subjectRef: row.subjectRef, status: row.status ?? 'active',
+              tenantId: row.tenantId ?? row.publicResult?.tenantId, clientId: row.clientId,
+              principalType: row.principalType, principalRef: row.principalRef,
+              subjectRef: row.subjectRef, registrationKey: item.key, status: row.status ?? 'active',
             };
             this.ctx.storage.transactionSync(() => {
               this._put('mas-identity-principal', principalRef, mapping);
+              if (!this._get('dii-identity', principalRef) && row.identity &&
+                  typeof row.identity.email === 'string' && typeof row.identity.displayName === 'string') {
+                this._put('dii-identity', principalRef, {
+                  identityId: principalRef, subjectRef: row.subjectRef,
+                  profile: { displayName: row.identity.displayName, primaryEmail: row.identity.email },
+                  status: row.status ?? 'active', statusVersion: 1, proofingVersion: 0,
+                  requestDigest: row.identityDigest, registrationKey: item.key,
+                  createdAt: row.createdAt ?? nowSeconds(), updatedAt: row.createdAt ?? nowSeconds(),
+                  auditReceipt: row.auditReceipt,
+                });
+              }
             });
+          }
+        }
+        if (mapping && mapping.tenantId === tenantId && mapping.clientId === clientId &&
+            mapping.principalType === principalType && mapping.principalRef === principalRef &&
+            !this._get('dii-identity', principalRef)) {
+          const legacyRows = this.ctx.storage.sql.exec(
+            'SELECT record_key, value_json FROM state_records WHERE kind = ?', 'mas-identity',
+          ).toArray().map(item => ({ key: item.record_key, value: parse(item.value_json) }))
+            .filter(item => item.value?.principalRef === principalRef);
+          if (legacyRows.length === 1) {
+            const item = legacyRows[0];
+            const row = item.value;
+            if (row.tenantId === tenantId && row.clientId === clientId && row.identity &&
+                typeof row.identity.email === 'string' && typeof row.identity.displayName === 'string') {
+              this.ctx.storage.transactionSync(() => {
+                const currentMapping = this._get('mas-identity-principal', principalRef) ?? mapping;
+                currentMapping.registrationKey = item.key;
+                this._put('mas-identity-principal', principalRef, currentMapping);
+                if (!this._get('dii-identity', principalRef)) {
+                  this._put('dii-identity', principalRef, {
+                    identityId: principalRef, subjectRef: row.subjectRef,
+                    profile: { displayName: row.identity.displayName, primaryEmail: row.identity.email },
+                    status: row.status ?? 'active', statusVersion: 1, proofingVersion: 0,
+                    requestDigest: row.identityDigest, registrationKey: item.key,
+                    createdAt: row.createdAt ?? nowSeconds(), updatedAt: row.createdAt ?? nowSeconds(),
+                    auditReceipt: row.auditReceipt,
+                  });
+                }
+              });
+            }
           }
         }
         if (!mapping || mapping.tenantId !== tenantId || mapping.clientId !== clientId ||
