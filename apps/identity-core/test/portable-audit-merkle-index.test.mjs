@@ -79,6 +79,7 @@ test('incremental consistency paths match the canonical builder for every prior 
 test('incremental index rejects gaps and invalid leaves without advancing durable size', async () => {
   const fx = fixture();
   await assert.rejects(() => fx.index.append(leaf(2)), /MERKLE_APPEND_INVALID/);
+  await assert.rejects(() => fx.index.append({ ...leaf(1), version: 2 }), /MERKLE_APPEND_INVALID/);
   assert.equal(fx.treeSize, 0);
   await fx.index.append(leaf(1));
   await assert.rejects(() => fx.index.append({ ...leaf(2), digest: 'invalid' }), /MERKLE_APPEND_INVALID/);
