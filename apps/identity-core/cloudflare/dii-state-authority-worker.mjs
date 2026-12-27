@@ -579,7 +579,8 @@ export class DiiTenantState extends DurableObject {
           if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
           return cached.result;
         }
-        if (!this._get('dii-identity',input.ownerIdentityId)) throw new Error('DII_ORGANISATION_OWNER_NOT_FOUND');
+        const owner = this._get('dii-identity',input.ownerIdentityId);
+        if (!owner || owner.status !== 'active') throw new Error('DII_ORGANISATION_OWNER_NOT_FOUND');
         if (this._get('dii-organisation',input.organisationId)) throw new Error('DII_ORGANISATION_EXISTS');
         const preparedAudit = await this._prepareAudit(input.tenantId,'dii.organisation.created',input.organisationId);
         let result;
@@ -636,7 +637,7 @@ export class DiiTenantState extends DurableObject {
           throw new Error('DII_ORGANISATION_MEMBERS_INVALID');
         }
         const record = this._get('dii-organisation',input.organisationId);
-        return record ? { members:record.members.map(member => ({...member})) } : { status:'not_found' };
+        return record ? { members:record.members.filter(member => member.status === 'active').map(member => ({...member})) } : { status:'not_found' };
       }
 
       case 'addDiiOrganisationMember': {
@@ -651,7 +652,8 @@ export class DiiTenantState extends DurableObject {
           if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
           return cached.result;
         }
-        if (!this._get('dii-identity',input.identityId)) throw new Error('DII_ORGANISATION_MEMBER_NOT_FOUND');
+        const identity = this._get('dii-identity',input.identityId);
+        if (!identity || identity.status !== 'active') throw new Error('DII_ORGANISATION_MEMBER_NOT_FOUND');
         const preparedAudit = await this._prepareAudit(input.tenantId,'dii.organisation.member-added',input.organisationId);
         let result;
         this.ctx.storage.transactionSync(() => {
