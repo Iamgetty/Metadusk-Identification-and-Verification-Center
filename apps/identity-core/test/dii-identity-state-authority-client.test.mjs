@@ -281,3 +281,48 @@ test('profile update response rejects malformed profile data', async () => {
     idempotencyKey: 'profile-update-idempotency-0002',
   }), /profile update response is invalid/);
 });
+
+
+test('client exposes tenant-scoped organisation and membership operations with response validation', async () => {
+  const seen = [];
+  const organisation = { organisationId:'mdi_org_0123456789abcdef0123456789abcdef',
+    name:'Example Org',status:'active',createdAt:1798400000,updatedAt:1798400000,version:2 };
+  const member = {identityId:'identity-member-00000001',role:'member',status:'active',joinedAt:1798400000};
+  const results = {
+    createDiiOrganisation:{created:true,organisation,auditReceipt:{receiptId:'receipt-1'}},
+    getDiiOrganisation:{status:'found',organisation},
+    listDiiOrganisationsForIdentity:{organisations:[organisation]},
+    getDiiOrganisationMembers:{members:[member]},
+    addDiiOrganisationMember:{added:true,member},
+    updateDiiOrganisationMemberRole:{updated:true,member:{...member,role:'developer'},version:3},
+    removeDiiOrganisationMember:{removed:true,version:4},
+  };
+  const client = createDiiIdentityStateAuthorityClient({
+    endpoint:'https://state-authority.example',serviceToken:token,
+    fetchImpl:async (url,init) => {
+      const operation=String(url).split('/').at(-1);
+      const body=JSON.parse(init.body);
+      seen.push({operation,body});
+      return response(results[operation]);
+    },
+  });
+  const base={tenantId,organisationId:organisation.organisationId};
+  assert.equal((await client.createOrganisation({...base,ownerIdentityId:'identity-owner-00000001',
+    name:'Example Org',idempotencyKey:'organisation-create-key-0001'})).created,true);
+  assert.equal((await client.getOrganisation(base)).status,'found');
+  assert.equal((await client.listOrganisationsForIdentity({tenantId,identityId:'identity-owner-00000001'})).organisations.length,1);
+  assert.equal((await client.getOrganisationMembers(base)).members.length,1);
+  assert.equal((await client.addOrganisationMember({...base,identityId:member.identityId,role:'member',
+    idempotencyKey:'organisation-member-key-0001'})).added,true);
+  assert.equal((await client.updateOrganisationMemberRole({...base,identityId:member.identityId,role:'developer',
+    expectedVersion:2,idempotencyKey:'organisation-role-key-0001'})).version,3);
+  assert.equal((await client.removeOrganisationMember({...base,identityId:member.identityId,
+    expectedVersion:3,idempotencyKey:'organisation-remove-key-0001'})).removed,true);
+  assert.equal(seen.length,7);
+  assert.ok(seen.every(({body})=>body.tenantId===tenantId));
+  assert.ok(seen.every(({operation})=>[
+    'createDiiOrganisation','getDiiOrganisation','listDiiOrganisationsForIdentity',
+    'getDiiOrganisationMembers','addDiiOrganisationMember',
+    'updateDiiOrganisationMemberRole','removeDiiOrganisationMember',
+  ].includes(operation)));
+});
