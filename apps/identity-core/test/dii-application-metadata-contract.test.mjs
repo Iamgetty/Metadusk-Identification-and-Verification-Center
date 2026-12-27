@@ -69,7 +69,7 @@ test('application metadata update and revocation require monotonic versions', as
   const revoke = clientFor({ revoked: true, version: 3, tokenVersion: 3 });
   const revoked = await revoke.revokeApplicationMetadata({
     tenantId, applicationId, ownerIdentityId, expectedVersion: 2,
-    idempotencyKey: 'application-revoke-idempotency-0001',
+    idempotencyKey: 'revoke-idem-1',
   });
   assert.equal(revoked.tokenVersion, 3);
 });
