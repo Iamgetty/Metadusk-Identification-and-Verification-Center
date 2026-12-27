@@ -25,7 +25,12 @@ export function resolveRuntimeStorageMode({
   customerMetadataProvider = false,
   customerOwnedDatabase = false,
   misProvider = false,
+  stateAuthorityProvider = false,
 } = {}) {
+  if (misProvider && stateAuthorityProvider) {
+    throw new TypeError('A runtime must select exactly one storage/state provider.');
+  }
+  if (stateAuthorityProvider) return 'dii-state-authority';
   if (misProvider) return 'metadusk-mis';
   if (standalone) return 'standalone';
   if (customerOwnedDatabase || (customerIdentityProvider && customerMetadataProvider)) return 'customer-owned';
@@ -37,7 +42,7 @@ export function createRuntimeCapabilityDocument({
   storageMode = 'unselected', authority = 'customer', profile = 'development', services = {},
 } = {}) {
   if (!DII_STORAGE_MODES.includes(storageMode)) {
-    throw new TypeError('IDENTITY_STORAGE_MODE must be standalone, customer-owned, metadusk-mis or unset.');
+    throw new TypeError('IDENTITY_STORAGE_MODE must be standalone, customer-owned, metadusk-mis, dii-state-authority or unset.');
   }
   if (!['customer', 'metadusk'].includes(authority)) {
     throw new TypeError('Identity authority must be customer or metadusk.');
