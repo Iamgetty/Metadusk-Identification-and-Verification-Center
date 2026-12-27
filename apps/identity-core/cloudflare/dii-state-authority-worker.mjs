@@ -619,8 +619,21 @@ export class DiiTenantState extends DurableObject {
           const receipt = this._commitAudit(preparedAudit);
           this._put('dii-identity', input.identityId, latest);
           const outboxId = 'dii_evt_' + randomToken(18);
+          if (latest.registrationKey) {
+            const principal = this._get('mas-identity-principal', input.identityId);
+            if (principal) {
+              principal.status = input.status === 'active' ? 'active' : 'disabled';
+              this._put('mas-identity-principal', input.identityId, principal);
+            }
+            const registration = this._get('mas-identity', latest.registrationKey);
+            if (registration) {
+              registration.status = input.status;
+              this._put('mas-identity', latest.registrationKey, registration);
+            }
+          }
           this._put('dii-lifecycle-outbox', outboxId, {
             eventId: outboxId, tenantId: input.tenantId, identityId: input.identityId,
+            principalRef: latest.registrationKey ? input.identityId : null,
             subjectRef: latest.subjectRef, eventType: 'identity.status.changed',
             status: input.status, statusVersion: latest.statusVersion,
             reasonCode: input.reasonCode, createdAt: nowSeconds(), deliveryStatus: 'pending',
@@ -826,6 +839,11 @@ export class DiiTenantState extends DurableObject {
           }
           this._delete('dii-identity', input.identityId);
           this._delete('dii-proofing', input.identityId);
+          const linkedIdentity = current;
+          if (linkedIdentity.registrationKey) {
+            this._delete('mas-identity-principal', input.identityId);
+            this._delete('mas-identity', linkedIdentity.registrationKey);
+          }
           const priorRequests = this.ctx.storage.sql.exec(
             'SELECT operation, idempotency_key, result_json FROM idempotency',
           ).toArray();
@@ -833,7 +851,9 @@ export class DiiTenantState extends DurableObject {
             const value = parse(row.result_json);
             const resultValue = value?.result ?? value;
             const belongsToIdentity = resultValue?.identityId === input.identityId ||
-              resultValue?.identity?.identityId === input.identityId;
+              resultValue?.identity?.identityId === input.identityId ||
+              resultValue?.principalRef === input.identityId ||
+              resultValue?.publicResult?.principalRef === input.identityId;
             const isCurrentDelete = row.operation === operation && row.idempotency_key === input.idempotencyKey;
             if (belongsToIdentity && !isCurrentDelete) {
               this.ctx.storage.sql.exec(
@@ -1033,7 +1053,17 @@ export class DiiTenantState extends DurableObject {
             auditReceipt: receipt, createdAt: nowSeconds(),
           });
           this._put('mas-identity-principal', principalRef, {
-            tenantId: input.tenantId, clientId, principalType, principalRef, subjectRef, status: 'active',
+            tenantId: input.tenantId, clientId, principalType, principalRef, subjectRef,
+            registrationKey: tupleDigest, status: 'active',
+          });
+          // MAS registration establishes the authentication principal; DII remains
+          // the identity authority and stores the matching lifecycle/profile record.
+          this._put('dii-identity', principalRef, {
+            identityId: principalRef, subjectRef,
+            profile: { displayName: identity.displayName, primaryEmail: identity.email },
+            status: 'active', statusVersion: 1, proofingVersion: 0,
+            requestDigest: identityDigest, registrationKey: tupleDigest,
+            createdAt: nowSeconds(), updatedAt: nowSeconds(), auditReceipt: receipt,
           });
           this._remember(operation, idempotencyKey, { identityDigest, principalType, publicResult });
           result = publicResult;
