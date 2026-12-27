@@ -31,3 +31,21 @@ CREATE TABLE IF NOT EXISTS dii_proofing_decision_idempotency (
 
 CREATE INDEX IF NOT EXISTS dii_proofing_decision_idempotency_created_idx
   ON dii_proofing_decision_idempotency (created_at);
+
+CREATE TABLE IF NOT EXISTS dii_proofing_decision_audit (
+  audit_event_id bigserial PRIMARY KEY,
+  tenant_id text NOT NULL,
+  subject_ref text NOT NULL,
+  decision_id text NOT NULL,
+  evidence_digest bytea NOT NULL CHECK (octet_length(evidence_digest) = 32),
+  decision text NOT NULL CHECK (decision IN ('approved','rejected','review')),
+  assurance_level text NOT NULL CHECK (assurance_level IN ('low','substantial','high')),
+  proofing_version bigint NOT NULL CHECK (proofing_version >= 1),
+  occurred_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (tenant_id, subject_ref)
+    REFERENCES dii_proofing_decisions (tenant_id, subject_ref)
+    ON DELETE RESTRICT
+);
+
+CREATE INDEX IF NOT EXISTS dii_proofing_decision_audit_subject_idx
+  ON dii_proofing_decision_audit (tenant_id, subject_ref, occurred_at DESC);
