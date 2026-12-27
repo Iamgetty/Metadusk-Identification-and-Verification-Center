@@ -1,3 +1,5 @@
+> **SUPERSEDED FOR FIRST-PARTY DII LAUNCH (2026-12-27).** This guide describes the earlier portable-credential/standalone preview model. Do not use its memory-backed or generic external-authority instructions as the approved first-party production path. Follow [the canonical DII launch path](../../../docs/launch/DII-CANONICAL-LAUNCH-PATH.md), which selects the existing DII State Authority and keeps MAS independent.
+
 # DII standalone installation status (database-independent)
 
 **Status:** Not production-qualified.
