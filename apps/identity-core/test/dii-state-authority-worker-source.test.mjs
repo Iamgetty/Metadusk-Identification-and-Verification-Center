@@ -142,6 +142,25 @@ test('first-party DII identity-state operations are isolated from portable crede
   assert.doesNotMatch(worker, /case 'storeMasCredential'/);
 });
 
+test('DII organisation and membership operations are tenant-scoped, durable and audited', () => {
+  for (const operation of [
+    'createDiiOrganisation','getDiiOrganisation','listDiiOrganisationsForIdentity',
+    'getDiiOrganisationMembers','addDiiOrganisationMember',
+    'updateDiiOrganisationMemberRole','removeDiiOrganisationMember',
+  ]) {
+    assert.ok(worker.includes(`case '${operation}'`), operation + ' must be implemented');
+    assert.ok(worker.includes(`'${operation}'`), operation + ' must be registered');
+  }
+  assert.match(worker, /'dii-organisation'/);
+  assert.match(worker, /DII_ORGANISATION_VERSION_CONFLICT/);
+  assert.match(worker, /DII_ORGANISATION_OWNER_PROTECTED/);
+  assert.match(worker, /dii\.organisation\.created/);
+  assert.match(worker, /dii\.organisation\.member-added/);
+  assert.match(worker, /dii\.organisation\.member-role-updated/);
+  assert.match(worker, /dii\.organisation\.member-removed/);
+  assert.match(worker, /const identityStateRoute = url\.pathname\.startsWith\(identityStatePrefix\)/);
+});
+
 test('read-only signer qualification bypasses Durable Object state and requires service-token authentication', () => {
   assert.match(worker, /import \{ qualifyDiiSigner \} from '\.\/dii-signer-qualification\.mjs'/);
   assert.match(worker, /url\.pathname === '\/internal\/qualification\/signer'/);

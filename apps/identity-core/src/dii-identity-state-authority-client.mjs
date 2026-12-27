@@ -6,7 +6,9 @@ import {
 
 const PATH = '/internal/dii-state-authority/v1/dii/identity-state/';
 const OPERATIONS = Object.freeze([
-  'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','updateDiiIdentityProfile','bindDiiProofingDecision',
+  'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','updateDiiIdentityProfile',
+  'createDiiOrganisation','getDiiOrganisation','listDiiOrganisationsForIdentity','getDiiOrganisationMembers',
+  'addDiiOrganisationMember','updateDiiOrganisationMemberRole','removeDiiOrganisationMember','bindDiiProofingDecision',
   'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
   'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
   'exportDiiIdentity','deleteDiiIdentity',
@@ -196,6 +198,57 @@ export function createDiiIdentityStateAuthorityClient({
           !validIdentityProfileResult(result.profile) || !Number.isSafeInteger(result.profileVersion) ||
           result.profileVersion < 2) {
         throw new Error('DII identity profile update response is invalid.');
+      }
+      return result;
+    },
+    async createOrganisation(input) {
+      const result = await call('createDiiOrganisation', input);
+      if (!result || result.created !== true || !result.organisation ||
+          result.organisation.organisationId !== input.organisationId ||
+          typeof result.organisation.name !== 'string' || !Number.isSafeInteger(result.organisation.version)) {
+        throw new Error('DII organisation creation response is invalid.');
+      }
+      return result;
+    },
+    async getOrganisation(input) {
+      const result = await call('getDiiOrganisation', input);
+      if (!result || !['found','not_found'].includes(result.status) ||
+          (result.status === 'found' && !result.organisation)) {
+        throw new Error('DII organisation lookup response is invalid.');
+      }
+      return result;
+    },
+    async listOrganisationsForIdentity(input) {
+      const result = await call('listDiiOrganisationsForIdentity', input);
+      if (!result || !Array.isArray(result.organisations) ||
+          result.organisations.some(value => !value || typeof value.organisationId !== 'string')) {
+        throw new Error('DII organisation list response is invalid.');
+      }
+      return result;
+    },
+    async getOrganisationMembers(input) {
+      const result = await call('getDiiOrganisationMembers', input);
+      if (!result || !Array.isArray(result.members) &&
+          result.status !== 'not_found') throw new Error('DII organisation members response is invalid.');
+      return result;
+    },
+    async addOrganisationMember(input) {
+      const result = await call('addDiiOrganisationMember', input);
+      if (!result || result.added !== true || result.member?.identityId !== input.identityId) {
+        throw new Error('DII organisation membership response is invalid.');
+      }
+      return result;
+    },
+    async updateOrganisationMemberRole(input) {
+      const result = await call('updateDiiOrganisationMemberRole', input);
+      if (!result || result.updated !== true || result.member?.role !== input.role ||
+          !Number.isSafeInteger(result.version)) throw new Error('DII organisation role response is invalid.');
+      return result;
+    },
+    async removeOrganisationMember(input) {
+      const result = await call('removeDiiOrganisationMember', input);
+      if (!result || result.removed !== true || !Number.isSafeInteger(result.version)) {
+        throw new Error('DII organisation removal response is invalid.');
       }
       return result;
     },

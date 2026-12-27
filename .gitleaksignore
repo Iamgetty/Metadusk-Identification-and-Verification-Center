@@ -86,3 +86,5 @@ a9a5a6cac3973fa2450f4ee01ef5700f313c4255:docs/security/mas-dii-production-author
 
 # Historical-only exact finding: synthetic fixture replaced in the current tree; suppresses only its retained pre-fix commit.
 78eda13caef75f438c02fbf54afd6e9a7c859fd0:apps/identity-core/test/cloudflare-signing-worker.test.mjs:generic-api-key:213
+# Exact historical false positive: deterministic test idempotency identifier; current fixture was renamed and this historical line is not a credential.
+1a389d8399ba344653740907e52d8f2b9b32659f:apps/identity-core/test/dii-identity-state-authority-client.test.mjs:generic-api-key:320
