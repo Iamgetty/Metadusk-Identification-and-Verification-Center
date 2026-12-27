@@ -150,7 +150,7 @@ test('read-only signer qualification bypasses Durable Object state and requires 
     assert.ok(worker.includes(diagnostic), `qualification route must allow safe diagnostic ${diagnostic}`);
   }
   const routeStart = worker.indexOf("url.pathname === '/internal/qualification/signer'");
-  const portableRoute = worker.indexOf("url.pathname.startsWith('/v1/dii/portable-identity/')");
+  const portableRoute = worker.indexOf("const identityStatePrefix = '/v1/dii/identity-state/'");
   assert.ok(routeStart >= 0 && portableRoute > routeStart);
   assert.doesNotMatch(worker.slice(routeStart, portableRoute), /TENANT_STATE|idFromName|state\.execute/);
 });
