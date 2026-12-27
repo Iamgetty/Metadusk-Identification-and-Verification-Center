@@ -59,3 +59,42 @@ test('built-in runtime rejects missing authority configuration and untrusted tru
     },
   }), /absolute trusted module path/);
 });
+
+
+test('built-in runtime exposes DII identity-state operations separately from MAS registration and fails closed on authority degradation', async () => {
+  const trust = await trustModule();
+  const calls = [];
+  try {
+    const provider = await createDiiMasRegistrationRuntimeProvider({
+      env: {
+        IDENTITY_MAS_STATE_AUTHORITY_URL: 'https://authority.example',
+        IDENTITY_MAS_STATE_AUTHORITY_TOKEN: 't'.repeat(48),
+        IDENTITY_MAS_REGISTRATION_TRUST_MODULE: trust.path,
+      },
+      fetchImpl: async (url, init) => {
+        calls.push({ url: String(url), init });
+        if (String(url).includes('/portable-identity/')) {
+          return Response.json({ ok: true, result: { status: 'degraded', blockers: ['qualification-pending'] } });
+        }
+        return Response.json({ ok: true, result: {
+          status: 'degraded', contractVersion: '0.1.0', guarantees: {},
+          blockers: ['identity-state-conformance-pending'],
+        } });
+      },
+    });
+    assert.equal(typeof provider.registrationService.registerIdentity, 'function');
+    assert.equal(typeof provider.identityStateAuthority.createOrRecoverIdentity, 'function');
+    assert.equal(typeof provider.identityStateAuthority.transitionIdentityStatus, 'function');
+    assert.equal(typeof provider.identityStateAuthority.deleteIdentity, 'function');
+    assert.equal(provider.identityStateAuthority.guarantees.restartRecovery, false);
+    const health = await provider.identityStateAuthority.healthCheck('tenant-provider-test');
+    assert.equal(health.status, 'degraded');
+    assert.ok(calls.at(-1).url.endsWith('/v1/dii/identity-state/healthCheckDiiIdentityState'));
+    assert.equal(calls.at(-1).init.headers.authorization, 'Bearer ' + 't'.repeat(48));
+    // Existing provider readiness remains fail-closed; this adapter does not
+    // silently qualify the separate identity-state runtime.
+    assert.equal(await provider.healthCheck(), false);
+  } finally {
+    await rm(trust.directory, { recursive: true, force: true });
+  }
+});

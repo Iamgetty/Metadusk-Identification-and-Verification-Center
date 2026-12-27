@@ -2,6 +2,7 @@ import { loadTrustedOperatorModule } from './trusted-operator-module.mjs';
 import { DiiMasRegistrationService } from './dii-mas-registration-service.mjs';
 import { DiiMasSubjectResolutionService } from './dii-mas-subject-resolution-service.mjs';
 import { createDiiMasStateAuthorityRepository } from './dii-mas-state-authority-repository.mjs';
+import { createDiiIdentityStateAuthorityClient } from './dii-identity-state-authority-client.mjs';
 
 function required(env, name, max = 4096) {
   const value = env[name];
@@ -44,6 +45,11 @@ export async function createDiiMasRegistrationRuntimeProvider({ env = process.en
     ...(env.IDENTITY_MAS_STATE_AUTHORITY_TIMEOUT_MS
       ? { timeoutMs: Number(env.IDENTITY_MAS_STATE_AUTHORITY_TIMEOUT_MS) } : {}),
   });
+  const identityStateAuthority = createDiiIdentityStateAuthorityClient({
+    endpoint, serviceToken, fetchImpl,
+    ...(env.IDENTITY_MAS_STATE_AUTHORITY_TIMEOUT_MS
+      ? { timeoutMs: Number(env.IDENTITY_MAS_STATE_AUTHORITY_TIMEOUT_MS) } : {}),
+  });
   const registrationService = new DiiMasRegistrationService({ registrationRepository: repository });
   const subjectResolutionService = new DiiMasSubjectResolutionService({ subjectRepository: repository });
   return Object.freeze({
@@ -55,6 +61,9 @@ export async function createDiiMasRegistrationRuntimeProvider({ env = process.en
     diiSigningKeyProvider: trust.diiSigningKeyProvider,
     registrationService,
     subjectResolutionService,
+    // Internal DII-owned identity/lifecycle state adapter. This does not expose
+    // user authentication routes or replace the atomic MAS registration path.
+    identityStateAuthority,
     healthCheck: async () => {
       try {
         if (typeof trust.healthCheck !== 'function' || await trust.healthCheck() !== true) return false;
