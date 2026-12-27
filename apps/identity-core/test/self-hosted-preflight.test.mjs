@@ -216,6 +216,7 @@ function validFirstPartyProductionEnvironment(overrides = {}) {
     NODE_ENV:'production', IDENTITY_RUNTIME_PROFILE:'first-party-production',
     IDENTITY_PRODUCTION_RELEASE_APPROVED:'true', IDENTITY_PRODUCTION_RELEASE_ID:'dii-first-party-prod-2026-12',
     IDENTITY_AUTHORITY:'metadusk', IDENTITY_PERSISTENCE:'postgres', IDENTITY_DATABASE_OWNER:'customer',
+    IDENTITY_DII_STATE_AUTHORITY_TENANT_ID:'metadusk.dii.first-party',
     IDENTITY_CUSTOMER_DATABASE_URL:'postgresql://dii_runtime:synthetic@db.customer.internal:5432/dii_identity',
     IDENTITY_POSTGRES_SSL_CA_FILE:'/run/secrets/customer-postgres-ca.pem',
     IDENTITY_POSTGRES_SSL_SERVERNAME:'db.customer.internal',
@@ -249,6 +250,14 @@ function validFirstPartyProductionEnvironment(overrides = {}) {
 }
 test('first-party production preflight accepts release-gated customer PostgreSQL and managed providers',()=>{
  assert.deepEqual(validate(validFirstPartyProductionEnvironment()),{ok:true,errors:[]});
+});
+test('first-party production preflight requires a canonical DII identity-state tenant scope',()=>{
+ const missing=validate(validFirstPartyProductionEnvironment({IDENTITY_DII_STATE_AUTHORITY_TENANT_ID:''}));
+ assert.ok(missing.errors.some(e=>e.includes('IDENTITY_DII_STATE_AUTHORITY_TENANT_ID')));
+ const malformed=validate(validFirstPartyProductionEnvironment({IDENTITY_DII_STATE_AUTHORITY_TENANT_ID:'../other'}));
+ assert.ok(malformed.errors.some(e=>e.includes('IDENTITY_DII_STATE_AUTHORITY_TENANT_ID')));
+ const placeholder=validate(validFirstPartyProductionEnvironment({IDENTITY_DII_STATE_AUTHORITY_TENANT_ID:'replace-with-tenant'}));
+ assert.ok(placeholder.errors.some(e=>e.includes('non-placeholder IDENTITY_DII_STATE_AUTHORITY_TENANT_ID')));
 });
 test('first-party production preflight requires distinct active and next KMS keys in the verification set',()=>{
  const missingNext=validate(validFirstPartyProductionEnvironment({IDENTITY_KMS_NEXT_KEY_ID:''}));
