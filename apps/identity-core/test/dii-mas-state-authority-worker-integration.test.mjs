@@ -390,6 +390,23 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     assert.equal(proofing.bound, true);
     assert.equal(proofing.proofingVersion, 1);
 
+    await assert.rejects(() => callDiiState('bindDiiProofingDecision', {
+      tenantId: diiTenant, identityId: diiIdentityId, expectedStatusVersion: 1,
+      expectedProofingVersion: 0, decisionId: 'proofing-decision-dii-0002',
+      evidenceRef: 'evidence-reference-dii-0002', evidenceDigest: 'b'.repeat(64),
+      decision: 'review', issuer: 'metadusk-proofing-v1', assuranceLevel: 'substantial',
+      decidedAt: Math.floor(Date.now() / 1000),
+      idempotencyKey: 'dii-proofing-idempotency-0002',
+    }), /failed: 503/);
+
+    const appendedReceipt = await callDiiState('appendDiiAuditReceipt', {
+      tenantId: diiTenant, eventType: 'dii.identity.manual-review',
+      subjectRef: diiCreated.subjectRef,
+      metadata: { requestId: 'review-request-0001', reasonCode: 'operator.review', stateVersion: 1 },
+      idempotencyKey: 'dii-audit-idempotency-0001',
+    });
+    assert.ok(appendedReceipt.receiptId);
+
     const suspended = await callDiiState('transitionDiiIdentityStatus', {
       tenantId: diiTenant, identityId: diiIdentityId, expectedStatusVersion: 1,
       status: 'suspended', reasonCode: 'risk.review',
@@ -449,6 +466,13 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     assert.deepEqual(await callDiiState('getDiiIdentity', {
       tenantId: diiTenant, identityId: diiIdentityId,
     }), { status: 'not_found' });
+    await assert.rejects(() => callDiiState('exportDiiIdentity', {
+      tenantId: diiTenant, identityId: diiIdentityId,
+      idempotencyKey: 'dii-export-idempotency-0001',
+    }), /failed: 503/, 'privacy deletion must purge cached export packages');
+    await assert.rejects(() => callDiiState('verifyDiiAuditHistory', {
+      tenantId: diiTenant, receiptId: created.auditReceipt.receiptId,
+    }), /failed: 503/, 'DII audit verification must not expose portable-credential receipts');
 
     const health = await repository.healthCheck();
     assert.equal(health.status, 'degraded');
