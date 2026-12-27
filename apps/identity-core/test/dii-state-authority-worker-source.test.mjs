@@ -213,3 +213,15 @@ test('DII application metadata is durable, non-secret, tenant-scoped and version
   assert.doesNotMatch(worker.slice(worker.indexOf("case 'createDiiApplicationMetadata'"),
     worker.indexOf("case 'createDiiOrganisation'")), /clientSecret|secretHash|passwordVerifier|credentialSecret/);
 });
+
+
+test('DII State Authority operations cannot be reached through the portable identity route', () => {
+  assert.match(worker, /const DII_IDENTITY_STATE_OPERATIONS = new Set/);
+  assert.match(worker, /identityStateRoute\s*\?\s*DII_IDENTITY_STATE_OPERATIONS/);
+  assert.match(worker, /filter\(operation => !DII_IDENTITY_STATE_OPERATIONS\.has\(operation\)\)/);
+  for (const operation of [
+    'createDiiApplicationMetadata','getDiiApplicationMetadata',
+    'listDiiApplicationMetadataForOrganisation','updateDiiApplicationMetadata',
+    'revokeDiiApplicationMetadata',
+  ]) assert.match(worker, new RegExp(operation));
+});
