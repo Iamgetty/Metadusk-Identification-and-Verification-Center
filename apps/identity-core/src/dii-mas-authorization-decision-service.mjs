@@ -49,6 +49,7 @@ export function createDiiMasAuthorizationDecisionService({
       }
 
       const granted = [];
+      let decisionPolicyVersion = null;
       for (const permission of request.requestedScopes) {
         const result = await authorizationService.decide({
           identityId: context.identityId,
@@ -56,12 +57,19 @@ export function createDiiMasAuthorizationDecisionService({
           organisationId: context.organisationId,
           permission,
         });
-        if (result?.allowed !== true || result.policyVersion !== catalogue.policyVersion) {
-          return response(request, false, [], catalogue.policyVersion, window);
+        if (!result || typeof result.policyVersion !== 'string' || result.policyVersion.length === 0) {
+          throw new Error('DII authorization decision omitted its policy version.');
+        }
+        if (decisionPolicyVersion !== null && result.policyVersion !== decisionPolicyVersion) {
+          return response(request, false, [], result.policyVersion, window);
+        }
+        decisionPolicyVersion = result.policyVersion;
+        if (result.allowed !== true) {
+          return response(request, false, [], decisionPolicyVersion, window);
         }
         granted.push(permission);
       }
-      return response(request, true, granted, catalogue.policyVersion, window);
+      return response(request, true, granted, decisionPolicyVersion ?? catalogue.policyVersion, window);
     },
   });
 }
