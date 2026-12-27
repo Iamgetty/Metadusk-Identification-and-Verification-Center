@@ -166,6 +166,59 @@ test('positive delegated registration and lifecycle map only for customer-owned 
   assert.equal(result.productionQualified, false);
 });
 
+test('first-party customer-owned registration requires its own repository conformance runner', () => {
+  const ids = [
+    'first-party-registration-atomic-create',
+    'first-party-registration-idempotent-retry',
+    'first-party-registration-payload-conflict',
+    'first-party-registration-client-isolation',
+    'first-party-registration-tenant-isolation',
+    'first-party-registration-concurrent-single-subject',
+    'first-party-registration-cross-instance-single-subject',
+    'first-party-registration-restart-recovery',
+    'first-party-registration-synthetic-cleanup',
+  ];
+  const result = normalizeDiiRunnerEvidence([{
+    runnerId: 'first-party-registration',
+    report: { runId: randomUUID(), passed: true, checks: ids.map(id => ({ id, passed: true })) },
+  }], { storageMode: 'customer-owned', identityAuthority: 'first-party' });
+  assert.equal(result.errors.length, 0);
+  assert.equal(result.checks.find(check => check.id === 'identity.registration').status, 'observed-pass-unverified');
+  assert.equal(result.checks.find(check => check.id === 'identity.registration').passed, true);
+  for (const id of ['identity.proofing', 'identity.lifecycle']) {
+    assert.equal(result.checks.find(check => check.id === id).passed, false, id);
+  }
+  assert.equal(result.evidenceAuthenticated, false);
+  assert.equal(result.productionQualified, false);
+});
+
+test('first-party registration evidence cannot be borrowed by delegated or other storage profiles', () => {
+  const ids = [
+    'first-party-registration-atomic-create',
+    'first-party-registration-idempotent-retry',
+    'first-party-registration-payload-conflict',
+    'first-party-registration-client-isolation',
+    'first-party-registration-tenant-isolation',
+    'first-party-registration-concurrent-single-subject',
+    'first-party-registration-cross-instance-single-subject',
+    'first-party-registration-restart-recovery',
+    'first-party-registration-synthetic-cleanup',
+  ];
+  const entry = {
+    runnerId: 'first-party-registration',
+    report: { runId: randomUUID(), passed: true, checks: ids.map(id => ({ id, passed: true })) },
+  };
+  for (const context of [
+    { storageMode: 'standalone', identityAuthority: 'first-party' },
+    { storageMode: 'customer-owned', identityAuthority: 'delegated' },
+    { storageMode: 'metadusk-mis', identityAuthority: 'first-party' },
+    { storageMode: 'dii-state-authority', identityAuthority: 'first-party' },
+  ]) {
+    const result = normalizeDiiRunnerEvidence([entry], context);
+    assert.equal(result.checks.find(check => check.id === 'identity.registration').passed, false);
+  }
+});
+
 test('positive delegated registration and lifecycle do not qualify other profiles', () => {
   const ids = [
     'positive-registration-create-readback',
