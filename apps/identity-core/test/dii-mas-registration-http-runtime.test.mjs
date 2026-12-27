@@ -14,7 +14,7 @@ test('bounded MAS request reader returns exact bytes and rejects empty or oversi
     { status: 413 },
   );
   await assert.rejects(
-    readBoundedDiiMasRequestBody((async function* {})(), 4),
+    readBoundedDiiMasRequestBody((async function* () {})(), 4),
     { status: 400 },
   );
 });
