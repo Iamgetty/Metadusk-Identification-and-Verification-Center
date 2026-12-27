@@ -54,6 +54,7 @@ test('first-party registration conformance records durable contract scenarios an
   const report = await runFirstPartyRegistrationConformance({
     createRepository: f.createRepositoryForTest,
     cleanup: f.cleanup,
+    verifyCleanup: async () => f.records.size === 0,
   });
   assert.equal(report.passed, true, JSON.stringify(report));
   assert.equal(report.checks.length, 9);
@@ -81,6 +82,7 @@ test('unreserved namespaces fail closed without invoking repository creation', a
     namespace: 'production-customer',
     createRepository: async () => { created = true; return {}; },
     cleanup: async () => true,
+    verifyCleanup: async () => true,
   });
   assert.equal(report.passed, false);
   assert.equal(created, false);
