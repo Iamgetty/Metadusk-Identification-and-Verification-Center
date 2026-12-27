@@ -19,6 +19,22 @@ test('reports selected storage mode and separates availability from qualificatio
   assert.equal(document.qualification.status, 'not-qualified');
 });
 
+test('reports optional State Authority independently from customer storage', () => {
+  const absent = createRuntimeCapabilityDocument({ storageMode: 'customer-owned' });
+  assert.deepEqual(absent.stateAuthority, {
+    availability: 'not-configured', assurance: 'unverified', scope: 'none',
+  });
+  const configured = createRuntimeCapabilityDocument({
+    storageMode: 'standalone', stateAuthorityProvider: true,
+  });
+  assert.deepEqual(configured.stateAuthority, {
+    availability: 'configured', assurance: 'unverified', scope: 'mas-registration',
+  });
+  assert.equal(configured.storage.mode, 'standalone');
+  assert.equal(configured.storage.diiOwnsDatabase, false);
+  assert.equal(configured.qualification.status, 'not-qualified');
+});
+
 test('only the three customer storage choices are exposed', () => {
   assert.deepEqual(DII_STORAGE_MODES, ['standalone', 'customer-owned', 'metadusk-mis', 'unselected']);
   assert.throws(() => createRuntimeCapabilityDocument({ storageMode: 'dii-state-authority' }), /IDENTITY_STORAGE_MODE/);
