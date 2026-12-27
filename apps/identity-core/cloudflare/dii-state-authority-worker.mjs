@@ -1139,7 +1139,8 @@ export class DiiTenantState extends DurableObject {
                   this._put('dii-identity', principalRef, {
                     identityId: principalRef, subjectRef: row.subjectRef,
                     profile: { displayName: row.identity.displayName, primaryEmail: row.identity.email },
-                    status: row.status ?? 'active', statusVersion: 1, proofingVersion: 0,
+                    status: row.status === 'active' ? 'active' : row.status === 'deleted' ? 'deleted' : 'suspended',
+                    statusVersion: row.status === 'active' ? 1 : 2, proofingVersion: 0,
                     requestDigest: row.identityDigest, registrationKey: item.key,
                     createdAt: row.createdAt ?? nowSeconds(), updatedAt: row.createdAt ?? nowSeconds(),
                     auditReceipt: row.auditReceipt,
