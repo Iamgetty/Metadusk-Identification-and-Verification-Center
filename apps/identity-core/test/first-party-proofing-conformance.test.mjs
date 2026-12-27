@@ -7,7 +7,7 @@ function fixture({ cleanupSucceeds = true } = {}) {
   const decisions = new Map();
   const idempotency = new Map();
   const subjects = new Map();
-  const namespaceFor = key => key.split('|')[0];
+  const namespaceFor = key => key.split('|')[0].replace(/-tenant$/, '').replace(/-other$/, '');
   const repository = {
     async healthCheck() { return true; },
     async getProofingDecision({ tenantId, subjectRef }) {
