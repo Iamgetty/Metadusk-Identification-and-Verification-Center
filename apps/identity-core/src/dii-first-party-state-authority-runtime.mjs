@@ -2,6 +2,8 @@ import { createDiiIdentityStateAuthorityClient } from './dii-identity-state-auth
 import { DiiStateAuthorityIdentityRepository } from './dii-state-authority-identity-repository.mjs';
 import { DiiStateAuthorityOrganisationRegistry } from './dii-state-authority-organisation-registry.mjs';
 import { DiiStateAuthorityApplicationRegistry } from './dii-state-authority-application-registry.mjs';
+import { DiiStateAuthorityServiceIdentityRegistry } from './dii-state-authority-service-identity-registry.mjs';
+import { DiiStateAuthorityAuthorizationPolicyRegistry } from './dii-state-authority-authorization-policy-registry.mjs';
 
 function required(env, name, max = 4096) {
   const value = env[name];
@@ -36,19 +38,26 @@ export function createDiiFirstPartyStateAuthorityRuntime({
   const identityRepository = new DiiStateAuthorityIdentityRepository({ authority, tenantId });
   const organisationRegistry = new DiiStateAuthorityOrganisationRegistry({ authority, tenantId });
   const applicationRegistry = new DiiStateAuthorityApplicationRegistry({ authority, tenantId });
+  const serviceIdentityRegistry = new DiiStateAuthorityServiceIdentityRegistry({ authority, tenantId });
+  const authorizationPolicyRegistry = new DiiStateAuthorityAuthorizationPolicyRegistry({ authority, tenantId });
   return Object.freeze({
     authority,
     tenantId,
     identityRepository,
     organisationRegistry,
     applicationRegistry,
+    serviceIdentityRegistry,
+    authorizationPolicyRegistry,
     async healthCheck() {
-      const [identity, organisation, application] = await Promise.all([
+      const [identity, organisation, application, serviceIdentity, authorizationPolicy] = await Promise.all([
         identityRepository.healthCheck(),
         organisationRegistry.healthCheck(),
         applicationRegistry.healthCheck(),
+        serviceIdentityRegistry.healthCheck(),
+        authorizationPolicyRegistry.healthCheck(),
       ]);
-      return identity === true && organisation === true && application === true;
+      return identity === true && organisation === true && application === true &&
+        serviceIdentity === true && authorizationPolicy === true;
     },
   });
 }
