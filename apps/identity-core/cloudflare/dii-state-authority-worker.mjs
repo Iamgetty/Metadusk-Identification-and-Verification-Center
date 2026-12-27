@@ -8,7 +8,7 @@ const CONTRACT_VERSION = '1.2.0';
 const AUDITED_OPERATIONS = new Set([
   'registerCredential', 'registerMasIdentity', 'consumeMasServiceNonce', 'consumeHolderChallenge', 'revokeCredential', 'recoverCredential',
   'rotateHolderKey', 'revokeAllSessions', 'appendAuditEvent', 'exportIdentity', 'deleteIdentity',
-  'healthCheckDiiIdentityState','createOrRecoverDiiIdentity', 'bindDiiProofingDecision', 'transitionDiiIdentityStatus',
+  'createOrRecoverDiiIdentity', 'bindDiiProofingDecision', 'transitionDiiIdentityStatus',
   'appendDiiAuditReceipt', 'exportDiiIdentity', 'deleteDiiIdentity',
 ]);
 const OPERATIONS = new Set([
