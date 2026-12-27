@@ -8,6 +8,7 @@ test('State Authority diagnostics preserve only explicitly approved symbolic cod
   assert.equal(safeStateAuthorityErrorCode(new Error('DII_APPLICATION_OWNER_NOT_AUTHORIZED')), 'DII_APPLICATION_OWNER_NOT_AUTHORIZED');
   assert.equal(safeStateAuthorityErrorCode(new Error('DII_APPLICATION_VERSION_CONFLICT')), 'DII_APPLICATION_VERSION_CONFLICT');
   assert.equal(safeStateAuthorityErrorCode(new Error('DII_ORGANISATION_CREATE_INVALID')), 'DII_ORGANISATION_CREATE_INVALID');
+  assert.equal(safeStateAuthorityErrorCode(new Error('DII_ORGANISATION_CREATE_INVALID_ORGANISATION_REFERENCE')), 'DII_ORGANISATION_CREATE_INVALID_ORGANISATION_REFERENCE');
   assert.equal(safeStateAuthorityErrorCode(new Error('DII_ORGANISATION_VERSION_CONFLICT')), 'DII_ORGANISATION_VERSION_CONFLICT');
   assert.equal(safeStateAuthorityErrorCode(new Error('DII_SERVICE_IDENTITY_OWNER_NOT_AUTHORIZED')), 'DII_SERVICE_IDENTITY_OWNER_NOT_AUTHORIZED');
   assert.equal(safeStateAuthorityErrorCode(new Error('DII_AUTHORIZATION_POLICY_SUBJECT_INVALID')), 'DII_AUTHORIZATION_POLICY_SUBJECT_INVALID');
