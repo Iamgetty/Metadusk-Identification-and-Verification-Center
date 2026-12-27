@@ -272,7 +272,7 @@ test('profile update response rejects malformed profile data', async () => {
     endpoint: 'https://state-authority.example', serviceToken: token,
     fetchImpl: async () => response({
       updated: true, identityId: 'identity-client-00000001',
-      profile: { displayName: 'bad\\nname' }, profileVersion: 2,
+      profile: { displayName: 'bad\nname' }, profileVersion: 2,
     }),
   });
   await assert.rejects(() => client.updateProfile({
