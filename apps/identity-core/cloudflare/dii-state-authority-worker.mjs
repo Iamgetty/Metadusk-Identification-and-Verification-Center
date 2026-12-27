@@ -3,6 +3,7 @@ import { createPortableAuditMerkleIndex } from '../src/portable-audit-merkle-ind
 import { qualifyDiiSigner } from './dii-signer-qualification.mjs';
 import { safeStateAuthorityErrorCode } from './dii-state-authority-error-code.mjs';
 import { assertNoMasAuthenticationMaterial } from '../src/dii-identity-state-authority-contract.mjs';
+import { ALL_PERMISSIONS } from '../src/permissions.mjs';
 
 const CONTRACT_VERSION = '1.2.0';
 const AUDITED_OPERATIONS = new Set([
@@ -10,6 +11,7 @@ const AUDITED_OPERATIONS = new Set([
   'rotateHolderKey', 'revokeAllSessions', 'appendAuditEvent', 'exportIdentity', 'deleteIdentity',
   'createOrRecoverDiiIdentity', 'updateDiiIdentityProfile', 'createDiiOrganisation', 'addDiiOrganisationMember', 'updateDiiOrganisationMemberRole', 'removeDiiOrganisationMember', 'bindDiiProofingDecision', 'transitionDiiIdentityStatus',
   'appendDiiAuditReceipt', 'exportDiiIdentity', 'deleteDiiIdentity',
+  'createDiiApplicationMetadata', 'updateDiiApplicationMetadata', 'revokeDiiApplicationMetadata',
 ]);
 const OPERATIONS = new Set([
   'healthCheck','registerCredential','registerMasIdentity','resolveMasIdentity','consumeMasServiceNonce','getCredentialStatus','createHolderChallenge',
@@ -26,6 +28,8 @@ const OPERATIONS = new Set([
   'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
   'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
   'exportDiiIdentity','deleteDiiIdentity',
+  'createDiiApplicationMetadata','getDiiApplicationMetadata','listDiiApplicationMetadataForOrganisation',
+  'updateDiiApplicationMetadata','revokeDiiApplicationMetadata',
 ]);
 const TENANT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const ID = /^[A-Za-z0-9_-]{16,128}$/;
@@ -562,6 +566,181 @@ export class DiiTenantState extends DurableObject {
           result = { updated: true, identityId: input.identityId, profile: latest.profile,
             profileVersion: latest.profileVersion, updatedAt: latest.updatedAt, auditReceipt: receipt };
           this._remember(operation, input.idempotencyKey, { requestDigest: commandDigest, result });
+        });
+        return result;
+      }
+
+      case 'createDiiApplicationMetadata': {
+        const app = input.application;
+        if (!onlyKeys(input, ['tenantId','application','idempotencyKey']) ||
+            !onlyKeys(app, ['applicationId','organisationId','ownerIdentityId','name','type','redirectUris','scopes']) ||
+            typeof app.applicationId !== 'string' || !/^mdi_app_[a-f0-9]{32}$/.test(app.applicationId) ||
+            typeof app.organisationId !== 'string' || !/^mdi_org_[a-f0-9]{32}$/.test(app.organisationId) ||
+            !validOpaqueRef(app.ownerIdentityId) ||
+            typeof app.name !== 'string' || app.name.trim() !== app.name || app.name.length < 2 || app.name.length > 100 ||
+            !['public','confidential'].includes(app.type) ||
+            !Array.isArray(app.redirectUris) || app.redirectUris.length < 1 || app.redirectUris.length > 20 ||
+            app.redirectUris.some(value => {
+              if (typeof value !== 'string' || value.length > 2048) return true;
+              try {
+                const url = new URL(value);
+                const local = ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+                return ((!local && url.protocol !== 'https:') || (local && !['http:','https:'].includes(url.protocol)) ||
+                  url.username || url.password || url.hash || url.href !== value);
+              } catch { return true; }
+            }) || new Set(app.redirectUris).size !== app.redirectUris.length ||
+            !Array.isArray(app.scopes) || app.scopes.length > ALL_PERMISSIONS.length + 3 ||
+            new Set(app.scopes).size !== app.scopes.length ||
+            app.scopes.some(scope => !ALL_PERMISSIONS.includes(scope) && !['openid','profile','email'].includes(scope)) ||
+            typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
+            input.idempotencyKey.length > 256) throw new Error('DII_APPLICATION_METADATA_INVALID');
+        const organisation = this._get('dii-organisation', app.organisationId);
+        const owner = this._get('dii-identity', app.ownerIdentityId);
+        if (!organisation || organisation.status !== 'active' ||
+            !organisation.members?.some(member => member.identityId === app.ownerIdentityId &&
+              member.status === 'active' && ['owner','admin'].includes(member.role)) ||
+            !owner || owner.status !== 'active') throw new Error('DII_APPLICATION_OWNER_NOT_AUTHORIZED');
+        const commandDigest = await digest(json([input.tenantId, app]));
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) {
+          if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+          return cached.result;
+        }
+        const existing = this._get('dii-application', app.applicationId);
+        if (existing) throw new Error('DII_APPLICATION_EXISTS');
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'dii.application.created', app.applicationId);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) {
+            if (retry.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+            result = retry.result; return;
+          }
+          if (this._get('dii-application', app.applicationId)) throw new Error('DII_APPLICATION_EXISTS');
+          const now = nowSeconds();
+          const record = { ...app, status:'active', version:1, tokenVersion:1,
+            createdAt:now, updatedAt:now };
+          const auditReceipt = this._commitAudit(preparedAudit);
+          this._put('dii-application', app.applicationId, record);
+          result = { created:true, application:record, auditReceipt };
+          this._remember(operation, input.idempotencyKey, { requestDigest:commandDigest, result });
+        });
+        return result;
+      }
+
+      case 'getDiiApplicationMetadata': {
+        if (!onlyKeys(input, ['tenantId','applicationId']) ||
+            typeof input.applicationId !== 'string' || !/^mdi_app_[a-f0-9]{32}$/.test(input.applicationId)) {
+          throw new Error('DII_APPLICATION_LOOKUP_INVALID');
+        }
+        const application = this._get('dii-application', input.applicationId);
+        return application ? { status:'found', application } : { status:'not_found' };
+      }
+
+      case 'listDiiApplicationMetadataForOrganisation': {
+        if (!onlyKeys(input, ['tenantId','organisationId']) ||
+            typeof input.organisationId !== 'string' || !/^mdi_org_[a-f0-9]{32}$/.test(input.organisationId)) {
+          throw new Error('DII_APPLICATION_LIST_INVALID');
+        }
+        const rows = this.ctx.storage.sql.exec(
+          'SELECT value_json FROM state_records WHERE kind = ? ORDER BY record_key', 'dii-application',
+        ).toArray();
+        return { applications: rows.map(row => parse(row.value_json))
+          .filter(value => value?.organisationId === input.organisationId) };
+      }
+
+      case 'updateDiiApplicationMetadata': {
+        const allowed = ['tenantId','applicationId','ownerIdentityId','expectedVersion','patch','idempotencyKey'];
+        const patchKeys = ['name','redirectUris','scopes'];
+        const patch = input.patch;
+        if (!onlyKeys(input, allowed) || !onlyKeys(patch, patchKeys) || Object.keys(patch).length === 0 ||
+            typeof input.applicationId !== 'string' || !/^mdi_app_[a-f0-9]{32}$/.test(input.applicationId) ||
+            !validOpaqueRef(input.ownerIdentityId) || !Number.isSafeInteger(input.expectedVersion) ||
+            input.expectedVersion < 1 || typeof input.idempotencyKey !== 'string' ||
+            input.idempotencyKey.length < 16 || input.idempotencyKey.length > 256 ||
+            (patch.name !== undefined && (typeof patch.name !== 'string' || patch.name.trim() !== patch.name ||
+              patch.name.length < 2 || patch.name.length > 100)) ||
+            (patch.redirectUris !== undefined && (!Array.isArray(patch.redirectUris) ||
+              patch.redirectUris.length < 1 || patch.redirectUris.length > 20 ||
+              patch.redirectUris.some(value => {
+                if (typeof value !== 'string' || value.length > 2048) return true;
+                try {
+                  const url = new URL(value), local = ['localhost','127.0.0.1','[::1]'].includes(url.hostname);
+                  return ((!local && url.protocol !== 'https:') || (local && !['http:','https:'].includes(url.protocol)) ||
+                    url.username || url.password || url.hash || url.href !== value);
+                } catch { return true; }
+              }) || new Set(patch.redirectUris).size !== patch.redirectUris.length)) ||
+            (patch.scopes !== undefined && (!Array.isArray(patch.scopes) ||
+              patch.scopes.length > ALL_PERMISSIONS.length + 3 || new Set(patch.scopes).size !== patch.scopes.length ||
+              patch.scopes.some(scope => !ALL_PERMISSIONS.includes(scope) && !['openid','profile','email'].includes(scope))))) {
+          throw new Error('DII_APPLICATION_UPDATE_INVALID');
+        }
+        const current = this._get('dii-application', input.applicationId);
+        if (!current || current.ownerIdentityId !== input.ownerIdentityId || current.status !== 'active' ||
+            current.version !== input.expectedVersion) throw new Error('DII_APPLICATION_VERSION_CONFLICT');
+        const commandDigest = await digest(json([input.tenantId,input.applicationId,input.ownerIdentityId,
+          input.expectedVersion,patch]));
+        const cached = this._idempotent(operation,input.idempotencyKey);
+        if (cached) {
+          if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+          return cached.result;
+        }
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'dii.application.updated', input.applicationId);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation,input.idempotencyKey);
+          if (retry) {
+            if (retry.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+            result = retry.result; return;
+          }
+          const latest = this._get('dii-application',input.applicationId);
+          if (!latest || latest.ownerIdentityId !== input.ownerIdentityId ||
+              latest.status !== 'active' || latest.version !== input.expectedVersion) {
+            throw new Error('DII_APPLICATION_VERSION_CONFLICT');
+          }
+          Object.assign(latest,patch);
+          latest.version += 1; latest.tokenVersion += 1; latest.updatedAt = nowSeconds();
+          const auditReceipt = this._commitAudit(preparedAudit);
+          this._put('dii-application',input.applicationId,latest);
+          result = { updated:true,application:latest,auditReceipt };
+          this._remember(operation,input.idempotencyKey,{requestDigest:commandDigest,result});
+        });
+        return result;
+      }
+
+      case 'revokeDiiApplicationMetadata': {
+        if (!onlyKeys(input,['tenantId','applicationId','ownerIdentityId','expectedVersion','idempotencyKey']) ||
+            typeof input.applicationId !== 'string' || !/^mdi_app_[a-f0-9]{32}$/.test(input.applicationId) ||
+            !validOpaqueRef(input.ownerIdentityId) || !Number.isSafeInteger(input.expectedVersion) ||
+            input.expectedVersion < 1 || typeof input.idempotencyKey !== 'string' ||
+            input.idempotencyKey.length < 16 || input.idempotencyKey.length > 256) {
+          throw new Error('DII_APPLICATION_REVOKE_INVALID');
+        }
+        const commandDigest = await digest(json([input.tenantId,input.applicationId,input.ownerIdentityId,input.expectedVersion]));
+        const cached = this._idempotent(operation,input.idempotencyKey);
+        if (cached) {
+          if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+          return cached.result;
+        }
+        const preparedAudit = await this._prepareAudit(input.tenantId,'dii.application.revoked',input.applicationId);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation,input.idempotencyKey);
+          if (retry) {
+            if (retry.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+            result = retry.result; return;
+          }
+          const latest = this._get('dii-application',input.applicationId);
+          if (!latest || latest.ownerIdentityId !== input.ownerIdentityId ||
+              latest.status !== 'active' || latest.version !== input.expectedVersion) {
+            throw new Error('DII_APPLICATION_VERSION_CONFLICT');
+          }
+          latest.status = 'revoked'; latest.version += 1; latest.tokenVersion += 1;
+          latest.updatedAt = nowSeconds();
+          const auditReceipt = this._commitAudit(preparedAudit);
+          this._put('dii-application',input.applicationId,latest);
+          result = { revoked:true,version:latest.version,tokenVersion:latest.tokenVersion,auditReceipt };
+          this._remember(operation,input.idempotencyKey,{requestDigest:commandDigest,result});
         });
         return result;
       }
@@ -2052,6 +2231,8 @@ export default {
           'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
           'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
           'exportDiiIdentity','deleteDiiIdentity',
+          'createDiiApplicationMetadata','getDiiApplicationMetadata','listDiiApplicationMetadataForOrganisation',
+          'updateDiiApplicationMetadata','revokeDiiApplicationMetadata',
         ])
       : OPERATIONS;
     if (!allowed.has(operation)) return Response.json({ ok: false, error: 'NOT_FOUND' }, { status: 404 });
