@@ -5,7 +5,7 @@
  * durability, parity or production qualification; those require conformance
  * evidence for the selected customer storage mode.
  */
-export const DII_CAPABILITY_DOCUMENT_VERSION = '1.2.0';
+export const DII_CAPABILITY_DOCUMENT_VERSION = '1.3.0';
 export const DII_STORAGE_MODES = Object.freeze([
   'standalone', 'customer-owned', 'metadusk-mis', 'unselected',
 ]);
@@ -44,7 +44,8 @@ export function resolveRuntimeStorageMode({
 }
 
 export function createRuntimeCapabilityDocument({
-  storageMode = 'unselected', authority = 'customer', profile = 'development', services = {},
+  storageMode = 'unselected', authority = 'customer', profile = 'development',
+  stateAuthorityProvider = false, services = {},
 } = {}) {
   if (!DII_STORAGE_MODES.includes(storageMode)) {
     throw new TypeError('IDENTITY_STORAGE_MODE must be standalone, customer-owned, metadusk-mis or unset.');
@@ -87,6 +88,11 @@ export function createRuntimeCapabilityDocument({
       qualification: storageMode === 'metadusk-mis' ? 'not-production-ready' : 'not-qualified',
     }),
     identityAuthority: authority === 'metadusk' ? 'first-party' : 'delegated',
+    stateAuthority: Object.freeze({
+      availability: status(stateAuthorityProvider),
+      assurance: 'unverified',
+      scope: stateAuthorityProvider === true ? 'mas-registration' : 'none',
+    }),
     runtimeProfile: profile,
     capabilities: Object.freeze(capabilities),
     qualification: Object.freeze({
