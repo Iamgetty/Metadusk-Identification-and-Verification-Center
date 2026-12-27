@@ -51,6 +51,8 @@ Do not set `IDENTITY_RUNTIME_PROFILE=first-party-production` for this architectu
 ### Cloudflare
 
 - `metadusk-dii-edge` exists as a dedicated DII Worker. It has `DII_BACKEND` (VPC Service) and `DII_STATE_AUTHORITY` (service binding to `metadusk-dii-state-authority`). Its Workers subdomain is enabled.
+- The first-party Node runtime must call the State Authority through `https://metadusk-dii-edge.metadusk.workers.dev`; the edge strips `/internal/dii-state-authority` and forwards only through its dedicated State Authority service binding. Do not route first-party State Authority calls through the shared `metadusk-identity` Worker. The State Authority Worker has no direct public Workers subdomain.
+- The Node runtime's `IDENTITY_MAS_STATE_AUTHORITY_TOKEN` must be a newly provisioned app-side service credential matching the State Authority Worker token. The Worker secret exists in Cloudflare, but its value is not retrievable; no corresponding app-side credential is present in AWS Secrets Manager. Provision the pair through the approved secret process rather than attempting to reuse or extract the existing value.
 - `metadusk-dii-state-authority` exists with its Durable Object namespace, signer service binding, State Authority service token, signer shared secret, qualification secret, and audit-witness token bindings.
 - `metadusk-dii-signer` exists and is bound to the State Authority.
 - The shared `metadusk-identity` Worker also has DII and MTS bindings. Preserve it and its MTS binding; do not use it as a shortcut for the dedicated DII route.
