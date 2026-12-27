@@ -177,3 +177,55 @@ test('MAS-registered lifecycle transitions preserve their outbox event id', asyn
   });
   assert.equal(result.lifecycleEventId, eventId);
 });
+
+
+test('audit verification rejects malformed, mismatched and incomplete proof responses', async () => {
+  const receiptId = 'receipt-client-000000000001';
+  const digest = 'a'.repeat(64);
+  const signature = 'A'.repeat(86);
+  const checkpoint = {
+    version: 1, tenantId, treeSize: 1, rootHash: digest, issuedAt: 1700000000,
+    keyId: 'dii-audit-key-1', signature,
+  };
+  const valid = {
+    proof: {
+      version: 1, keyId: 'dii-audit-key-1', tenantId, receiptId,
+      digest, issuedAt: 1700000000, signature,
+    },
+    inclusionProof: {
+      checkpoint,
+      leaf: { version: 1, tenantId, receiptId, sequence: 1, digest, createdAt: 1700000000 },
+      leafIndex: 0, inclusionPath: [],
+    },
+    checkpoint, consistencyPath: [],
+  };
+  const clientFor = result => createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example',
+    serviceToken: token,
+    fetchImpl: async () => response(result),
+  });
+  assert.deepEqual(await clientFor(valid).verifyAuditHistory({ tenantId, receiptId }), valid);
+
+  const mismatchedTenant = structuredClone(valid);
+  mismatchedTenant.proof.tenantId = 'tenant-other';
+  await assert.rejects(
+    () => clientFor(mismatchedTenant).verifyAuditHistory({ tenantId, receiptId }),
+    /audit verification response is invalid/,
+  );
+  const mismatchedReceipt = structuredClone(valid);
+  mismatchedReceipt.inclusionProof.leaf.receiptId = 'receipt-other-000000000001';
+  await assert.rejects(
+    () => clientFor(mismatchedReceipt).verifyAuditHistory({ tenantId, receiptId }),
+    /audit verification response is invalid/,
+  );
+  const malformedPath = structuredClone(valid);
+  malformedPath.inclusionProof.inclusionPath = ['not-a-sha256-digest'];
+  await assert.rejects(
+    () => clientFor(malformedPath).verifyAuditHistory({ tenantId, receiptId }),
+    /audit verification response is invalid/,
+  );
+  await assert.rejects(
+    () => clientFor(valid).verifyAuditHistory({ tenantId, receiptId: '' }),
+    /audit receipt reference is invalid/,
+  );
+});

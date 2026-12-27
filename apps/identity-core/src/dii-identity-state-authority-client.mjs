@@ -66,6 +66,44 @@ function assertTenant(input) {
   }
 }
 
+function assertAuditVerificationResult(result, { tenantId, receiptId }) {
+  const validDigest = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+  const validSignature = value => typeof value === 'string' && /^[A-Za-z0-9_-]{86}$/.test(value);
+  const validKeyId = value => typeof value === 'string' && /^[A-Za-z0-9._-]{1,128}$/.test(value);
+  const validCheckpoint = value => value && typeof value === 'object' && !Array.isArray(value) &&
+    value.version === 1 && value.tenantId === tenantId &&
+    Number.isSafeInteger(value.treeSize) && value.treeSize > 0 &&
+    validDigest(value.rootHash) && Number.isSafeInteger(value.issuedAt) && value.issuedAt > 0 &&
+    validKeyId(value.keyId) && validSignature(value.signature);
+  if (!result || typeof result !== 'object' || Array.isArray(result) ||
+      !result.proof || typeof result.proof !== 'object' ||
+      !result.inclusionProof || typeof result.inclusionProof !== 'object' ||
+      !validCheckpoint(result.checkpoint) || !validCheckpoint(result.inclusionProof.checkpoint) ||
+      JSON.stringify(result.checkpoint) !== JSON.stringify(result.inclusionProof.checkpoint) ||
+      !Array.isArray(result.consistencyPath) || result.consistencyPath.length > 64 ||
+      result.consistencyPath.some(value => !validDigest(value))) {
+    throw new Error('DII audit verification response is invalid.');
+  }
+  const proof = result.proof;
+  const inclusion = result.inclusionProof;
+  const leaf = inclusion.leaf;
+  if (proof.version !== 1 || proof.tenantId !== tenantId || proof.receiptId !== receiptId ||
+      !validDigest(proof.digest) || !validKeyId(proof.keyId) ||
+      !Number.isSafeInteger(proof.issuedAt) || proof.issuedAt < 1 || !validSignature(proof.signature) ||
+      !leaf || typeof leaf !== 'object' || Array.isArray(leaf) ||
+      leaf.version !== 1 || leaf.tenantId !== tenantId || leaf.receiptId !== receiptId ||
+      leaf.digest !== proof.digest || !Number.isSafeInteger(leaf.sequence) || leaf.sequence < 1 ||
+      !Number.isSafeInteger(leaf.createdAt) || leaf.createdAt < 1 ||
+      inclusion.leafIndex !== leaf.sequence - 1 ||
+      inclusion.checkpoint.treeSize < leaf.sequence ||
+      !Array.isArray(inclusion.inclusionPath) || inclusion.inclusionPath.length > 64 ||
+      inclusion.inclusionPath.some(value => !validDigest(value))) {
+    throw new Error('DII audit verification response is invalid.');
+  }
+  return result;
+}
+
+
 export function createDiiIdentityStateAuthorityClient({
   endpoint, serviceToken, fetchImpl = globalThis.fetch, timeoutMs = 5000,
 } = {}) {
@@ -188,7 +226,12 @@ export function createDiiIdentityStateAuthorityClient({
       return result;
     },
     async verifyAuditHistory(input) {
-      return call('verifyDiiAuditHistory', input);
+      assertTenant(input);
+      if (typeof input.receiptId !== 'string' || input.receiptId.length < 1 || input.receiptId.length > 256) {
+        throw new TypeError('DII audit receipt reference is invalid.');
+      }
+      const result = await call('verifyDiiAuditHistory', input);
+      return assertAuditVerificationResult(result, input);
     },
     async exportIdentity(input) {
       const result = await call('exportDiiIdentity', input);
