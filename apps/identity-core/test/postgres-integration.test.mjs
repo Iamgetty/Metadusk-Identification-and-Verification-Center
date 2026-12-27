@@ -11,6 +11,7 @@ import { migrate } from '../src/migrations.mjs';
 import { createPostgresCustomerMetadataStore, CUSTOMER_POSTGRES_METADATA_SCHEMA } from '../src/postgres-customer-metadata-store.mjs';
 import { PostgresMasRequestReplayRegistry } from '../src/postgres-mas-request-replay-registry.mjs';
 import { PostgresDiiMasRegistrationRepository } from '../src/postgres-dii-mas-registration-repository.mjs';
+import { PostgresDiiProofingDecisionRepository } from '../src/postgres-dii-proofing-decision-repository.mjs';
 import { OpenIdConnectServer } from '../src/oidc-server.mjs';
 import { Ed25519SigningKeyStore } from '../src/oauth-signing-keys.mjs';
 import { OAuthAuthorizationServer } from '../src/oauth-server.mjs';
@@ -112,7 +113,69 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
     assert.equal(isolatedTenant.status, 'created',
       'registration idempotency keys must be isolated across tenants');
 
-    await pool.query(`TRUNCATE federation_token_revocations,federation_resources,oauth_token_revocations,
+    // Customer-owned PostgreSQL proofing decisions are durable, tenant-scoped,
+    // idempotent, and guarded by a transaction-level subject version lock.
+    const proofingRepository = new PostgresDiiProofingDecisionRepository(pool);
+    assert.equal(await proofingRepository.healthCheck(), true);
+    const proofingTenant = 'tenant-proofing-' + randomBytes(6).toString('hex');
+    const proofingSubject = 'subject-proofing-' + randomBytes(8).toString('hex');
+    const proofingBase = {
+      tenantId: proofingTenant,
+      subjectRef: proofingSubject,
+      evidenceRef: 'evidence-reference-' + randomBytes(8).toString('hex'),
+      evidenceDigest: randomBytes(32).toString('hex'),
+      decision: 'approved',
+      issuer: 'customer-proofing-integration-v1',
+      assuranceLevel: 'substantial',
+      decidedAt: Math.floor(Date.now() / 1000),
+      expectedProofingVersion: 0,
+    };
+    const proofingAdapters = Array.from({ length: 8 }, () =>
+      new PostgresDiiProofingDecisionRepository(pool));
+    const concurrentProofing = await Promise.allSettled(proofingAdapters.map((adapter, index) =>
+      adapter.bindDecision({
+        ...proofingBase,
+        decisionId: 'proofing-decision-' + index + '-' + randomBytes(5).toString('hex'),
+        idempotencyKey: 'proofing-idempotency-' + index + '-' + randomBytes(5).toString('hex'),
+      })));
+    assert.equal(concurrentProofing.filter(result => result.status === 'fulfilled').length, 1,
+      'exactly one concurrent proofing decision may advance the expected version');
+    assert.equal(concurrentProofing.filter(result =>
+      result.status === 'rejected' && result.reason?.code === 'DII_PROOFING_VERSION_CONFLICT').length, 7,
+      'all stale concurrent proofing decisions must fail closed');
+    const persistedProofing = await proofingRepository.getDecision({
+      tenantId: proofingTenant, subjectRef: proofingSubject,
+    });
+    assert.equal(persistedProofing.proofingVersion, 1);
+    const proofingUpdate = await proofingRepository.bindDecision({
+      ...proofingBase,
+      decisionId: 'proofing-decision-next-' + randomBytes(6).toString('hex'),
+      idempotencyKey: 'proofing-idempotency-next-' + randomBytes(6).toString('hex'),
+      expectedProofingVersion: 1,
+      decision: 'review',
+    });
+    assert.equal(proofingUpdate.proofingVersion, 2);
+    const proofingReplay = await proofingRepository.bindDecision({
+      ...proofingBase,
+      decisionId: 'proofing-decision-next-' + randomBytes(6).toString('hex'),
+      idempotencyKey: 'proofing-idempotency-next-' + randomBytes(6).toString('hex'),
+      expectedProofingVersion: 1,
+      decision: 'review',
+    }).catch(error => error);
+    assert.equal(proofingReplay.code, 'DII_IDEMPOTENCY_CONFLICT',
+      'changed payload under an already-used idempotency key must be rejected');
+
+    const otherTenantProofing = await proofingRepository.bindDecision({
+      ...proofingBase,
+      tenantId: proofingTenant + '-other',
+      decisionId: 'proofing-decision-other-' + randomBytes(6).toString('hex'),
+      idempotencyKey: 'proofing-idempotency-other-' + randomBytes(6).toString('hex'),
+    });
+    assert.equal(otherTenantProofing.proofingVersion, 1,
+      'the same subject reference in another tenant has an independent version');
+
+    await pool.query(`TRUNCATE dii_proofing_decision_audit,dii_proofing_decision_idempotency,dii_proofing_decisions,
+      federation_token_revocations,federation_resources,oauth_token_revocations,
       oauth_signing_keys,oauth_consents,oauth_authorization_codes,service_identities,
       organisation_memberships,organisations,applications,identity_sessions,identity_audit_events,
       identities CASCADE`);
