@@ -328,6 +328,12 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       return envelope.result;
     }
 
+    const masDiiAudit = await callDiiState('readDiiAuditHistory', {
+      tenantId: request.tenantId, limit: 20,
+    });
+    assert.ok(masDiiAudit.events.some(event => event.eventType === 'dii.identity.created'),
+      'MAS registration must create a DII-owned identity audit receipt');
+
     const registeredDiiIdentity = await callDiiState('getDiiIdentity', {
       tenantId: request.tenantId, identityId: created.principalRef,
     });
