@@ -850,7 +850,7 @@ export class DiiTenantState extends DurableObject {
           const service = this._get('dii-service-identity', input.subjectRef);
           if (!service) return { status: 'not_found' };
           const organisation = this._get('dii-organisation', service.organisationId);
-          if (service.status !== 'active' || organisation?.status !== 'active') {
+          if (service.serviceIdentityId !== input.subjectRef || service.status !== 'active' || organisation?.status !== 'active') {
             return { status: 'disabled' };
           }
           return { status: 'active', tenantId: input.tenantId, principalType: 'service',
@@ -867,7 +867,7 @@ export class DiiTenantState extends DurableObject {
         if (matches.length > 1) return { status: 'ambiguous' };
         if (matches.length === 0) return { status: 'not_found' };
         const identity = parse(matches[0].value_json);
-        if (!identity || identity.status !== 'active' || identity.subjectRef !== input.subjectRef) {
+        if (!identity || identity.identityId !== matches[0].record_key || identity.status !== 'active' || identity.subjectRef !== input.subjectRef) {
           return { status: 'disabled' };
         }
         return { status: 'active', tenantId: input.tenantId, principalType: 'person',
