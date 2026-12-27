@@ -89,17 +89,17 @@ export function verifyPortableAuditMerkleInclusion({
     for (const siblingHex of proof.inclusionPath) {
       const sibling = decodeHex(siblingHex);
       if (!sibling || last === 0) return invalid();
-      if ((index & 1) === 1 || index === last) {
+      if (index % 2 === 1 || index === last) {
         hash = hashNode(sibling, hash);
-        while ((index & 1) === 0 && index !== 0) {
-          index >>= 1;
-          last >>= 1;
+        while (index !== 0 && index % 2 === 0) {
+          index = Math.floor(index / 2);
+          last = Math.floor(last / 2);
         }
       } else {
         hash = hashNode(hash, sibling);
       }
-      index >>= 1;
-      last >>= 1;
+      index = Math.floor(index / 2);
+      last = Math.floor(last / 2);
     }
     const verified = last === 0 && hash.equals(root);
     hash.fill(0);

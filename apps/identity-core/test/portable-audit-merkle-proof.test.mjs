@@ -161,3 +161,32 @@ test('rejects missing or invalid verifier clock input', () => {
     assert.equal(result.verified, false);
   }
 });
+
+
+test('verifies inclusion indices above the signed 32-bit integer range', () => {
+  const event = leaf(1, 'receipt-large-tree');
+  const fx = signedProof({ leaves: [event] });
+  const treeSize = 2 ** 31 + 1;
+  const inclusionPath = Array.from({ length: 32 }, (_, index) =>
+    (index + 1).toString(16).padStart(2, '0').repeat(32));
+  let root = hashLeaf(event);
+  for (const siblingHex of inclusionPath) {
+    root = hashNode(root, Buffer.from(siblingHex, 'hex'));
+  }
+  const checkpoint = fx.proof.checkpoint;
+  checkpoint.treeSize = treeSize;
+  checkpoint.rootHash = root.toString('hex');
+  const payload = JSON.stringify([
+    checkpoint.version, checkpoint.keyId, checkpoint.tenantId,
+    checkpoint.treeSize, checkpoint.rootHash, checkpoint.issuedAt,
+  ]);
+  checkpoint.signature = sign(null, Buffer.from(payload, 'utf8'), fx.privateKey).toString('base64url');
+  fx.proof.inclusionPath = inclusionPath;
+
+  const result = verifyPortableAuditMerkleInclusion({
+    proof: fx.proof, publicKey: fx.publicKey, expectedKeyId: keyId, tenantId,
+    receiptId: fx.receiptId, digest: fx.digest, nowSeconds,
+  });
+  assert.equal(result.verified, true);
+  assert.equal(result.treeSize, treeSize);
+});

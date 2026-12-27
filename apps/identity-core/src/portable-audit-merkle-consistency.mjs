@@ -85,9 +85,9 @@ export function verifyPortableAuditMerkleConsistency({
 
     let first = oldCheckpoint.treeSize - 1;
     let second = newCheckpoint.treeSize - 1;
-    while ((first & 1) === 1) {
-      first >>= 1;
-      second >>= 1;
+    while (first % 2 === 1) {
+      first = Math.floor(first / 2);
+      second = Math.floor(second / 2);
     }
 
     let firstRoot;
@@ -108,18 +108,18 @@ export function verifyPortableAuditMerkleConsistency({
       if (second === 0) return invalid();
       const sibling = decodeHash(consistencyPath[offset]);
       if (!sibling) return invalid();
-      if ((first & 1) === 1 || first === second) {
+      if (first % 2 === 1 || first === second) {
         firstRoot = nodeHash(sibling, firstRoot);
         secondRoot = nodeHash(sibling, secondRoot);
-        while (first !== 0 && (first & 1) === 0) {
-          first >>= 1;
-          second >>= 1;
+        while (first !== 0 && first % 2 === 0) {
+          first = Math.floor(first / 2);
+          second = Math.floor(second / 2);
         }
       } else {
         secondRoot = nodeHash(secondRoot, sibling);
       }
-      first >>= 1;
-      second >>= 1;
+      first = Math.floor(first / 2);
+      second = Math.floor(second / 2);
       sibling.fill(0);
     }
 
