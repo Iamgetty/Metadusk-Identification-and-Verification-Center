@@ -128,3 +128,36 @@ test('does not accept undeclared operation names', async () => {
   assert.equal(typeof client.claimLifecycleOutbox, 'function');
   assert.equal(client.deleteMasIdentity, undefined);
 });
+
+test('DII-only lifecycle transitions accept a null MAS outbox event id', async () => {
+  const client = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example',
+    serviceToken: token,
+    fetchImpl: async () => response({
+      status: 'suspended', statusVersion: 2, lifecycleEventId: null,
+    }),
+  });
+  const result = await client.transitionIdentityStatus({
+    tenantId, identityId: 'identity-client-00000001',
+    expectedStatusVersion: 1, status: 'suspended', reasonCode: 'risk.review',
+  });
+  assert.deepEqual(result, {
+    status: 'suspended', statusVersion: 2, lifecycleEventId: null,
+  });
+});
+
+test('MAS-registered lifecycle transitions preserve their outbox event id', async () => {
+  const eventId = 'dii_evt_0123456789abcdefghijklmnopqrstuv';
+  const client = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example',
+    serviceToken: token,
+    fetchImpl: async () => response({
+      status: 'suspended', statusVersion: 2, lifecycleEventId: eventId,
+    }),
+  });
+  const result = await client.transitionIdentityStatus({
+    tenantId, identityId: 'identity-client-00000001',
+    expectedStatusVersion: 1, status: 'suspended', reasonCode: 'risk.review',
+  });
+  assert.equal(result.lifecycleEventId, eventId);
+});
