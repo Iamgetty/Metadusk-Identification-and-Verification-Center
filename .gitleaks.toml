@@ -45,3 +45,11 @@ commits = [
   "cfa4cb842727840d89da711a076b9e96dab5d90c",
 ]
 paths = ['''^apps/identity-core/test/dii-mas-state-authority-worker-integration\.test\.mjs$''']
+
+[[allowlists]]
+description = "Exact historical synthetic application-revocation idempotency fixture; not a credential or service secret."
+condition = "AND"
+commits = ["fe388c6b22951d4d043b6f6900384d39b028845c"]
+paths = ['''^apps/identity-core/test/dii-application-metadata-contract\.test\.mjs$''']
+regexTarget = "line"
+regexes = ['''^\s+idempotencyKey: 'application-revoke-idempotency-0001',$''']
