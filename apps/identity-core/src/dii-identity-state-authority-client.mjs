@@ -1,0 +1,191 @@
+import { assertNoMasAuthenticationMaterial } from './dii-identity-state-authority-contract.mjs';
+
+const PATH = '/internal/dii-state-authority/v1/dii/identity-state/';
+const OPERATIONS = Object.freeze([
+  'healthCheck','createOrRecoverDiiIdentity','getDiiIdentity','bindDiiProofingDecision',
+  'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
+  'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
+  'exportDiiIdentity','deleteDiiIdentity',
+]);
+const TENANT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+
+function originOnly(value) {
+  let url;
+  try { url = new URL(value); } catch { throw new TypeError('DII State Authority endpoint is invalid.'); }
+  if (url.protocol !== 'https:' || url.username || url.password ||
+      (url.pathname !== '/' && url.pathname !== '') || url.search || url.hash) {
+    throw new TypeError('DII State Authority endpoint must be an HTTPS origin.');
+  }
+  return url.origin;
+}
+
+async function boundedJson(response, maxBytes = 65536) {
+  const contentType = response.headers.get('content-type') ?? '';
+  if (!/^application\/(?:[a-z0-9.+-]*\+)?json(?:\s*;|$)/i.test(contentType)) {
+    await response.body?.cancel();
+    throw new Error('DII State Authority returned an invalid content type.');
+  }
+  const declared = response.headers.get('content-length');
+  if (declared && (!/^\d+$/.test(declared) || Number(declared) > maxBytes)) {
+    await response.body?.cancel();
+    throw new Error('DII State Authority response exceeded its limit.');
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error('DII State Authority returned an empty response.');
+  const chunks = [];
+  let size = 0;
+  let complete = false;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) { complete = true; break; }
+      size += value.byteLength;
+      if (size > maxBytes) { value.fill(0); throw new Error('DII State Authority response exceeded its limit.'); }
+      chunks.push(value);
+    }
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    try { return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes)); }
+    finally { bytes.fill(0); }
+  } finally {
+    if (!complete) try { await reader.cancel(); } catch {}
+    for (const chunk of chunks) chunk.fill(0);
+    try { reader.releaseLock(); } catch {}
+  }
+}
+
+function assertTenant(input) {
+  if (!input || typeof input !== 'object' || Array.isArray(input) ||
+      typeof input.tenantId !== 'string' || !TENANT.test(input.tenantId)) {
+    throw new TypeError('DII State Authority tenant context is invalid.');
+  }
+}
+
+export function createDiiIdentityStateAuthorityClient({
+  endpoint, serviceToken, fetchImpl = globalThis.fetch, timeoutMs = 5000,
+} = {}) {
+  const origin = originOnly(endpoint);
+  if (typeof serviceToken !== 'string' || serviceToken.length < 32 || serviceToken.length > 4096 ||
+      typeof fetchImpl !== 'function' || !Number.isInteger(timeoutMs) ||
+      timeoutMs < 100 || timeoutMs > 15000) {
+    throw new TypeError('DII State Authority client configuration is invalid.');
+  }
+
+  async function call(operation, input) {
+    if (!OPERATIONS.includes(operation)) throw new TypeError('Unsupported DII State Authority operation.');
+    assertTenant(input);
+    const response = await fetchImpl(new URL(PATH + operation, origin), {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer ' + serviceToken,
+        'content-type': 'application/json',
+        accept: 'application/json',
+        'cache-control': 'no-store',
+      },
+      body: JSON.stringify(input),
+      redirect: 'error',
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new Error('DII State Authority request failed.');
+    }
+    const envelope = await boundedJson(response);
+    if (!envelope || typeof envelope !== 'object' || Array.isArray(envelope) ||
+        envelope.ok !== true || !Object.hasOwn(envelope, 'result')) {
+      throw new Error('DII State Authority response envelope is invalid.');
+    }
+    return envelope.result;
+  }
+
+  const client = {
+    async healthCheck(tenantId) {
+      const result = await call('healthCheck', { tenantId });
+      if (!result || result.status !== 'degraded' && result.status !== 'ready' ||
+          typeof result.contractVersion !== 'string' || !result.guarantees || !Array.isArray(result.blockers)) {
+        throw new Error('DII State Authority health response is invalid.');
+      }
+      return result;
+    },
+    async createOrRecoverIdentity(input) {
+      assertNoMasAuthenticationMaterial(input);
+      const result = await call('createOrRecoverDiiIdentity', input);
+      if (!result || !['created','already_processed','conflict'].includes(result.status) ||
+          result.identityId !== input.identityId) throw new Error('DII identity registration response is invalid.');
+      if (result.status !== 'conflict' &&
+          (typeof result.subjectRef !== 'string' || !Number.isSafeInteger(result.statusVersion))) {
+        throw new Error('DII identity reference response is invalid.');
+      }
+      return result;
+    },
+    async getIdentity(input) {
+      const result = await call('getDiiIdentity', input);
+      if (!result || !['not_found','active','suspended'].includes(result.status)) {
+        throw new Error('DII identity lookup response is invalid.');
+      }
+      return result;
+    },
+    async bindProofingDecision(input) {
+      assertNoMasAuthenticationMaterial(input);
+      const result = await call('bindDiiProofingDecision', input);
+      if (!result || result.bound !== true || !Number.isSafeInteger(result.proofingVersion)) {
+        throw new Error('DII proofing response is invalid.');
+      }
+      return result;
+    },
+    async transitionIdentityStatus(input) {
+      const result = await call('transitionDiiIdentityStatus', input);
+      if (!result || !['active','suspended','deleted'].includes(result.status) ||
+          !Number.isSafeInteger(result.statusVersion) || typeof result.lifecycleEventId !== 'string') {
+        throw new Error('DII lifecycle response is invalid.');
+      }
+      return result;
+    },
+    async claimLifecycleOutbox(input) {
+      const result = await call('claimDiiLifecycleOutbox', input);
+      if (!result || !Array.isArray(result.events) || result.events.length > 25) {
+        throw new Error('DII lifecycle outbox response is invalid.');
+      }
+      return result;
+    },
+    async completeLifecycleOutbox(input) {
+      const result = await call('completeDiiLifecycleOutbox', input);
+      if (!result || typeof result.completed !== 'boolean') {
+        throw new Error('DII lifecycle acknowledgement is invalid.');
+      }
+      return result;
+    },
+    async appendAuditReceipt(input) {
+      const result = await call('appendDiiAuditReceipt', input);
+      if (!result || typeof result.receiptId !== 'string' ||
+          typeof result.integrityProof !== 'string' || !Number.isSafeInteger(result.sequence)) {
+        throw new Error('DII audit receipt response is invalid.');
+      }
+      return result;
+    },
+    async readAuditHistory(input) {
+      const result = await call('readDiiAuditHistory', input);
+      if (!result || !Array.isArray(result.events)) throw new Error('DII audit history response is invalid.');
+      return result;
+    },
+    async verifyAuditHistory(input) {
+      return call('verifyDiiAuditHistory', input);
+    },
+    async exportIdentity(input) {
+      const result = await call('exportDiiIdentity', input);
+      if (!result || result.format !== 'dii-identity-export-v1' || !result.identity) {
+        throw new Error('DII identity export response is invalid.');
+      }
+      return result;
+    },
+    async deleteIdentity(input) {
+      const result = await call('deleteDiiIdentity', input);
+      if (!result || result.deleted !== true || typeof result.identityId !== 'string') {
+        throw new Error('DII identity deletion response is invalid.');
+      }
+      return result;
+    },
+  };
+  return Object.freeze(client);
+}
