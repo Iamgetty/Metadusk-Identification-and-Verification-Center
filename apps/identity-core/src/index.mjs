@@ -600,6 +600,7 @@ async function main() {
     }),
     authority,
     profile: process.env.IDENTITY_RUNTIME_PROFILE ?? (process.env.NODE_ENV === 'production' ? 'production' : 'development'),
+    stateAuthorityProvider: Boolean(diiMasRegistrationRuntime),
     services: {
       registration: firstPartyProduction ? Boolean(diiMasRegistrationRuntime) : typeof identityService?.register === 'function',
       proofing: false,
