@@ -41,7 +41,7 @@ async function main() {
   if (typeof fixturePath !== 'string' || !isAbsolute(fixturePath)) {
     throw new Error('An absolute protected first-party registration fixture module is required.');
   }
-  const env = Object.freeze({ ...process.env, ...readProtectedEnvironment(process.env.DII_CONFORMANCE_CELL_ENV_FILE) });
+  const env = Object.freeze({ ...readProtectedEnvironment(process.env.DII_CONFORMANCE_CELL_ENV_FILE), ...process.env });
   const loaded = await loadTrustedOperatorModule(fixturePath, 'DII_FIRST_PARTY_REGISTRATION_FIXTURES_MODULE');
   const factory = loaded.createDiiFirstPartyRegistrationConformanceFixtures ?? loaded.default;
   if (typeof factory !== 'function') {
