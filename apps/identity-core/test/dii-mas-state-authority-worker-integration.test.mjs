@@ -389,6 +389,24 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     });
     assert.equal(proofing.bound, true);
     assert.equal(proofing.proofingVersion, 1);
+    const proofingRetry = await callDiiState('bindDiiProofingDecision', {
+      tenantId: diiTenant, identityId: diiIdentityId, expectedStatusVersion: 1,
+      expectedProofingVersion: 0, decisionId: 'proofing-decision-dii-0001',
+      evidenceRef: 'evidence-reference-dii-0001', evidenceDigest: 'a'.repeat(64),
+      decision: 'approved', issuer: 'metadusk-proofing-v1',
+      assuranceLevel: 'substantial', decidedAt: proofing.decidedAt ?? Math.floor(Date.now() / 1000),
+      idempotencyKey: 'dii-proofing-idempotency-0001',
+    });
+    assert.equal(proofingRetry.proofingVersion, 1);
+    await assert.rejects(() => callDiiState('bindDiiProofingDecision', {
+      tenantId: diiTenant, identityId: diiIdentityId, expectedStatusVersion: 1,
+      expectedProofingVersion: 0, decisionId: 'proofing-decision-dii-altered',
+      evidenceRef: 'evidence-reference-dii-0001', evidenceDigest: 'a'.repeat(64),
+      decision: 'approved', issuer: 'metadusk-proofing-v1',
+      assuranceLevel: 'substantial', decidedAt: Math.floor(Date.now() / 1000),
+      idempotencyKey: 'dii-proofing-idempotency-0001',
+    }), /failed: 503/);
+
 
     await assert.rejects(() => callDiiState('bindDiiProofingDecision', {
       tenantId: diiTenant, identityId: diiIdentityId, expectedStatusVersion: 1,
