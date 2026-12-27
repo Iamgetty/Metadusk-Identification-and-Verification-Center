@@ -31,6 +31,16 @@ const OPERATIONS = new Set([
   'createDiiApplicationMetadata','getDiiApplicationMetadata','listDiiApplicationMetadataForOrganisation',
   'updateDiiApplicationMetadata','revokeDiiApplicationMetadata',
 ]);
+const DII_IDENTITY_STATE_OPERATIONS = new Set([
+  'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','updateDiiIdentityProfile',
+  'createDiiOrganisation','getDiiOrganisation','listDiiOrganisationsForIdentity','getDiiOrganisationMembers',
+  'addDiiOrganisationMember','updateDiiOrganisationMemberRole','removeDiiOrganisationMember',
+  'createDiiApplicationMetadata','getDiiApplicationMetadata','listDiiApplicationMetadataForOrganisation',
+  'updateDiiApplicationMetadata','revokeDiiApplicationMetadata','bindDiiProofingDecision',
+  'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
+  'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
+  'exportDiiIdentity','deleteDiiIdentity',
+]);
 const TENANT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const ID = /^[A-Za-z0-9_-]{16,128}$/;
 const nowSeconds = () => Math.floor(Date.now() / 1000);
@@ -2244,17 +2254,8 @@ export default {
     }
     const operation = url.pathname.slice(identityStateRoute ? identityStatePrefix.length : portablePrefix.length);
     const allowed = identityStateRoute
-      ? new Set([
-          'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','updateDiiIdentityProfile',
-          'createDiiOrganisation','getDiiOrganisation','listDiiOrganisationsForIdentity','getDiiOrganisationMembers',
-          'addDiiOrganisationMember','updateDiiOrganisationMemberRole','removeDiiOrganisationMember','bindDiiProofingDecision',
-          'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
-          'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
-          'exportDiiIdentity','deleteDiiIdentity',
-          'createDiiApplicationMetadata','getDiiApplicationMetadata','listDiiApplicationMetadataForOrganisation',
-          'updateDiiApplicationMetadata','revokeDiiApplicationMetadata',
-        ])
-      : OPERATIONS;
+      ? DII_IDENTITY_STATE_OPERATIONS
+      : new Set([...OPERATIONS].filter(operation => !DII_IDENTITY_STATE_OPERATIONS.has(operation)));
     if (!allowed.has(operation)) return Response.json({ ok: false, error: 'NOT_FOUND' }, { status: 404 });
     const serviceToken = env.DII_STATE_AUTHORITY_TOKEN;
     if (typeof serviceToken !== 'string' || serviceToken.length < 32 || serviceToken.length > 4096) {
