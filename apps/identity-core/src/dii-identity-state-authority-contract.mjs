@@ -97,19 +97,29 @@ export function assertDiiIdentityStateAuthority(provider, {
  * boundary. Keys are canonicalised to catch camelCase, snake_case and
  * kebab-case spellings. This guard is not a substitute for operation schemas.
  */
-export function assertNoMasAuthenticationMaterial(value, path = 'command') {
-  if (Array.isArray(value)) {
-    value.forEach((item, index) => assertNoMasAuthenticationMaterial(item, path + '[' + index + ']'));
-    return value;
-  }
+export function assertNoMasAuthenticationMaterial(value, path = 'command', ancestors = new WeakSet()) {
   if (!value || typeof value !== 'object') return value;
-  for (const [key, nested] of Object.entries(value)) {
-    const canonicalKey = key.replace(/[_-]/g, '').toLowerCase();
-    if (FORBIDDEN_KEYS.has(canonicalKey)) {
-      throw fail('Authentication material is forbidden at the DII identity-state boundary: ' + path + '.' + key,
-        'DII_MAS_AUTHENTICATION_MATERIAL_FORBIDDEN');
-    }
-    assertNoMasAuthenticationMaterial(nested, path + '.' + key);
+  if (ancestors.has(value)) {
+    throw fail('Cyclic data is forbidden at the DII identity-state boundary: ' + path,
+      'DII_IDENTITY_STATE_AUTHORITY_INVALID');
   }
-  return value;
+  ancestors.add(value);
+  try {
+    if (Array.isArray(value)) {
+      value.forEach((item, index) =>
+        assertNoMasAuthenticationMaterial(item, path + '[' + index + ']', ancestors));
+      return value;
+    }
+    for (const [key, nested] of Object.entries(value)) {
+      const canonicalKey = key.replace(/[_-]/g, '').toLowerCase();
+      if (FORBIDDEN_KEYS.has(canonicalKey)) {
+        throw fail('Authentication material is forbidden at the DII identity-state boundary: ' + path + '.' + key,
+          'DII_MAS_AUTHENTICATION_MATERIAL_FORBIDDEN');
+      }
+      assertNoMasAuthenticationMaterial(nested, path + '.' + key, ancestors);
+    }
+    return value;
+  } finally {
+    ancestors.delete(value);
+  }
 }

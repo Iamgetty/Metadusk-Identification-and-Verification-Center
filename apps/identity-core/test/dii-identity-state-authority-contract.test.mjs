@@ -88,3 +88,28 @@ test('rejects credential material even when nested in arrays', () => {
     { code: 'DII_MAS_AUTHENTICATION_MATERIAL_FORBIDDEN' },
   );
 });
+
+
+test('rejects cyclic object and array graphs without recursing indefinitely', () => {
+  const object = { profile: {} };
+  object.profile.parent = object;
+  assert.throws(() => assertNoMasAuthenticationMaterial(object), {
+    code: 'DII_IDENTITY_STATE_AUTHORITY_INVALID',
+  });
+
+  const array = [];
+  array.push(array);
+  assert.throws(() => assertNoMasAuthenticationMaterial({ records: array }), {
+    code: 'DII_IDENTITY_STATE_AUTHORITY_INVALID',
+  });
+});
+
+test('allows repeated non-cyclic references while checking every occurrence', () => {
+  const shared = { displayName: 'Example' };
+  const value = { primary: shared, secondary: shared };
+  assert.equal(assertNoMasAuthenticationMaterial(value), value);
+  shared.password_hash = 'forbidden';
+  assert.throws(() => assertNoMasAuthenticationMaterial(value), {
+    code: 'DII_MAS_AUTHENTICATION_MATERIAL_FORBIDDEN',
+  });
+});
