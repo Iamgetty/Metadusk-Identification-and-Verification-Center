@@ -40,6 +40,9 @@ These are provider-neutral contracts and executable runner paths. Their presence
 
 Current executable-source position:
 - `identity.registration` now has a guarded repository-contract runner for the customer-owned PostgreSQL × first-party profile. It covers atomic create, idempotent retry, changed-payload conflict, tenant/client scope, concurrent single-subject creation, fresh-adapter restart recovery and synthetic cleanup. This is adapter-contract coverage only; it does not prove the live MAS mTLS route, a real provider execution, or production qualification.
+  - Entry point: `npm run conformance:first-party-registration`.
+  - Requires `NODE_ENV=staging|test`, `DII_CONFORMANCE_EXECUTION_APPROVED=true`, `DII_CONFORMANCE_STORAGE_MODE=customer-owned`, `DII_CONFORMANCE_IDENTITY_AUTHORITY=first-party`, an absolute protected cell environment file (mode 0400/0600), and an absolute trusted fixture module path.
+  - The trusted fixture must explicitly identify `storageMode=customer-owned`, `databaseProvider=postgres`, `isolated=true`, and `syntheticOnly=true`; expose a healthy repository factory, namespace-scoped cleanup, cleanup read-back verification, and optional close. The runner rejects an in-memory/mock fixture as provider evidence.
 - `identity.registration` remains without a source for standalone, MIS and optional State Authority variants except where the separate portable-authority runner applies.
 - `identity.proofing` remains without a complete shared source for the customer-owned PostgreSQL × first-party profile; the portable proofing runner is limited to the optional DII State Authority × first-party profile.
 - `identity.lifecycle` remains without a complete shared source for the customer-owned PostgreSQL × first-party profile; existing delegated and portable lifecycle runners apply only to their own authority/storage profiles.
