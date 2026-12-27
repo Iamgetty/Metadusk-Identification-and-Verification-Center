@@ -15,11 +15,11 @@ The machine-readable plan catalogue is `apps/identity-core/config/commercial-pla
 ### DII Standalone — entry
 
 - Database-free installation with built-in runtime components.
-- Single-instance volatile identity/session state.
-- No durable identity/session persistence, OAuth/OIDC token issuance, JWKS publication or federation in this mode.
-- Clearly disclose that restart or replacement loses volatile state.
-- Do not market it as durable production identity infrastructure.
-- Price should be the lowest tier because Metadusk does not operate a durable persistence service for this deployment.
+- Database-free DII application; first-party standalone uses the explicitly selected DII State Authority for durable identity/lifecycle state.
+- The State Authority integration and complete first-party runtime are not yet production-qualified. Keep production selection disabled until identity, organisation, policy, MAS integration, audit, privacy and recovery conformance pass.
+- Never substitute process-local memory, a DII-owned database, customer PostgreSQL or MIS when the State Authority is unavailable.
+- Do not advertise volatile preview behavior as the standalone product contract or claim production durability before qualification.
+- Commercial pricing must account for the actual internal State Authority operating cost and must not be set until approved.
 
 ### DII Customer Database — professional
 
