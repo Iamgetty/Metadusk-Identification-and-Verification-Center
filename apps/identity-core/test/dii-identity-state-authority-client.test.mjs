@@ -1,0 +1,130 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  DII_IDENTITY_STATE_AUTHORITY_GUARANTEES,
+  assertDiiIdentityStateAuthority,
+} from '../src/dii-identity-state-authority-contract.mjs';
+import { createDiiIdentityStateAuthorityClient } from '../src/dii-identity-state-authority-client.mjs';
+
+const token = 'test-dii-state-authority-token-' + 'x'.repeat(32);
+const tenantId = 'tenant-client-contract';
+
+function response(result, status = 200) {
+  return Response.json({ ok: true, result }, { status });
+}
+
+test('client exposes the exact versioned contract but makes no unqualified production guarantee claims', () => {
+  const client = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example',
+    serviceToken: token,
+    fetchImpl: async () => response({
+      status: 'degraded', contractVersion: '0.1.0',
+      guarantees: {}, blockers: ['dii-identity-state-runtime-conformance-pending'],
+    }),
+  });
+  assert.equal(client.contractVersion, '0.1.0');
+  assert.equal(assertDiiIdentityStateAuthority(client), client);
+  assert.throws(
+    () => assertDiiIdentityStateAuthority(client, { requireProductionGuarantees: true }),
+    { code: 'DII_IDENTITY_STATE_AUTHORITY_GUARANTEES_MISSING' },
+  );
+  assert.ok(DII_IDENTITY_STATE_AUTHORITY_GUARANTEES.every(key => client.guarantees[key] === false));
+});
+
+test('health check uses the dedicated DII identity-state route and returns degraded readiness without upgrading it', async () => {
+  let captured;
+  const client = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example',
+    serviceToken: token,
+    fetchImpl: async (url, init) => {
+      captured = { url: String(url), init };
+      return response({
+        status: 'degraded', contractVersion: '0.1.0',
+        guarantees: { signerRuntime: true, independentWitness: true },
+        blockers: ['backup-and-restore-not-qualified'],
+      });
+    },
+  });
+  const result = await client.healthCheck(tenantId);
+  assert.equal(result.status, 'degraded');
+  assert.match(captured.url, /\/v1\/dii\/identity-state\/healthCheckDiiIdentityState$/);
+  assert.equal(captured.init.method, 'POST');
+  assert.equal(captured.init.redirect, 'error');
+  assert.equal(captured.init.headers.authorization, 'Bearer ' + token);
+});
+
+test('rejects malformed origins, credentials and tenant context before network access', () => {
+  assert.throws(() => createDiiIdentityStateAuthorityClient({
+    endpoint: 'http://state-authority.example', serviceToken: token,
+  }), /HTTPS origin/);
+  assert.throws(() => createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example/private', serviceToken: token,
+  }), /HTTPS origin/);
+  assert.throws(() => createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example', serviceToken: 'short',
+  }), /configuration is invalid/);
+  let called = false;
+  const client = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example', serviceToken: token,
+    fetchImpl: async () => { called = true; return response({}); },
+  });
+  return assert.rejects(() => client.getIdentity({ tenantId: '../other', identityId: 'identity-0000000001' }),
+    /tenant context is invalid/).then(() => assert.equal(called, false));
+});
+
+test('identity mutations reject MAS credentials before sending any request', async () => {
+  let called = false;
+  const client = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example', serviceToken: token,
+    fetchImpl: async () => { called = true; return response({}); },
+  });
+  await assert.rejects(() => client.createOrRecoverIdentity({
+    tenantId, identityId: 'identity-client-00000001',
+    idempotencyKey: 'idempotency-client-000001',
+    profile: { displayName: 'Example', password_hash: 'forbidden' },
+  }), { code: 'DII_MAS_AUTHENTICATION_MATERIAL_FORBIDDEN' });
+  await assert.rejects(() => client.bindProofingDecision({
+    tenantId, identityId: 'identity-client-00000001',
+    passwordVerifier: 'forbidden',
+  }), { code: 'DII_MAS_AUTHENTICATION_MATERIAL_FORBIDDEN' });
+  assert.equal(called, false);
+});
+
+test('bounds outbound request bodies before network access', async () => {
+  let called = false;
+  const client = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example', serviceToken: token,
+    fetchImpl: async () => { called = true; return response({}); },
+  });
+  await assert.rejects(() => client.createOrRecoverIdentity({
+    tenantId, identityId: 'identity-client-00000001',
+    idempotencyKey: 'idempotency-client-000002',
+    profile: { displayName: 'x'.repeat(33000) },
+  }), /request exceeded its size limit/);
+  assert.equal(called, false);
+});
+
+test('validates response envelopes and rejects non-success HTTP responses', async () => {
+  const invalid = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example', serviceToken: token,
+    fetchImpl: async () => Response.json({ ok: false, error: 'unavailable' }, { status: 503 }),
+  });
+  await assert.rejects(() => invalid.getIdentity({ tenantId, identityId: 'identity-client-00000001' }),
+    /request failed/);
+  const malformed = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example', serviceToken: token,
+    fetchImpl: async () => Response.json({ result: {} }),
+  });
+  await assert.rejects(() => malformed.getIdentity({ tenantId, identityId: 'identity-client-00000001' }),
+    /envelope is invalid/);
+});
+
+test('does not accept undeclared operation names', async () => {
+  const client = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example', serviceToken: token,
+    fetchImpl: async () => response({}),
+  });
+  assert.equal(typeof client.createOrRecoverIdentity, 'function');
+  assert.equal(typeof client.claimLifecycleOutbox, 'function');
+  assert.equal(client.deleteMasIdentity, undefined);
+});

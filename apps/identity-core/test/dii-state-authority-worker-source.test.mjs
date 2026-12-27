@@ -110,6 +110,33 @@ test('MAS identity email validator accepts ordinary addresses and rejects whites
 });
 
 
+test('first-party DII identity-state operations are isolated from portable credentials and MAS-owned authentication state', () => {
+  for (const operation of [
+    'healthCheckDiiIdentityState', 'createOrRecoverDiiIdentity', 'getDiiIdentity',
+    'bindDiiProofingDecision', 'transitionDiiIdentityStatus',
+    'claimDiiLifecycleOutbox', 'completeDiiLifecycleOutbox',
+    'appendDiiAuditReceipt', 'readDiiAuditHistory', 'verifyDiiAuditHistory',
+    'exportDiiIdentity', 'deleteDiiIdentity',
+  ]) {
+    assert.ok(worker.includes(`case '${operation}'`) || operation === 'healthCheckDiiIdentityState',
+      operation + ' must be implemented or dispatched');
+  }
+  assert.match(worker, /\/v1\/dii\/identity-state\//);
+  assert.match(worker, /assertNoMasAuthenticationMaterial\(input\)/);
+  assert.match(worker, /'dii-identity'/);
+  assert.match(worker, /'dii-proofing'/);
+  assert.match(worker, /'dii-lifecycle-outbox'/);
+  assert.match(worker, /DII_IDENTITY_VERSION_CONFLICT/);
+  assert.match(worker, /DII_LIFECYCLE_CLAIM_INVALID/);
+  assert.match(worker, /leaseToken/);
+  assert.match(worker, /dii\.identity\.status-changed/);
+  assert.match(worker, /dii\.identity\.privacy-deleted/);
+  assert.match(worker, /_verifyAuditHistory\(\{ tenantId: input\.tenantId, receiptId \}\)/);
+  assert.doesNotMatch(worker, /case 'createAuthenticationSession'/);
+  assert.doesNotMatch(worker, /case 'issueAccessToken'/);
+  assert.doesNotMatch(worker, /case 'storeMasCredential'/);
+});
+
 test('read-only signer qualification bypasses Durable Object state and requires service-token authentication', () => {
   assert.match(worker, /import \{ qualifyDiiSigner \} from '\.\/dii-signer-qualification\.mjs'/);
   assert.match(worker, /url\.pathname === '\/internal\/qualification\/signer'/);
@@ -123,7 +150,7 @@ test('read-only signer qualification bypasses Durable Object state and requires 
     assert.ok(worker.includes(diagnostic), `qualification route must allow safe diagnostic ${diagnostic}`);
   }
   const routeStart = worker.indexOf("url.pathname === '/internal/qualification/signer'");
-  const portableRoute = worker.indexOf("url.pathname.startsWith('/v1/dii/portable-identity/')");
+  const portableRoute = worker.indexOf("const identityStatePrefix = '/v1/dii/identity-state/'");
   assert.ok(routeStart >= 0 && portableRoute > routeStart);
   assert.doesNotMatch(worker.slice(routeStart, portableRoute), /TENANT_STATE|idFromName|state\.execute/);
 });
