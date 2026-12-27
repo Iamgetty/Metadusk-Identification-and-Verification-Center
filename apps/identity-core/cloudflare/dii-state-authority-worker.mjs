@@ -466,7 +466,8 @@ export class DiiTenantState extends DurableObject {
         if (existing) {
           if (existing.requestDigest !== requestDigest) return { status: 'conflict', identityId: input.identityId };
           const result = { status: 'already_processed', identityId: existing.identityId,
-            subjectRef: existing.subjectRef, statusVersion: existing.statusVersion };
+            subjectRef: existing.subjectRef, statusVersion: existing.statusVersion,
+            profileVersion: existing.profileVersion ?? 1 };
           this._remember(operation, input.idempotencyKey, { requestDigest, result });
           return result;
         }
@@ -483,7 +484,8 @@ export class DiiTenantState extends DurableObject {
           if (latest) {
             result = latest.requestDigest === requestDigest
               ? { status: 'already_processed', identityId: latest.identityId,
-                  subjectRef: latest.subjectRef, statusVersion: latest.statusVersion }
+                  subjectRef: latest.subjectRef, statusVersion: latest.statusVersion,
+                  profileVersion: latest.profileVersion ?? 1 }
               : { status: 'conflict', identityId: input.identityId };
             return;
           }
