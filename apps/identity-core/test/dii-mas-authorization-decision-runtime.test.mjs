@@ -203,3 +203,37 @@ test('durable authorization-policy provider is required to be healthy and suppli
   assert.deepEqual(policyCalls, ['org-a']);
   assert.equal(await policyRuntime.healthCheck(), true);
 });
+
+
+test('State Authority authorization runtime uses durable subject, organisation, service and policy providers', async () => {
+  const { createDiiMasAuthorizationDecisionRuntimeFromStateAuthority } =
+    await import('../src/dii-mas-authorization-decision-runtime.mjs');
+  const stateAuthorityRuntime = {
+    subjectReferenceRegistry: { healthCheck: async () => true, resolve: async () => activeSubject },
+    organisationRegistry: {
+      healthCheck: async () => true, find: async id => ({ id, status: 'active' }),
+      membership: async () => ({ status: 'active', role: 'member' }),
+    },
+    serviceIdentityRegistry: { healthCheck: async () => true, find: async () => null },
+    authorizationPolicyRegistry: {
+      healthCheck: async () => true,
+      find: async () => ({ status: 'found', policy: { version: 12, rules: [
+        { subjectType: 'identity', subjectId: activeSubject.identityId,
+          permission: 'identity:read', effect: 'allow' },
+      ] } }),
+    },
+  };
+  const runtime = createDiiMasAuthorizationDecisionRuntimeFromStateAuthority({
+    stateAuthorityRuntime,
+    resolveClientResourceContext: { healthCheck: async () => true, resolve: async () => activeClient },
+    requestReplayRegistry: { healthCheck: async () => true, consume: async () => true },
+    createDecisionWindow: ({ now }) => ({
+      evaluatedAt: now.toISOString(), expiresAt: new Date(now.getTime() + 30000).toISOString(),
+    }),
+    now: () => new Date('2026-12-20T12:00:00.000Z'),
+  });
+  const result = await runtime.service.decide(request);
+  assert.equal(result.decision, 'allow');
+  assert.equal(result.policyVersion, '12');
+  assert.equal(await runtime.healthCheck(), true);
+});
