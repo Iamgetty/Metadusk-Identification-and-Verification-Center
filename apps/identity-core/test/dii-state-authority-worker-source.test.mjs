@@ -227,3 +227,37 @@ test('DII State Authority operations cannot be reached through the portable iden
     'revokeDiiApplicationMetadata',
   ]) assert.match(worker, new RegExp(operation));
 });
+
+
+test('DII service identity metadata is non-secret, tenant-scoped, audited and versioned', () => {
+  for (const operation of [
+    'createDiiServiceIdentityMetadata','getDiiServiceIdentityMetadata',
+    'listDiiServiceIdentityMetadataForOrganisation','updateDiiServiceIdentityMetadata',
+    'revokeDiiServiceIdentityMetadata',
+  ]) {
+    assert.ok(worker.includes(`case '${operation}'`), operation + ' must be implemented');
+    assert.ok(worker.includes(`'${operation}'`), operation + ' must be registered');
+  }
+  assert.match(worker, /'dii-service-identity'/);
+  assert.match(worker, /DII_SERVICE_IDENTITY_OWNER_NOT_AUTHORIZED/);
+  assert.match(worker, /DII_SERVICE_IDENTITY_VERSION_CONFLICT/);
+  assert.match(worker, /dii\\.service-identity\\.created/);
+  assert.match(worker, /dii\\.service-identity\\.updated/);
+  assert.match(worker, /dii\\.service-identity\\.revoked/);
+  const start = worker.indexOf("case 'createDiiServiceIdentityMetadata'");
+  const end = worker.indexOf("case 'getDiiServiceIdentityMetadata'", start);
+  assert.ok(start >= 0 && end > start);
+  assert.doesNotMatch(worker.slice(start, end), /clientSecret|secretHash|passwordVerifier|credentialSecret|accessToken/i);
+});
+
+test('DII authorization policy is versioned, organisation-scoped, permission-catalogue constrained and audited', () => {
+  assert.match(worker, /case 'getDiiAuthorizationPolicy'/);
+  assert.match(worker, /case 'updateDiiAuthorizationPolicy'/);
+  assert.match(worker, /'dii-authorization-policy'/);
+  assert.match(worker, /DII_AUTHORIZATION_POLICY_VERSION_CONFLICT/);
+  assert.match(worker, /DII_AUTHORIZATION_POLICY_SUBJECT_INVALID/);
+  assert.match(worker, /ALL_PERMISSIONS\.includes\(rule\.permission\)/);
+  assert.match(worker, /dii\\.authorization-policy\\.updated/);
+  assert.match(worker, /const DII_IDENTITY_STATE_OPERATIONS = new Set\([\\s\\S]*?'updateDiiAuthorizationPolicy'/);
+  assert.match(worker, /contractVersion: '0\\.2\\.0'/);
+});
