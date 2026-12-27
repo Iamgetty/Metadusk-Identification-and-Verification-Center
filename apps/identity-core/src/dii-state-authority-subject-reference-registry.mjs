@@ -25,7 +25,8 @@ export class DiiStateAuthoritySubjectReferenceRegistry {
     if (result.status !== 'active') return { status: result.status };
     if (result.tenantId !== this.tenantId || result.subjectRef !== subjectRef ||
         !['person','service'].includes(result.principalType) ||
-        (typeof result.identityId === 'string') === (typeof result.serviceIdentityId === 'string')) {
+        (result.principalType === 'person' && (typeof result.identityId !== 'string' || typeof result.serviceIdentityId === 'string')) ||
+        (result.principalType === 'service' && (typeof result.serviceIdentityId !== 'string' || result.serviceIdentityId !== subjectRef || typeof result.identityId === 'string'))) {
       throw new Error('DII State Authority subject-reference scope is invalid.');
     }
     return Object.freeze({
