@@ -8,7 +8,10 @@
     "taxesAndRegionalPricing": "calculated_at_checkout"
   },
   "billingModel": {
-    "subscriptionIntervals": ["monthly", "annual"],
+    "subscriptionIntervals": [
+      "monthly",
+      "annual"
+    ],
     "usageBilling": "configurable_metered_allowances",
     "usageMeters": [
       {
@@ -120,6 +123,37 @@
         "Display as coming soon; do not accept payment, provision an endpoint or enable this mode.",
         "Final price must account for managed storage, operations, service level and support commitments.",
         "MIS remains outside DII runtime and launch dependencies until separately released and qualified."
+      ]
+    },
+    {
+      "id": "dii_delegated_customer",
+      "name": "DII Delegated Customer Identity",
+      "installationMode": "delegated_customer",
+      "availability": "planned_for_commercial_release_after_qualification",
+      "position": "enterprise",
+      "subscription": {
+        "monthly": null,
+        "annual": null,
+        "status": "price_not_set"
+      },
+      "usageAllowances": {
+        "monthly_active_identities": null,
+        "billable_identity_operations": null
+      },
+      "includedCapabilities": [
+        "customer_retained_identity_authority",
+        "customer_identity_provider_integration",
+        "dii_delegated_identity_and_policy_integration",
+        "customer_controlled_identity_data_and_credentials"
+      ],
+      "excludedCapabilities": [
+        "metadusk_first_party_identity_custody",
+        "dii_owned_customer_credentials_or_authentication_sessions"
+      ],
+      "commercialNotes": [
+        "Customer retains identity authority and operates its identity provider and identity data.",
+        "DII provides delegated infrastructure and integration; it does not become the customer's credential or session vault.",
+        "Enable only after the selected customer provider adapter and integration profile pass qualification."
       ]
     }
   ],
