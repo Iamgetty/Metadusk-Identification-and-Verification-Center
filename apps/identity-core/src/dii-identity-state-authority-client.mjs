@@ -1,8 +1,12 @@
-import { assertNoMasAuthenticationMaterial } from './dii-identity-state-authority-contract.mjs';
+import {
+  DII_IDENTITY_STATE_AUTHORITY_CONTRACT_VERSION,
+  DII_IDENTITY_STATE_AUTHORITY_GUARANTEES,
+  assertNoMasAuthenticationMaterial,
+} from './dii-identity-state-authority-contract.mjs';
 
 const PATH = '/internal/dii-state-authority/v1/dii/identity-state/';
 const OPERATIONS = Object.freeze([
-  'healthCheck','createOrRecoverDiiIdentity','getDiiIdentity','bindDiiProofingDecision',
+  'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','bindDiiProofingDecision',
   'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
   'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
   'exportDiiIdentity','deleteDiiIdentity',
@@ -100,8 +104,12 @@ export function createDiiIdentityStateAuthorityClient({
   }
 
   const client = {
+    contractVersion: DII_IDENTITY_STATE_AUTHORITY_CONTRACT_VERSION,
+    guarantees: Object.freeze(Object.fromEntries(
+      DII_IDENTITY_STATE_AUTHORITY_GUARANTEES.map(guarantee => [guarantee, false]),
+    )),
     async healthCheck(tenantId) {
-      const result = await call('healthCheck', { tenantId });
+      const result = await call('healthCheckDiiIdentityState', { tenantId });
       if (!result || result.status !== 'degraded' && result.status !== 'ready' ||
           typeof result.contractVersion !== 'string' || !result.guarantees || !Array.isArray(result.blockers)) {
         throw new Error('DII State Authority health response is invalid.');
