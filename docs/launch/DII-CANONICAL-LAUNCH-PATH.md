@@ -107,7 +107,7 @@ The following artifacts describe earlier, incompatible first-party profiles. The
 - `apps/identity-core/deploy/scripts/deploy-dii-first-party-production.sh`
 - `apps/identity-core/scripts/qualify-first-party-production.mjs`
 - `apps/identity-core/deploy/DII-STANDALONE-INSTALLATION.md`
-- `apps/identity-core/deploy/identity-standalone-production.env.example`
+The unreferenced `identity-standalone-production.env.example` process-memory production template was removed in this consolidation because it advertised a non-durable profile as a production configuration.
 
 Do not run the old first-party deployment helper or use its PostgreSQL Compose overlay for the approved State Authority profile. Do not delete shared signer/witness resources, production backups, Worker namespaces, or any MTS/TradeMate resource as part of code cleanup.
 
