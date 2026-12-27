@@ -15,9 +15,9 @@ const publicOrganisation = value => {
  */
 export class DiiStateAuthorityOrganisationRegistry {
   constructor({ authority, tenantId }) {
-    if (!authority || typeof authority.createOrganisation !== 'function' ||
-        typeof authority.listOrganisationsForIdentity !== 'function' ||
-        typeof authority.getOrganisationMembers !== 'function' ||
+    if (!authority || ['createOrganisation','getOrganisation','listOrganisationsForIdentity',
+        'getOrganisationMembers','addOrganisationMember','updateOrganisationMemberRole',
+        'removeOrganisationMember','healthCheck'].some(method => typeof authority[method] !== 'function') ||
         typeof tenantId !== 'string' || tenantId.length < 1) {
       throw new TypeError('A DII State Authority organisation provider and tenant are required.');
     }
