@@ -26,9 +26,29 @@ function poolFor({ failAudit = false } = {}) {
     async connect() {
       return {
         released: false,
+        snapshot: null,
         async query(sql, values = []) {
           calls.push({ sql, values });
-          if (['BEGIN', 'COMMIT', 'ROLLBACK'].includes(sql)) return { rows: [] };
+          if (sql === 'BEGIN') {
+            this.snapshot = {
+              decisions: new Map(decisions),
+              idempotency: new Map(idempotency),
+              audit: audit.slice(),
+            };
+            return { rows: [] };
+          }
+          if (sql === 'COMMIT') { this.snapshot = null; return { rows: [] }; }
+          if (sql === 'ROLLBACK') {
+            if (this.snapshot) {
+              decisions.clear();
+              for (const [key, value] of this.snapshot.decisions) decisions.set(key, value);
+              idempotency.clear();
+              for (const [key, value] of this.snapshot.idempotency) idempotency.set(key, value);
+              audit.splice(0, audit.length, ...this.snapshot.audit);
+              this.snapshot = null;
+            }
+            return { rows: [] };
+          }
           if (sql.startsWith('SELECT pg_advisory_xact_lock')) return { rows: [] };
           if (sql.startsWith('SELECT request_fingerprint,result_json')) {
             const row = idempotency.get(idemKey(values[0], values[1]));
@@ -165,6 +185,7 @@ test('rolls back the decision when its audit receipt cannot be persisted', async
   };
   await assert.rejects(repository.bindProofingDecision(command), /audit write failed/);
   assert.ok(pool.calls.some(call => call.sql === 'ROLLBACK'));
+  assert.equal(pool.decisions.size, 0, 'decision row must roll back with its failed audit receipt');
   assert.equal(connection.released, true);
 });
 
