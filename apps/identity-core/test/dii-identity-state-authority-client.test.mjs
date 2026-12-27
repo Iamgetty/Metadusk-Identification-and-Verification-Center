@@ -346,11 +346,11 @@ test('client resolves person and service subject references with strict response
   });
   const serviceRef = 'mdi_svc_' + 'a'.repeat(32);
   const personRef = 'dii_sub_' + 'b'.repeat(32);
-  const service = await client.resolveDiiSubjectReference({ tenantId, subjectRef: serviceRef });
-  const person = await client.resolveDiiSubjectReference({ tenantId, subjectRef: personRef });
+  const service = await client.resolveSubjectReference({ tenantId, subjectRef: serviceRef });
+  const person = await client.resolveSubjectReference({ tenantId, subjectRef: personRef });
   assert.equal(service.serviceIdentityId, serviceRef);
   assert.equal(person.identityId, 'identity-client-00000001');
-  assert.deepEqual(seen.map(x => x.operation), ['resolveDiiSubjectReference','resolveDiiSubjectReference']);
+  assert.deepEqual(seen.map(x => x.operation), ['resolveSubjectReference','resolveSubjectReference']);
   assert.ok(seen.every(x => x.body.tenantId === tenantId));
 });
 
@@ -362,14 +362,14 @@ test('client rejects subject-reference responses that cross tenant or expose ina
       principalType: 'person', identityId: 'identity-client-00000001',
     }),
   });
-  await assert.rejects(() => crossTenant.resolveDiiSubjectReference({
+  await assert.rejects(() => crossTenant.resolveSubjectReference({
     tenantId, subjectRef: 'dii_sub_' + 'b'.repeat(32),
   }), /scope is invalid/);
   const inactive = createDiiIdentityStateAuthorityClient({
     endpoint: 'https://state-authority.example', serviceToken: token,
     fetchImpl: async () => response({ status: 'disabled', subjectRef: 'dii_sub_' + 'b'.repeat(32) }),
   });
-  await assert.rejects(() => inactive.resolveDiiSubjectReference({
+  await assert.rejects(() => inactive.resolveSubjectReference({
     tenantId, subjectRef: 'dii_sub_' + 'b'.repeat(32),
   }), /disclosed a subject reference/);
 });
