@@ -659,6 +659,34 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       assert.equal(completed.completed, true);
     }
 
+    // A failed delivery must be delayed rather than immediately reclaimed.
+    const retryIdentityId = 'identity-dii-outbox-retry-0001';
+    await callDiiState('createOrRecoverDiiIdentity', {
+      tenantId: diiTenant, identityId: retryIdentityId,
+      idempotencyKey: 'dii-outbox-retry-create-0001',
+      profile: { displayName: 'Outbox Retry' },
+    });
+    await callDiiState('transitionDiiIdentityStatus', {
+      tenantId: diiTenant, identityId: retryIdentityId, expectedStatusVersion: 1,
+      status: 'suspended', reasonCode: 'risk.review',
+      idempotencyKey: 'dii-outbox-retry-suspend-0001',
+    });
+    const retryClaim = await callDiiState('claimDiiLifecycleOutbox', {
+      tenantId: diiTenant, workerId: 'mas-revocation-consumer-v1', limit: 1, leaseSeconds: 60,
+    });
+    assert.equal(retryClaim.events.length, 1);
+    const retried = await callDiiState('completeDiiLifecycleOutbox', {
+      tenantId: diiTenant, eventId: retryClaim.events[0].eventId,
+      workerId: 'mas-revocation-consumer-v1', leaseToken: retryClaim.events[0].leaseToken,
+      outcome: 'retry',
+    });
+    assert.equal(retried.completed, true);
+    const immediateRetryClaim = await callDiiState('claimDiiLifecycleOutbox', {
+      tenantId: diiTenant, workerId: 'mas-revocation-consumer-v1', limit: 1, leaseSeconds: 60,
+    });
+    assert.equal(immediateRetryClaim.events.length, 0,
+      'a failed delivery must wait for its bounded retry backoff');
+
     const health = await repository.healthCheck();
     assert.equal(health.status, 'degraded');
     assert.equal(health.guarantees.signerRuntime, true);
