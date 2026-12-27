@@ -243,3 +243,41 @@ test('audit verification rejects malformed, mismatched and incomplete proof resp
     /audit receipt reference is invalid/,
   );
 });
+
+test('profile updates use the dedicated DII State Authority operation and enforce versioned responses', async () => {
+  let captured;
+  const client = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example', serviceToken: token,
+    fetchImpl: async (url, init) => {
+      captured = { url: String(url), body: JSON.parse(init.body) };
+      return response({
+        updated: true, identityId: 'identity-client-00000001',
+        profile: { displayName: 'Updated Name' }, profileVersion: 2, updatedAt: 1700000000,
+      });
+    },
+  });
+  const result = await client.updateProfile({
+    tenantId, identityId: 'identity-client-00000001',
+    expectedProfileVersion: 1, profile: { displayName: 'Updated Name' },
+    idempotencyKey: 'profile-update-idempotency-0001',
+  });
+  assert.equal(result.profileVersion, 2);
+  assert.match(captured.url, /updateDiiIdentityProfile$/);
+  assert.equal(captured.body.expectedProfileVersion, 1);
+  assert.deepEqual(captured.body.profile, { displayName: 'Updated Name' });
+});
+
+test('profile update response rejects malformed profile data', async () => {
+  const client = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example', serviceToken: token,
+    fetchImpl: async () => response({
+      updated: true, identityId: 'identity-client-00000001',
+      profile: { displayName: 'bad\\nname' }, profileVersion: 2,
+    }),
+  });
+  await assert.rejects(() => client.updateProfile({
+    tenantId, identityId: 'identity-client-00000001',
+    expectedProfileVersion: 1, profile: { displayName: 'Updated Name' },
+    idempotencyKey: 'profile-update-idempotency-0002',
+  }), /profile update response is invalid/);
+});
