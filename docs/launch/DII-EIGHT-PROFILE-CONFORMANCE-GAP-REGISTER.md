@@ -38,10 +38,11 @@ The evidence normalizer now has explicit source mappings for:
 
 These are provider-neutral contracts and executable runner paths. Their presence does not mean a real provider has been configured or executed. Normalized results remain `observed-pass-unverified`; `evidenceAuthenticated` and `productionQualified` remain false.
 
-Still without complete executable sources in the shared matrix:
-- `identity.registration` for first-party authority
-- `identity.proofing`
-- `identity.lifecycle`
+Current executable-source position:
+- `identity.registration` now has a guarded repository-contract runner for the customer-owned PostgreSQL × first-party profile. It covers atomic create, idempotent retry, changed-payload conflict, tenant/client scope, concurrent single-subject creation, fresh-adapter restart recovery and synthetic cleanup. This is adapter-contract coverage only; it does not prove the live MAS mTLS route, a real provider execution, or production qualification.
+- `identity.registration` remains without a source for standalone, MIS and optional State Authority variants except where the separate portable-authority runner applies.
+- `identity.proofing` remains without a complete shared source for the customer-owned PostgreSQL × first-party profile; the portable proofing runner is limited to the optional DII State Authority × first-party profile.
+- `identity.lifecycle` remains without a complete shared source for the customer-owned PostgreSQL × first-party profile; existing delegated and portable lifecycle runners apply only to their own authority/storage profiles.
 
 Delegated customer registration remains distinct: DII must not create shadow customer accounts. The new expiry, audit and privacy runners do not implement production deletion, define retention policy, authorize destructive operations, or establish independent evidence trust.
 
