@@ -14,13 +14,13 @@ function required(env, name, max = 4096) {
 }
 
 /**
- * Composes the durable first-party DII identity, organisation and application providers
+ * Composes durable first-party DII identity, organisation, application, service-identity and policy providers
  * over one dedicated State Authority client and tenant boundary.
  *
  * This factory deliberately does not compose password registration,
  * email-based authentication, sessions, OAuth/OIDC, application credentials,
- * service credentials, or authorization policy. Those capabilities remain
- * disabled until their MAS and durable-policy contracts are qualified.
+ * service credentials, sessions, tokens or OAuth/OIDC issuance. MAS remains
+ * the credential authority; DII stores service-principal metadata and policy.
  */
 export function createDiiFirstPartyStateAuthorityRuntime({
   env = process.env,
