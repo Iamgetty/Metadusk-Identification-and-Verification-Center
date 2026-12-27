@@ -79,6 +79,10 @@ export function createDiiIdentityStateAuthorityClient({
   async function call(operation, input) {
     if (!OPERATIONS.includes(operation)) throw new TypeError('Unsupported DII State Authority operation.');
     assertTenant(input);
+    const body = JSON.stringify(input);
+    if (new TextEncoder().encode(body).byteLength > 32768) {
+      throw new TypeError('DII State Authority request exceeded its size limit.');
+    }
     const response = await fetchImpl(new URL(PATH + operation, origin), {
       method: 'POST',
       headers: {
@@ -87,7 +91,7 @@ export function createDiiIdentityStateAuthorityClient({
         accept: 'application/json',
         'cache-control': 'no-store',
       },
-      body: JSON.stringify(input),
+      body,
       redirect: 'error',
       signal: AbortSignal.timeout(timeoutMs),
     });
