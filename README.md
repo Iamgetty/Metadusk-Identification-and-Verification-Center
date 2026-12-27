@@ -5,9 +5,25 @@ The seven MIVC services are peers directly under `services/`. The implementation
 ```text
 metadusk-identity/
 ├── README.md
-├── architecture/
-├── governance/
-└── services/
+├── architecture/                 # MIVC-wide architecture and service boundaries
+├── governance/                   # MIVC consolidation and capability governance
+├── docs/                         # DII/product architecture, launch, operations and evidence
+│   ├── architecture/
+│   ├── launch/
+│   ├── operations/
+│   ├── security/
+│   └── ...
+├── apps/
+│   └── identity-core/            # DII runtime, adapters, Workers, deployment and tests
+│       ├── src/
+│       ├── adapters/
+│       ├── cloudflare/
+│       ├── contracts/
+│       ├── deploy/
+│       └── test/
+├── packages/                     # DII/MTS SDKs and shared tooling
+├── infra/                        # Infrastructure source and deployment assets
+└── services/                     # Seven MIVC service workspaces
     ├── digital-identity-infrastructure/
     ├── metadusk-trust-services/
     ├── identity-governance-and-administration/
@@ -20,6 +36,7 @@ metadusk-identity/
 - [Architecture](architecture/mivc-architecture-and-service-boundaries.md)
 - [Governance](governance/service-capability-register.md)
 - [All seven services](services/)
+- [Documentation index](docs/README.md)
 - [Canonical DII first-party launch path](docs/launch/DII-CANONICAL-LAUNCH-PATH.md)
 
 ---

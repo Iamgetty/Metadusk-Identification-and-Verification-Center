@@ -1,4 +1,4 @@
-> **First-party launch source of truth (2026-12-27):** follow [the canonical DII launch path](../../docs/launch/DII-CANONICAL-LAUNCH-PATH.md). This README retains historical customer/development API notes; its PostgreSQL staging examples and local registry descriptions are not the approved first-party standalone production composition. MAS remains the independent authentication authority.
+> **First-party launch source of truth (2026-12-27):** follow [the canonical DII launch path](../../docs/launch/DII-CANONICAL-LAUNCH-PATH.md). Use the [Identity Core documentation index](docs/README.md) for implementation-specific API and operating notes. This README retains historical customer/development API notes; its PostgreSQL staging examples and local registry descriptions are not the approved first-party standalone production composition. MAS remains the independent authentication authority.
 
 # Metadusk Identity Core
 

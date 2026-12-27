@@ -1,0 +1,38 @@
+# Identity Core implementation documentation
+
+This folder contains implementation-specific API and operating notes for `apps/identity-core`. Cross-service architecture and current launch decisions live in the repository-level [documentation index](../../../docs/README.md).
+
+## Runtime and identity lifecycle
+
+- [Account security lifecycle](ACCOUNT-SECURITY-LIFECYCLE.md)
+- [DII account lifecycle](DII-ACCOUNT-LIFECYCLE-130.md)
+- [Account deletion API](ACCOUNT-DELETION-API.md)
+- [Account deletion retention decisions](ACCOUNT-DELETION-RETENTION-DECISIONS.md)
+
+## Authentication and federation
+
+- [MAS credential ownership boundary](MAS-CREDENTIAL-OWNERSHIP-BOUNDARY.md)
+- [OIDC consent lifecycle](OIDC-CONSENT-LIFECYCLE.md)
+- [OIDC refresh-token rotation](OIDC-REFRESH-TOKEN-ROTATION.md)
+- [Service identity OAuth](SERVICE-IDENTITY-OAUTH.md)
+
+## Delivery and integration
+
+- [Resend email relay](RESEND-EMAIL-RELAY.md)
+- [TradeMate customer production integration](TRADEMATE-CUSTOMER-PRODUCTION.md)
+
+## Historical qualification records
+
+Files with dated or numbered qualification labels are retained as evidence snapshots. They are not current deployment instructions unless explicitly referenced by the canonical launch runbook.
+
+## Code layout
+
+- `src/` — runtime composition, domain services and provider adapters.
+- `adapters/` — adapter contracts and implementations.
+- `cloudflare/` — dedicated DII Worker source and qualification helpers.
+- `aws/` — State Authority witness and signer infrastructure source.
+- `contracts/` — versioned cross-service contracts.
+- `migrations/` — customer-database schema migrations; never auto-apply to customer-owned databases.
+- `scripts/` — operational and qualification utilities.
+- `deploy/` — container and service deployment assets.
+- `test/` — unit, integration, contract and runtime qualification tests.

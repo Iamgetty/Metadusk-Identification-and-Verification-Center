@@ -8,7 +8,7 @@ const CONTRACT_VERSION = '1.2.0';
 const AUDITED_OPERATIONS = new Set([
   'registerCredential', 'registerMasIdentity', 'consumeMasServiceNonce', 'consumeHolderChallenge', 'revokeCredential', 'recoverCredential',
   'rotateHolderKey', 'revokeAllSessions', 'appendAuditEvent', 'exportIdentity', 'deleteIdentity',
-  'createOrRecoverDiiIdentity', 'bindDiiProofingDecision', 'transitionDiiIdentityStatus',
+  'createOrRecoverDiiIdentity', 'updateDiiIdentityProfile', 'bindDiiProofingDecision', 'transitionDiiIdentityStatus',
   'appendDiiAuditReceipt', 'exportDiiIdentity', 'deleteDiiIdentity',
 ]);
 const OPERATIONS = new Set([
@@ -20,7 +20,7 @@ const OPERATIONS = new Set([
   'isTokenRevoked','revokeToken','getConsent','saveConsent','revokeConsent',
   'listConsents','createOidcSession','getOidcSession','deleteOidcSession',
   'saveOidcIdentity','getOidcIdentity',
-  'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','bindDiiProofingDecision',
+  'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','updateDiiIdentityProfile','bindDiiProofingDecision',
   'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
   'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
   'exportDiiIdentity','deleteDiiIdentity',
@@ -466,7 +466,8 @@ export class DiiTenantState extends DurableObject {
         if (existing) {
           if (existing.requestDigest !== requestDigest) return { status: 'conflict', identityId: input.identityId };
           const result = { status: 'already_processed', identityId: existing.identityId,
-            subjectRef: existing.subjectRef, statusVersion: existing.statusVersion };
+            subjectRef: existing.subjectRef, statusVersion: existing.statusVersion,
+            profileVersion: existing.profileVersion ?? 1 };
           this._remember(operation, input.idempotencyKey, { requestDigest, result });
           return result;
         }
@@ -483,18 +484,19 @@ export class DiiTenantState extends DurableObject {
           if (latest) {
             result = latest.requestDigest === requestDigest
               ? { status: 'already_processed', identityId: latest.identityId,
-                  subjectRef: latest.subjectRef, statusVersion: latest.statusVersion }
+                  subjectRef: latest.subjectRef, statusVersion: latest.statusVersion,
+                  profileVersion: latest.profileVersion ?? 1 }
               : { status: 'conflict', identityId: input.identityId };
             return;
           }
           const subjectRef = 'dii_sub_' + randomToken(24);
           const receipt = this._commitAudit(preparedAudit);
           const record = { identityId: input.identityId, subjectRef, profile: input.profile,
-            status: 'active', statusVersion: 1, proofingVersion: 0,
+            status: 'active', statusVersion: 1, profileVersion: 1, proofingVersion: 0,
             requestDigest, createdAt: nowSeconds(), updatedAt: nowSeconds(), auditReceipt: receipt };
           this._put('dii-identity', input.identityId, record);
           result = { status: 'created', identityId: input.identityId, subjectRef,
-            statusVersion: 1, auditReceipt: receipt };
+            statusVersion: 1, profileVersion: 1, auditReceipt: receipt };
           this._remember(operation, input.idempotencyKey, { requestDigest, result });
         });
         return result;
@@ -509,11 +511,57 @@ export class DiiTenantState extends DurableObject {
         const proofing = this._get('dii-proofing', input.identityId);
         return {
           status: identity.status, identityId: identity.identityId, subjectRef: identity.subjectRef,
-          profile: identity.profile, statusVersion: identity.statusVersion,
+          profile: identity.profile, profileVersion: identity.profileVersion ?? 1, statusVersion: identity.statusVersion,
           proofingVersion: identity.proofingVersion,
           ...(proofing ? { proofingDecision: proofing } : {}),
           createdAt: identity.createdAt, updatedAt: identity.updatedAt,
         };
+      }
+
+      case 'updateDiiIdentityProfile': {
+        if (!onlyKeys(input, ['tenantId','identityId','expectedProfileVersion','profile','idempotencyKey']) ||
+            !validOpaqueRef(input.identityId) ||
+            !Number.isSafeInteger(input.expectedProfileVersion) || input.expectedProfileVersion < 1 ||
+            !validIdentityProfile(input.profile) ||
+            Object.keys(input.profile).some(key => key !== 'displayName') ||
+            typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
+            input.idempotencyKey.length > 256) throw new Error('DII_IDENTITY_PROFILE_UPDATE_INVALID');
+        const commandDigest = await digest(json([input.tenantId, input.identityId,
+          input.expectedProfileVersion, input.profile]));
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) {
+          if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+          return cached.result;
+        }
+        const current = this._get('dii-identity', input.identityId);
+        if (!current || current.status === 'deleted' ||
+            (current.profileVersion ?? 1) !== input.expectedProfileVersion) {
+          throw new Error('DII_IDENTITY_PROFILE_VERSION_CONFLICT');
+        }
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'dii.identity.profile-updated', input.identityId);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) {
+            if (retry.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+            result = retry.result;
+            return;
+          }
+          const latest = this._get('dii-identity', input.identityId);
+          if (!latest || latest.status === 'deleted' ||
+              (latest.profileVersion ?? 1) !== input.expectedProfileVersion) {
+            throw new Error('DII_IDENTITY_PROFILE_VERSION_CONFLICT');
+          }
+          latest.profile = { ...latest.profile, displayName: input.profile.displayName };
+          latest.profileVersion = (latest.profileVersion ?? 1) + 1;
+          latest.updatedAt = nowSeconds();
+          const receipt = this._commitAudit(preparedAudit);
+          this._put('dii-identity', input.identityId, latest);
+          result = { updated: true, identityId: input.identityId, profile: latest.profile,
+            profileVersion: latest.profileVersion, updatedAt: latest.updatedAt, auditReceipt: receipt };
+          this._remember(operation, input.idempotencyKey, { requestDigest: commandDigest, result });
+        });
+        return result;
       }
 
       case 'bindDiiProofingDecision': {
@@ -1817,7 +1865,7 @@ export default {
     const operation = url.pathname.slice(identityStateRoute ? identityStatePrefix.length : portablePrefix.length);
     const allowed = identityStateRoute
       ? new Set([
-          'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','bindDiiProofingDecision',
+          'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','updateDiiIdentityProfile','bindDiiProofingDecision',
           'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
           'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
           'exportDiiIdentity','deleteDiiIdentity',

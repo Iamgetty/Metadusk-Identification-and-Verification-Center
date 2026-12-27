@@ -4,7 +4,7 @@
 
 ## 1. Commercial model
 
-DII is one product with three selectable installation modes. Each mode maps to a distinct plan because the persistence responsibility, supported capabilities and operating costs differ.
+DII is one product with four customer-facing installation options: Standalone, Customer Database, Metadusk MIS and Delegated Customer Identity. The first three define persistence arrangements; Delegated Customer Identity defines the identity-authority boundary and is offered only with a qualified customer-owned provider profile. Internal DII State Authority usage for first-party standalone is not a separate customer plan.
 
 Use a subscription (monthly or annual) with clearly disclosed usage allowances. Usage-based charges may be added only for defined, measurable billable activity. Do not charge for internal health checks, retries, maintenance, failed requests caused by DII, or customer-owned infrastructure.
 
@@ -14,12 +14,11 @@ The machine-readable plan catalogue is `apps/identity-core/config/commercial-pla
 
 ### DII Standalone — entry
 
-- Database-free installation with built-in runtime components.
-- Single-instance volatile identity/session state.
-- No durable identity/session persistence, OAuth/OIDC token issuance, JWKS publication or federation in this mode.
-- Clearly disclose that restart or replacement loses volatile state.
-- Do not market it as durable production identity infrastructure.
-- Price should be the lowest tier because Metadusk does not operate a durable persistence service for this deployment.
+- Database-free DII application; first-party standalone uses the explicitly selected DII State Authority for durable identity/lifecycle state.
+- The State Authority integration and complete first-party runtime are not yet production-qualified. Keep production selection disabled until identity, organisation, policy, MAS integration, audit, privacy and recovery conformance pass.
+- Never substitute process-local memory, a DII-owned database, customer PostgreSQL or MIS when the State Authority is unavailable.
+- Do not advertise volatile preview behavior as the standalone product contract or claim production durability before qualification.
+- Commercial pricing must account for the actual internal State Authority operating cost and must not be set until approved.
 
 ### DII Customer Database — professional
 
@@ -35,6 +34,14 @@ The machine-readable plan catalogue is `apps/identity-core/config/commercial-pla
 - It is not a mandatory dependency for standalone DII or customer-owned storage.
 - **Current status:** MIS and its DII adapter are not yet production-qualified; keep selection and checkout disabled until implementation, conformance, security, recovery, operational and commercial approvals pass. This is a launch gate, not a post-launch feature.
 - Before enabling the plan, qualify the DII adapter and define storage, operation, availability, recovery, retention, support and service-level costs.
+
+### DII Delegated Customer Identity — enterprise
+
+- Customer retains identity authority, identity data, credentials and account lifecycle.
+- DII supplies the agreed delegated identity, policy and integration boundary; it does not become a credential or authentication-session vault.
+- Requires a qualified customer identity-provider adapter and integration profile before production selection.
+- **Current status:** visible in the catalogue but not selectable; pricing and usage allowances are unset pending commercial approval.
+- Do not infer that the customer must use a Metadusk-owned database, MAS credential custody or first-party DII State Authority.
 
 ## 3. Pricing dimensions
 
@@ -57,13 +64,14 @@ Each plan must define included allowances, measurement windows, overage rates, a
 
 ## 5. Installer and entitlement behavior
 
-The installer must present the three technical modes and their commercial plans together:
+The installer must present all four customer-facing installation options and their commercial availability together:
 
-| Installation mode | Plan | Selection behavior |
+| Installation option | Plan | Selection behavior |
 |---|---|---|
-| Standalone | DII Standalone | Selectable subject to release approval; disclose non-durability and disabled protocol features. |
+| Standalone | DII Standalone | First-party standalone uses the explicitly selected DII State Authority durable-state plane; selectable only after full runtime qualification and release approval. |
 | Customer-owned PostgreSQL | DII Customer Database | Selectable only after the database adapter and required features are qualified. |
 | Metadusk MIS | DII with Metadusk MIS | Required launch option; currently disabled until MIS and the DII adapter are released and qualified. |
+| Delegated Customer Identity | DII Delegated Customer Identity | Customer retains identity authority, identity data and credentials; visible but disabled until the customer-provider adapter and integration profile are qualified. |
 
 The installer must not collect payment credentials or create a subscription. Checkout and subscription management belong to a separate billing boundary.
 
@@ -108,7 +116,7 @@ npm run plans -- --select dii_standalone --json
 
 The selector reads the versioned commercial catalogue and returns a machine-readable handoff containing the selected plan, installation mode, supported capabilities, exclusions and release-approval requirement. It deliberately does not generate runtime configuration, collect payment details, create subscriptions or enable checkout.
 
-Only plans whose catalogue availability is explicitly approved for selection can be selected. Customer Database and MIS remain visible in the catalogue but fail closed until their commercial release status is approved. MIS remains unavailable while its implementation and adapter qualification are incomplete. Its production qualification is a launch requirement.
+Only plans whose catalogue availability is explicitly approved for selection can be selected. Customer Database, MIS and Delegated Customer Identity remain visible in the catalogue but fail closed until their respective commercial and technical release conditions are approved. MIS remains unavailable while its implementation and adapter qualification are incomplete. Delegated mode remains unavailable until its customer-provider adapter and integration profile are qualified. These are launch requirements.
 
 The selector's output is not a billing entitlement or proof of a paid subscription. A future installer must verify a server-issued entitlement separately before provisioning a commercial deployment.
 
