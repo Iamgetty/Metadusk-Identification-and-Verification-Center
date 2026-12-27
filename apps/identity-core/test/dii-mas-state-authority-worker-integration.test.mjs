@@ -567,6 +567,24 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     });
     assert.equal(suspended.status, 'suspended');
     assert.equal(suspended.statusVersion, 2);
+
+    // A suspended identity cannot accept a later proofing decision, even when
+    // the caller supplies the current lifecycle and proofing versions.
+    await assert.rejects(() => callDiiState('bindDiiProofingDecision', {
+      tenantId: diiTenant, identityId: diiIdentityId,
+      expectedStatusVersion: 2, expectedProofingVersion: 2,
+      decisionId: 'proofing-decision-dii-suspended',
+      evidenceRef: 'evidence-reference-dii-suspended', evidenceDigest: 'e'.repeat(64),
+      decision: 'approved', issuer: 'metadusk-proofing-v1',
+      assuranceLevel: 'substantial', decidedAt: proofingDecidedAt + 2,
+      idempotencyKey: 'suspended-proofing-' + 'case-0001',
+    }), /failed: 503/);
+    const suspendedProofingState = await callDiiState('getDiiIdentity', {
+      tenantId: diiTenant, identityId: diiIdentityId,
+    });
+    assert.equal(suspendedProofingState.status, 'suspended');
+    assert.equal(suspendedProofingState.proofingVersion, 2,
+      'rejected proofing on a suspended identity must not advance its proofing version');
     const claimed = await callDiiState('claimDiiLifecycleOutbox', {
       tenantId: diiTenant, workerId: 'mas-revocation-consumer-v1', limit: 10, leaseSeconds: 60,
     });
