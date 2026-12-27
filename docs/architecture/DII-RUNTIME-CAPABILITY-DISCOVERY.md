@@ -1,6 +1,6 @@
 # DII runtime capability discovery
 
-**Contract version:** 1.1.0
+**Contract version:** 1.3.0
 
 DII exposes `GET /.well-known/dii-capabilities` as a public, non-sensitive discovery document. It reports the storage mode resolved from initialized runtime authorities, the independently selected identity-authority model, runtime profile and capability wiring. It does not expose tenant identifiers, customer endpoints, credentials, key material or provider exception details.
 
@@ -28,12 +28,16 @@ DII reports `diiOwnsDatabase: false` in every mode. Storage choice is independen
 
 ## Capability and qualification semantics
 
-The version 1.1.0 document reports 18 capability families. Each capability has:
+The version 1.3.0 document reports 18 capability families plus a separate optional State Authority status. Each capability has:
 
 - `availability`: `configured` only when the corresponding runtime service is explicitly wired; otherwise `not-configured`;
 - `assurance`: `unverified` until the selected mode and authority profile pass the required conformance and assurance work.
 
 A `configured` value is only a runtime-wiring signal. It does not prove correctness, durability, tenant isolation, replay resistance, recovery quality or security assurance. Do not mark capabilities configured by environment flag or documentation assertion alone.
+
+## Optional State Authority
+
+`stateAuthority` is a separate technical capability, not a fourth customer storage mode and not a database-ownership claim. It reports `not-configured` by default. It becomes `configured` only when the DII MAS registration runtime has initialized its State Authority-backed provider; its `scope` is then `mas-registration`. `assurance` remains `unverified` in every case. This status does not prove the remote Worker, signer, audit witness, recovery path or production integration is healthy or qualified. It does not change `storage.mode`, `storage.stateCustody`, `diiOwnsDatabase` or overall qualification. Other State Authority consumers are not inferred from this MAS-specific wiring signal.
 
 Overall qualification remains `not-qualified` until exact-release conformance and production qualification evidence exists for the selected storage mode and authority profile. MIS is additionally reported as `not-production-ready` until its independent release gate passes. The discovery document is not a production-readiness assertion.
 
