@@ -18,3 +18,19 @@ commits = ["6c8f193c69440d6e763069896ae7761088ab69e0"]
 paths = ['''^apps/identity-core/test/dii-signer-telemetry-privacy\.test\.mjs$''']
 regexTarget = "line"
 regexes = ['''^\s+const auth = 'synthetic-qualification-secret-123456789';$''']
+
+[[allowlists]]
+description = "Exact synthetic DII proofing idempotency fixture; not a credential or service secret."
+condition = "AND"
+commits = ["0f1877cd4080d0e9013f248f5174aa879739b0ec"]
+paths = ['''^apps/identity-core/test/dii-mas-state-authority-worker-integration\.test\.mjs$''']
+regexTarget = "line"
+regexes = ['''^\s+idempotencyKey: 'dii-proofing-idempotency-0001',$''']
+
+[[allowlists]]
+description = "Exact synthetic DII proofing idempotency fixture; not a credential or service secret."
+condition = "AND"
+commits = ["4bbfc5e9ddbc506b05df441a3841f91d3932d534"]
+paths = ['''^apps/identity-core/test/dii-mas-state-authority-worker-integration\.test\.mjs$''']
+regexTarget = "line"
+regexes = ['''^\s+idempotencyKey: 'dii-proofing-idempotency-0002',$''']
