@@ -56,6 +56,7 @@ async function main() {
         fixtures.syntheticOnly !== true ||
         typeof fixtures.createRepository !== 'function' ||
         typeof fixtures.cleanup !== 'function' ||
+        typeof fixtures.verifyCleanup !== 'function' ||
         typeof fixtures.healthCheck !== 'function' ||
         await fixtures.healthCheck() !== true) {
       throw new Error('First-party registration fixtures must prove an isolated synthetic customer-owned PostgreSQL test adapter and healthy cleanup contract.');
@@ -64,6 +65,7 @@ async function main() {
     const report = await runFirstPartyRegistrationConformance({
       createRepository: options => fixtures.createRepository(options),
       cleanup: options => fixtures.cleanup(options),
+      verifyCleanup: options => fixtures.verifyCleanup(options),
     });
     process.stdout.write(JSON.stringify({
       ...report,
