@@ -1,3 +1,5 @@
+> **Historical snapshot — superseded for current launch status (2026-12-27).** This evidence predates the current DII Edge/State Authority wiring and later witness provisioning. Use [the canonical DII launch path](../launch/DII-CANONICAL-LAUNCH-PATH.md) for the current inventory; preserve this file as the original December 25 evidence record.
+
 # DII privacy observability — read-only control-plane evidence
 
 **Observed:** 2026-12-25  
