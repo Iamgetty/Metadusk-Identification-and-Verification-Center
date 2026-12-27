@@ -14,6 +14,9 @@ const OPERATIONS = Object.freeze([
   'exportDiiIdentity','deleteDiiIdentity',
   'createDiiApplicationMetadata','getDiiApplicationMetadata','listDiiApplicationMetadataForOrganisation',
   'updateDiiApplicationMetadata','revokeDiiApplicationMetadata',
+  'createDiiServiceIdentityMetadata','getDiiServiceIdentityMetadata',
+  'listDiiServiceIdentityMetadataForOrganisation','updateDiiServiceIdentityMetadata',
+  'revokeDiiServiceIdentityMetadata','getDiiAuthorizationPolicy','updateDiiAuthorizationPolicy',
 ]);
 const TENANT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
@@ -240,6 +243,63 @@ export function createDiiIdentityStateAuthorityClient({
       if (!result || result.revoked !== true || !Number.isSafeInteger(result.version) ||
           !Number.isSafeInteger(result.tokenVersion)) {
         throw new Error('DII application metadata revocation response is invalid.');
+      }
+      return result;
+    },
+    async createServiceIdentityMetadata(input) {
+      const result = await call('createDiiServiceIdentityMetadata', input);
+      if (!result || result.created !== true || result.serviceIdentity?.serviceIdentityId !== input.serviceIdentity?.serviceIdentityId ||
+          result.serviceIdentity.status !== 'active' || result.serviceIdentity.version !== 1 ||
+          Object.keys(result.serviceIdentity).some(key => /secret|credential|password|token/i.test(key))) {
+        throw new Error('DII service identity metadata creation response is invalid.');
+      }
+      return result;
+    },
+    async getServiceIdentityMetadata(input) {
+      const result = await call('getDiiServiceIdentityMetadata', input);
+      if (!result || !['found','not_found'].includes(result.status) ||
+          (result.status === 'found' && !result.serviceIdentity)) {
+        throw new Error('DII service identity metadata lookup response is invalid.');
+      }
+      return result;
+    },
+    async listServiceIdentityMetadataForOrganisation(input) {
+      const result = await call('listDiiServiceIdentityMetadataForOrganisation', input);
+      if (!result || !Array.isArray(result.serviceIdentities)) {
+        throw new Error('DII service identity metadata list response is invalid.');
+      }
+      return result;
+    },
+    async updateServiceIdentityMetadata(input) {
+      const result = await call('updateDiiServiceIdentityMetadata', input);
+      if (!result || result.updated !== true ||
+          result.serviceIdentity?.serviceIdentityId !== input.serviceIdentityId ||
+          !Number.isSafeInteger(result.serviceIdentity.version) ||
+          result.serviceIdentity.version <= input.expectedVersion) {
+        throw new Error('DII service identity metadata update response is invalid.');
+      }
+      return result;
+    },
+    async revokeServiceIdentityMetadata(input) {
+      const result = await call('revokeDiiServiceIdentityMetadata', input);
+      if (!result || result.revoked !== true || !Number.isSafeInteger(result.version)) {
+        throw new Error('DII service identity metadata revocation response is invalid.');
+      }
+      return result;
+    },
+    async getAuthorizationPolicy(input) {
+      const result = await call('getDiiAuthorizationPolicy', input);
+      if (!result || !['found','not_found'].includes(result.status) ||
+          (result.status === 'found' && (!result.policy || !Number.isSafeInteger(result.policy.version)))) {
+        throw new Error('DII authorization policy lookup response is invalid.');
+      }
+      return result;
+    },
+    async updateAuthorizationPolicy(input) {
+      const result = await call('updateDiiAuthorizationPolicy', input);
+      if (!result || result.updated !== true || !result.policy ||
+          !Number.isSafeInteger(result.policy.version) || result.policy.version <= input.expectedVersion) {
+        throw new Error('DII authorization policy update response is invalid.');
       }
       return result;
     },

@@ -8,7 +8,7 @@
  *
  * Contract declarations are interface requirements, not production evidence.
  */
-export const DII_IDENTITY_STATE_AUTHORITY_CONTRACT_VERSION = '0.1.0';
+export const DII_IDENTITY_STATE_AUTHORITY_CONTRACT_VERSION = '0.2.0';
 
 export const DII_IDENTITY_STATE_AUTHORITY_OPERATIONS = Object.freeze([
   'healthCheck',
@@ -35,6 +35,13 @@ export const DII_IDENTITY_STATE_AUTHORITY_OPERATIONS = Object.freeze([
   'listApplicationMetadataForOrganisation',
   'updateApplicationMetadata',
   'revokeApplicationMetadata',
+  'createServiceIdentityMetadata',
+  'getServiceIdentityMetadata',
+  'listServiceIdentityMetadataForOrganisation',
+  'updateServiceIdentityMetadata',
+  'revokeServiceIdentityMetadata',
+  'getAuthorizationPolicy',
+  'updateAuthorizationPolicy',
 ]);
 
 export const DII_IDENTITY_STATE_AUTHORITY_GUARANTEES = Object.freeze([

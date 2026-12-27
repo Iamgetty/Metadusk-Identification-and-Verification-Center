@@ -18,11 +18,11 @@ test('client exposes the exact versioned contract but makes no unqualified produ
     endpoint: 'https://state-authority.example',
     serviceToken: token,
     fetchImpl: async () => response({
-      status: 'degraded', contractVersion: '0.1.0',
+      status: 'degraded', contractVersion: '0.2.0',
       guarantees: {}, blockers: ['dii-identity-state-runtime-conformance-pending'],
     }),
   });
-  assert.equal(client.contractVersion, '0.1.0');
+  assert.equal(client.contractVersion, '0.2.0');
   assert.equal(assertDiiIdentityStateAuthority(client), client);
   assert.throws(
     () => assertDiiIdentityStateAuthority(client, { requireProductionGuarantees: true }),
@@ -39,7 +39,7 @@ test('health check uses the dedicated DII identity-state route and returns degra
     fetchImpl: async (url, init) => {
       captured = { url: String(url), init };
       return response({
-        status: 'degraded', contractVersion: '0.1.0',
+        status: 'degraded', contractVersion: '0.2.0',
         guarantees: { signerRuntime: true, independentWitness: true },
         blockers: ['backup-and-restore-not-qualified'],
       });

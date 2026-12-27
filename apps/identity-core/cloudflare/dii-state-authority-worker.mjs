@@ -12,6 +12,8 @@ const AUDITED_OPERATIONS = new Set([
   'createOrRecoverDiiIdentity', 'updateDiiIdentityProfile', 'createDiiOrganisation', 'addDiiOrganisationMember', 'updateDiiOrganisationMemberRole', 'removeDiiOrganisationMember', 'bindDiiProofingDecision', 'transitionDiiIdentityStatus',
   'appendDiiAuditReceipt', 'exportDiiIdentity', 'deleteDiiIdentity',
   'createDiiApplicationMetadata', 'updateDiiApplicationMetadata', 'revokeDiiApplicationMetadata',
+  'createDiiServiceIdentityMetadata', 'updateDiiServiceIdentityMetadata', 'revokeDiiServiceIdentityMetadata',
+  'updateDiiAuthorizationPolicy',
 ]);
 const OPERATIONS = new Set([
   'healthCheck','registerCredential','registerMasIdentity','resolveMasIdentity','consumeMasServiceNonce','getCredentialStatus','createHolderChallenge',
@@ -30,13 +32,18 @@ const OPERATIONS = new Set([
   'exportDiiIdentity','deleteDiiIdentity',
   'createDiiApplicationMetadata','getDiiApplicationMetadata','listDiiApplicationMetadataForOrganisation',
   'updateDiiApplicationMetadata','revokeDiiApplicationMetadata',
+  'createDiiServiceIdentityMetadata','getDiiServiceIdentityMetadata','listDiiServiceIdentityMetadataForOrganisation',
+  'updateDiiServiceIdentityMetadata','revokeDiiServiceIdentityMetadata','getDiiAuthorizationPolicy','updateDiiAuthorizationPolicy',
 ]);
 const DII_IDENTITY_STATE_OPERATIONS = new Set([
   'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','updateDiiIdentityProfile',
   'createDiiOrganisation','getDiiOrganisation','listDiiOrganisationsForIdentity','getDiiOrganisationMembers',
   'addDiiOrganisationMember','updateDiiOrganisationMemberRole','removeDiiOrganisationMember',
   'createDiiApplicationMetadata','getDiiApplicationMetadata','listDiiApplicationMetadataForOrganisation',
-  'updateDiiApplicationMetadata','revokeDiiApplicationMetadata','bindDiiProofingDecision',
+  'updateDiiApplicationMetadata','revokeDiiApplicationMetadata',
+  'createDiiServiceIdentityMetadata','getDiiServiceIdentityMetadata','listDiiServiceIdentityMetadataForOrganisation',
+  'updateDiiServiceIdentityMetadata','revokeDiiServiceIdentityMetadata','getDiiAuthorizationPolicy','updateDiiAuthorizationPolicy',
+  'bindDiiProofingDecision',
   'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
   'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
   'exportDiiIdentity','deleteDiiIdentity',
@@ -777,6 +784,237 @@ export class DiiTenantState extends DurableObject {
         return result;
       }
 
+      case 'createDiiServiceIdentityMetadata': {
+        const service = input.serviceIdentity;
+        if (!onlyKeys(input, ['tenantId','serviceIdentity','idempotencyKey']) ||
+            !onlyKeys(service, ['serviceIdentityId','organisationId','ownerIdentityId','name','description']) ||
+            typeof service.serviceIdentityId !== 'string' || !/^mdi_svc_[a-f0-9]{32}$/.test(service.serviceIdentityId) ||
+            typeof service.organisationId !== 'string' || !/^mdi_org_[a-f0-9]{32}$/.test(service.organisationId) ||
+            !validOpaqueRef(service.ownerIdentityId) || typeof service.name !== 'string' ||
+            service.name.trim() !== service.name || service.name.length < 2 || service.name.length > 100 ||
+            typeof service.description !== 'string' || service.description.length > 500 ||
+            /[\\u0000-\\u001f\\u007f]/.test(service.name + service.description) ||
+            typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
+            input.idempotencyKey.length > 256) throw new Error('DII_SERVICE_IDENTITY_METADATA_INVALID');
+        const org = this._get('dii-organisation', service.organisationId);
+        const owner = this._get('dii-identity', service.ownerIdentityId);
+        const authorized = value => value?.status === 'active' &&
+          value.members?.some(member => member.identityId === service.ownerIdentityId &&
+            member.status === 'active' && ['owner','admin'].includes(member.role));
+        if (!authorized(org) || owner?.status !== 'active') throw new Error('DII_SERVICE_IDENTITY_OWNER_NOT_AUTHORIZED');
+        const commandDigest = await digest(json([input.tenantId, service]));
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) {
+          if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+          return cached.result;
+        }
+        if (this._get('dii-service-identity', service.serviceIdentityId)) throw new Error('DII_SERVICE_IDENTITY_EXISTS');
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'dii.service-identity.created', service.serviceIdentityId);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) {
+            if (retry.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+            result = retry.result; return;
+          }
+          const latestOrg = this._get('dii-organisation', service.organisationId);
+          const latestOwner = this._get('dii-identity', service.ownerIdentityId);
+          if (!authorized(latestOrg) || latestOwner?.status !== 'active') throw new Error('DII_SERVICE_IDENTITY_OWNER_NOT_AUTHORIZED');
+          if (this._get('dii-service-identity', service.serviceIdentityId)) throw new Error('DII_SERVICE_IDENTITY_EXISTS');
+          const now = nowSeconds();
+          const record = { ...service, status: 'active', version: 1, createdAt: now, updatedAt: now };
+          const auditReceipt = this._commitAudit(preparedAudit);
+          this._put('dii-service-identity', service.serviceIdentityId, record);
+          result = { created: true, serviceIdentity: record, auditReceipt };
+          this._remember(operation, input.idempotencyKey, { requestDigest: commandDigest, result });
+        });
+        return result;
+      }
+
+      case 'getDiiServiceIdentityMetadata': {
+        if (!onlyKeys(input, ['tenantId','serviceIdentityId']) ||
+            typeof input.serviceIdentityId !== 'string' || !/^mdi_svc_[a-f0-9]{32}$/.test(input.serviceIdentityId)) {
+          throw new Error('DII_SERVICE_IDENTITY_LOOKUP_INVALID');
+        }
+        const serviceIdentity = this._get('dii-service-identity', input.serviceIdentityId);
+        return serviceIdentity ? { status: 'found', serviceIdentity } : { status: 'not_found' };
+      }
+
+      case 'listDiiServiceIdentityMetadataForOrganisation': {
+        if (!onlyKeys(input, ['tenantId','organisationId']) ||
+            typeof input.organisationId !== 'string' || !/^mdi_org_[a-f0-9]{32}$/.test(input.organisationId)) {
+          throw new Error('DII_SERVICE_IDENTITY_LIST_INVALID');
+        }
+        const rows = this.ctx.storage.sql.exec(
+          'SELECT value_json FROM state_records WHERE kind = ? ORDER BY record_key', 'dii-service-identity',
+        ).toArray();
+        return { serviceIdentities: rows.map(row => parse(row.value_json))
+          .filter(value => value?.organisationId === input.organisationId) };
+      }
+
+      case 'updateDiiServiceIdentityMetadata': {
+        const patch = input.patch;
+        if (!onlyKeys(input, ['tenantId','serviceIdentityId','ownerIdentityId','expectedVersion','patch','idempotencyKey']) ||
+            !onlyKeys(patch, ['name','description']) || Object.keys(patch).length === 0 ||
+            typeof input.serviceIdentityId !== 'string' || !/^mdi_svc_[a-f0-9]{32}$/.test(input.serviceIdentityId) ||
+            !validOpaqueRef(input.ownerIdentityId) || !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1 ||
+            typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 || input.idempotencyKey.length > 256 ||
+            (patch.name !== undefined && (typeof patch.name !== 'string' || patch.name.trim() !== patch.name ||
+              patch.name.length < 2 || patch.name.length > 100)) ||
+            (patch.description !== undefined && (typeof patch.description !== 'string' || patch.description.length > 500)) ||
+            /[\\u0000-\\u001f\\u007f]/.test([patch.name, patch.description].filter(Boolean).join(''))) {
+          throw new Error('DII_SERVICE_IDENTITY_UPDATE_INVALID');
+        }
+        const commandDigest = await digest(json([input.tenantId,input.serviceIdentityId,input.ownerIdentityId,input.expectedVersion,patch]));
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) {
+          if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+          return cached.result;
+        }
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'dii.service-identity.updated', input.serviceIdentityId);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) {
+            if (retry.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+            result = retry.result; return;
+          }
+          const latest = this._get('dii-service-identity', input.serviceIdentityId);
+          const org = latest && this._get('dii-organisation', latest.organisationId);
+          const owner = this._get('dii-identity', input.ownerIdentityId);
+          if (!latest || latest.ownerIdentityId !== input.ownerIdentityId || latest.status !== 'active' ||
+              latest.version !== input.expectedVersion) throw new Error('DII_SERVICE_IDENTITY_VERSION_CONFLICT');
+          if (!org || org.status !== 'active' || owner?.status !== 'active' ||
+              !org.members?.some(member => member.identityId === input.ownerIdentityId &&
+                member.status === 'active' && ['owner','admin'].includes(member.role))) {
+            throw new Error('DII_SERVICE_IDENTITY_OWNER_NOT_AUTHORIZED');
+          }
+          Object.assign(latest, patch);
+          latest.version += 1; latest.updatedAt = nowSeconds();
+          const auditReceipt = this._commitAudit(preparedAudit);
+          this._put('dii-service-identity', input.serviceIdentityId, latest);
+          result = { updated: true, serviceIdentity: latest, auditReceipt };
+          this._remember(operation, input.idempotencyKey, { requestDigest: commandDigest, result });
+        });
+        return result;
+      }
+
+      case 'revokeDiiServiceIdentityMetadata': {
+        if (!onlyKeys(input, ['tenantId','serviceIdentityId','ownerIdentityId','expectedVersion','idempotencyKey']) ||
+            typeof input.serviceIdentityId !== 'string' || !/^mdi_svc_[a-f0-9]{32}$/.test(input.serviceIdentityId) ||
+            !validOpaqueRef(input.ownerIdentityId) || !Number.isSafeInteger(input.expectedVersion) ||
+            input.expectedVersion < 1 || typeof input.idempotencyKey !== 'string' ||
+            input.idempotencyKey.length < 16 || input.idempotencyKey.length > 256) {
+          throw new Error('DII_SERVICE_IDENTITY_REVOKE_INVALID');
+        }
+        const commandDigest = await digest(json([input.tenantId,input.serviceIdentityId,input.ownerIdentityId,input.expectedVersion]));
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) {
+          if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+          return cached.result;
+        }
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'dii.service-identity.revoked', input.serviceIdentityId);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) {
+            if (retry.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+            result = retry.result; return;
+          }
+          const latest = this._get('dii-service-identity', input.serviceIdentityId);
+          const org = latest && this._get('dii-organisation', latest.organisationId);
+          const owner = this._get('dii-identity', input.ownerIdentityId);
+          if (!latest || latest.ownerIdentityId !== input.ownerIdentityId || latest.status !== 'active' ||
+              latest.version !== input.expectedVersion) throw new Error('DII_SERVICE_IDENTITY_VERSION_CONFLICT');
+          if (!org || org.status !== 'active' || owner?.status !== 'active' ||
+              !org.members?.some(member => member.identityId === input.ownerIdentityId &&
+                member.status === 'active' && ['owner','admin'].includes(member.role))) {
+            throw new Error('DII_SERVICE_IDENTITY_OWNER_NOT_AUTHORIZED');
+          }
+          latest.status = 'revoked'; latest.version += 1; latest.updatedAt = nowSeconds();
+          const auditReceipt = this._commitAudit(preparedAudit);
+          this._put('dii-service-identity', input.serviceIdentityId, latest);
+          result = { revoked: true, version: latest.version, auditReceipt };
+          this._remember(operation, input.idempotencyKey, { requestDigest: commandDigest, result });
+        });
+        return result;
+      }
+
+      case 'getDiiAuthorizationPolicy': {
+        if (!onlyKeys(input, ['tenantId','organisationId']) ||
+            typeof input.organisationId !== 'string' || !/^mdi_org_[a-f0-9]{32}$/.test(input.organisationId)) {
+          throw new Error('DII_AUTHORIZATION_POLICY_LOOKUP_INVALID');
+        }
+        const policy = this._get('dii-authorization-policy', input.organisationId);
+        return policy ? { status: 'found', policy } : { status: 'not_found' };
+      }
+
+      case 'updateDiiAuthorizationPolicy': {
+        const rules = input.rules;
+        if (!onlyKeys(input, ['tenantId','organisationId','ownerIdentityId','expectedVersion','rules','idempotencyKey']) ||
+            typeof input.organisationId !== 'string' || !/^mdi_org_[a-f0-9]{32}$/.test(input.organisationId) ||
+            !validOpaqueRef(input.ownerIdentityId) || !Number.isSafeInteger(input.expectedVersion) ||
+            input.expectedVersion < 0 || !Array.isArray(rules) || rules.length > 256 ||
+            typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
+            input.idempotencyKey.length > 256 ||
+            rules.some(rule => !onlyKeys(rule, ['subjectType','subjectId','permission','effect']) ||
+              !['identity','service'].includes(rule.subjectType) ||
+              typeof rule.subjectId !== 'string' ||
+              (rule.subjectType === 'identity' && !validOpaqueRef(rule.subjectId)) ||
+              (rule.subjectType === 'service' && !/^mdi_svc_[a-f0-9]{32}$/.test(rule.subjectId)) ||
+              typeof rule.permission !== 'string' || !ALL_PERMISSIONS.includes(rule.permission) ||
+              !['allow','deny'].includes(rule.effect)) ||
+            new Set(rules.map(rule => [rule.subjectType,rule.subjectId,rule.permission].join(':'))).size !== rules.length) {
+          throw new Error('DII_AUTHORIZATION_POLICY_INVALID');
+        }
+        const commandDigest = await digest(json([input.tenantId,input.organisationId,input.ownerIdentityId,
+          input.expectedVersion,rules]));
+        const cached = this._idempotent(operation,input.idempotencyKey);
+        if (cached) {
+          if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+          return cached.result;
+        }
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'dii.authorization-policy.updated', input.organisationId);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation,input.idempotencyKey);
+          if (retry) {
+            if (retry.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+            result = retry.result; return;
+          }
+          const org = this._get('dii-organisation',input.organisationId);
+          const owner = this._get('dii-identity',input.ownerIdentityId);
+          if (!org || org.status !== 'active' || owner?.status !== 'active' ||
+              !org.members?.some(member => member.identityId === input.ownerIdentityId &&
+                member.status === 'active' && ['owner','admin'].includes(member.role))) {
+            throw new Error('DII_AUTHORIZATION_POLICY_OWNER_NOT_AUTHORIZED');
+          }
+          for (const rule of rules) {
+            if (rule.subjectType === 'identity') {
+              const identity = this._get('dii-identity',rule.subjectId);
+              if (!identity || identity.status !== 'active' ||
+                  !org.members?.some(member => member.identityId === rule.subjectId && member.status === 'active')) {
+                throw new Error('DII_AUTHORIZATION_POLICY_SUBJECT_INVALID');
+              }
+            } else {
+              const service = this._get('dii-service-identity',rule.subjectId);
+              if (!service || service.organisationId !== input.organisationId || service.status !== 'active') {
+                throw new Error('DII_AUTHORIZATION_POLICY_SUBJECT_INVALID');
+              }
+            }
+          }
+          const current = this._get('dii-authorization-policy',input.organisationId);
+          if ((current?.version ?? 0) !== input.expectedVersion) throw new Error('DII_AUTHORIZATION_POLICY_VERSION_CONFLICT');
+          const policy = { organisationId: input.organisationId, version: input.expectedVersion + 1,
+            rules: structuredClone(rules), updatedAt: nowSeconds() };
+          const auditReceipt = this._commitAudit(preparedAudit);
+          this._put('dii-authorization-policy',input.organisationId,policy);
+          result = { updated: true, policy, auditReceipt };
+          this._remember(operation,input.idempotencyKey,{requestDigest:commandDigest,result});
+        });
+        return result;
+      }
+
       case 'createDiiOrganisation': {
         if (!onlyKeys(input, ['tenantId','organisationId','ownerIdentityId','name','idempotencyKey']) ||
             !validOpaqueRef(input.organisationId) || !validOpaqueRef(input.ownerIdentityId) ||
@@ -1365,7 +1603,7 @@ export class DiiTenantState extends DurableObject {
         blockers.push('dii-identity-state-runtime-conformance-pending');
         return {
           status: blockers.length === 0 ? 'ready' : 'degraded',
-          contractVersion: '0.1.0',
+          contractVersion: '0.2.0',
           guarantees: {
             signerRuntime: base.guarantees.signerRuntime === true,
             independentWitness: base.guarantees.independentWitness === true,
