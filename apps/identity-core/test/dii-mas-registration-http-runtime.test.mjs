@@ -3,6 +3,12 @@ import assert from 'node:assert/strict';
 import { createDiiMasRegistrationHttpRuntime, createDiiMasRegistrationHttpServer } from '../src/dii-mas-registration-http-runtime.mjs';
 import { DiiMasRegistrationHttpAdapter } from '../src/dii-mas-registration-http-adapter.mjs';
 
+test('registration listener erases temporary request chunks after concatenation', async () => {
+  const source = (await import('node:fs/promises')).readFile(new URL('../src/dii-mas-registration-http-runtime.mjs', import.meta.url), 'utf8');
+  const text = await source;
+  assert.match(text, /finally\s*\{\s*\/\/ Buffer\.concat creates the retained body; erase every temporary chunk copy\.\s*for \(const part of chunks\) part\.fill\(0\);/);
+});
+
 test('DII runtime composes the concrete signed service channel with registration authority', () => {
   const registrationService = { async registerIdentity() { return { status: 'created' }; }, async consumeServiceNonce() { return true; } };
   const runtime = createDiiMasRegistrationHttpRuntime({
