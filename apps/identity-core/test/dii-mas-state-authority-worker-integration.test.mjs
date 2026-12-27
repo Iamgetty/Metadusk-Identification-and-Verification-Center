@@ -499,6 +499,40 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       idempotencyKey: 'dii-proofing-idempotency-0001',
     });
     assert.equal(proofingRetry.proofingVersion, 1);
+
+    // Distinct decisions racing against the same proofing version must not
+    // overwrite one another. The State Authority's optimistic version check
+    // is the serialization boundary for concurrent proofing operators.
+    const competingProofing = await Promise.allSettled([
+      callDiiState('bindDiiProofingDecision', {
+        tenantId: diiTenant, identityId: diiIdentityId,
+        expectedStatusVersion: 1, expectedProofingVersion: 1,
+        decisionId: 'proofing-decision-dii-race-a',
+        evidenceRef: 'evidence-reference-dii-race-a', evidenceDigest: 'c'.repeat(64),
+        decision: 'approved', issuer: 'metadusk-proofing-v1',
+        assuranceLevel: 'substantial', decidedAt: proofingDecidedAt + 1,
+        idempotencyKey: 'dii-proofing-race-idempotency-a',
+      }),
+      callDiiState('bindDiiProofingDecision', {
+        tenantId: diiTenant, identityId: diiIdentityId,
+        expectedStatusVersion: 1, expectedProofingVersion: 1,
+        decisionId: 'proofing-decision-dii-race-b',
+        evidenceRef: 'evidence-reference-dii-race-b', evidenceDigest: 'd'.repeat(64),
+        decision: 'rejected', issuer: 'metadusk-proofing-v1',
+        assuranceLevel: 'substantial', decidedAt: proofingDecidedAt + 1,
+        idempotencyKey: 'dii-proofing-race-idempotency-b',
+      }),
+    ]);
+    assert.equal(competingProofing.filter(result => result.status === 'fulfilled').length, 1,
+      'only one concurrent decision may advance a proofing version');
+    assert.equal(competingProofing.filter(result => result.status === 'rejected').length, 1,
+      'the stale concurrent decision must fail closed');
+    const proofingAfterRace = await callDiiState('getDiiIdentity', {
+      tenantId: diiTenant, identityId: diiIdentityId,
+    });
+    assert.equal(proofingAfterRace.proofingVersion, 2);
+    assert.equal(proofingAfterRace.proofingDecision.proofingVersion, 2);
+
     await assert.rejects(() => callDiiState('bindDiiProofingDecision', {
       tenantId: diiTenant, identityId: diiIdentityId, expectedStatusVersion: 1,
       expectedProofingVersion: 0, decisionId: 'proofing-decision-dii-altered',
