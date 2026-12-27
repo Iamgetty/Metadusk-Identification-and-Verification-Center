@@ -188,17 +188,12 @@ export class PostgresDiiProofingDecisionRepository {
       }
 
       const audit = await client.query(
-        `INSERT INTO identity_audit_events(actor_identity_id,event_type,subject_type,subject_id,metadata)
-         VALUES(NULL,'dii.identity.proofing-bound','identity',$1,$2::jsonb)
-         RETURNING event_id,occurred_at`,
-        [input.subjectRef, JSON.stringify({
-          tenantId: input.tenantId,
-          decisionId: input.decisionId,
-          evidenceDigest: input.evidenceDigest,
-          decision: input.decision,
-          assuranceLevel: input.assuranceLevel,
-          proofingVersion: nextVersion,
-        })],
+        `INSERT INTO dii_proofing_decision_audit
+          (tenant_id,subject_ref,decision_id,evidence_digest,decision,assurance_level,proofing_version)
+         VALUES($1,$2,$3,$4,$5,$6,$7)
+         RETURNING audit_event_id,occurred_at`,
+        [input.tenantId, input.subjectRef, input.decisionId, Buffer.from(input.evidenceDigest, 'hex'),
+          input.decision, input.assuranceLevel, nextVersion],
       );
       const result = Object.freeze({
         bound: true,
@@ -207,7 +202,7 @@ export class PostgresDiiProofingDecisionRepository {
         decisionId: input.decisionId,
         proofingVersion: nextVersion,
         auditReceipt: Object.freeze({
-          eventId: String(audit.rows[0].event_id),
+          eventId: String(audit.rows[0].audit_event_id),
           occurredAt: new Date(audit.rows[0].occurred_at).toISOString(),
         }),
       });
