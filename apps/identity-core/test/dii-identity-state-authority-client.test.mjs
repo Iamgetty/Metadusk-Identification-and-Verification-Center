@@ -68,9 +68,8 @@ test('rejects malformed origins, credentials and tenant context before network a
     endpoint: 'https://state-authority.example', serviceToken: token,
     fetchImpl: async () => { called = true; return response({}); },
   });
-  assert.throws(() => client.getIdentity({ tenantId: '../other', identityId: 'identity-0000000001' }),
-    /tenant context is invalid/);
-  assert.equal(called, false);
+  return assert.rejects(() => client.getIdentity({ tenantId: '../other', identityId: 'identity-0000000001' }),
+    /tenant context is invalid/).then(() => assert.equal(called, false));
 });
 
 test('identity mutations reject MAS credentials before sending any request', async () => {
