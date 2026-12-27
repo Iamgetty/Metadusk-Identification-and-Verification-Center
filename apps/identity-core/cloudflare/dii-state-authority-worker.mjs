@@ -1602,13 +1602,13 @@ function constantTimeEqual(left, right) {
   return diff === 0;
 }
 
-async function readBoundedJson(request) {
+async function readBoundedJson(request, maxBytes = 524288) {
   const contentType = request.headers.get('content-type') ?? '';
   if (!/^application\/(?:[a-z0-9.+-]*\+)?json(?:\s*;|$)/i.test(contentType)) {
     throw new Error('UNSUPPORTED_MEDIA_TYPE');
   }
   const declared = request.headers.get('content-length');
-  if (declared && (!/^\d+$/.test(declared) || Number(declared) > 524288)) throw new Error('BODY_TOO_LARGE');
+  if (declared && (!/^\d+$/.test(declared) || Number(declared) > maxBytes)) throw new Error('BODY_TOO_LARGE');
   const reader = request.body?.getReader();
   if (!reader) throw new Error('BODY_MISSING');
   const chunks = [];
@@ -1619,7 +1619,7 @@ async function readBoundedJson(request) {
       const { done, value } = await reader.read();
       if (done) { complete = true; break; }
       size += value.byteLength;
-      if (size > 524288) {
+      if (size > maxBytes) {
         value.fill(0);
         throw new Error('BODY_TOO_LARGE');
       }
@@ -1701,7 +1701,7 @@ export default {
         { status: 401, headers: { 'cache-control': 'no-store' } });
     }
     let input;
-    try { input = await readBoundedJson(request); }
+    try { input = await readBoundedJson(request, identityStateRoute ? 32768 : 524288); }
     catch (error) {
       const code = error.message === 'BODY_TOO_LARGE' ? 'BODY_TOO_LARGE'
         : error.message === 'UNSUPPORTED_MEDIA_TYPE' ? 'UNSUPPORTED_MEDIA_TYPE' : 'INVALID_JSON';
