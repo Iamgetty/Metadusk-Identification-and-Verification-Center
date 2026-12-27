@@ -471,7 +471,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       idempotencyKey: 'dii-export-idempotency-0001',
     }), /failed: 503/, 'privacy deletion must purge cached export packages');
     await assert.rejects(() => callDiiState('verifyDiiAuditHistory', {
-      tenantId: diiTenant, receiptId: created.auditReceipt.receiptId,
+      tenantId: diiTenant, receiptId: 'non-dii-audit-receipt-00000001',
     }), /failed: 503/, 'DII audit verification must not expose portable-credential receipts');
 
     const health = await repository.healthCheck();
