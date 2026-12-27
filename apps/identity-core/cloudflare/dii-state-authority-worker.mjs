@@ -494,7 +494,7 @@ export class DiiTenantState extends DurableObject {
             requestDigest, createdAt: nowSeconds(), updatedAt: nowSeconds(), auditReceipt: receipt };
           this._put('dii-identity', input.identityId, record);
           result = { status: 'created', identityId: input.identityId, subjectRef,
-            statusVersion: 1, auditReceipt: receipt };
+            statusVersion: 1, profileVersion: 1, auditReceipt: receipt };
           this._remember(operation, input.idempotencyKey, { requestDigest, result });
         });
         return result;
@@ -1863,7 +1863,7 @@ export default {
     const operation = url.pathname.slice(identityStateRoute ? identityStatePrefix.length : portablePrefix.length);
     const allowed = identityStateRoute
       ? new Set([
-          'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','bindDiiProofingDecision',
+          'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','updateDiiIdentityProfile','bindDiiProofingDecision',
           'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
           'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
           'exportDiiIdentity','deleteDiiIdentity',
