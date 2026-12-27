@@ -1,6 +1,7 @@
 import { createDiiIdentityStateAuthorityClient } from './dii-identity-state-authority-client.mjs';
 import { DiiStateAuthorityIdentityRepository } from './dii-state-authority-identity-repository.mjs';
 import { DiiStateAuthorityOrganisationRegistry } from './dii-state-authority-organisation-registry.mjs';
+import { DiiStateAuthorityApplicationRegistry } from './dii-state-authority-application-registry.mjs';
 
 function required(env, name, max = 4096) {
   const value = env[name];
@@ -34,6 +35,7 @@ export function createDiiFirstPartyStateAuthorityRuntime({
   });
   const identityRepository = new DiiStateAuthorityIdentityRepository({ authority, tenantId });
   const organisationRegistry = new DiiStateAuthorityOrganisationRegistry({ authority, tenantId });
+  const applicationRegistry = new DiiStateAuthorityApplicationRegistry({ authority, tenantId });
   return Object.freeze({
     authority,
     tenantId,
