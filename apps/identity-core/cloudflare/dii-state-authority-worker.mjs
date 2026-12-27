@@ -656,17 +656,25 @@ export class DiiTenantState extends DurableObject {
         }
         const claimed = [];
         this.ctx.storage.transactionSync(() => {
+          const now = nowSeconds();
+          // Filter eligibility in SQLite before LIMIT. Otherwise a leased
+          // oldest row can occupy the page and starve every later pending event.
           const rows = this.ctx.storage.sql.exec(
-            'SELECT record_key FROM state_records WHERE kind = ? ORDER BY record_key LIMIT ?',
-            'dii-lifecycle-outbox', input.limit,
+            `SELECT record_key FROM state_records
+             WHERE kind = ?
+               AND COALESCE(json_extract(value_json, '$.deliveryStatus'), 'pending') <> 'delivered'
+               AND (json_extract(value_json, '$.leaseUntil') IS NULL
+                    OR CAST(json_extract(value_json, '$.leaseUntil') AS INTEGER) <= ?)
+             ORDER BY record_key LIMIT ?`,
+            'dii-lifecycle-outbox', now, input.limit,
           ).toArray();
           for (const row of rows) {
             const event = this._get('dii-lifecycle-outbox', row.record_key);
             if (!event || event.deliveryStatus === 'delivered' ||
-                (event.leaseUntil && event.leaseUntil > nowSeconds())) continue;
+                (event.leaseUntil && event.leaseUntil > now)) continue;
             event.leaseToken = randomToken(24);
             event.leaseOwner = input.workerId;
-            event.leaseUntil = nowSeconds() + input.leaseSeconds;
+            event.leaseUntil = now + input.leaseSeconds;
             event.attempts += 1;
             this._put('dii-lifecycle-outbox', row.record_key, event);
             claimed.push({ ...event });
