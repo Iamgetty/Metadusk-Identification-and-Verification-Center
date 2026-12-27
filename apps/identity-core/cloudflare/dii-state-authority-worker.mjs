@@ -2,11 +2,14 @@ import { DurableObject } from 'cloudflare:workers';
 import { createPortableAuditMerkleIndex } from '../src/portable-audit-merkle-index.mjs';
 import { qualifyDiiSigner } from './dii-signer-qualification.mjs';
 import { safeStateAuthorityErrorCode } from './dii-state-authority-error-code.mjs';
+import { assertNoMasAuthenticationMaterial } from '../src/dii-identity-state-authority-contract.mjs';
 
 const CONTRACT_VERSION = '1.2.0';
 const AUDITED_OPERATIONS = new Set([
   'registerCredential', 'registerMasIdentity', 'consumeMasServiceNonce', 'consumeHolderChallenge', 'revokeCredential', 'recoverCredential',
   'rotateHolderKey', 'revokeAllSessions', 'appendAuditEvent', 'exportIdentity', 'deleteIdentity',
+  'createOrRecoverDiiIdentity', 'bindDiiProofingDecision', 'transitionDiiIdentityStatus',
+  'appendDiiAuditReceipt', 'exportDiiIdentity', 'deleteDiiIdentity',
 ]);
 const OPERATIONS = new Set([
   'healthCheck','registerCredential','registerMasIdentity','resolveMasIdentity','consumeMasServiceNonce','getCredentialStatus','createHolderChallenge',
@@ -17,6 +20,10 @@ const OPERATIONS = new Set([
   'isTokenRevoked','revokeToken','getConsent','saveConsent','revokeConsent',
   'listConsents','createOidcSession','getOidcSession','deleteOidcSession',
   'saveOidcIdentity','getOidcIdentity',
+  'createOrRecoverDiiIdentity','getDiiIdentity','bindDiiProofingDecision',
+  'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
+  'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
+  'exportDiiIdentity','deleteDiiIdentity',
 ]);
 const TENANT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const ID = /^[A-Za-z0-9_-]{16,128}$/;
@@ -36,6 +43,13 @@ const randomToken = (bytes = 32) => {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
 };
 const validObject = value => value !== null && typeof value === 'object' && !Array.isArray(value);
+const onlyKeys = (value, keys) => validObject(value) && Object.keys(value).every(key => keys.includes(key));
+const validOpaqueRef = value => typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{15,255}$/.test(value);
+const validIdentityProfile = value => onlyKeys(value, ['displayName', 'primaryEmail', 'locale', 'preferredName']) &&
+  Object.keys(value).length > 0 &&
+  Object.entries(value).every(([key, item]) => typeof item === 'string' && item.length <=
+    (key === 'primaryEmail' ? 254 : key === 'displayName' ? 120 : 64) &&
+    item.trim() === item && !/[\u0000-\u001f\u007f]/.test(item));
 function validPublicHolderJwk(value) {
   if (!validObject(value) ||
       Object.keys(value).some(key => !['kty', 'crv', 'x', 'y', 'use', 'alg', 'kid'].includes(key))) return false;
@@ -431,6 +445,322 @@ export class DiiTenantState extends DurableObject {
     if (bound && bound.tenant_id !== input.tenantId) throw new Error('TENANT_ISOLATION_VIOLATION');
     if (!bound) this.ctx.storage.sql.exec('INSERT INTO tenant_metadata(tenant_id) VALUES(?)', input.tenantId);
     switch (operation) {
+      case 'createOrRecoverDiiIdentity': {
+        assertNoMasAuthenticationMaterial(input);
+        if (!onlyKeys(input, ['tenantId','identityId','idempotencyKey','profile']) ||
+            !validOpaqueRef(input.identityId) ||
+            typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
+            input.idempotencyKey.length > 256 || !validIdentityProfile(input.profile)) {
+          throw new Error('DII_IDENTITY_CREATE_INVALID');
+        }
+        const requestDigest = await digest(json([input.tenantId, input.identityId, input.profile]));
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) return cached.requestDigest === requestDigest
+          ? cached.result
+          : { status: 'conflict', identityId: input.identityId };
+        const existing = this._get('dii-identity', input.identityId);
+        if (existing) {
+          if (existing.requestDigest !== requestDigest) return { status: 'conflict', identityId: input.identityId };
+          const result = { status: 'already_processed', identityId: existing.identityId,
+            subjectRef: existing.subjectRef, statusVersion: existing.statusVersion };
+          this._remember(operation, input.idempotencyKey, { requestDigest, result });
+          return result;
+        }
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'dii.identity.created', input.identityId);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) {
+            result = retry.requestDigest === requestDigest ? retry.result
+              : { status: 'conflict', identityId: input.identityId };
+            return;
+          }
+          const latest = this._get('dii-identity', input.identityId);
+          if (latest) {
+            result = latest.requestDigest === requestDigest
+              ? { status: 'already_processed', identityId: latest.identityId,
+                  subjectRef: latest.subjectRef, statusVersion: latest.statusVersion }
+              : { status: 'conflict', identityId: input.identityId };
+            return;
+          }
+          const subjectRef = 'dii_sub_' + randomToken(24);
+          const receipt = this._commitAudit(preparedAudit);
+          const record = { identityId: input.identityId, subjectRef, profile: input.profile,
+            status: 'active', statusVersion: 1, proofingVersion: 0,
+            requestDigest, createdAt: nowSeconds(), updatedAt: nowSeconds(), auditReceipt: receipt };
+          this._put('dii-identity', input.identityId, record);
+          result = { status: 'created', identityId: input.identityId, subjectRef,
+            statusVersion: 1, auditReceipt: receipt };
+          this._remember(operation, input.idempotencyKey, { requestDigest, result });
+        });
+        return result;
+      }
+
+      case 'getDiiIdentity': {
+        if (!onlyKeys(input, ['tenantId','identityId']) || !validOpaqueRef(input.identityId)) {
+          throw new Error('DII_IDENTITY_LOOKUP_INVALID');
+        }
+        const identity = this._get('dii-identity', input.identityId);
+        if (!identity || identity.status === 'deleted') return { status: 'not_found' };
+        const proofing = this._get('dii-proofing', input.identityId);
+        return {
+          status: identity.status, identityId: identity.identityId, subjectRef: identity.subjectRef,
+          profile: identity.profile, statusVersion: identity.statusVersion,
+          proofingVersion: identity.proofingVersion,
+          ...(proofing ? { proofingDecision: proofing } : {}),
+          createdAt: identity.createdAt, updatedAt: identity.updatedAt,
+        };
+      }
+
+      case 'bindDiiProofingDecision': {
+        assertNoMasAuthenticationMaterial(input);
+        if (!onlyKeys(input, ['tenantId','identityId','expectedStatusVersion','decisionId',
+              'evidenceRef','evidenceDigest','decision','issuer','assuranceLevel','decidedAt','idempotencyKey']) ||
+            !validOpaqueRef(input.identityId) || !validOpaqueRef(input.decisionId) ||
+            !validOpaqueRef(input.evidenceRef) || !/^[a-f0-9]{64}$/.test(input.evidenceDigest ?? '') ||
+            !['approved','rejected','review'].includes(input.decision) ||
+            typeof input.issuer !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.issuer) ||
+            !['low','substantial','high'].includes(input.assuranceLevel) ||
+            !Number.isSafeInteger(input.decidedAt) || input.decidedAt < 1 ||
+            !Number.isSafeInteger(input.expectedStatusVersion) || input.expectedStatusVersion < 1 ||
+            typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
+            input.idempotencyKey.length > 256) {
+          throw new Error('DII_PROOFING_DECISION_INVALID');
+        }
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) return cached;
+        const identity = this._get('dii-identity', input.identityId);
+        if (!identity || identity.status !== 'active' ||
+            identity.statusVersion !== input.expectedStatusVersion) throw new Error('DII_IDENTITY_VERSION_CONFLICT');
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'dii.identity.proofing-bound', input.identityId);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { result = retry; return; }
+          const latest = this._get('dii-identity', input.identityId);
+          if (!latest || latest.status !== 'active' ||
+              latest.statusVersion !== input.expectedStatusVersion) throw new Error('DII_IDENTITY_VERSION_CONFLICT');
+          const prior = this._get('dii-proofing', input.identityId);
+          const proofingVersion = (prior?.proofingVersion ?? 0) + 1;
+          const decision = {
+            decisionId: input.decisionId, evidenceRef: input.evidenceRef,
+            evidenceDigest: input.evidenceDigest, decision: input.decision,
+            issuer: input.issuer, assuranceLevel: input.assuranceLevel,
+            decidedAt: input.decidedAt, proofingVersion,
+          };
+          const receipt = this._commitAudit(preparedAudit);
+          this._put('dii-proofing', input.identityId, decision);
+          latest.proofingVersion = proofingVersion;
+          latest.updatedAt = nowSeconds();
+          this._put('dii-identity', input.identityId, latest);
+          result = { bound: true, identityId: input.identityId,
+            proofingVersion, auditReceipt: receipt };
+          this._remember(operation, input.idempotencyKey, result);
+        });
+        return result;
+      }
+
+      case 'transitionDiiIdentityStatus': {
+        if (!onlyKeys(input, ['tenantId','identityId','expectedStatusVersion','status','reasonCode','idempotencyKey']) ||
+            !validOpaqueRef(input.identityId) ||
+            !Number.isSafeInteger(input.expectedStatusVersion) || input.expectedStatusVersion < 1 ||
+            !['active','suspended','deleted'].includes(input.status) ||
+            typeof input.reasonCode !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.reasonCode) ||
+            typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
+            input.idempotencyKey.length > 256) throw new Error('DII_IDENTITY_TRANSITION_INVALID');
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) return cached;
+        const current = this._get('dii-identity', input.identityId);
+        if (!current || current.statusVersion !== input.expectedStatusVersion ||
+            current.status === 'deleted' || current.status === input.status) {
+          throw new Error('DII_IDENTITY_VERSION_CONFLICT');
+        }
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'dii.identity.status-changed', input.identityId);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { result = retry; return; }
+          const latest = this._get('dii-identity', input.identityId);
+          if (!latest || latest.statusVersion !== input.expectedStatusVersion ||
+              latest.status === 'deleted' || latest.status === input.status) {
+            throw new Error('DII_IDENTITY_VERSION_CONFLICT');
+          }
+          latest.status = input.status;
+          latest.statusVersion += 1;
+          latest.updatedAt = nowSeconds();
+          if (input.status === 'deleted') {
+            latest.profile = {};
+            this._delete('dii-proofing', input.identityId);
+          }
+          const receipt = this._commitAudit(preparedAudit);
+          this._put('dii-identity', input.identityId, latest);
+          const outboxId = 'dii_evt_' + randomToken(18);
+          this._put('dii-lifecycle-outbox', outboxId, {
+            eventId: outboxId, tenantId: input.tenantId, identityId: input.identityId,
+            subjectRef: latest.subjectRef, eventType: 'identity.status.changed',
+            status: input.status, statusVersion: latest.statusVersion,
+            reasonCode: input.reasonCode, createdAt: nowSeconds(), deliveryStatus: 'pending',
+            attempts: 0, auditReceipt: receipt,
+          });
+          result = { status: latest.status, statusVersion: latest.statusVersion,
+            lifecycleEventId: outboxId, auditReceipt: receipt };
+          this._remember(operation, input.idempotencyKey, result);
+        });
+        return result;
+      }
+
+      case 'claimDiiLifecycleOutbox': {
+        if (!onlyKeys(input, ['tenantId','workerId','limit','leaseSeconds']) ||
+            typeof input.workerId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.workerId) ||
+            !Number.isInteger(input.limit) || input.limit < 1 || input.limit > 25 ||
+            !Number.isInteger(input.leaseSeconds) || input.leaseSeconds < 10 || input.leaseSeconds > 300) {
+          throw new Error('DII_LIFECYCLE_CLAIM_INVALID');
+        }
+        const claimed = [];
+        this.ctx.storage.transactionSync(() => {
+          const rows = this.ctx.storage.sql.exec(
+            'SELECT record_key FROM state_records WHERE kind = ? ORDER BY record_key LIMIT ?',
+            'dii-lifecycle-outbox', input.limit,
+          ).toArray();
+          for (const row of rows) {
+            const event = this._get('dii-lifecycle-outbox', row.record_key);
+            if (!event || event.deliveryStatus === 'delivered' ||
+                (event.leaseUntil && event.leaseUntil > nowSeconds())) continue;
+            event.leaseToken = randomToken(24);
+            event.leaseOwner = input.workerId;
+            event.leaseUntil = nowSeconds() + input.leaseSeconds;
+            event.attempts += 1;
+            this._put('dii-lifecycle-outbox', row.record_key, event);
+            claimed.push({ ...event });
+          }
+        });
+        return { events: claimed };
+      }
+
+      case 'completeDiiLifecycleOutbox': {
+        if (!onlyKeys(input, ['tenantId','eventId','workerId','leaseToken','outcome']) ||
+            !validOpaqueRef(input.eventId) ||
+            typeof input.workerId !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.workerId) ||
+            typeof input.leaseToken !== 'string' || !/^[A-Za-z0-9_-]{32,128}$/.test(input.leaseToken) ||
+            !['delivered','retry'].includes(input.outcome)) throw new Error('DII_LIFECYCLE_COMPLETION_INVALID');
+        let completed = false;
+        this.ctx.storage.transactionSync(() => {
+          const event = this._get('dii-lifecycle-outbox', input.eventId);
+          if (!event || event.deliveryStatus === 'delivered' ||
+              event.leaseOwner !== input.workerId || event.leaseToken !== input.leaseToken ||
+              !event.leaseUntil || event.leaseUntil <= nowSeconds()) return;
+          event.deliveryStatus = input.outcome === 'delivered' ? 'delivered' : 'pending';
+          event.leaseOwner = null;
+          event.leaseToken = null;
+          event.leaseUntil = null;
+          event.lastAttemptAt = nowSeconds();
+          this._put('dii-lifecycle-outbox', input.eventId, event);
+          completed = true;
+        });
+        return { completed };
+      }
+
+      case 'appendDiiAuditReceipt': {
+        if (!onlyKeys(input, ['tenantId','eventType','subjectRef','metadata','idempotencyKey']) ||
+            typeof input.eventType !== 'string' || !/^dii\.[a-z0-9._:-]{1,96}$/.test(input.eventType) ||
+            (input.subjectRef !== undefined && !validOpaqueRef(input.subjectRef)) ||
+            (input.metadata !== undefined && !onlyKeys(input.metadata,
+              ['requestId','reasonCode','stateVersion','evidenceDigest'])) ||
+            typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
+            input.idempotencyKey.length > 256) throw new Error('DII_AUDIT_RECEIPT_INVALID');
+        if (input.metadata && Object.entries(input.metadata).some(([key, value]) =>
+          typeof value !== (key === 'stateVersion' ? 'number' : 'string') ||
+          (typeof value === 'string' && value.length > 128))) throw new Error('DII_AUDIT_METADATA_INVALID');
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) return cached;
+        const preparedAudit = await this._prepareAudit(input.tenantId, input.eventType, input.subjectRef ?? null);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { result = retry; return; }
+          result = this._commitAudit(preparedAudit);
+          this._remember(operation, input.idempotencyKey, result);
+        });
+        return result;
+      }
+
+      case 'readDiiAuditHistory': {
+        const limit = Number.isInteger(input.limit) ? Math.min(100, Math.max(1, input.limit)) : 50;
+        const rows = this.ctx.storage.sql.exec(
+          "SELECT sequence,receipt_id,event_type,digest,created_at FROM audit_events WHERE event_type LIKE 'dii.%' AND sequence > ? ORDER BY sequence ASC LIMIT ?",
+          this._sequenceAfter(input.afterReceiptId), limit,
+        ).toArray();
+        return { events: rows.map(row => ({ receiptId: row.receipt_id, eventType: row.event_type,
+          sequence: row.sequence, digest: row.digest, createdAt: row.created_at, tenantId: input.tenantId })),
+          nextAfterReceiptId: rows.length === limit ? rows[rows.length - 1].receipt_id : null };
+      }
+
+      case 'verifyDiiAuditHistory':
+        return this._verifyAuditHistory(input);
+
+      case 'exportDiiIdentity': {
+        if (!onlyKeys(input, ['tenantId','identityId','idempotencyKey']) ||
+            !validOpaqueRef(input.identityId) ||
+            typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
+            input.idempotencyKey.length > 256) throw new Error('DII_IDENTITY_EXPORT_INVALID');
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) return cached;
+        const identity = this._get('dii-identity', input.identityId);
+        if (!identity || identity.status === 'deleted') throw new Error('DII_IDENTITY_NOT_FOUND');
+        const proofing = this._get('dii-proofing', input.identityId);
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'dii.identity.exported', input.identityId);
+        let exported;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { exported = retry; return; }
+          const latest = this._get('dii-identity', input.identityId);
+          if (!latest || latest.status === 'deleted') throw new Error('DII_IDENTITY_NOT_FOUND');
+          const receipt = this._commitAudit(preparedAudit);
+          exported = { format: 'dii-identity-export-v1',
+            identity: { identityId: latest.identityId, subjectRef: latest.subjectRef,
+              profile: latest.profile, status: latest.status, statusVersion: latest.statusVersion,
+              proofingVersion: latest.proofingVersion, proofingDecision: proofing ?? null },
+            exportedAt: nowSeconds(), auditReceipt: receipt };
+          this._remember(operation, input.idempotencyKey, exported);
+        });
+        return exported;
+      }
+
+      case 'deleteDiiIdentity': {
+        if (!onlyKeys(input, ['tenantId','identityId','expectedStatusVersion','idempotencyKey']) ||
+            !validOpaqueRef(input.identityId) || !Number.isSafeInteger(input.expectedStatusVersion) ||
+            input.expectedStatusVersion < 1 || typeof input.idempotencyKey !== 'string' ||
+            input.idempotencyKey.length < 16 || input.idempotencyKey.length > 256) {
+          throw new Error('DII_IDENTITY_DELETE_INVALID');
+        }
+        const cached = this._idempotent(operation, input.idempotencyKey);
+        if (cached) return cached;
+        const current = this._get('dii-identity', input.identityId);
+        if (!current || current.status !== 'deleted' ||
+            current.statusVersion !== input.expectedStatusVersion) {
+          // Deletion must be preceded by the versioned lifecycle transition.
+          throw new Error('DII_IDENTITY_DELETE_PRECONDITION_FAILED');
+        }
+        const preparedAudit = await this._prepareAudit(input.tenantId, 'dii.identity.privacy-deleted', input.identityId);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation, input.idempotencyKey);
+          if (retry) { result = retry; return; }
+          const latest = this._get('dii-identity', input.identityId);
+          if (!latest || latest.status !== 'deleted' ||
+              latest.statusVersion !== input.expectedStatusVersion) {
+            throw new Error('DII_IDENTITY_DELETE_PRECONDITION_FAILED');
+          }
+          this._delete('dii-identity', input.identityId);
+          this._delete('dii-proofing', input.identityId);
+          const receipt = this._commitAudit(preparedAudit);
+          result = { deleted: true, identityId: input.identityId,
+            retainedIntegrityReceipt: receipt, deletedAt: nowSeconds() };
+          this._remember(operation, input.idempotencyKey, result);
+        });
+        return result;
+      }
+
       case 'healthCheck': {
         let signerReady = false;
         const signer = this.env.DII_SIGNER;
@@ -1051,7 +1381,7 @@ export class DiiTenantState extends DurableObject {
   }
 
   async execute(operation, input) {
-    if (operation === 'verifyAuditHistory') {
+    if (operation === 'verifyAuditHistory' || operation === 'verifyDiiAuditHistory') {
       const task = this.auditSyncPromise.catch(() => undefined)
         .then(() => this._executeOperation(operation, input));
       this.auditSyncPromise = task;
@@ -1242,11 +1572,23 @@ export default {
         });
       }
     }
-    if (request.method !== 'POST' || !url.pathname.startsWith('/v1/dii/portable-identity/')) {
+    if (request.method !== 'POST') return new Response('Not Found', { status: 404 });
+    const identityStatePrefix = '/v1/dii/identity-state/';
+    const portablePrefix = '/v1/dii/portable-identity/';
+    const identityStateRoute = url.pathname.startsWith(identityStatePrefix);
+    if (!identityStateRoute && !url.pathname.startsWith(portablePrefix)) {
       return new Response('Not Found', { status: 404 });
     }
-    const operation = url.pathname.slice('/v1/dii/portable-identity/'.length);
-    if (!OPERATIONS.has(operation)) return Response.json({ ok: false, error: 'NOT_FOUND' }, { status: 404 });
+    const operation = url.pathname.slice(identityStateRoute ? identityStatePrefix.length : portablePrefix.length);
+    const allowed = identityStateRoute
+      ? new Set([
+          'healthCheck','createOrRecoverDiiIdentity','getDiiIdentity','bindDiiProofingDecision',
+          'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
+          'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
+          'exportDiiIdentity','deleteDiiIdentity',
+        ])
+      : OPERATIONS;
+    if (!allowed.has(operation)) return Response.json({ ok: false, error: 'NOT_FOUND' }, { status: 404 });
     const serviceToken = env.DII_STATE_AUTHORITY_TOKEN;
     if (typeof serviceToken !== 'string' || serviceToken.length < 32 || serviceToken.length > 4096) {
       return Response.json({ ok: false, error: 'SERVICE_AUTH_NOT_CONFIGURED' },
