@@ -32,7 +32,7 @@ const OPERATIONS = new Set([
   'exportDiiIdentity','deleteDiiIdentity',
   'createDiiApplicationMetadata','getDiiApplicationMetadata','listDiiApplicationMetadataForOrganisation',
   'updateDiiApplicationMetadata','revokeDiiApplicationMetadata',
-  'createDiiServiceIdentityMetadata','getDiiServiceIdentityMetadata','listDiiServiceIdentityMetadataForOrganisation','resolveDiiSubjectReference','resolveDiiSubjectReference',
+  'createDiiServiceIdentityMetadata','getDiiServiceIdentityMetadata','listDiiServiceIdentityMetadataForOrganisation','resolveDiiSubjectReference',
   'updateDiiServiceIdentityMetadata','revokeDiiServiceIdentityMetadata','getDiiAuthorizationPolicy','updateDiiAuthorizationPolicy',
 ]);
 const DII_IDENTITY_STATE_OPERATIONS = new Set([
@@ -41,7 +41,7 @@ const DII_IDENTITY_STATE_OPERATIONS = new Set([
   'addDiiOrganisationMember','updateDiiOrganisationMemberRole','removeDiiOrganisationMember',
   'createDiiApplicationMetadata','getDiiApplicationMetadata','listDiiApplicationMetadataForOrganisation',
   'updateDiiApplicationMetadata','revokeDiiApplicationMetadata',
-  'createDiiServiceIdentityMetadata','getDiiServiceIdentityMetadata','listDiiServiceIdentityMetadataForOrganisation',
+  'createDiiServiceIdentityMetadata','getDiiServiceIdentityMetadata','listDiiServiceIdentityMetadataForOrganisation','resolveDiiSubjectReference',
   'updateDiiServiceIdentityMetadata','revokeDiiServiceIdentityMetadata','getDiiAuthorizationPolicy','updateDiiAuthorizationPolicy',
   'bindDiiProofingDecision',
   'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
