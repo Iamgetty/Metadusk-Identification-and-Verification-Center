@@ -30,6 +30,7 @@ export class AuthorizationService {
     let subjectType;
     let subjectId;
     let role = null;
+    let serviceScopes = null;
     if (serviceIdentityId) {
       const service = await this.services.find(serviceIdentityId);
       if (!service || service.status !== 'active' || service.organisationId !== organisationId) {
@@ -38,6 +39,7 @@ export class AuthorizationService {
       }
       subjectType = 'service';
       subjectId = serviceIdentityId;
+      serviceScopes = Array.isArray(service.scopes) ? service.scopes : null;
     } else {
       const membership = await this.orgs.membership(organisationId, identityId);
       if (!membership || membership.status !== 'active') {
@@ -80,9 +82,9 @@ export class AuthorizationService {
     }
 
     if (subjectType === 'service') {
-      const allowed = false;
-      return { allowed, reason: 'service_scope_missing', permission, organisationId,
-        subjectType, policyVersion: '1' };
+      const allowed = serviceScopes?.includes(permission) === true;
+      return { allowed, reason: allowed ? 'service_scope_granted' : 'service_scope_missing', permission,
+        organisationId, subjectType, policyVersion: '1' };
     }
     const allowed = ROLE_PERMISSIONS[role]?.includes(permission) === true;
     return { allowed, reason: allowed ? 'role_permission_granted' : 'role_permission_missing',
@@ -93,7 +95,8 @@ export class AuthorizationService {
     return {
       permissions: ALL_PERMISSIONS,
       roles: Object.fromEntries(Object.entries(ROLE_PERMISSIONS).map(([key, value]) => [key, [...value]])),
-      policyVersion: this.policies ? 'per-organisation' : '1',
+      policyVersion: '1',
+      policyScope: this.policies ? 'per-organisation' : 'global',
     };
   }
 }
