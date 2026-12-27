@@ -90,6 +90,20 @@ test('identity mutations reject MAS credentials before sending any request', asy
   assert.equal(called, false);
 });
 
+test('bounds outbound request bodies before network access', async () => {
+  let called = false;
+  const client = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example', serviceToken: token,
+    fetchImpl: async () => { called = true; return response({}); },
+  });
+  await assert.rejects(() => client.createOrRecoverIdentity({
+    tenantId, identityId: 'identity-client-00000001',
+    idempotencyKey: 'idempotency-client-000002',
+    profile: { displayName: 'x'.repeat(33000) },
+  }), /request exceeded its size limit/);
+  assert.equal(called, false);
+});
+
 test('validates response envelopes and rejects non-success HTTP responses', async () => {
   const invalid = createDiiIdentityStateAuthorityClient({
     endpoint: 'https://state-authority.example', serviceToken: token,
