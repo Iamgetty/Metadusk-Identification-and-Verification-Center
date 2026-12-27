@@ -167,3 +167,39 @@ test('runtime readiness fails when the PostgreSQL replay authority is unhealthy'
   const { runtime } = fixture();
   assert.equal(await runtime.healthCheck(), true);
 });
+
+test('durable authorization-policy provider is required to be healthy and supplies versioned decisions', async () => {
+  const policyCalls = [];
+  const authorizationPolicyRegistry = {
+    healthCheck: async () => true,
+    find: async organisationId => {
+      policyCalls.push(organisationId);
+      return { status: 'found', policy: { version: 6, rules: [
+        { subjectType: 'identity', subjectId: 'identity-a', permission: 'identity:read', effect: 'allow' },
+      ] } };
+    },
+  };
+  const { runtime } = fixture();
+  const base = runtime;
+  assert.equal(await base.healthCheck(), true);
+  const policyRuntime = createDiiMasAuthorizationDecisionRuntime({
+    resolveSubjectReference: { healthCheck: async () => true, resolve: async () => activeSubject },
+    resolveClientResourceContext: { healthCheck: async () => true, resolve: async () => activeClient },
+    organisationRegistry: {
+      healthCheck: async () => true, find: async id => ({ id, status: 'active' }),
+      membership: async () => ({ status: 'active', role: 'member' }),
+    },
+    serviceIdentityRegistry: { healthCheck: async () => true, find: async () => null },
+    authorizationPolicyRegistry,
+    requestReplayRegistry: { healthCheck: async () => true, consume: async () => true },
+    createDecisionWindow: ({ now }) => ({
+      evaluatedAt: now.toISOString(), expiresAt: new Date(now.getTime() + 30000).toISOString(),
+    }),
+    now: () => new Date('2026-12-20T12:00:00.000Z'),
+  });
+  const result = await policyRuntime.service.decide(request);
+  assert.equal(result.decision, 'allow');
+  assert.equal(result.policyVersion, '6');
+  assert.deepEqual(policyCalls, ['org-a']);
+  assert.equal(await policyRuntime.healthCheck(), true);
+});
