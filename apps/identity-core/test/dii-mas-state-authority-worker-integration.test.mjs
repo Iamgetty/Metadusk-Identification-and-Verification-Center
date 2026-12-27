@@ -567,6 +567,8 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     });
     assert.equal(suspended.status, 'suspended');
     assert.equal(suspended.statusVersion, 2);
+    assert.equal(suspended.lifecycleEventId, null,
+      'a first-party DII identity without a MAS registration must not emit a MAS revocation event');
 
     // A suspended identity cannot accept a later proofing decision, even when
     // the caller supplies the current lifecycle and proofing versions.
@@ -588,19 +590,8 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     const claimed = await callDiiState('claimDiiLifecycleOutbox', {
       tenantId: diiTenant, workerId: 'mas-revocation-consumer-v1', limit: 10, leaseSeconds: 60,
     });
-    assert.equal(claimed.events.length, 1);
-    assert.equal(claimed.events[0].status, 'suspended');
-    const acknowledged = await callDiiState('completeDiiLifecycleOutbox', {
-      tenantId: diiTenant, eventId: claimed.events[0].eventId,
-      workerId: 'mas-revocation-consumer-v1', leaseToken: claimed.events[0].leaseToken,
-      outcome: 'delivered',
-    });
-    assert.equal(acknowledged.completed, true);
-    const afterAcknowledgement = await callDiiState('claimDiiLifecycleOutbox', {
-      tenantId: diiTenant, workerId: 'mas-revocation-consumer-v1', limit: 10, leaseSeconds: 60,
-    });
-    assert.equal(afterAcknowledgement.events.length, 0,
-      'delivered outbox rows must release their subject references');
+    assert.equal(claimed.events.length, 0,
+      'unregistered DII identities must not be routed to the MAS revocation consumer');
 
     const reactivated = await callDiiState('transitionDiiIdentityStatus', {
       tenantId: diiTenant, identityId: diiIdentityId, expectedStatusVersion: 2,
@@ -608,17 +599,8 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       idempotencyKey: 'dii-status-idempotency-0002',
     });
     assert.equal(reactivated.statusVersion, 3);
-    const activationEvent = await callDiiState('claimDiiLifecycleOutbox', {
-      tenantId: diiTenant, workerId: 'mas-revocation-consumer-v1', limit: 10, leaseSeconds: 60,
-    });
-    assert.equal(activationEvent.events.length, 1);
-    assert.equal(activationEvent.events[0].status, 'active');
-    const activationAcknowledged = await callDiiState('completeDiiLifecycleOutbox', {
-      tenantId: diiTenant, eventId: activationEvent.events[0].eventId,
-      workerId: 'mas-revocation-consumer-v1', leaseToken: activationEvent.events[0].leaseToken,
-      outcome: 'delivered',
-    });
-    assert.equal(activationAcknowledged.completed, true);
+    assert.equal(reactivated.lifecycleEventId, null,
+      'reactivation of a DII-only identity must remain local to DII');
     const exported = await callDiiState('exportDiiIdentity', {
       tenantId: diiTenant, identityId: diiIdentityId,
       idempotencyKey: 'dii-export-idempotency-0001',
@@ -645,21 +627,10 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       idempotencyKey: 'dii-status-idempotency-0003',
     });
     assert.equal(deletedStatus.statusVersion, 4);
-    await assert.rejects(() => callDiiState('deleteDiiIdentity', {
-      tenantId: diiTenant, identityId: diiIdentityId, expectedStatusVersion: 4,
-      idempotencyKey: 'dii-delete-idempotency-0001',
-    }), /failed: 503/, 'final privacy deletion must wait for downstream revocation');
-    const deletionEvent = await callDiiState('claimDiiLifecycleOutbox', {
+    assert.equal(deletedStatus.lifecycleEventId, null);
+    assert.equal((await callDiiState('claimDiiLifecycleOutbox', {
       tenantId: diiTenant, workerId: 'mas-revocation-consumer-v1', limit: 10, leaseSeconds: 60,
-    });
-    assert.equal(deletionEvent.events.length, 1);
-    assert.equal(deletionEvent.events[0].status, 'deleted');
-    const deletionAcknowledged = await callDiiState('completeDiiLifecycleOutbox', {
-      tenantId: diiTenant, eventId: deletionEvent.events[0].eventId,
-      workerId: 'mas-revocation-consumer-v1', leaseToken: deletionEvent.events[0].leaseToken,
-      outcome: 'delivered',
-    });
-    assert.equal(deletionAcknowledged.completed, true);
+    })).events.length, 0);
     const privacyDeleted = await callDiiState('deleteDiiIdentity', {
       tenantId: diiTenant, identityId: diiIdentityId, expectedStatusVersion: 4,
       idempotencyKey: 'dii-delete-idempotency-0001',
@@ -678,16 +649,20 @@ test('Node repository adapter executes the real DII State Authority Worker and D
 
     // A leased oldest event must not consume the next claim's page and
     // starve a different pending identity lifecycle event.
-    const outboxIdentityIds = ['identity-dii-outbox-0001','identity-dii-outbox-0002'];
-    for (let index = 0; index < outboxIdentityIds.length; index += 1) {
-      const identityId = outboxIdentityIds[index];
-      await callDiiState('createOrRecoverDiiIdentity', {
-        tenantId: diiTenant, identityId,
-        idempotencyKey: 'dii-outbox-create-' + String(index + 1).padStart(4, '0'),
-        profile: { displayName: 'Outbox Queue ' + (index + 1) },
+    for (let index = 0; index < 2; index += 1) {
+      const registration = await repository.registerOrRecover({
+        tenantId: diiTenant,
+        clientId: 'mas-outbox-client-' + (index + 1),
+        registrationRequestRef: 'mas-outbox-registration-' + (index + 1),
+        principalType: 'person',
+        identity: {
+          email: 'outbox-' + (index + 1) + '@example.com',
+          displayName: 'Outbox Queue ' + (index + 1),
+        },
       });
+      assert.equal(registration.status, 'created');
       await callDiiState('transitionDiiIdentityStatus', {
-        tenantId: diiTenant, identityId, expectedStatusVersion: 1,
+        tenantId: diiTenant, identityId: registration.principalRef, expectedStatusVersion: 1,
         status: 'suspended', reasonCode: 'risk.review',
         idempotencyKey: 'dii-outbox-suspend-' + String(index + 1).padStart(4, '0'),
       });
@@ -712,14 +687,15 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     }
 
     // A failed delivery must be delayed rather than immediately reclaimed.
-    const retryIdentityId = 'identity-dii-outbox-retry-0001';
-    await callDiiState('createOrRecoverDiiIdentity', {
-      tenantId: diiTenant, identityId: retryIdentityId,
-      idempotencyKey: 'dii-outbox-retry-create-0001',
-      profile: { displayName: 'Outbox Retry' },
+    const retryRegistration = await repository.registerOrRecover({
+      tenantId: diiTenant, clientId: 'mas-outbox-retry-client',
+      registrationRequestRef: 'mas-outbox-retry-registration',
+      principalType: 'person',
+      identity: { email: 'outbox-retry@example.com', displayName: 'Outbox Retry' },
     });
+    assert.equal(retryRegistration.status, 'created');
     await callDiiState('transitionDiiIdentityStatus', {
-      tenantId: diiTenant, identityId: retryIdentityId, expectedStatusVersion: 1,
+      tenantId: diiTenant, identityId: retryRegistration.principalRef, expectedStatusVersion: 1,
       status: 'suspended', reasonCode: 'risk.review',
       idempotencyKey: 'dii-outbox-retry-suspend-0001',
     });
