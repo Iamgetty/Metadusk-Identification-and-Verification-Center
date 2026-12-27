@@ -44,8 +44,13 @@ export async function runFirstPartyRegistrationConformance({
 } = {}) {
   const runId = randomUUID();
   const checks = [];
+  const recorded = new Set();
   let cleanupPassed = false;
-  const record = (id, passed) => checks.push(Object.freeze({ id, passed: passed === true }));
+  const record = (id, passed) => {
+    if (recorded.has(id)) return;
+    recorded.add(id);
+    checks.push(Object.freeze({ id, passed: passed === true }));
+  };
 
   if (!RESERVED_NAMESPACE.test(namespace) ||
       typeof createRepository !== 'function' ||
