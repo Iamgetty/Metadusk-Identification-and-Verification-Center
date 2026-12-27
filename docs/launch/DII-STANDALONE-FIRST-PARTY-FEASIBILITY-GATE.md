@@ -51,3 +51,23 @@ The profile remains unqualified until real provider/runtime conformance proves t
 
 No production deployment, Worker binding/secret change, namespace mutation, route or traffic change, database operation, key change, or MTS mutation is authorized by this architecture approval. Any such change requires its own explicit approval. Independent security/privacy assessment and formal operational approvals remain post-launch obligations under the current launch plan; this does not waive internal technical qualification.
 
+
+
+## Implementation progress — 2026-12-27
+
+The State Authority's DII identity-state contract and the MAS-to-DII registration/lifecycle linkage are implemented in source and merged:
+
+- PR #537 / merge `cfa4cb842727840d89da711a076b9e96dab5d90c`: tenant-scoped identity-state operations, proofing reference binding, lifecycle outbox, privacy-aware export/deletion, and audit receipts.
+- PR #538 / merge `cc16e0acf8956ab721ed9a296ba70f123a099d51`: atomic MAS registration-to-DII identity linkage, common subject reference, legacy registration backfill, status propagation into MAS principal resolution, lifecycle acknowledgement, and replay-safe deletion.
+
+PR #538's required CI and DII-specific qualification workflows passed. This validates the tested source paths; it does not establish production deployment or a live authenticated MAS principal/revocation transport.
+
+### Remaining engineering integration
+
+1. Wire the versioned DII State Authority client into the explicitly selected first-party standalone runtime, without enabling process-local identity/session persistence or silently falling back to PostgreSQL, MIS, or another store.
+2. Define and implement the authenticated MAS principal verification contract consumed by DII. DII must not create local passwords, issue MAS tokens, or accept caller-supplied trust assertions as production authentication.
+3. Connect lifecycle outbox delivery to the independently operated MAS revocation consumer with tenant/principal binding, retry/idempotency, acknowledgement, and bounded freshness semantics.
+4. Add end-to-end synthetic tests across the real adapter boundary, including restart/recovery, wrong-tenant rejection, stale principal rejection, replay, provider outage, export/deletion, and cleanup.
+5. Keep the runtime fail-closed until these integration checks pass; then update the per-profile conformance evidence without promoting any profile absent real provider qualification.
+
+No production deployment, Worker binding/secret change, namespace mutation, route/traffic change, database operation, key change, or MTS mutation is authorized by this progress record.
