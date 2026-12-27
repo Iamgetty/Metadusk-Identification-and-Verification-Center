@@ -741,6 +741,177 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     assert.equal(immediateRetryClaim.events.length, 0,
       'a failed delivery must wait for its bounded retry backoff');
 
+    const serviceOwnerRegistration = await repository.registerOrRecover({
+      tenantId: diiTenant, clientId: 'mas-service-owner-client',
+      registrationRequestRef: 'mas-service-owner-registration',
+      principalType: 'person',
+      identity: { email: 'service-owner@example.com', displayName: 'Service Owner' },
+    });
+    assert.equal(serviceOwnerRegistration.status, 'created');
+    const otherOwnerRegistration = await repository.registerOrRecover({
+      tenantId: diiTenant, clientId: 'mas-other-owner-client',
+      registrationRequestRef: 'mas-other-owner-registration',
+      principalType: 'person',
+      identity: { email: 'other-owner@example.com', displayName: 'Other Owner' },
+    });
+    assert.equal(otherOwnerRegistration.status, 'created');
+
+    const serviceOrganisationId = 'mdi_org_' + 'e'.repeat(32);
+    const serviceIdentityId = 'mdi_svc_' + 'f'.repeat(32);
+    const organisationCreated = await callDiiState('createDiiOrganisation', {
+      tenantId: diiTenant, organisationId: serviceOrganisationId,
+      ownerIdentityId: serviceOwnerRegistration.principalRef,
+      name: 'Service Identity Integration',
+      idempotencyKey: 'org-create-key-0001',
+    });
+    assert.equal(organisationCreated.created, true);
+    assert.equal(organisationCreated.organisation.status, 'active');
+
+    const serviceInput = {
+      tenantId: diiTenant,
+      serviceIdentity: {
+        serviceIdentityId, organisationId: serviceOrganisationId,
+        ownerIdentityId: serviceOwnerRegistration.principalRef,
+        name: 'Build Agent', description: 'Non-secret service metadata only',
+      },
+      idempotencyKey: 'svc-create-key-0001',
+    };
+    const serviceCreated = await callDiiState('createDiiServiceIdentityMetadata', serviceInput);
+    assert.equal(serviceCreated.created, true);
+    assert.equal(serviceCreated.serviceIdentity.status, 'active');
+    assert.equal(serviceCreated.serviceIdentity.version, 1);
+    assert.equal(Object.keys(serviceCreated.serviceIdentity).some(key => /secret|credential|password|token/i.test(key)), false);
+    const serviceRetry = await callDiiState('createDiiServiceIdentityMetadata', serviceInput);
+    assert.deepEqual(serviceRetry, serviceCreated, 'service metadata creation must be idempotent');
+    await assert.rejects(() => callDiiState('createDiiServiceIdentityMetadata', {
+      ...serviceInput,
+      serviceIdentity: { ...serviceInput.serviceIdentity, name: 'Conflicting Build Agent' },
+    }), /DII_IDEMPOTENCY_CONFLICT/);
+
+    const serviceRead = await callDiiState('getDiiServiceIdentityMetadata', {
+      tenantId: diiTenant, serviceIdentityId,
+    });
+    assert.equal(serviceRead.status, 'found');
+    assert.equal(serviceRead.serviceIdentity.name, 'Build Agent');
+    const serviceList = await callDiiState('listDiiServiceIdentityMetadataForOrganisation', {
+      tenantId: diiTenant, organisationId: serviceOrganisationId,
+    });
+    assert.deepEqual(serviceList.serviceIdentities.map(item => item.serviceIdentityId), [serviceIdentityId]);
+    assert.deepEqual(await callDiiState('getDiiServiceIdentityMetadata', {
+      tenantId: 'tenant-dii-service-isolation', serviceIdentityId,
+    }), { status: 'not_found' }, 'service identity metadata must not cross tenant partitions');
+
+    await assert.rejects(() => callDiiState('createDiiServiceIdentityMetadata', {
+      tenantId: diiTenant,
+      serviceIdentity: {
+        ...serviceInput.serviceIdentity,
+        serviceIdentityId: 'mdi_svc_' + '1'.repeat(32),
+        ownerIdentityId: otherOwnerRegistration.principalRef,
+      },
+      idempotencyKey: 'svc-other-owner-0001',
+    }), /DII_SERVICE_IDENTITY_OWNER_NOT_AUTHORIZED/);
+
+    const serviceUpdated = await callDiiState('updateDiiServiceIdentityMetadata', {
+      tenantId: diiTenant, serviceIdentityId,
+      ownerIdentityId: serviceOwnerRegistration.principalRef,
+      expectedVersion: 1, patch: { name: 'Build Agent v2' },
+      idempotencyKey: 'svc-update-key-0001',
+    });
+    assert.equal(serviceUpdated.updated, true);
+    assert.equal(serviceUpdated.serviceIdentity.version, 2);
+    assert.equal(serviceUpdated.serviceIdentity.name, 'Build Agent v2');
+    await assert.rejects(() => callDiiState('updateDiiServiceIdentityMetadata', {
+      tenantId: diiTenant, serviceIdentityId,
+      ownerIdentityId: serviceOwnerRegistration.principalRef,
+      expectedVersion: 1, patch: { name: 'Stale Update' },
+      idempotencyKey: 'svc-stale-key-0001',
+    }), /DII_SERVICE_IDENTITY_VERSION_CONFLICT/);
+
+    const policyRules = [{
+      subjectType: 'service', subjectId: serviceIdentityId,
+      permission: 'organisation:read', effect: 'allow',
+    }];
+    const policyUpdated = await callDiiState('updateDiiAuthorizationPolicy', {
+      tenantId: diiTenant, organisationId: serviceOrganisationId,
+      ownerIdentityId: serviceOwnerRegistration.principalRef,
+      expectedVersion: 0, rules: policyRules,
+      idempotencyKey: 'policy-create-key-0001',
+    });
+    assert.equal(policyUpdated.updated, true);
+    assert.equal(policyUpdated.policy.version, 1);
+    const policyRetry = await callDiiState('updateDiiAuthorizationPolicy', {
+      tenantId: diiTenant, organisationId: serviceOrganisationId,
+      ownerIdentityId: serviceOwnerRegistration.principalRef,
+      expectedVersion: 0, rules: policyRules,
+      idempotencyKey: 'policy-create-key-0001',
+    });
+    assert.deepEqual(policyRetry, policyUpdated, 'policy creation must be idempotent');
+    const policyRead = await callDiiState('getDiiAuthorizationPolicy', {
+      tenantId: diiTenant, organisationId: serviceOrganisationId,
+    });
+    assert.equal(policyRead.status, 'found');
+    assert.equal(policyRead.policy.version, 1);
+    assert.deepEqual(policyRead.policy.rules, policyRules);
+    assert.deepEqual(await callDiiState('getDiiAuthorizationPolicy', {
+      tenantId: 'tenant-dii-policy-isolation', organisationId: serviceOrganisationId,
+    }), { status: 'not_found' }, 'authorization policies must not cross tenant partitions');
+
+    await assert.rejects(() => callDiiState('updateDiiAuthorizationPolicy', {
+      tenantId: diiTenant, organisationId: serviceOrganisationId,
+      ownerIdentityId: otherOwnerRegistration.principalRef,
+      expectedVersion: 1, rules: policyRules,
+      idempotencyKey: 'policy-wrong-owner-0001',
+    }), /DII_AUTHORIZATION_POLICY_OWNER_NOT_AUTHORIZED/);
+    await assert.rejects(() => callDiiState('updateDiiAuthorizationPolicy', {
+      tenantId: diiTenant, organisationId: serviceOrganisationId,
+      ownerIdentityId: serviceOwnerRegistration.principalRef,
+      expectedVersion: 1,
+      rules: [{ subjectType: 'service', subjectId: serviceIdentityId,
+        permission: 'not-a-real-permission', effect: 'allow' }],
+      idempotencyKey: 'policy-invalid-key-0001',
+    }), /DII_AUTHORIZATION_POLICY_INVALID/);
+
+    const serviceRevoked = await callDiiState('revokeDiiServiceIdentityMetadata', {
+      tenantId: diiTenant, serviceIdentityId,
+      ownerIdentityId: serviceOwnerRegistration.principalRef,
+      expectedVersion: 2, idempotencyKey: 'svc-revoke-key-0001',
+    });
+    assert.equal(serviceRevoked.revoked, true);
+    assert.equal(serviceRevoked.version, 3);
+    const revokedRead = await callDiiState('getDiiServiceIdentityMetadata', {
+      tenantId: diiTenant, serviceIdentityId,
+    });
+    assert.equal(revokedRead.serviceIdentity.status, 'revoked');
+    await assert.rejects(() => callDiiState('updateDiiAuthorizationPolicy', {
+      tenantId: diiTenant, organisationId: serviceOrganisationId,
+      ownerIdentityId: serviceOwnerRegistration.principalRef,
+      expectedVersion: 1, rules: policyRules,
+      idempotencyKey: 'policy-revoked-subject-0001',
+    }), /DII_AUTHORIZATION_POLICY_SUBJECT_INVALID/);
+
+    const portableServiceRoute = await stateAuthorityWorker.fetch(new Request(
+      'https://state-authority.test/v1/dii/portable-identity/createDiiServiceIdentityMetadata',
+      {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + testOnlyServiceToken,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(serviceInput),
+      },
+    ), env);
+    assert.equal(portableServiceRoute.status, 404,
+      'service metadata operations must remain on the dedicated identity-state route');
+
+    const servicePolicyAudit = await callDiiState('readDiiAuditHistory', {
+      tenantId: diiTenant, limit: 100,
+    });
+    const auditTypes = servicePolicyAudit.events.map(event => event.eventType);
+    for (const eventType of [
+      'dii.service-identity.created','dii.service-identity.updated',
+      'dii.service-identity.revoked','dii.authorization-policy.updated',
+    ]) assert.ok(auditTypes.includes(eventType), 'missing durable audit event ' + eventType);
+
     const health = await repository.healthCheck();
     assert.equal(health.status, 'degraded');
     assert.equal(health.guarantees.signerRuntime, true);
