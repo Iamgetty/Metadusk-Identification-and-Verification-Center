@@ -14,7 +14,6 @@ The machine-readable plan catalogue is `apps/identity-core/config/commercial-pla
 
 ### DII Standalone — entry
 
-- Database-free installation with built-in runtime components.
 - Database-free DII application; first-party standalone uses the explicitly selected DII State Authority for durable identity/lifecycle state.
 - The State Authority integration and complete first-party runtime are not yet production-qualified. Keep production selection disabled until identity, organisation, policy, MAS integration, audit, privacy and recovery conformance pass.
 - Never substitute process-local memory, a DII-owned database, customer PostgreSQL or MIS when the State Authority is unavailable.
