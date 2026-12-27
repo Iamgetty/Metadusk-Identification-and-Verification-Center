@@ -26,7 +26,7 @@ test('identity and organisation providers share one dedicated tenant-scoped auth
         ok: true,
         result: {
           status: 'ready',
-          contractVersion: '0.1.0',
+          contractVersion: '0.2.0',
           guarantees: { durableState: true, strictTenantIsolation: true },
           blockers: [],
         },
@@ -55,7 +55,7 @@ test('unified runtime fails health when either State Authority health result is 
         ok: true,
         result: {
           status: count === 1 ? 'ready' : 'degraded',
-          contractVersion: '0.1.0',
+          contractVersion: '0.2.0',
           guarantees: { durableState: true, strictTenantIsolation: true },
           blockers: count === 1 ? [] : ['audit-witness-pending'],
         },
