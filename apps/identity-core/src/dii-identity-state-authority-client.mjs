@@ -295,7 +295,8 @@ export function createDiiIdentityStateAuthorityClient({
       if (result.status === 'active' &&
           (result.tenantId !== input.tenantId || result.subjectRef !== input.subjectRef ||
             result.principalType !== input.principalType ||
-            (typeof result.identityId === 'string') === (typeof result.serviceIdentityId === 'string'))) {
+            (result.principalType === 'person' && (typeof result.identityId !== 'string' || typeof result.serviceIdentityId === 'string')) ||
+            (result.principalType === 'service' && (typeof result.serviceIdentityId !== 'string' || result.serviceIdentityId !== input.subjectRef || typeof result.identityId === 'string')))) {
         throw new Error('DII subject-reference resolution scope is invalid.');
       }
       if (result.status !== 'active' && Object.hasOwn(result, 'subjectRef')) {
