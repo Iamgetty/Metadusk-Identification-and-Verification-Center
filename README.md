@@ -20,6 +20,7 @@ metadusk-identity/
 - [Architecture](architecture/mivc-architecture-and-service-boundaries.md)
 - [Governance](governance/service-capability-register.md)
 - [All seven services](services/)
+- [Documentation index](docs/README.md)
 - [Canonical DII first-party launch path](docs/launch/DII-CANONICAL-LAUNCH-PATH.md)
 
 ---
