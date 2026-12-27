@@ -95,3 +95,16 @@ No batch may claim completion based solely on documentation, unit mocks, process
 ## 8. Production and infrastructure safety
 
 No live customer identity processing is permitted until the selected mode and authority pass security and provider qualification. Do not publish an image, activate the dedicated DII tunnel, change Cloudflare routing, connect a customer database or alter AWS resources without the required explicit approval. Keep all MTS VPC, Worker, binding, routing and service resources untouched. Preserve TradeMate's existing database ownership and do not retire the old shared VPC while TradeMate RDS peering or MTS depends on it.
+
+
+## Architecture clarification — 2026-12-27
+
+This clarification supersedes any conflicting wording above about the first-party standalone implementation. The three customer storage choices remain exactly: (1) standalone, (2) customer-owned database, and (3) optional Metadusk MIS. The separately operated DII State Authority is an optional technical authority/persistence arrangement for the approved first-party standalone profile; it is not a fourth customer storage choice and is not a universal DII dependency.
+
+DII State Authority stores only DII-owned identity/lifecycle/proofing-reference/privacy workflow state and privacy-minimised audit receipts. MAS remains an independent product and the owner of credentials/verifiers, authenticators, MFA/recovery, authentication sessions and revocation, access/refresh tokens, signing keys and JWKS. MIS remains separate and is not an IdP, authenticator, or credential vault.
+
+Implementation now includes:
+- PR #537 (merge `cfa4cb842727840d89da711a076b9e96dab5d90c`): tenant-scoped DII identity-state operations and lifecycle/audit/privacy primitives in the existing State Authority Worker.
+- PR #538 (merge `cc16e0acf8956ab721ed9a296ba70f123a099d51`): MAS registration linkage to DII identity state, shared subject references, status propagation, lifecycle acknowledgement, and replay-safe deletion.
+
+Both are source-level implementation with synthetic integration coverage. They do not qualify a live provider, production runtime adapter, MAS authenticated-principal verification, or production revocation transport. No production rollout is implied. The standalone profile and all other profile/check combinations remain subject to their own conformance evidence.
