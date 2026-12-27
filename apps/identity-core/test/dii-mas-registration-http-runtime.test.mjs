@@ -1,7 +1,23 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createDiiMasRegistrationHttpRuntime, createDiiMasRegistrationHttpServer } from '../src/dii-mas-registration-http-runtime.mjs';
+import { createDiiMasRegistrationHttpRuntime, createDiiMasRegistrationHttpServer, readBoundedDiiMasRequestBody } from '../src/dii-mas-registration-http-runtime.mjs';
 import { DiiMasRegistrationHttpAdapter } from '../src/dii-mas-registration-http-adapter.mjs';
+
+test('bounded MAS request reader returns exact bytes and rejects empty or oversized bodies', async () => {
+  const body = await readBoundedDiiMasRequestBody((async function* () {
+    yield Buffer.from('{"tenantId":');
+    yield Buffer.from('"tenant-a"}');
+  })(), 64);
+  assert.equal(body.toString('utf8'), '{"tenantId":"tenant-a"}');
+  await assert.rejects(
+    readBoundedDiiMasRequestBody((async function* () { yield Buffer.from('12345'); })(), 4),
+    { status: 413 },
+  );
+  await assert.rejects(
+    readBoundedDiiMasRequestBody((async function* () {})(), 4),
+    { status: 400 },
+  );
+});
 
 test('DII runtime composes the concrete signed service channel with registration authority', () => {
   const registrationService = { async registerIdentity() { return { status: 'created' }; }, async consumeServiceNonce() { return true; } };

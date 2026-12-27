@@ -40,6 +40,28 @@ export function createDiiMasRegistrationHttpRuntime({
 }
 
 /**
+ * Read a bounded request body and erase temporary chunk copies on every path.
+ * The returned buffer is the sole body copy retained by the caller.
+ */
+export async function readBoundedDiiMasRequestBody(req, maxBodyBytes = 16 * 1024) {
+  const chunks = [];
+  let size = 0;
+  try {
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > maxBodyBytes) {
+        throw Object.assign(new Error('Request body is too large.'), { status: 413 });
+      }
+      chunks.push(Buffer.from(chunk));
+    }
+    if (!size) throw Object.assign(new Error('Request body is required.'), { status: 400 });
+    return Buffer.concat(chunks, size);
+  } finally {
+    for (const part of chunks) part.fill(0);
+  }
+}
+
+/**
  * Dedicated internal HTTPS listener for MAS only. It is deliberately separate
  * from DII's public identity HTTP listener so client-certificate requirements
  * cannot break browser/user traffic. The TLS stack validates the client chain;
@@ -61,20 +83,6 @@ export function createDiiMasRegistrationHttpServer({
   }
   if (!Number.isInteger(maxBodyBytes) || maxBodyBytes < 1 || maxBodyBytes > 16 * 1024) {
     throw new TypeError('DII MAS request body limit is invalid.');
-  }
-  async function readBody(req) {
-    const chunks = [];
-    let size = 0;
-    for await (const chunk of req) {
-      size += chunk.length;
-      if (size > maxBodyBytes) {
-        for (const part of chunks) part.fill(0);
-        throw Object.assign(new Error('Request body is too large.'), { status: 413 });
-      }
-      chunks.push(Buffer.from(chunk));
-    }
-    if (!size) throw Object.assign(new Error('Request body is required.'), { status: 400 });
-    return Buffer.concat(chunks, size);
   }
   const handler = async (req, res) => {
     const route = req.method === 'POST' && req.url === '/v1/mas/identities' ? 'registration'
@@ -107,7 +115,7 @@ export function createDiiMasRegistrationHttpServer({
       if (contentType !== 'application/json' && contentType !== 'application/json; charset=utf-8') {
         throw Object.assign(new Error('A JSON request body is required.'), { status: 415 });
       }
-      rawBody = await readBody(req);
+      rawBody = await readBoundedDiiMasRequestBody(req, maxBodyBytes);
       const trustedCaller = await adapter.verifySignedRequest({ requestContext, rawBody });
       let request;
       try {
