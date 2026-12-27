@@ -20,6 +20,7 @@ function required(env, name, max = 4096) {
 export async function createDiiMasRegistrationRuntimeProvider({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
   const endpoint = required(env, 'IDENTITY_MAS_STATE_AUTHORITY_URL', 2048);
   const serviceToken = required(env, 'IDENTITY_MAS_STATE_AUTHORITY_TOKEN');
+  const identityStateTenantId = required(env, 'IDENTITY_DII_STATE_AUTHORITY_TENANT_ID', 128);
   const trustModulePath = required(env, 'IDENTITY_MAS_REGISTRATION_TRUST_MODULE', 4096);
   const loaded = await loadTrustedOperatorModule(
     trustModulePath, 'IDENTITY_MAS_REGISTRATION_TRUST_MODULE',
@@ -61,14 +62,19 @@ export async function createDiiMasRegistrationRuntimeProvider({ env = process.en
     diiSigningKeyProvider: trust.diiSigningKeyProvider,
     registrationService,
     subjectResolutionService,
-    // Internal DII-owned identity/lifecycle state adapter. This does not expose
-    // user authentication routes or replace the atomic MAS registration path.
     identityStateAuthority,
     healthCheck: async () => {
       try {
         if (typeof trust.healthCheck !== 'function' || await trust.healthCheck() !== true) return false;
-        const authority = await repository.healthCheck();
-        return authority?.status === 'ready';
+        const [registrationAuthority, identityState] = await Promise.all([
+          repository.healthCheck(),
+          identityStateAuthority.healthCheck(identityStateTenantId),
+        ]);
+        return registrationAuthority?.status === 'ready' &&
+          identityState?.status === 'ready' &&
+          identityState?.contractVersion === identityStateAuthority.contractVersion &&
+          Array.isArray(identityState?.blockers) &&
+          identityState.blockers.length === 0;
       } catch {
         return false;
       }
