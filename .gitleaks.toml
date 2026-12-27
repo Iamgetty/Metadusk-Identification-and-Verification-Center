@@ -34,3 +34,12 @@ commits = ["4bbfc5e9ddbc506b05df441a3841f91d3932d534"]
 paths = ['''^apps/identity-core/test/dii-mas-state-authority-worker-integration\.test\.mjs$''']
 regexTarget = "line"
 regexes = ['''^\s+idempotencyKey: 'dii-proofing-idempotency-0002',$''']
+
+[[allowlists]]
+description = "Exact Gitleaks generic-api-key false positives for deterministic synthetic DII test idempotency identifiers; no secret material."
+fingerprints = [
+  "0f1877cd4080d0e9013f248f5174aa879739b0ec:apps/identity-core/test/dii-mas-state-authority-worker-integration.test.mjs:generic-api-key:379",
+  "4bbfc5e9ddbc506b05df441a3841f91d3932d534:apps/identity-core/test/dii-mas-state-authority-worker-integration.test.mjs:generic-api-key:399",
+  "02a74fb273fc4964f601da46652c4a3497085cb1:apps/identity-core/test/dii-mas-state-authority-worker-integration.test.mjs:generic-api-key:398",
+  "02a74fb273fc4964f601da46652c4a3497085cb1:apps/identity-core/test/dii-mas-state-authority-worker-integration.test.mjs:generic-api-key:407",
+]
