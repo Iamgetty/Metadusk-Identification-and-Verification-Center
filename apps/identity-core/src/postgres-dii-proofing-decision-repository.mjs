@@ -89,11 +89,15 @@ function decisionFromRow(row) {
  * receipt share one PostgreSQL transaction.
  */
 export class PostgresDiiProofingDecisionRepository {
-  constructor(pool) {
+  constructor(pool, { assertSubjectActive } = {}) {
     if (!pool || typeof pool.connect !== 'function' || typeof pool.query !== 'function') {
       throw new TypeError('A PostgreSQL pool with connect() and query() is required.');
     }
+    if (typeof assertSubjectActive !== 'function') {
+      throw new TypeError('A customer-owned subject lifecycle verifier is required.');
+    }
     this.pool = pool;
+    this.assertSubjectActive = assertSubjectActive;
   }
 
   async healthCheck() {
@@ -106,7 +110,7 @@ export class PostgresDiiProofingDecisionRepository {
     }
   }
 
-  async getDecision({ tenantId, subjectRef } = {}) {
+  async getProofingDecision({ tenantId, subjectRef } = {}) {
     requiredText(tenantId, 'tenantId', TENANT, 128);
     requiredText(subjectRef, 'subjectRef', OPAQUE_REF, 256);
     const { rows } = await this.pool.query(
@@ -119,7 +123,7 @@ export class PostgresDiiProofingDecisionRepository {
     return decisionFromRow(rows[0]);
   }
 
-  async bindDecision(command) {
+  async bindProofingDecision(command) {
     const input = validateDecision(command);
     const requestFingerprint = fingerprint(input);
     const client = await this.pool.connect();
@@ -150,6 +154,14 @@ export class PostgresDiiProofingDecisionRepository {
         }
         await client.query('COMMIT');
         return Object.freeze(replay.rows[0].result_json);
+      }
+
+      const subjectActive = await this.assertSubjectActive(Object.freeze({
+        client, tenantId: input.tenantId, subjectRef: input.subjectRef,
+      }));
+      if (subjectActive !== true) {
+        throw fail('The customer-owned subject is not active for proofing.',
+          'DII_SUBJECT_NOT_ACTIVE');
       }
 
       const current = await client.query(
