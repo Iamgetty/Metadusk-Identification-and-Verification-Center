@@ -115,10 +115,28 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
 
     // Customer-owned PostgreSQL proofing decisions are durable, tenant-scoped,
     // idempotent, and guarded by a transaction-level subject version lock.
-    const proofingRepository = new PostgresDiiProofingDecisionRepository(pool, { assertSubjectActive: async () => true });
-    assert.equal(await proofingRepository.healthCheck(), true);
     const proofingTenant = 'tenant-proofing-' + randomBytes(6).toString('hex');
     const proofingSubject = 'subject-proofing-' + randomBytes(8).toString('hex');
+    await pool.query(`CREATE TABLE IF NOT EXISTS dii_test_customer_subject_lifecycle (
+      tenant_id text NOT NULL, subject_ref text NOT NULL,
+      status text NOT NULL CHECK (status IN ('active','suspended','closed')),
+      PRIMARY KEY (tenant_id,subject_ref)
+    )`);
+    await pool.query('DELETE FROM dii_test_customer_subject_lifecycle WHERE tenant_id IN ($1,$2)',
+      [proofingTenant, proofingTenant + '-other']);
+    await pool.query(
+      'INSERT INTO dii_test_customer_subject_lifecycle(tenant_id,subject_ref,status) VALUES($1,$2,$3),($4,$2,$3)',
+      [proofingTenant, proofingSubject, 'active', proofingTenant + '-other'],
+    );
+    const assertSubjectActive = async ({ client, tenantId, subjectRef }) => {
+      const { rows } = await client.query(
+        'SELECT status FROM dii_test_customer_subject_lifecycle WHERE tenant_id=$1 AND subject_ref=$2 FOR SHARE',
+        [tenantId, subjectRef],
+      );
+      return rows[0]?.status === 'active';
+    };
+    const proofingRepository = new PostgresDiiProofingDecisionRepository(pool, { assertSubjectActive });
+    assert.equal(await proofingRepository.healthCheck(), true);
     const proofingBase = {
       tenantId: proofingTenant,
       subjectRef: proofingSubject,
@@ -131,7 +149,7 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
       expectedProofingVersion: 0,
     };
     const proofingAdapters = Array.from({ length: 8 }, () =>
-      new PostgresDiiProofingDecisionRepository(pool, { assertSubjectActive: async () => true }));
+      new PostgresDiiProofingDecisionRepository(pool, { assertSubjectActive }));
     const concurrentProofing = await Promise.allSettled(proofingAdapters.map((adapter, index) =>
       adapter.bindProofingDecision({
         ...proofingBase,
@@ -164,6 +182,29 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
       { code: 'DII_IDEMPOTENCY_CONFLICT' },
       'changed payload under an already-used idempotency key must be rejected',
     );
+    await pool.query(
+      'UPDATE dii_test_customer_subject_lifecycle SET status=$3 WHERE tenant_id=$1 AND subject_ref=$2',
+      [proofingTenant, proofingSubject, 'suspended'],
+    );
+    await assert.rejects(
+      proofingRepository.bindProofingDecision({
+        ...proofingBase,
+        decisionId: 'proofing-decision-suspended-' + randomBytes(6).toString('hex'),
+        idempotencyKey: 'proofing-idempotency-suspended-' + randomBytes(6).toString('hex'),
+        expectedProofingVersion: 2,
+      }),
+      { code: 'DII_SUBJECT_NOT_ACTIVE' },
+      'a suspended customer subject must not accept a new proofing decision',
+    );
+    assert.equal((await proofingRepository.getProofingDecision({
+      tenantId: proofingTenant, subjectRef: proofingSubject,
+    })).proofingVersion, 2);
+    const proofingAuditCount = await pool.query(
+      'SELECT count(*)::int AS count FROM dii_proofing_decision_audit WHERE tenant_id=$1 AND subject_ref=$2',
+      [proofingTenant, proofingSubject],
+    );
+    assert.equal(proofingAuditCount.rows[0].count, 2,
+      'rejected proofing on a suspended subject must not append an audit receipt');
 
     const otherTenantProofing = await proofingRepository.bindProofingDecision({
       ...proofingBase,
@@ -174,6 +215,7 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
     assert.equal(otherTenantProofing.proofingVersion, 1,
       'the same subject reference in another tenant has an independent version');
 
+    await pool.query('DROP TABLE IF EXISTS dii_test_customer_subject_lifecycle');
     await pool.query(`TRUNCATE dii_proofing_decision_audit,dii_proofing_decision_idempotency,dii_proofing_decisions,
       federation_token_revocations,federation_resources,oauth_token_revocations,
       oauth_signing_keys,oauth_consents,oauth_authorization_codes,service_identities,
