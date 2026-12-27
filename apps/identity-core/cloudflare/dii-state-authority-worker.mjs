@@ -617,6 +617,14 @@ export class DiiTenantState extends DurableObject {
             result = retry.result; return;
           }
           if (this._get('dii-application', app.applicationId)) throw new Error('DII_APPLICATION_EXISTS');
+          const latestOrganisation = this._get('dii-organisation', app.organisationId);
+          const latestOwner = this._get('dii-identity', app.ownerIdentityId);
+          if (!latestOrganisation || latestOrganisation.status !== 'active' ||
+              !latestOrganisation.members?.some(member => member.identityId === app.ownerIdentityId &&
+                member.status === 'active' && ['owner','admin'].includes(member.role)) ||
+              !latestOwner || latestOwner.status !== 'active') {
+            throw new Error('DII_APPLICATION_OWNER_NOT_AUTHORIZED');
+          }
           const now = nowSeconds();
           const record = { ...app, status:'active', version:1, tokenVersion:1,
             createdAt:now, updatedAt:now };
@@ -698,6 +706,12 @@ export class DiiTenantState extends DurableObject {
               latest.status !== 'active' || latest.version !== input.expectedVersion) {
             throw new Error('DII_APPLICATION_VERSION_CONFLICT');
           }
+          const organisation = this._get('dii-organisation', latest.organisationId);
+          if (!organisation || organisation.status !== 'active' ||
+              !organisation.members?.some(member => member.identityId === input.ownerIdentityId &&
+                member.status === 'active' && ['owner','admin'].includes(member.role))) {
+            throw new Error('DII_APPLICATION_OWNER_NOT_AUTHORIZED');
+          }
           Object.assign(latest,patch);
           latest.version += 1; latest.tokenVersion += 1; latest.updatedAt = nowSeconds();
           const auditReceipt = this._commitAudit(preparedAudit);
@@ -734,6 +748,12 @@ export class DiiTenantState extends DurableObject {
           if (!latest || latest.ownerIdentityId !== input.ownerIdentityId ||
               latest.status !== 'active' || latest.version !== input.expectedVersion) {
             throw new Error('DII_APPLICATION_VERSION_CONFLICT');
+          }
+          const organisation = this._get('dii-organisation', latest.organisationId);
+          if (!organisation || organisation.status !== 'active' ||
+              !organisation.members?.some(member => member.identityId === input.ownerIdentityId &&
+                member.status === 'active' && ['owner','admin'].includes(member.role))) {
+            throw new Error('DII_APPLICATION_OWNER_NOT_AUTHORIZED');
           }
           latest.status = 'revoked'; latest.version += 1; latest.tokenVersion += 1;
           latest.updatedAt = nowSeconds();
