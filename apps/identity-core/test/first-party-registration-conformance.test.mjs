@@ -45,6 +45,12 @@ function fixture({ cleanup = true } = {}) {
       for (const [key] of records) if (key.includes(namespace)) records.delete(key);
       return cleanup;
     },
+    async verifyNoCredentialMaterial({ namespace }) {
+      return [...records.entries()]
+        .filter(([key]) => key.includes(namespace))
+        .every(([, value]) => !Object.keys(value).some(key =>
+          /password|credential|verifier|authenticator|recovery|refresh|signing/i.test(key)));
+    },
     get cleanupCalls() { return cleanupCalls; },
   };
 }
@@ -55,9 +61,10 @@ test('first-party registration conformance records durable contract scenarios an
     createRepository: f.createRepositoryForTest,
     cleanup: f.cleanup,
     verifyCleanup: async () => f.records.size === 0,
+    verifyNoCredentialMaterial: options => f.verifyNoCredentialMaterial(options),
   });
   assert.equal(report.passed, true, JSON.stringify(report));
-  assert.equal(report.checks.length, 9);
+  assert.equal(report.checks.length, 15);
   assert.equal(report.checks.every(check => check.passed), true);
   assert.equal(report.evidenceAuthenticated, false);
   assert.equal(report.productionQualified, false);
@@ -71,10 +78,24 @@ test('failed cleanup prevents a passing first-party registration report', async 
     createRepository: f.createRepositoryForTest,
     cleanup: f.cleanup,
     verifyCleanup: async () => f.records.size === 0,
+    verifyNoCredentialMaterial: options => f.verifyNoCredentialMaterial(options),
   });
   assert.equal(report.passed, false);
   assert.equal(report.checks.at(-1).id, 'first-party-registration-synthetic-cleanup');
   assert.equal(report.checks.at(-1).passed, false);
+});
+
+test('credential persistence read-back failure prevents a passing registration report', async () => {
+  const f = fixture();
+  const report = await runFirstPartyRegistrationConformance({
+    createRepository: f.createRepositoryForTest,
+    cleanup: f.cleanup,
+    verifyCleanup: async () => f.records.size === 0,
+    verifyNoCredentialMaterial: async () => false,
+  });
+  assert.equal(report.passed, false);
+  assert.equal(report.checks.find(check =>
+    check.id === 'first-party-registration-no-credential-persistence').passed, false);
 });
 
 test('unreserved namespaces fail closed without invoking repository creation', async () => {
@@ -84,6 +105,7 @@ test('unreserved namespaces fail closed without invoking repository creation', a
     createRepository: async () => { created = true; return {}; },
     cleanup: async () => true,
     verifyCleanup: async () => true,
+    verifyNoCredentialMaterial: async () => true,
   });
   assert.equal(report.passed, false);
   assert.equal(created, false);
