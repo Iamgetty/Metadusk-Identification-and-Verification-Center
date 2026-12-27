@@ -11,7 +11,7 @@ function fixture(result = { status: 'active', tenantId, subjectRef: personSubjec
   const calls = [];
   const authority = {
     calls,
-    async resolveDiiSubjectReference(input) { calls.push(input); return result; },
+    async resolveSubjectReference(input) { calls.push(input); return result; },
     async healthCheck() {
       return { status: 'ready', guarantees: { durableState: true, strictTenantIsolation: true } };
     },
