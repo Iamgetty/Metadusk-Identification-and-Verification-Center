@@ -2044,7 +2044,9 @@ export default {
     const operation = url.pathname.slice(identityStateRoute ? identityStatePrefix.length : portablePrefix.length);
     const allowed = identityStateRoute
       ? new Set([
-          'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','updateDiiIdentityProfile','bindDiiProofingDecision',
+          'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','updateDiiIdentityProfile',
+          'createDiiOrganisation','getDiiOrganisation','listDiiOrganisationsForIdentity','getDiiOrganisationMembers',
+          'addDiiOrganisationMember','updateDiiOrganisationMemberRole','removeDiiOrganisationMember','bindDiiProofingDecision',
           'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
           'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
           'exportDiiIdentity','deleteDiiIdentity',
