@@ -239,7 +239,21 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       },
     };
 
-    const created = await repository.registerOrRecover(request);
+    let created;
+    try {
+      created = await repository.registerOrRecover(request);
+    } catch (error) {
+      // Test-only diagnostic: execute the same operation directly so the
+      // Durable Object exception is visible without exposing it in Worker logs.
+      const state = binding.get(binding.idFromName(request.tenantId));
+      try {
+        await state.execute('registerMasIdentity', request);
+      } catch (cause) {
+        throw new Error('MAS registration Durable Object diagnostic: ' +
+          (cause?.stack ?? cause?.message ?? String(cause)), { cause: error });
+      }
+      throw error;
+    }
     assert.equal(created.status, 'created');
     assert.match(created.principalRef, /^dii_prn_[A-Za-z0-9_-]+$/);
     assert.match(created.subjectRef, /^dii_sub_[A-Za-z0-9_-]+$/);
