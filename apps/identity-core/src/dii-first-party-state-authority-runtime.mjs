@@ -1,0 +1,52 @@
+import { createDiiIdentityStateAuthorityClient } from './dii-identity-state-authority-client.mjs';
+import { DiiStateAuthorityIdentityRepository } from './dii-state-authority-identity-repository.mjs';
+import { DiiStateAuthorityOrganisationRegistry } from './dii-state-authority-organisation-registry.mjs';
+
+function required(env, name, max = 4096) {
+  const value = env[name];
+  if (typeof value !== 'string' || value.length === 0 || value.length > max || value.trim() !== value) {
+    throw new Error(name + ' is required for the DII first-party State Authority runtime.');
+  }
+  return value;
+}
+
+/**
+ * Composes the durable first-party DII identity and organisation providers
+ * over one dedicated State Authority client and tenant boundary.
+ *
+ * This factory deliberately does not compose password registration,
+ * email-based authentication, sessions, OAuth/OIDC, application credentials,
+ * service credentials, or authorization policy. Those capabilities remain
+ * disabled until their MAS and durable-policy contracts are qualified.
+ */
+export function createDiiFirstPartyStateAuthorityRuntime({
+  env = process.env,
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  const endpoint = required(env, 'IDENTITY_DII_STATE_AUTHORITY_URL', 2048);
+  const serviceToken = required(env, 'IDENTITY_DII_STATE_AUTHORITY_TOKEN');
+  const tenantId = required(env, 'IDENTITY_DII_STATE_AUTHORITY_TENANT_ID', 128);
+  const timeoutMs = env.IDENTITY_DII_STATE_AUTHORITY_TIMEOUT_MS === undefined
+    ? 5000
+    : Number(env.IDENTITY_DII_STATE_AUTHORITY_TIMEOUT_MS);
+  const authority = createDiiIdentityStateAuthorityClient({
+    endpoint, serviceToken, fetchImpl, timeoutMs,
+  });
+  const identityRepository = new DiiStateAuthorityIdentityRepository({ authority, tenantId });
+  const organisationRegistry = new DiiStateAuthorityOrganisationRegistry({ authority, tenantId });
+  return Object.freeze({
+    authority,
+    tenantId,
+    identityRepository,
+    organisationRegistry,
+    async healthCheck() {
+      const [identity, organisation] = await Promise.all([
+        identityRepository.healthCheck(),
+        organisationRegistry.healthCheck(),
+      ]);
+      return identity === true && organisation === true;
+    },
+  });
+}
+
+export default createDiiFirstPartyStateAuthorityRuntime;
