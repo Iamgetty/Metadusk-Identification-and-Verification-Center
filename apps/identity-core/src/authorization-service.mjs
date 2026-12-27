@@ -1,9 +1,99 @@
-import{ALL_PERMISSIONS,isPermission,ROLE_PERMISSIONS}from'./permissions.mjs';
-export class AuthorizationService{
- constructor({organisationRegistry,serviceIdentityRegistry}){this.orgs=organisationRegistry;this.services=serviceIdentityRegistry}
- async decide({identityId,serviceIdentityId,organisationId,permission}){if(!isPermission(permission))return{allowed:false,reason:'unknown_permission',permission,policyVersion:'1'};
- const organisation=await this.orgs.find(organisationId);if(!organisation||organisation.status!=='active')return{allowed:false,reason:'organisation_inactive',permission,organisationId,policyVersion:'1'};
- if(serviceIdentityId){const s=await this.services.find(serviceIdentityId),allowed=Boolean(s&&s.status==='active'&&s.organisationId===organisationId&&s.scopes.includes(permission));return{allowed,reason:allowed?'service_scope_granted':'service_scope_missing',permission,organisationId,subjectType:'service',policyVersion:'1'}}
- const m=await this.orgs.membership(organisationId,identityId),allowed=Boolean(m&&m.status==='active'&&ROLE_PERMISSIONS[m.role]?.includes(permission));return{allowed,reason:allowed?'role_permission_granted':'role_permission_missing',permission,organisationId,subjectType:'identity',role:m?.role??null,policyVersion:'1'}}
- catalogue(){return{permissions:ALL_PERMISSIONS,roles:Object.fromEntries(Object.entries(ROLE_PERMISSIONS).map(([k,v])=>[k,[...v]])),policyVersion:'1'}}
+import { ALL_PERMISSIONS, isPermission, ROLE_PERMISSIONS } from './permissions.mjs';
+
+/**
+ * DII authorization decision service.
+ * When a durable policy registry is supplied it is authoritative: missing,
+ * malformed or unavailable policy is a deny, never an RBAC fallback.
+ */
+export class AuthorizationService {
+  constructor({ organisationRegistry, serviceIdentityRegistry, authorizationPolicyRegistry = null }) {
+    this.orgs = organisationRegistry;
+    this.services = serviceIdentityRegistry;
+    this.policies = authorizationPolicyRegistry;
+  }
+
+  async decide({ identityId, serviceIdentityId, organisationId, permission }) {
+    if (!isPermission(permission)) {
+      return { allowed: false, reason: 'unknown_permission', permission, policyVersion: this.policies ? '0' : '1' };
+    }
+    if (Boolean(identityId) === Boolean(serviceIdentityId)) {
+      return { allowed: false, reason: 'ambiguous_subject', permission, organisationId,
+        policyVersion: this.policies ? '0' : '1' };
+    }
+
+    const organisation = await this.orgs.find(organisationId);
+    if (!organisation || organisation.status !== 'active') {
+      return { allowed: false, reason: 'organisation_inactive', permission, organisationId,
+        policyVersion: this.policies ? '0' : '1' };
+    }
+
+    let subjectType;
+    let subjectId;
+    let role = null;
+    if (serviceIdentityId) {
+      const service = await this.services.find(serviceIdentityId);
+      if (!service || service.status !== 'active' || service.organisationId !== organisationId) {
+        return { allowed: false, reason: 'service_scope_missing', permission, organisationId,
+          subjectType: 'service', policyVersion: this.policies ? '0' : '1' };
+      }
+      subjectType = 'service';
+      subjectId = serviceIdentityId;
+    } else {
+      const membership = await this.orgs.membership(organisationId, identityId);
+      if (!membership || membership.status !== 'active') {
+        return { allowed: false, reason: 'role_permission_missing', permission, organisationId,
+          subjectType: 'identity', role: membership?.role ?? null, policyVersion: this.policies ? '0' : '1' };
+      }
+      subjectType = 'identity';
+      subjectId = identityId;
+      role = membership.role;
+    }
+
+    if (this.policies) {
+      let result;
+      try {
+        result = await this.policies.find(organisationId);
+      } catch {
+        return { allowed: false, reason: 'authorization_policy_unavailable', permission,
+          organisationId, subjectType, policyVersion: '0' };
+      }
+      if (!result || result.status !== 'found' || !result.policy ||
+          !Number.isSafeInteger(result.policy.version) || result.policy.version < 1 ||
+          !Array.isArray(result.policy.rules)) {
+        return { allowed: false, reason: 'authorization_policy_not_configured', permission,
+          organisationId, subjectType, policyVersion: '0' };
+      }
+      const matching = result.policy.rules.filter(rule =>
+        rule.subjectType === subjectType && rule.subjectId === subjectId && rule.permission === permission);
+      const denied = matching.some(rule => rule.effect === 'deny');
+      const allowed = !denied && matching.some(rule => rule.effect === 'allow');
+      return {
+        allowed,
+        reason: denied ? 'policy_explicit_deny'
+          : allowed ? 'policy_allow' : 'policy_no_matching_allow',
+        permission,
+        organisationId,
+        subjectType,
+        ...(role ? { role } : {}),
+        policyVersion: String(result.policy.version),
+      };
+    }
+
+    if (subjectType === 'service') {
+      const allowed = false;
+      return { allowed, reason: 'service_scope_missing', permission, organisationId,
+        subjectType, policyVersion: '1' };
+    }
+    const allowed = ROLE_PERMISSIONS[role]?.includes(permission) === true;
+    return { allowed, reason: allowed ? 'role_permission_granted' : 'role_permission_missing',
+      permission, organisationId, subjectType, role, policyVersion: '1' };
+  }
+
+  catalogue() {
+    return {
+      permissions: ALL_PERMISSIONS,
+      roles: Object.fromEntries(Object.entries(ROLE_PERMISSIONS).map(([key, value]) => [key, [...value]])),
+      policyVersion: this.policies ? 'per-organisation' : '1',
+    };
+  }
 }
