@@ -1024,6 +1024,7 @@ export class DiiTenantState extends DurableObject {
           return existing.publicResult;
         }
         const preparedAudit = await this._prepareAudit(input.tenantId, 'mas.identity.registered', tupleDigest);
+        const preparedDiiAudit = await this._prepareAudit(input.tenantId, 'dii.identity.created', tupleDigest);
         let result;
         this.ctx.storage.transactionSync(() => {
           const retry = this._idempotent(operation, idempotencyKey);
@@ -1043,6 +1044,7 @@ export class DiiTenantState extends DurableObject {
           const principalRef = 'dii_prn_' + randomToken(24);
           const subjectRef = 'dii_sub_' + randomToken(24);
           const receipt = this._commitAudit(preparedAudit);
+          const diiReceipt = this._commitAudit(preparedDiiAudit);
           const publicResult = {
             tenantId: input.tenantId, clientId, registrationRequestRef,
             status: 'created', principalRef, subjectRef, auditReceipt: receipt,
@@ -1063,7 +1065,7 @@ export class DiiTenantState extends DurableObject {
             profile: { displayName: identity.displayName, primaryEmail: identity.email },
             status: 'active', statusVersion: 1, proofingVersion: 0,
             requestDigest: identityDigest, registrationKey: tupleDigest,
-            createdAt: nowSeconds(), updatedAt: nowSeconds(), auditReceipt: receipt,
+            createdAt: nowSeconds(), updatedAt: nowSeconds(), auditReceipt: diiReceipt,
           });
           this._remember(operation, idempotencyKey, { identityDigest, principalType, publicResult });
           result = publicResult;
