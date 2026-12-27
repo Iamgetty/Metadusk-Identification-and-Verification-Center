@@ -709,9 +709,24 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       tenantId: diiTenant, workerId: 'mas-revocation-consumer-v1', limit: 1, leaseSeconds: 60,
     });
     assert.equal(retryClaim.events.length, 1);
+    const retryEvent = retryClaim.events[0];
+    const wrongWorkerCompletion = await callDiiState('completeDiiLifecycleOutbox', {
+      tenantId: diiTenant, eventId: retryEvent.eventId,
+      workerId: 'unexpected-revocation-consumer-v1', leaseToken: retryEvent.leaseToken,
+      outcome: 'delivered',
+    });
+    assert.equal(wrongWorkerCompletion.completed, false,
+      'a worker that does not own the lease must not acknowledge the event');
+    const wrongTokenCompletion = await callDiiState('completeDiiLifecycleOutbox', {
+      tenantId: diiTenant, eventId: retryEvent.eventId,
+      workerId: 'mas-revocation-consumer-v1', leaseToken: 'x'.repeat(32),
+      outcome: 'delivered',
+    });
+    assert.equal(wrongTokenCompletion.completed, false,
+      'a stale or incorrect lease token must not acknowledge the event');
     const retried = await callDiiState('completeDiiLifecycleOutbox', {
-      tenantId: diiTenant, eventId: retryClaim.events[0].eventId,
-      workerId: 'mas-revocation-consumer-v1', leaseToken: retryClaim.events[0].leaseToken,
+      tenantId: diiTenant, eventId: retryEvent.eventId,
+      workerId: 'mas-revocation-consumer-v1', leaseToken: retryEvent.leaseToken,
       outcome: 'retry',
     });
     assert.equal(retried.completed, true);
