@@ -241,9 +241,9 @@ test('DII service identity metadata is non-secret, tenant-scoped, audited and ve
   assert.match(worker, /'dii-service-identity'/);
   assert.match(worker, /DII_SERVICE_IDENTITY_OWNER_NOT_AUTHORIZED/);
   assert.match(worker, /DII_SERVICE_IDENTITY_VERSION_CONFLICT/);
-  assert.match(worker, /dii\\.service-identity\\.created/);
-  assert.match(worker, /dii\\.service-identity\\.updated/);
-  assert.match(worker, /dii\\.service-identity\\.revoked/);
+  assert.ok(worker.includes('dii.service-identity.created'));
+  assert.ok(worker.includes('dii.service-identity.updated'));
+  assert.ok(worker.includes('dii.service-identity.revoked'));
   const start = worker.indexOf("case 'createDiiServiceIdentityMetadata'");
   const end = worker.indexOf("case 'getDiiServiceIdentityMetadata'", start);
   assert.ok(start >= 0 && end > start);
@@ -257,7 +257,8 @@ test('DII authorization policy is versioned, organisation-scoped, permission-cat
   assert.match(worker, /DII_AUTHORIZATION_POLICY_VERSION_CONFLICT/);
   assert.match(worker, /DII_AUTHORIZATION_POLICY_SUBJECT_INVALID/);
   assert.match(worker, /ALL_PERMISSIONS\.includes\(rule\.permission\)/);
-  assert.match(worker, /dii\\.authorization-policy\\.updated/);
-  assert.match(worker, /const DII_IDENTITY_STATE_OPERATIONS = new Set\([\\s\\S]*?'updateDiiAuthorizationPolicy'/);
-  assert.match(worker, /contractVersion: '0\\.2\\.0'/);
+  assert.ok(worker.includes('dii.authorization-policy.updated'));
+  const routeOperations = worker.slice(worker.indexOf('const DII_IDENTITY_STATE_OPERATIONS'), worker.indexOf('const TENANT'));
+  assert.ok(routeOperations.includes('updateDiiAuthorizationPolicy'));
+  assert.ok(worker.includes("contractVersion: '0.2.0'"));
 });
