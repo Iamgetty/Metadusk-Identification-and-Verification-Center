@@ -115,7 +115,7 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
 
     // Customer-owned PostgreSQL proofing decisions are durable, tenant-scoped,
     // idempotent, and guarded by a transaction-level subject version lock.
-    const proofingRepository = new PostgresDiiProofingDecisionRepository(pool);
+    const proofingRepository = new PostgresDiiProofingDecisionRepository(pool, { assertSubjectActive: async () => true });
     assert.equal(await proofingRepository.healthCheck(), true);
     const proofingTenant = 'tenant-proofing-' + randomBytes(6).toString('hex');
     const proofingSubject = 'subject-proofing-' + randomBytes(8).toString('hex');
@@ -131,9 +131,9 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
       expectedProofingVersion: 0,
     };
     const proofingAdapters = Array.from({ length: 8 }, () =>
-      new PostgresDiiProofingDecisionRepository(pool));
+      new PostgresDiiProofingDecisionRepository(pool, { assertSubjectActive: async () => true }));
     const concurrentProofing = await Promise.allSettled(proofingAdapters.map((adapter, index) =>
-      adapter.bindDecision({
+      adapter.bindProofingDecision({
         ...proofingBase,
         decisionId: 'proofing-decision-' + index + '-' + randomBytes(5).toString('hex'),
         idempotencyKey: 'proofing-idempotency-' + index + '-' + randomBytes(5).toString('hex'),
@@ -143,7 +143,7 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
     assert.equal(concurrentProofing.filter(result =>
       result.status === 'rejected' && result.reason?.code === 'DII_PROOFING_VERSION_CONFLICT').length, 7,
       'all stale concurrent proofing decisions must fail closed');
-    const persistedProofing = await proofingRepository.getDecision({
+    const persistedProofing = await proofingRepository.getProofingDecision({
       tenantId: proofingTenant, subjectRef: proofingSubject,
     });
     assert.equal(persistedProofing.proofingVersion, 1);
@@ -154,18 +154,18 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
       expectedProofingVersion: 1,
       decision: 'review',
     };
-    const proofingUpdate = await proofingRepository.bindDecision(proofingUpdateCommand);
+    const proofingUpdate = await proofingRepository.bindProofingDecision(proofingUpdateCommand);
     assert.equal(proofingUpdate.proofingVersion, 2);
-    const proofingReplay = await proofingRepository.bindDecision(proofingUpdateCommand);
+    const proofingReplay = await proofingRepository.bindProofingDecision(proofingUpdateCommand);
     assert.deepEqual(proofingReplay, proofingUpdate,
       'an identical retry must recover the original durable receipt');
     await assert.rejects(
-      proofingRepository.bindDecision({ ...proofingUpdateCommand, decision: 'approved' }),
+      proofingRepository.bindProofingDecision({ ...proofingUpdateCommand, decision: 'approved' }),
       { code: 'DII_IDEMPOTENCY_CONFLICT' },
       'changed payload under an already-used idempotency key must be rejected',
     );
 
-    const otherTenantProofing = await proofingRepository.bindDecision({
+    const otherTenantProofing = await proofingRepository.bindProofingDecision({
       ...proofingBase,
       tenantId: proofingTenant + '-other',
       decisionId: 'proofing-decision-other-' + randomBytes(6).toString('hex'),
