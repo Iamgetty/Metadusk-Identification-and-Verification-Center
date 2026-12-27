@@ -326,3 +326,50 @@ test('client exposes tenant-scoped organisation and membership operations with r
     'updateDiiOrganisationMemberRole','removeDiiOrganisationMember',
   ].includes(operation)));
 });
+
+
+test('client resolves person and service subject references with strict response scope validation', async () => {
+  const seen = [];
+  const client = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example', serviceToken: token,
+    fetchImpl: async (url, init) => {
+      const body = JSON.parse(init.body);
+      seen.push({ operation: String(url).split('/').at(-1), body });
+      return response({
+        status: 'active', tenantId, subjectRef: body.subjectRef,
+        principalType: body.subjectRef.startsWith('mdi_svc_') ? 'service' : 'person',
+        ...(body.subjectRef.startsWith('mdi_svc_')
+          ? { serviceIdentityId: body.subjectRef }
+          : { identityId: 'identity-client-00000001' }),
+      });
+    },
+  });
+  const serviceRef = 'mdi_svc_' + 'a'.repeat(32);
+  const personRef = 'dii_sub_' + 'b'.repeat(32);
+  const service = await client.resolveDiiSubjectReference({ tenantId, subjectRef: serviceRef });
+  const person = await client.resolveDiiSubjectReference({ tenantId, subjectRef: personRef });
+  assert.equal(service.serviceIdentityId, serviceRef);
+  assert.equal(person.identityId, 'identity-client-00000001');
+  assert.deepEqual(seen.map(x => x.operation), ['resolveDiiSubjectReference','resolveDiiSubjectReference']);
+  assert.ok(seen.every(x => x.body.tenantId === tenantId));
+});
+
+test('client rejects subject-reference responses that cross tenant or expose inactive references', async () => {
+  const crossTenant = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example', serviceToken: token,
+    fetchImpl: async () => response({
+      status: 'active', tenantId: 'other-tenant', subjectRef: 'dii_sub_' + 'b'.repeat(32),
+      principalType: 'person', identityId: 'identity-client-00000001',
+    }),
+  });
+  await assert.rejects(() => crossTenant.resolveDiiSubjectReference({
+    tenantId, subjectRef: 'dii_sub_' + 'b'.repeat(32),
+  }), /scope is invalid/);
+  const inactive = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example', serviceToken: token,
+    fetchImpl: async () => response({ status: 'disabled', subjectRef: 'dii_sub_' + 'b'.repeat(32) }),
+  });
+  await assert.rejects(() => inactive.resolveDiiSubjectReference({
+    tenantId, subjectRef: 'dii_sub_' + 'b'.repeat(32),
+  }), /disclosed a subject reference/);
+});
