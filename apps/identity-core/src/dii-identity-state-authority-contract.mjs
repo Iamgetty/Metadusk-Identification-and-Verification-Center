@@ -8,7 +8,7 @@
  *
  * Contract declarations are interface requirements, not production evidence.
  */
-export const DII_IDENTITY_STATE_AUTHORITY_CONTRACT_VERSION = '0.3.0';
+export const DII_IDENTITY_STATE_AUTHORITY_CONTRACT_VERSION = '0.4.0';
 
 export const DII_IDENTITY_STATE_AUTHORITY_OPERATIONS = Object.freeze([
   'healthCheck',
@@ -43,6 +43,11 @@ export const DII_IDENTITY_STATE_AUTHORITY_OPERATIONS = Object.freeze([
   'getAuthorizationPolicy',
   'updateAuthorizationPolicy',
   'resolveSubjectReference',
+  'bindClientResource',
+  'resolveClientResourceContext',
+  'revokeClientResource',
+  'consumeAuthorizationReplay',
+  'pruneAuthorizationReplay',
 ]);
 
 export const DII_IDENTITY_STATE_AUTHORITY_GUARANTEES = Object.freeze([
@@ -64,6 +69,9 @@ export const DII_IDENTITY_STATE_AUTHORITY_GUARANTEES = Object.freeze([
   'noMasCredentialMaterial',
   'noMasSessionOrTokenMaterial',
   'noDiiApplicationDatabase',
+  'durableClientResourceBindings',
+  'atomicAuthorizationReplayConsumption',
+  'explicitReplayRetention',
 ]);
 
 const FORBIDDEN_KEYS = new Set([
