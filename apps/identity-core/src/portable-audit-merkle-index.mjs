@@ -63,7 +63,7 @@ export function createPortableAuditMerkleIndex({
   async function append(leaf) {
     const currentSize = await readSize();
     if (!Number.isSafeInteger(currentSize) || currentSize < 0 ||
-        !leaf || leaf.sequence !== currentSize + 1 ||
+        !leaf || leaf.version !== 1 || leaf.sequence !== currentSize + 1 ||
         typeof leaf.tenantId !== 'string' || typeof leaf.receiptId !== 'string' ||
         !HEX.test(leaf.digest ?? '') || !Number.isSafeInteger(leaf.createdAt) || leaf.createdAt < 1) {
       throw new Error('MERKLE_APPEND_INVALID');
