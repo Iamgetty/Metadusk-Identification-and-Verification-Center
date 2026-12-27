@@ -115,8 +115,6 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
 
     // Customer-owned PostgreSQL proofing decisions are durable, tenant-scoped,
     // idempotent, and guarded by a transaction-level subject version lock.
-    const proofingRepository = new PostgresDiiProofingDecisionRepository(pool, { assertSubjectActive });
-    assert.equal(await proofingRepository.healthCheck(), true);
     const proofingTenant = 'tenant-proofing-' + randomBytes(6).toString('hex');
     const proofingSubject = 'subject-proofing-' + randomBytes(8).toString('hex');
     await pool.query(`CREATE TABLE IF NOT EXISTS dii_test_customer_subject_lifecycle (
@@ -137,6 +135,8 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
       );
       return rows[0]?.status === 'active';
     };
+    const proofingRepository = new PostgresDiiProofingDecisionRepository(pool, { assertSubjectActive });
+    assert.equal(await proofingRepository.healthCheck(), true);
     const proofingBase = {
       tenantId: proofingTenant,
       subjectRef: proofingSubject,
