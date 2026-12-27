@@ -37,8 +37,9 @@ function validateDecision(input) {
   if (!['low', 'substantial', 'high'].includes(input.assuranceLevel)) {
     throw new TypeError('Proofing assurance level is invalid.');
   }
-  if (!Number.isSafeInteger(input.decidedAt) || input.decidedAt < 1 ||
-      !Number.isSafeInteger(input.expectedProofingVersion) || input.expectedProofingVersion < 0) {
+  if (!Number.isSafeInteger(input.decidedAt) || input.decidedAt < 1 || input.decidedAt > 253402300799 ||
+      !Number.isSafeInteger(input.expectedProofingVersion) || input.expectedProofingVersion < 0 ||
+      input.expectedProofingVersion >= Number.MAX_SAFE_INTEGER) {
     throw new TypeError('Proofing decision version or timestamp is invalid.');
   }
   if (typeof input.idempotencyKey !== 'string' ||
@@ -64,6 +65,10 @@ function sameDigest(left, right) {
 
 function decisionFromRow(row) {
   if (!row) return null;
+  const proofingVersion = Number(row.proofing_version);
+  if (!Number.isSafeInteger(proofingVersion) || proofingVersion < 1) {
+    throw new Error('Persisted proofing version is invalid.');
+  }
   return Object.freeze({
     tenantId: row.tenant_id,
     subjectRef: row.subject_ref,
@@ -74,7 +79,7 @@ function decisionFromRow(row) {
     issuer: row.issuer,
     assuranceLevel: row.assurance_level,
     decidedAt: Math.floor(new Date(row.decided_at).getTime() / 1000),
-    proofingVersion: Number(row.proofing_version),
+    proofingVersion,
     updatedAt: new Date(row.updated_at).toISOString(),
   });
 }
@@ -133,11 +138,11 @@ export class PostgresDiiProofingDecisionRepository {
       // This serializes key reuse across subjects and concurrent version updates.
       await client.query(
         'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
-        ['dii-proofing-idempotency:' + input.tenantId + ':' + input.idempotencyKey],
+        [JSON.stringify(['dii-proofing-idempotency', input.tenantId, input.idempotencyKey])],
       );
       await client.query(
         'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
-        ['dii-proofing-subject:' + input.tenantId + ':' + input.subjectRef],
+        [JSON.stringify(['dii-proofing-subject', input.tenantId, input.subjectRef])],
       );
 
       const replay = await client.query(
