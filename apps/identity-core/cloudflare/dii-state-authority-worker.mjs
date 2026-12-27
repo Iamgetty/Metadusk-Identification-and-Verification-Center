@@ -609,6 +609,29 @@ export class DiiTenantState extends DurableObject {
               latest.status === 'deleted' || latest.status === input.status) {
             throw new Error('DII_IDENTITY_VERSION_CONFLICT');
           }
+          // Only identities with a complete, matching MAS registration may
+          // enter the MAS revocation outbox. First-party DII identities without
+          // a MAS principal still transition and audit locally, but must not
+          // emit events that MAS cannot authenticate or bind to credentials.
+          let masPrincipal = null;
+          let masRegistration = null;
+          if (latest.registrationKey) {
+            masPrincipal = this._get('mas-identity-principal', input.identityId);
+            masRegistration = this._get('mas-identity', latest.registrationKey);
+            const matches = masPrincipal && masRegistration &&
+              masPrincipal.tenantId === input.tenantId &&
+              masPrincipal.clientId === latest.clientId &&
+              masPrincipal.principalType === latest.principalType &&
+              masPrincipal.principalRef === input.identityId &&
+              masPrincipal.subjectRef === latest.subjectRef &&
+              masPrincipal.registrationKey === latest.registrationKey &&
+              masRegistration.tenantId === input.tenantId &&
+              masRegistration.clientId === latest.clientId &&
+              masRegistration.principalType === latest.principalType &&
+              masRegistration.principalRef === input.identityId &&
+              masRegistration.subjectRef === latest.subjectRef;
+            if (!matches) throw new Error('DII_MAS_REGISTRATION_BINDING_INVALID');
+          }
           latest.status = input.status;
           latest.statusVersion += 1;
           latest.updatedAt = nowSeconds();
@@ -618,30 +641,25 @@ export class DiiTenantState extends DurableObject {
           }
           const receipt = this._commitAudit(preparedAudit);
           this._put('dii-identity', input.identityId, latest);
-          const outboxId = 'dii_evt_' + randomToken(18);
-          if (latest.registrationKey) {
-            const principal = this._get('mas-identity-principal', input.identityId);
-            if (principal) {
-              principal.status = input.status === 'active' ? 'active' : 'disabled';
-              this._put('mas-identity-principal', input.identityId, principal);
-            }
-            const registration = this._get('mas-identity', latest.registrationKey);
-            if (registration) {
-              registration.status = input.status;
-              this._put('mas-identity', latest.registrationKey, registration);
-            }
+          let lifecycleEventId = null;
+          if (masPrincipal && masRegistration) {
+            masPrincipal.status = input.status === 'active' ? 'active' : 'disabled';
+            this._put('mas-identity-principal', input.identityId, masPrincipal);
+            masRegistration.status = input.status;
+            this._put('mas-identity', latest.registrationKey, masRegistration);
+            lifecycleEventId = 'dii_evt_' + randomToken(18);
+            this._put('dii-lifecycle-outbox', lifecycleEventId, {
+              eventId: lifecycleEventId, tenantId: input.tenantId, identityId: input.identityId,
+              principalRef: input.identityId, clientId: latest.clientId,
+              principalType: latest.principalType, subjectRef: latest.subjectRef,
+              eventType: 'identity.status.changed', status: input.status,
+              statusVersion: latest.statusVersion, reasonCode: input.reasonCode,
+              createdAt: nowSeconds(), deliveryStatus: 'pending', attempts: 0,
+              auditReceipt: receipt,
+            });
           }
-          this._put('dii-lifecycle-outbox', outboxId, {
-            eventId: outboxId, tenantId: input.tenantId, identityId: input.identityId,
-            principalRef: latest.registrationKey ? input.identityId : null,
-            clientId: latest.clientId ?? null, principalType: latest.principalType ?? null,
-            subjectRef: latest.subjectRef, eventType: 'identity.status.changed',
-            status: input.status, statusVersion: latest.statusVersion,
-            reasonCode: input.reasonCode, createdAt: nowSeconds(), deliveryStatus: 'pending',
-            attempts: 0, auditReceipt: receipt,
-          });
           result = { status: latest.status, statusVersion: latest.statusVersion,
-            lifecycleEventId: outboxId, auditReceipt: receipt };
+            lifecycleEventId, auditReceipt: receipt };
           this._remember(operation, input.idempotencyKey, { requestDigest: commandDigest, result });
         });
         return result;
