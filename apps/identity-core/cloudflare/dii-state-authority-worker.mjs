@@ -806,6 +806,10 @@ export class DiiTenantState extends DurableObject {
           // Deletion must be preceded by the versioned lifecycle transition.
           throw new Error('DII_IDENTITY_DELETE_PRECONDITION_FAILED');
         }
+        const pendingLifecycle = this.ctx.storage.sql.exec(
+          'SELECT value_json FROM state_records WHERE kind = ?', 'dii-lifecycle-outbox',
+        ).toArray().some(row => parse(row.value_json)?.identityId === input.identityId);
+        if (pendingLifecycle) throw new Error('DII_DOWNSTREAM_LIFECYCLE_PENDING');
         const preparedAudit = await this._prepareAudit(input.tenantId, 'dii.identity.privacy-deleted', input.identityId);
         let result;
         this.ctx.storage.transactionSync(() => {
