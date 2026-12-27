@@ -8,7 +8,7 @@
  *
  * Contract declarations are interface requirements, not production evidence.
  */
-export const DII_IDENTITY_STATE_AUTHORITY_CONTRACT_VERSION = '0.2.0';
+export const DII_IDENTITY_STATE_AUTHORITY_CONTRACT_VERSION = '0.3.0';
 
 export const DII_IDENTITY_STATE_AUTHORITY_OPERATIONS = Object.freeze([
   'healthCheck',
@@ -42,6 +42,7 @@ export const DII_IDENTITY_STATE_AUTHORITY_OPERATIONS = Object.freeze([
   'revokeServiceIdentityMetadata',
   'getAuthorizationPolicy',
   'updateAuthorizationPolicy',
+  'resolveSubjectReference',
 ]);
 
 export const DII_IDENTITY_STATE_AUTHORITY_GUARANTEES = Object.freeze([
@@ -80,7 +81,7 @@ function fail(message, code = 'DII_IDENTITY_STATE_AUTHORITY_INVALID') {
 }
 
 /**
- * Validate provider shape and the exact v0.1 contract version.
+ * Validate provider shape and the exact v0.3 contract version.
  * Production guarantee declarations remain claims until live conformance.
  */
 export function assertDiiIdentityStateAuthority(provider, {

@@ -18,11 +18,11 @@ test('client exposes the exact versioned contract but makes no unqualified produ
     endpoint: 'https://state-authority.example',
     serviceToken: token,
     fetchImpl: async () => response({
-      status: 'degraded', contractVersion: '0.2.0',
+      status: 'degraded', contractVersion: '0.3.0',
       guarantees: {}, blockers: ['dii-identity-state-runtime-conformance-pending'],
     }),
   });
-  assert.equal(client.contractVersion, '0.2.0');
+  assert.equal(client.contractVersion, '0.3.0');
   assert.equal(assertDiiIdentityStateAuthority(client), client);
   assert.throws(
     () => assertDiiIdentityStateAuthority(client, { requireProductionGuarantees: true }),
@@ -39,7 +39,7 @@ test('health check uses the dedicated DII identity-state route and returns degra
     fetchImpl: async (url, init) => {
       captured = { url: String(url), init };
       return response({
-        status: 'degraded', contractVersion: '0.2.0',
+        status: 'degraded', contractVersion: '0.3.0',
         guarantees: { signerRuntime: true, independentWitness: true },
         blockers: ['backup-and-restore-not-qualified'],
       });
@@ -325,4 +325,51 @@ test('client exposes tenant-scoped organisation and membership operations with r
     'getDiiOrganisationMembers','addDiiOrganisationMember',
     'updateDiiOrganisationMemberRole','removeDiiOrganisationMember',
   ].includes(operation)));
+});
+
+
+test('client resolves person and service subject references with strict response scope validation', async () => {
+  const seen = [];
+  const client = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example', serviceToken: token,
+    fetchImpl: async (url, init) => {
+      const body = JSON.parse(init.body);
+      seen.push({ operation: String(url).split('/').at(-1), body });
+      return response({
+        status: 'active', tenantId, subjectRef: body.subjectRef,
+        principalType: body.subjectRef.startsWith('mdi_svc_') ? 'service' : 'person',
+        ...(body.subjectRef.startsWith('mdi_svc_')
+          ? { serviceIdentityId: body.subjectRef }
+          : { identityId: 'identity-client-00000001' }),
+      });
+    },
+  });
+  const serviceRef = 'mdi_svc_' + 'a'.repeat(32);
+  const personRef = 'dii_sub_' + 'b'.repeat(32);
+  const service = await client.resolveSubjectReference({ tenantId, subjectRef: serviceRef });
+  const person = await client.resolveSubjectReference({ tenantId, subjectRef: personRef });
+  assert.equal(service.serviceIdentityId, serviceRef);
+  assert.equal(person.identityId, 'identity-client-00000001');
+  assert.deepEqual(seen.map(x => x.operation), ['resolveDiiSubjectReference','resolveDiiSubjectReference']);
+  assert.ok(seen.every(x => x.body.tenantId === tenantId));
+});
+
+test('client rejects subject-reference responses that cross tenant or expose inactive references', async () => {
+  const crossTenant = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example', serviceToken: token,
+    fetchImpl: async () => response({
+      status: 'active', tenantId: 'other-tenant', subjectRef: 'dii_sub_' + 'b'.repeat(32),
+      principalType: 'person', identityId: 'identity-client-00000001',
+    }),
+  });
+  await assert.rejects(() => crossTenant.resolveSubjectReference({
+    tenantId, subjectRef: 'dii_sub_' + 'b'.repeat(32),
+  }), /scope is invalid/);
+  const inactive = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example', serviceToken: token,
+    fetchImpl: async () => response({ status: 'disabled', subjectRef: 'dii_sub_' + 'b'.repeat(32) }),
+  });
+  await assert.rejects(() => inactive.resolveSubjectReference({
+    tenantId, subjectRef: 'dii_sub_' + 'b'.repeat(32),
+  }), /disclosed a subject reference/);
 });

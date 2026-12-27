@@ -4,6 +4,7 @@ import { DiiStateAuthorityOrganisationRegistry } from './dii-state-authority-org
 import { DiiStateAuthorityApplicationRegistry } from './dii-state-authority-application-registry.mjs';
 import { DiiStateAuthorityServiceIdentityRegistry } from './dii-state-authority-service-identity-registry.mjs';
 import { DiiStateAuthorityAuthorizationPolicyRegistry } from './dii-state-authority-authorization-policy-registry.mjs';
+import { DiiStateAuthoritySubjectReferenceRegistry } from './dii-state-authority-subject-reference-registry.mjs';
 
 function required(env, name, max = 4096) {
   const value = env[name];
@@ -40,6 +41,7 @@ export function createDiiFirstPartyStateAuthorityRuntime({
   const applicationRegistry = new DiiStateAuthorityApplicationRegistry({ authority, tenantId });
   const serviceIdentityRegistry = new DiiStateAuthorityServiceIdentityRegistry({ authority, tenantId });
   const authorizationPolicyRegistry = new DiiStateAuthorityAuthorizationPolicyRegistry({ authority, tenantId });
+  const subjectReferenceRegistry = new DiiStateAuthoritySubjectReferenceRegistry({ authority, tenantId });
   return Object.freeze({
     authority,
     tenantId,
@@ -48,16 +50,18 @@ export function createDiiFirstPartyStateAuthorityRuntime({
     applicationRegistry,
     serviceIdentityRegistry,
     authorizationPolicyRegistry,
+    subjectReferenceRegistry,
     async healthCheck() {
-      const [identity, organisation, application, serviceIdentity, authorizationPolicy] = await Promise.all([
+      const [identity, organisation, application, serviceIdentity, authorizationPolicy, subjectReference] = await Promise.all([
         identityRepository.healthCheck(),
         organisationRegistry.healthCheck(),
         applicationRegistry.healthCheck(),
         serviceIdentityRegistry.healthCheck(),
         authorizationPolicyRegistry.healthCheck(),
+        subjectReferenceRegistry.healthCheck(),
       ]);
       return identity === true && organisation === true && application === true &&
-        serviceIdentity === true && authorizationPolicy === true;
+        serviceIdentity === true && authorizationPolicy === true && subjectReference === true;
     },
   });
 }

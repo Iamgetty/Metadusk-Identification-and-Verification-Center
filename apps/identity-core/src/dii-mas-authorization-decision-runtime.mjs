@@ -154,3 +154,31 @@ export function createDiiMasAuthorizationDecisionRuntimeFromPostgresPersistence(
     ...(now ? { now } : {}),
   });
 }
+
+
+/**
+ * First-party DII composition: use the dedicated State Authority for subject,
+ * organisation, service-principal and policy state. MAS client/resource context
+ * and replay state remain injected MAS-owned authorities.
+ */
+export function createDiiMasAuthorizationDecisionRuntimeFromStateAuthority({
+  stateAuthorityRuntime,
+  resolveClientResourceContext,
+  requestReplayRegistry,
+  createDecisionWindow,
+  now,
+} = {}) {
+  if (!stateAuthorityRuntime || typeof stateAuthorityRuntime !== 'object') {
+    throw new TypeError('A qualified DII first-party State Authority runtime is required.');
+  }
+  return createDiiMasAuthorizationDecisionRuntime({
+    resolveSubjectReference: stateAuthorityRuntime.subjectReferenceRegistry,
+    resolveClientResourceContext,
+    organisationRegistry: stateAuthorityRuntime.organisationRegistry,
+    serviceIdentityRegistry: stateAuthorityRuntime.serviceIdentityRegistry,
+    authorizationPolicyRegistry: stateAuthorityRuntime.authorizationPolicyRegistry,
+    requestReplayRegistry,
+    createDecisionWindow,
+    ...(now ? { now } : {}),
+  });
+}

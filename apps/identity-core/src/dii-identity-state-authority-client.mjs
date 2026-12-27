@@ -16,7 +16,7 @@ const OPERATIONS = Object.freeze([
   'updateDiiApplicationMetadata','revokeDiiApplicationMetadata',
   'createDiiServiceIdentityMetadata','getDiiServiceIdentityMetadata',
   'listDiiServiceIdentityMetadataForOrganisation','updateDiiServiceIdentityMetadata',
-  'revokeDiiServiceIdentityMetadata','getDiiAuthorizationPolicy','updateDiiAuthorizationPolicy',
+  'revokeDiiServiceIdentityMetadata','getDiiAuthorizationPolicy','updateDiiAuthorizationPolicy','resolveDiiSubjectReference',
 ]);
 const TENANT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
@@ -284,6 +284,23 @@ export function createDiiIdentityStateAuthorityClient({
       const result = await call('revokeDiiServiceIdentityMetadata', input);
       if (!result || result.revoked !== true || !Number.isSafeInteger(result.version)) {
         throw new Error('DII service identity metadata revocation response is invalid.');
+      }
+      return result;
+    },
+    async resolveSubjectReference(input) {
+      const result = await call('resolveDiiSubjectReference', input);
+      if (!result || !['active','disabled','not_found','ambiguous'].includes(result.status)) {
+        throw new Error('DII subject-reference resolution response is invalid.');
+      }
+      if (result.status === 'active' &&
+          (result.tenantId !== input.tenantId || result.subjectRef !== input.subjectRef ||
+            !['person','service'].includes(result.principalType) ||
+            (result.principalType === 'person' && (typeof result.identityId !== 'string' || typeof result.serviceIdentityId === 'string')) ||
+            (result.principalType === 'service' && (typeof result.serviceIdentityId !== 'string' || result.serviceIdentityId !== input.subjectRef || typeof result.identityId === 'string')))) {
+        throw new Error('DII subject-reference resolution scope is invalid.');
+      }
+      if (result.status !== 'active' && Object.hasOwn(result, 'subjectRef')) {
+        throw new Error('Inactive DII subject-reference resolution disclosed a subject reference.');
       }
       return result;
     },

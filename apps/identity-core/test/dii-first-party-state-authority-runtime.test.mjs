@@ -26,7 +26,7 @@ test('first-party DII providers share one dedicated tenant-scoped authority clie
         ok: true,
         result: {
           status: 'ready',
-          contractVersion: '0.2.0',
+          contractVersion: '0.3.0',
           guarantees: { durableState: true, strictTenantIsolation: true },
           blockers: [],
         },
@@ -38,13 +38,15 @@ test('first-party DII providers share one dedicated tenant-scoped authority clie
   assert.equal(runtime.applicationRegistry.authority, runtime.authority);
   assert.equal(runtime.serviceIdentityRegistry.authority, runtime.authority);
   assert.equal(runtime.authorizationPolicyRegistry.authority, runtime.authority);
+  assert.equal(runtime.subjectReferenceRegistry.authority, runtime.authority);
   assert.equal(runtime.identityRepository.tenantId, env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID);
   assert.equal(runtime.organisationRegistry.tenantId, env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID);
   assert.equal(runtime.applicationRegistry.tenantId, env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID);
   assert.equal(runtime.serviceIdentityRegistry.tenantId, env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID);
   assert.equal(runtime.authorizationPolicyRegistry.tenantId, env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID);
+  assert.equal(runtime.subjectReferenceRegistry.tenantId, env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID);
   assert.equal(await runtime.healthCheck(), true);
-  assert.equal(requests.length, 5);
+  assert.equal(requests.length, 6);
   assert.ok(requests.every(url => url.startsWith('https://dii-edge.example/internal/dii-state-authority/')));
   assert.ok(requests.every(url => url.endsWith('/healthCheckDiiIdentityState')));
 });
@@ -59,7 +61,7 @@ test('unified runtime fails health when any State Authority health result is deg
         ok: true,
         result: {
           status: count === 1 ? 'ready' : 'degraded',
-          contractVersion: '0.2.0',
+          contractVersion: '0.3.0',
           guarantees: { durableState: true, strictTenantIsolation: true },
           blockers: count === 1 ? [] : ['audit-witness-pending'],
         },

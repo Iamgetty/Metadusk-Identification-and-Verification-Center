@@ -59,6 +59,7 @@ test('service identity registry stores only non-secret metadata and uses tenant-
   });
   assert.match(created.id, /^mdi_svc_[a-f0-9]{32}$/);
   assert.equal(created.status, 'active');
+  assert.equal(created.subjectRef, created.id, 'DII service identity id is its immutable subject reference');
   assert.equal('clientSecret' in created, false);
   assert.equal('credential' in created, false);
   assert.equal(provider.calls[0][1].tenantId, tenantId);

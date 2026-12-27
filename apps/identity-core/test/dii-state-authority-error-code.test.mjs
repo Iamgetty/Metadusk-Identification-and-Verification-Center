@@ -12,6 +12,7 @@ test('State Authority diagnostics preserve only explicitly approved symbolic cod
   assert.equal(safeStateAuthorityErrorCode(new Error('DII_ORGANISATION_VERSION_CONFLICT')), 'DII_ORGANISATION_VERSION_CONFLICT');
   assert.equal(safeStateAuthorityErrorCode(new Error('DII_SERVICE_IDENTITY_OWNER_NOT_AUTHORIZED')), 'DII_SERVICE_IDENTITY_OWNER_NOT_AUTHORIZED');
   assert.equal(safeStateAuthorityErrorCode(new Error('DII_AUTHORIZATION_POLICY_SUBJECT_INVALID')), 'DII_AUTHORIZATION_POLICY_SUBJECT_INVALID');
+  assert.equal(safeStateAuthorityErrorCode(new Error('DII_SUBJECT_REFERENCE_LOOKUP_INVALID')), 'DII_SUBJECT_REFERENCE_LOOKUP_INVALID');
 });
 
 test('State Authority diagnostics redact arbitrary uppercase and private exception messages', () => {
