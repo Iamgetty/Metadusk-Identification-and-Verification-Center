@@ -85,7 +85,9 @@ Do not set `IDENTITY_RUNTIME_PROFILE=first-party-production` for this architectu
 
 - `metadusk-dii-identity-production` is exited. Its recorded startup preflight belongs to the old KMS/PostgreSQL production profile.
 - `metadusk-dii-identity-launch-candidate` is a staging image, not a production release; it repeatedly fails startup and must not be promoted.
-- Older healthy release-preview containers are not first-party State Authority production candidates.
+- The stopped production container is configured as `first-party-production` + `postgres`, `IDENTITY_DATABASE_OWNER=customer`, and the shared `metadusk-identity` issuer; it binds `HOST=127.0.0.1` on port 8788. Its port is not published to the host, so it is not reachable from the Cloudflare VPC Service even if it starts.
+- The launch candidate is explicitly `NODE_ENV=staging`, `IDENTITY_PERSISTENCE=postgres`, `IDENTITY_AUTO_MIGRATE=true`, and has restarted more than 3,100 times. It exposes only a container port (`8788/tcp`), not a host-published origin. It must not be promoted.
+- The two healthy release-preview containers are `NODE_ENV=staging` and `IDENTITY_PERSISTENCE=memory`; they are process-local previews, not production candidates.
 - The host must end with one canonical DII application container and its explicitly required DII-only dependencies. Staging, preview and failed production containers are cleanup candidates only after their image/config/mount provenance and rollback relevance are recorded. Do not remove them as part of a source-only PR.
 
 ## 4. Cross-repository integration
