@@ -89,7 +89,7 @@ function fail(message, code = 'DII_IDENTITY_STATE_AUTHORITY_INVALID') {
 }
 
 /**
- * Validate provider shape and the exact v0.3 contract version.
+ * Validate provider shape and the exact v0.4 contract version.
  * Production guarantee declarations remain claims until live conformance.
  */
 export function assertDiiIdentityStateAuthority(provider, {
