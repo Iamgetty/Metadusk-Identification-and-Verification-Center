@@ -70,6 +70,10 @@ test('rejects MAS authentication material recursively before persistence', () =>
     { metadata: { recoverySecret: 'secret' } },
     { session: { refreshToken: 'secret' } },
     { signing: { privateKey: 'secret' } },
+    { password_hash: 'secret' },
+    { tokens: { refresh_token_hash: 'secret' } },
+    { mfa_secret: 'secret' },
+    { authenticationSession: { sessionId: 'id' } },
   ]) {
     assert.throws(
       () => assertNoMasAuthenticationMaterial(value),
