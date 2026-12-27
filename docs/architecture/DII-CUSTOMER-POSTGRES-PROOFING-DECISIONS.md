@@ -12,7 +12,7 @@ DII's customer-owned PostgreSQL profile persists proofing decisions without crea
 
 ## Runtime contract
 
-Construct `PostgresDiiProofingDecisionRepository` with the customer PostgreSQL pool and a required `assertSubjectActive({ client, tenantId, subjectRef })` callback. The callback must use the supplied transaction client to resolve the subject through the customer's authoritative identity/lifecycle schema and return exactly `true` only for an active subject. It must not open another connection or perform network I/O. A missing, suspended, closed, ambiguous or unresolvable subject fails closed.
+Construct `PostgresDiiProofingDecisionRepository` with the customer PostgreSQL pool and a required `assertSubjectActive({ client, tenantId, subjectRef })` callback. The callback must use the supplied transaction client to resolve and lock the subject row (for example, `SELECT ... FOR SHARE`) through the customer's authoritative identity/lifecycle schema, and return exactly `true` only for an active subject. The row lock must serialize proofing against a concurrent suspension or closure. It must not open another connection or perform network I/O. A missing, suspended, closed, ambiguous or unresolvable subject fails closed.
 
 The adapter exposes `bindProofingDecision`, `getProofingDecision` and `healthCheck`. Writes serialize idempotency-key reuse and subject-version updates with transaction-scoped PostgreSQL advisory locks. The current version is compared with `expectedProofingVersion`; stale writers fail without changing the decision or audit history. The decision, audit receipt and idempotency result commit together.
 
