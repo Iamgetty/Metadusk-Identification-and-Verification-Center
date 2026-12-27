@@ -841,8 +841,17 @@ export class DiiTenantState extends DurableObject {
           this._delete('dii-proofing', input.identityId);
           const linkedIdentity = current;
           if (linkedIdentity.registrationKey) {
+            const principalMapping = this._get('mas-identity-principal', input.identityId);
+            const registration = this._get('mas-identity', linkedIdentity.registrationKey);
             this._delete('mas-identity-principal', input.identityId);
-            this._delete('mas-identity', linkedIdentity.registrationKey);
+            // Retain a non-PII registration tombstone so an old request reference
+            // cannot replay registration after privacy deletion.
+            this._put('mas-identity', linkedIdentity.registrationKey, {
+              tenantId: input.tenantId,
+              clientId: registration?.clientId ?? principalMapping?.clientId ?? null,
+              principalType: registration?.principalType ?? principalMapping?.principalType ?? 'person',
+              status: 'deleted', tombstone: true, deletedAt: nowSeconds(),
+            });
           }
           const priorRequests = this.ctx.storage.sql.exec(
             'SELECT operation, idempotency_key, result_json FROM idempotency',
@@ -1061,7 +1070,7 @@ export class DiiTenantState extends DurableObject {
           // MAS registration establishes the authentication principal; DII remains
           // the identity authority and stores the matching lifecycle/profile record.
           this._put('dii-identity', principalRef, {
-            identityId: principalRef, subjectRef,
+            identityId: principalRef, subjectRef, tenantId: input.tenantId, clientId, principalType,
             profile: { displayName: identity.displayName, primaryEmail: identity.email },
             status: 'active', statusVersion: 1, proofingVersion: 0,
             requestDigest: identityDigest, registrationKey: tupleDigest,
