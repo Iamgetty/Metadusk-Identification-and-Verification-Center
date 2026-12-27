@@ -50,11 +50,15 @@ async function main() {
   const fixtures = await factory({ env });
   if (!fixtures) throw new Error('First-party registration fixture factory returned no fixture.');
   try {
-    if (typeof fixtures.createRepository !== 'function' ||
+    if (fixtures.storageMode !== 'customer-owned' ||
+        fixtures.databaseProvider !== 'postgres' ||
+        fixtures.isolated !== true ||
+        fixtures.syntheticOnly !== true ||
+        typeof fixtures.createRepository !== 'function' ||
         typeof fixtures.cleanup !== 'function' ||
         typeof fixtures.healthCheck !== 'function' ||
         await fixtures.healthCheck() !== true) {
-      throw new Error('First-party registration fixtures must provide healthy repository and cleanup adapters.');
+      throw new Error('First-party registration fixtures must prove an isolated synthetic customer-owned PostgreSQL test adapter and healthy cleanup contract.');
     }
 
     const report = await runFirstPartyRegistrationConformance({
