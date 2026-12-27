@@ -260,5 +260,16 @@ test('DII authorization policy is versioned, organisation-scoped, permission-cat
   assert.ok(worker.includes('dii.authorization-policy.updated'));
   const routeOperations = worker.slice(worker.indexOf('const DII_IDENTITY_STATE_OPERATIONS'), worker.indexOf('const TENANT'));
   assert.ok(routeOperations.includes('updateDiiAuthorizationPolicy'));
-  assert.ok(worker.includes("contractVersion: '0.2.0'"));
+  assert.ok(worker.includes("contractVersion: '0.3.0'"));
+});
+
+
+test('DII State Authority resolves immutable person and service subject references', () => {
+  assert.match(worker, /case 'resolveDiiSubjectReference'/);
+  assert.match(worker, /state_records_dii_identity_subject_ref/);
+  assert.match(worker, /principalType: 'person'/);
+  assert.match(worker, /principalType: 'service'/);
+  assert.match(worker, /DII_SUBJECT_REFERENCE_LOOKUP_INVALID/);
+  const routeOperations = worker.slice(worker.indexOf('const DII_IDENTITY_STATE_OPERATIONS'), worker.indexOf('const TENANT'));
+  assert.ok(routeOperations.includes('resolveDiiSubjectReference'));
 });
