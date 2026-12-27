@@ -70,6 +70,7 @@ test('failed cleanup prevents a passing first-party registration report', async 
   const report = await runFirstPartyRegistrationConformance({
     createRepository: f.createRepositoryForTest,
     cleanup: f.cleanup,
+    verifyCleanup: async () => f.records.size === 0,
   });
   assert.equal(report.passed, false);
   assert.equal(report.checks.at(-1).id, 'first-party-registration-synthetic-cleanup');
