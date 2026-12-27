@@ -16,6 +16,16 @@ This folder contains implementation-specific API and operating notes for `apps/i
 - [OIDC refresh-token rotation](OIDC-REFRESH-TOKEN-ROTATION.md)
 - [Service identity OAuth](SERVICE-IDENTITY-OAUTH.md)
 
+## DII State Authority implementation
+
+- `src/dii-identity-state-authority-client.mjs` — typed, bounded client for the tenant-scoped State Authority contract.
+- `src/dii-state-authority-identity-repository.mjs` and `src/dii-state-authority-identity-runtime.mjs` — first-party identity read/profile/lifecycle adapter and explicit runtime factory. Registration and email lookup remain fail-closed pending the MAS contract and an indexed State Authority operation.
+- `src/dii-state-authority-organisation-registry.mjs` and `src/dii-state-authority-organisation-runtime.mjs` — durable organisation and membership adapter/runtime.
+- `cloudflare/dii-state-authority-worker.mjs` — State Authority Worker implementation.
+- [Canonical DII launch path](../../../docs/launch/DII-CANONICAL-LAUNCH-PATH.md) — production composition and qualification sequence.
+
+These adapters are not production-enabled merely because their source exists. The canonical launch path governs runtime wiring, live Worker rollout and qualification.
+
 ## Delivery and integration
 
 - [Resend email relay](RESEND-EMAIL-RELAY.md)
