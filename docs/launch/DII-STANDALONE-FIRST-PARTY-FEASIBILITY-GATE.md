@@ -1,50 +1,53 @@
 # DII Standalone + First-Party Authority Feasibility Gate
 
-Status: blocking architecture decision; no implementation or qualification claim  
-Matrix: eight profiles (four technical storage/state arrangements × two identity-authority models)  
-Applies to launch profile: `standalone:first-party`
+Status: architecture direction approved; implementation and qualification pending  
+Target: database-free DII runtime with explicitly selected DII State Authority  
+Related decision: [ADR — first-party standalone through DII State Authority](../architecture/ADR-DII-FIRST-PARTY-STATE-AUTHORITY.md)
 
-## Decision required
+## Approved direction
 
-The current launch matrix contains eight profiles: four technical storage/state arrangements (standalone, customer-owned database, MIS, and explicitly opt-in DII State Authority) crossed with first-party and delegated identity authority. The State Authority arrangement is separate from standalone; it is not a hidden standalone dependency or fallback. This feasibility gate applies specifically to `standalone:first-party`.
+The first-party standalone runtime will use the separately operated DII State Authority as its explicit durable state provider. DII remains the identity authority and application runtime; the State Authority is a separate technical persistence plane. This does not create a fourth customer storage choice and does not make State Authority a hidden dependency of every DII deployment.
 
-The first-party identity service currently creates identity records, stores password verifiers in its repository, changes identity status and relies on lifecycle callbacks to revoke sessions/tokens. The current local repository implementation is explicitly process-memory-only. The production first-party path can use a customer-owned PostgreSQL connection, but that is not the standalone storage mode.
+The three customer storage choices remain:
+1. Standalone — no customer-owned database and no MIS selection.
+2. Customer-owned database.
+3. Metadusk Identity Storage (MIS), when separately qualified.
 
-The standalone launch constraint prohibits DII-owned durable database, hidden KV/DO SQLite/R2, process-local durable substitutes and reliance on the separately selected DII State Authority. The existence of that separately qualified fourth arrangement does not resolve standalone's no-connected-database state problem. These constraints create a material unresolved question:
+For the first-party standalone profile only, the deployment must explicitly select the DII State Authority provider. A missing or unhealthy provider fails closed. It must never fall back to process memory, a customer database, MIS, or another hidden persistence service.
 
-**Where does a standalone, first-party DII deployment durably maintain identity records, lifecycle state, proofing decisions/evidence references, audit history, privacy requests and revocation state across process restart and multiple instances?**
+## Ownership boundaries
 
-No existing runner or CI fixture can answer this. Mapping synthetic reports to the missing checks would conceal the architecture gap rather than qualify the profile.
+- DII owns identity authority: subject creation and binding, identity status, proofing decisions, organisation relationships, and authorization policy.
+- The DII State Authority owns durable state for the explicitly selected profile: identity records and lifecycle state, proofing decision references, revocation/status versions, idempotency, privacy workflow state, and privacy-minimised audit receipts.
+- MAS remains an independent authentication product. MAS owns authentication credentials/verifiers, authenticators, MFA/recovery, authentication sessions/revocation, access/refresh token issuance, signing keys and JWKS. DII State Authority must not store MAS secrets or token material.
+- The State Authority must not become a general credential vault. It may store only the minimum opaque references and status metadata required for DII identity authority and its audit/recovery guarantees.
+- TradeMate and MTS remain separate. No shadow TradeMate identities, credential migration, or MTS changes are permitted.
 
-## Required properties before implementation
+## Required implementation properties
 
-Any proposed design for `standalone:first-party` must demonstrate all of the following:
+1. Versioned, authenticated, tenant-bound service contract with strict operation schemas, bounded request/response sizes, no redirects, and explicit timeout behavior.
+2. Atomic identity registration/recovery, status changes, revocation, idempotency and privacy-state transitions.
+3. Cross-instance consistency and restart/object-recreation recovery.
+4. Proofing decisions are bound to immutable identity and tenant references; evidence documents remain outside the State Authority unless a separately approved data contract explicitly requires otherwise.
+5. Revocation and suspension take effect within a documented bounded freshness SLA; stale or unavailable authority fails closed.
+6. Audit receipts are append-only, privacy-minimised and verifiable. Any independent witness requirement must be satisfied without introducing unapproved paid infrastructure.
+7. Export/deletion semantics distinguish erasable identity state from legally retained, non-identifying audit integrity evidence.
+8. Backup/export, restore, RPO/RTO, retention, data residency, capacity and operational ownership are specified and exercised.
+9. No passwords, password verifiers, MFA seeds, recovery secrets, holder private keys, MAS sessions, refresh tokens, or MAS signing keys are stored by DII State Authority.
+10. No DII-owned database, hidden KV/R2/DO sidecar, process-local durable substitute, or silent provider fallback is introduced into the DII application runtime. The separately selected State Authority remains a distinct service.
 
-1. DII remains the identity authority: it creates and controls immutable subject references, identity status, proofing decisions and authorization policy.
-2. Identity state survives process restart and supports multiple runtime instances, or the architecture explicitly proves why a given state category is safely stateless.
-3. Revocation, suspension, deletion and authorization changes become effective within a documented bound.
-4. Audit history and privacy workflows remain enforceable without relying on a process-local map or an unapproved external authority.
-5. No password verifier, passkey, MFA factor, session, refresh token or token-signing authority is moved into MIS. Authentication remains MAS-owned.
-6. No hidden persistent service is introduced under another name.
-7. Data residency, backup/restore, RPO/RTO, availability, tenant isolation and operational ownership are specified and tested.
-8. The resulting design remains independently deployable and does not require TradeMate or MTS.
+## Delivery sequence
 
-## Options to evaluate — none selected
-
-- **Reclassify the profile:** do not claim first-party standalone as a launch profile. This changes the owner-approved eight-profile launch scope and requires explicit approval.
-- **Customer-supplied identity-state adapter:** technically durable but no longer a no-storage standalone profile; it overlaps the customer-owned storage mode and requires a precise distinction.
-- **Stateless, client-held identity artifacts:** requires a rigorous design for revocation, lifecycle changes, proofing, audit and privacy. Signed artifacts alone do not provide mutable identity authority or revocation.
-- **A separately approved external identity-state authority:** any additional authority beyond the separately approved DII State Authority arrangement still requires an explicit architecture decision. DII State Authority itself cannot be relabelled as standalone.
-
-Do not implement any option without an explicit architecture decision. In particular, do not use a Cloudflare Durable Object, KV namespace, R2 bucket, DII-managed database, process-local persistence, or the MIS secret-provider surface to silently satisfy this profile.
+- Define and freeze the State Authority v1 service contract and the DII provider adapter.
+- Map existing operations to DII-owned identity/lifecycle/proofing state versus MAS-owned authentication state. Do not reuse the portable-credential contract as a shortcut where it would move authentication credentials or sessions out of MAS.
+- Implement DII identity, organisation, proofing-reference, lifecycle, privacy and audit operations behind the provider interface.
+- Add contract, schema, tenant-isolation, concurrency, idempotency, restart, replay, revocation, deletion/export and failure-injection tests.
+- Integrate the first-party standalone runtime with explicit provider selection and health/readiness checks.
+- Qualify the exact deployed State Authority and DII image before any production cutover.
 
 ## Qualification gate
 
-Until an option is explicitly selected and implemented:
+The profile remains unqualified until real provider/runtime conformance proves the required properties above. Unit tests, mocked State Authority responses, a Worker binding, a Durable Object namespace, or declared guarantees are not qualification evidence.
 
-- `standalone:first-party` remains unqualified.
-- Its stateful identity registration, proofing, lifecycle, audit, privacy and revocation checks remain blocked.
-- The eight-profile gate must remain fail-closed.
-- No release note, dashboard, CI badge or operator report may describe DII as launch-qualified.
+No production deployment, Worker binding/secret change, namespace mutation, route or traffic change, database operation, key change, or MTS mutation is authorized by this architecture approval. Any such change requires its own explicit approval. Independent security/privacy assessment and formal operational approvals remain post-launch obligations under the current launch plan; this does not waive internal technical qualification.
 
-A passing unit test of the in-memory `IdentityService` or `InMemoryIdentityRepository` is not evidence of durable standalone identity authority.
