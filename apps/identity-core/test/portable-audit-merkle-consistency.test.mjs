@@ -89,3 +89,16 @@ test('rejects a newer tree checkpoint issued before the prior checkpoint', () =>
   regressed.signature = sign(null, Buffer.from(payload), fx.pair.privateKey).toString('base64url');
   assert.equal(verify(fx, fx.oldTwo, regressed, [fx.leaves[2].toString('hex')]).verified, false);
 });
+
+
+test('rejects missing or invalid verifier clock input', () => {
+  const fx = fixture();
+  for (const invalidNow of [undefined, null, NaN, Infinity, 0, -1, '1800000000']) {
+    const result = verifyPortableAuditMerkleConsistency({
+      oldCheckpoint: fx.oldOne, newCheckpoint: fx.newTwo,
+      consistencyPath: [fx.leaves[1].toString('hex')], publicKey: fx.publicKey,
+      expectedKeyId: keyId, tenantId, nowSeconds: invalidNow,
+    });
+    assert.equal(result.verified, false);
+  }
+});

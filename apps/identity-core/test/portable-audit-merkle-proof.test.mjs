@@ -148,3 +148,16 @@ test('rejects an audit receipt leaf with a future creation timestamp', () => {
   });
   assert.equal(result.verified, false);
 });
+
+
+test('rejects missing or invalid verifier clock input', () => {
+  const event = leaf(1, 'receipt-invalid-clock');
+  const fx = signedProof({ leaves: [event] });
+  for (const invalidNow of [undefined, null, NaN, Infinity, 0, -1, '1800000000']) {
+    const result = verifyPortableAuditMerkleInclusion({
+      proof: fx.proof, publicKey: fx.publicKey, expectedKeyId: keyId, tenantId,
+      receiptId: fx.receiptId, digest: fx.digest, nowSeconds: invalidNow,
+    });
+    assert.equal(result.verified, false);
+  }
+});

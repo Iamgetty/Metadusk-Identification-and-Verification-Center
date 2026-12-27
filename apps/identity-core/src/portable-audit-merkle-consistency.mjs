@@ -16,7 +16,7 @@ function nodeHash(left, right) {
 }
 
 function verifyCheckpoint(checkpoint, publicKey, { expectedKeyId, tenantId, nowSeconds }) {
-  if (!checkpoint || checkpoint.version !== 1 ||
+  if (!Number.isSafeInteger(nowSeconds) || nowSeconds < 1 || !checkpoint || checkpoint.version !== 1 ||
       checkpoint.keyId !== expectedKeyId || checkpoint.tenantId !== tenantId ||
       !Number.isSafeInteger(checkpoint.treeSize) || checkpoint.treeSize < 1 ||
       !HASH.test(checkpoint.rootHash ?? '') ||
