@@ -808,7 +808,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
         serviceIdentityId: 'mdi_svc_' + '1'.repeat(32),
         ownerIdentityId: otherOwnerRegistration.principalRef,
       },
-      idempotencyKey: 'svc-other-owner-0001',
+      idempotencyKey: 'svc-other-0000000001',
     }), /DII_SERVICE_IDENTITY_OWNER_NOT_AUTHORIZED/);
 
     const serviceUpdated = await callDiiState('updateDiiServiceIdentityMetadata', {
@@ -860,7 +860,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       tenantId: diiTenant, organisationId: serviceOrganisationId,
       ownerIdentityId: otherOwnerRegistration.principalRef,
       expectedVersion: 1, rules: policyRules,
-      idempotencyKey: 'policy-wrong-owner-0001',
+      idempotencyKey: 'policy-owner-000000001',
     }), /DII_AUTHORIZATION_POLICY_OWNER_NOT_AUTHORIZED/);
     await assert.rejects(() => callDiiState('updateDiiAuthorizationPolicy', {
       tenantId: diiTenant, organisationId: serviceOrganisationId,
@@ -868,7 +868,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       expectedVersion: 1,
       rules: [{ subjectType: 'service', subjectId: serviceIdentityId,
         permission: 'not-a-real-permission', effect: 'allow' }],
-      idempotencyKey: 'policy-invalid-key-0001',
+      idempotencyKey: 'policy-invalid-00000001',
     }), /DII_AUTHORIZATION_POLICY_INVALID/);
 
     const serviceRevoked = await callDiiState('revokeDiiServiceIdentityMetadata', {
@@ -886,7 +886,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       tenantId: diiTenant, organisationId: serviceOrganisationId,
       ownerIdentityId: serviceOwnerRegistration.principalRef,
       expectedVersion: 1, rules: policyRules,
-      idempotencyKey: 'policy-revoked-subject-0001',
+      idempotencyKey: 'policy-revoked-000000001',
     }), /DII_AUTHORIZATION_POLICY_SUBJECT_INVALID/);
 
     const portableServiceRoute = await stateAuthorityWorker.fetch(new Request(
