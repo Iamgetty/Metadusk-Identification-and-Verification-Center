@@ -359,6 +359,9 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     });
     assert.equal(suspendedEvent.events.length, 1);
     assert.equal(suspendedEvent.events[0].subjectRef, created.subjectRef);
+    assert.equal(suspendedEvent.events[0].principalRef, created.principalRef);
+    assert.equal(suspendedEvent.events[0].clientId, request.clientId);
+    assert.equal(suspendedEvent.events[0].tenantId, request.tenantId);
     assert.equal((await callDiiState('completeDiiLifecycleOutbox', {
       tenantId: request.tenantId, eventId: suspendedEvent.events[0].eventId,
       workerId: 'mas-revocation-consumer-v1', leaseToken: suspendedEvent.events[0].leaseToken,
