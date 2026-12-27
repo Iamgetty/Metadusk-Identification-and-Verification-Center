@@ -287,7 +287,7 @@ export function createDiiIdentityStateAuthorityClient({
       }
       return result;
     },
-    async resolveDiiSubjectReference(input) {
+    async resolveSubjectReference(input) {
       const result = await call('resolveDiiSubjectReference', input);
       if (!result || !['active','disabled','not_found','ambiguous'].includes(result.status)) {
         throw new Error('DII subject-reference resolution response is invalid.');
