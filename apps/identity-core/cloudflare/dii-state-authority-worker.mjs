@@ -529,8 +529,14 @@ export class DiiTenantState extends DurableObject {
             input.idempotencyKey.length > 256) {
           throw new Error('DII_PROOFING_DECISION_INVALID');
         }
+        const commandDigest = await digest(json([input.tenantId, input.identityId, input.expectedStatusVersion,
+          input.expectedProofingVersion, input.decisionId, input.evidenceRef, input.evidenceDigest,
+          input.decision, input.issuer, input.assuranceLevel, input.decidedAt]));
         const cached = this._idempotent(operation, input.idempotencyKey);
-        if (cached) return cached;
+        if (cached) {
+          if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+          return cached.result;
+        }
         const identity = this._get('dii-identity', input.identityId);
         if (!identity || identity.status !== 'active' ||
             identity.statusVersion !== input.expectedStatusVersion) throw new Error('DII_IDENTITY_VERSION_CONFLICT');
@@ -538,7 +544,11 @@ export class DiiTenantState extends DurableObject {
         let result;
         this.ctx.storage.transactionSync(() => {
           const retry = this._idempotent(operation, input.idempotencyKey);
-          if (retry) { result = retry; return; }
+          if (retry) {
+            if (retry.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+            result = retry.result;
+            return;
+          }
           const latest = this._get('dii-identity', input.identityId);
           if (!latest || latest.status !== 'active' ||
               latest.statusVersion !== input.expectedStatusVersion) throw new Error('DII_IDENTITY_VERSION_CONFLICT');
@@ -560,7 +570,7 @@ export class DiiTenantState extends DurableObject {
           this._put('dii-identity', input.identityId, latest);
           result = { bound: true, identityId: input.identityId,
             proofingVersion, auditReceipt: receipt };
-          this._remember(operation, input.idempotencyKey, result);
+          this._remember(operation, input.idempotencyKey, { requestDigest: commandDigest, result });
         });
         return result;
       }
@@ -573,8 +583,13 @@ export class DiiTenantState extends DurableObject {
             typeof input.reasonCode !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.reasonCode) ||
             typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
             input.idempotencyKey.length > 256) throw new Error('DII_IDENTITY_TRANSITION_INVALID');
+        const commandDigest = await digest(json([input.tenantId, input.identityId, input.expectedStatusVersion,
+          input.status, input.reasonCode]));
         const cached = this._idempotent(operation, input.idempotencyKey);
-        if (cached) return cached;
+        if (cached) {
+          if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+          return cached.result;
+        }
         const current = this._get('dii-identity', input.identityId);
         if (!current || current.statusVersion !== input.expectedStatusVersion ||
             current.status === 'deleted' || current.status === input.status) {
@@ -584,7 +599,11 @@ export class DiiTenantState extends DurableObject {
         let result;
         this.ctx.storage.transactionSync(() => {
           const retry = this._idempotent(operation, input.idempotencyKey);
-          if (retry) { result = retry; return; }
+          if (retry) {
+            if (retry.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+            result = retry.result;
+            return;
+          }
           const latest = this._get('dii-identity', input.identityId);
           if (!latest || latest.statusVersion !== input.expectedStatusVersion ||
               latest.status === 'deleted' || latest.status === input.status) {
@@ -609,7 +628,7 @@ export class DiiTenantState extends DurableObject {
           });
           result = { status: latest.status, statusVersion: latest.statusVersion,
             lifecycleEventId: outboxId, auditReceipt: receipt };
-          this._remember(operation, input.idempotencyKey, result);
+          this._remember(operation, input.idempotencyKey, { requestDigest: commandDigest, result });
         });
         return result;
       }
@@ -679,16 +698,24 @@ export class DiiTenantState extends DurableObject {
               (key === 'evidenceDigest' && !/^[a-f0-9]{64}$/.test(value)))) {
           throw new Error('DII_AUDIT_METADATA_INVALID');
         }
+        const commandDigest = await digest(json([input.tenantId, input.eventType, input.subjectRef ?? null, input.metadata ?? {}]));
         const cached = this._idempotent(operation, input.idempotencyKey);
-        if (cached) return cached;
+        if (cached) {
+          if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+          return cached.result;
+        }
         const auditSubject = json([input.subjectRef ?? null, input.metadata ?? {}]);
         const preparedAudit = await this._prepareAudit(input.tenantId, input.eventType, auditSubject);
         let result;
         this.ctx.storage.transactionSync(() => {
           const retry = this._idempotent(operation, input.idempotencyKey);
-          if (retry) { result = retry; return; }
+          if (retry) {
+            if (retry.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+            result = retry.result;
+            return;
+          }
           result = this._commitAudit(preparedAudit);
-          this._remember(operation, input.idempotencyKey, result);
+          this._remember(operation, input.idempotencyKey, { requestDigest: commandDigest, result });
         });
         return result;
       }
@@ -723,15 +750,23 @@ export class DiiTenantState extends DurableObject {
             !validOpaqueRef(input.identityId) ||
             typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
             input.idempotencyKey.length > 256) throw new Error('DII_IDENTITY_EXPORT_INVALID');
+        const commandDigest = await digest(json([input.tenantId, input.identityId]));
         const cached = this._idempotent(operation, input.idempotencyKey);
-        if (cached) return cached;
+        if (cached) {
+          if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+          return cached.result;
+        }
         const identity = this._get('dii-identity', input.identityId);
         if (!identity || identity.status === 'deleted') throw new Error('DII_IDENTITY_NOT_FOUND');
         const preparedAudit = await this._prepareAudit(input.tenantId, 'dii.identity.exported', input.identityId);
         let exported;
         this.ctx.storage.transactionSync(() => {
           const retry = this._idempotent(operation, input.idempotencyKey);
-          if (retry) { exported = retry; return; }
+          if (retry) {
+            if (retry.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+            exported = retry.result;
+            return;
+          }
           const latest = this._get('dii-identity', input.identityId);
           if (!latest || latest.status === 'deleted') throw new Error('DII_IDENTITY_NOT_FOUND');
           const proofing = this._get('dii-proofing', input.identityId);
@@ -741,7 +776,7 @@ export class DiiTenantState extends DurableObject {
               profile: latest.profile, status: latest.status, statusVersion: latest.statusVersion,
               proofingVersion: latest.proofingVersion, proofingDecision: proofing ?? null },
             exportedAt: nowSeconds(), auditReceipt: receipt };
-          this._remember(operation, input.idempotencyKey, exported);
+          this._remember(operation, input.idempotencyKey, { requestDigest: commandDigest, result: exported });
         });
         return exported;
       }
@@ -753,8 +788,12 @@ export class DiiTenantState extends DurableObject {
             input.idempotencyKey.length < 16 || input.idempotencyKey.length > 256) {
           throw new Error('DII_IDENTITY_DELETE_INVALID');
         }
+        const commandDigest = await digest(json([input.tenantId, input.identityId, input.expectedStatusVersion]));
         const cached = this._idempotent(operation, input.idempotencyKey);
-        if (cached) return cached;
+        if (cached) {
+          if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+          return cached.result;
+        }
         const current = this._get('dii-identity', input.identityId);
         if (!current || current.status !== 'deleted' ||
             current.statusVersion !== input.expectedStatusVersion) {
@@ -765,7 +804,11 @@ export class DiiTenantState extends DurableObject {
         let result;
         this.ctx.storage.transactionSync(() => {
           const retry = this._idempotent(operation, input.idempotencyKey);
-          if (retry) { result = retry; return; }
+          if (retry) {
+            if (retry.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+            result = retry.result;
+            return;
+          }
           const latest = this._get('dii-identity', input.identityId);
           if (!latest || latest.status !== 'deleted' ||
               latest.statusVersion !== input.expectedStatusVersion) {
@@ -791,7 +834,7 @@ export class DiiTenantState extends DurableObject {
           const receipt = this._commitAudit(preparedAudit);
           result = { deleted: true, identityId: input.identityId,
             retainedIntegrityReceipt: receipt, deletedAt: nowSeconds() };
-          this._remember(operation, input.idempotencyKey, result);
+          this._remember(operation, input.idempotencyKey, { requestDigest: commandDigest, result });
         });
         return result;
       }
