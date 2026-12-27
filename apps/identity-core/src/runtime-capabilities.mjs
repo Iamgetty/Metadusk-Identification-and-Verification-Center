@@ -91,7 +91,7 @@ export function createRuntimeCapabilityDocument({
     stateAuthority: Object.freeze({
       availability: status(stateAuthorityProvider),
       assurance: 'unverified',
-      scope: stateAuthorityProvider === true ? 'mas-registration' : 'none',
+      scope: stateAuthorityProvider === true ? 'dii-identity-state-and-mas-registration' : 'none',
     }),
     runtimeProfile: profile,
     capabilities: Object.freeze(capabilities),
