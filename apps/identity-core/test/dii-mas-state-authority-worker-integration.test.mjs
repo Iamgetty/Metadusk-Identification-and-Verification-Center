@@ -456,6 +456,17 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       idempotencyKey: 'dii-status-idempotency-0002',
     });
     assert.equal(reactivated.statusVersion, 3);
+    const activationEvent = await callDiiState('claimDiiLifecycleOutbox', {
+      tenantId: diiTenant, workerId: 'mas-revocation-consumer-v1', limit: 10, leaseSeconds: 60,
+    });
+    assert.equal(activationEvent.events.length, 1);
+    assert.equal(activationEvent.events[0].status, 'active');
+    const activationAcknowledged = await callDiiState('completeDiiLifecycleOutbox', {
+      tenantId: diiTenant, eventId: activationEvent.events[0].eventId,
+      workerId: 'mas-revocation-consumer-v1', leaseToken: activationEvent.events[0].leaseToken,
+      outcome: 'delivered',
+    });
+    assert.equal(activationAcknowledged.completed, true);
     const exported = await callDiiState('exportDiiIdentity', {
       tenantId: diiTenant, identityId: diiIdentityId,
       idempotencyKey: 'dii-export-idempotency-0001',
