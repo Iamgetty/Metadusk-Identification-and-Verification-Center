@@ -385,6 +385,37 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       outcome: 'delivered',
     })).completed, true);
 
+    const masDeleted = await callDiiState('transitionDiiIdentityStatus', {
+      tenantId: request.tenantId, identityId: created.principalRef, expectedStatusVersion: 3,
+      status: 'deleted', reasonCode: 'privacy.request',
+      idempotencyKey: 'c'.repeat(32),
+    });
+    assert.equal(masDeleted.statusVersion, 4);
+    const masDeletionEvent = await callDiiState('claimDiiLifecycleOutbox', {
+      tenantId: request.tenantId, workerId: 'mas-revocation-consumer-v1', limit: 10, leaseSeconds: 60,
+    });
+    assert.equal(masDeletionEvent.events.length, 1);
+    assert.equal((await callDiiState('completeDiiLifecycleOutbox', {
+      tenantId: request.tenantId, eventId: masDeletionEvent.events[0].eventId,
+      workerId: 'mas-revocation-consumer-v1', leaseToken: masDeletionEvent.events[0].leaseToken,
+      outcome: 'delivered',
+    })).completed, true);
+    assert.equal((await callDiiState('deleteDiiIdentity', {
+      tenantId: request.tenantId, identityId: created.principalRef, expectedStatusVersion: 4,
+      idempotencyKey: 'd'.repeat(32),
+    })).deleted, true);
+    assert.deepEqual(await repository.resolvePrincipalReference({
+      tenantId: request.tenantId, principalType: 'person',
+      principalRef: created.principalRef, clientId: request.clientId,
+    }), {
+      tenantId: request.tenantId, principalType: 'person',
+      principalRef: created.principalRef, clientId: request.clientId,
+      status: 'not_found',
+    });
+    assert.deepEqual(await callDiiState('getDiiIdentity', {
+      tenantId: request.tenantId, identityId: created.principalRef,
+    }), { status: 'not_found' });
+
     const diiStateHealth = await callDiiState('healthCheckDiiIdentityState', { tenantId: diiTenant });
     assert.equal(diiStateHealth.status, 'degraded');
     assert.ok(diiStateHealth.blockers.includes('dii-identity-state-runtime-conformance-pending'));
