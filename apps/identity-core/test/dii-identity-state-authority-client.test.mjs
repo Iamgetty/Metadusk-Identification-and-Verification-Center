@@ -350,7 +350,7 @@ test('client resolves person and service subject references with strict response
   const person = await client.resolveSubjectReference({ tenantId, subjectRef: personRef });
   assert.equal(service.serviceIdentityId, serviceRef);
   assert.equal(person.identityId, 'identity-client-00000001');
-  assert.deepEqual(seen.map(x => x.operation), ['resolveSubjectReference','resolveSubjectReference']);
+  assert.deepEqual(seen.map(x => x.operation), ['resolveDiiSubjectReference','resolveDiiSubjectReference']);
   assert.ok(seen.every(x => x.body.tenantId === tenantId));
 });
 
