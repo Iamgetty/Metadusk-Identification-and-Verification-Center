@@ -7,7 +7,7 @@
  */
 export const DII_CAPABILITY_DOCUMENT_VERSION = '1.1.0';
 export const DII_STORAGE_MODES = Object.freeze([
-  'standalone', 'customer-owned', 'metadusk-mis', 'unselected',
+  'standalone', 'customer-owned', 'metadusk-mis', 'dii-state-authority', 'unselected',
 ]);
 const CAPABILITY_KEYS = Object.freeze([
   'identity.registration', 'identity.proofing', 'identity.authentication',
@@ -74,7 +74,7 @@ export function createRuntimeCapabilityDocument({
           : storageMode === 'metadusk-mis' ? 'metadusk-mis'
             : 'unresolved',
       diiOwnsDatabase: false,
-      qualification: storageMode === 'metadusk-mis' ? 'not-production-ready' : 'not-qualified',
+      qualification: ['metadusk-mis', 'dii-state-authority'].includes(storageMode) ? 'not-production-ready' : 'not-qualified',
     }),
     identityAuthority: authority === 'metadusk' ? 'first-party' : 'delegated',
     runtimeProfile: profile,
