@@ -624,6 +624,41 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       tenantId: diiTenant, receiptId: 'non-dii-audit-receipt-00000001',
     }), /failed: 503/, 'DII audit verification must not expose portable-credential receipts');
 
+    // A leased oldest event must not consume the next claim's page and
+    // starve a different pending identity lifecycle event.
+    const outboxIdentityIds = ['identity-dii-outbox-0001','identity-dii-outbox-0002'];
+    for (let index = 0; index < outboxIdentityIds.length; index += 1) {
+      const identityId = outboxIdentityIds[index];
+      await callDiiState('createOrRecoverDiiIdentity', {
+        tenantId: diiTenant, identityId,
+        idempotencyKey: 'dii-outbox-create-' + String(index + 1).padStart(4, '0'),
+        profile: { displayName: 'Outbox Queue ' + (index + 1) },
+      });
+      await callDiiState('transitionDiiIdentityStatus', {
+        tenantId: diiTenant, identityId, expectedStatusVersion: 1,
+        status: 'suspended', reasonCode: 'risk.review',
+        idempotencyKey: 'dii-outbox-suspend-' + String(index + 1).padStart(4, '0'),
+      });
+    }
+    const firstOutboxClaim = await callDiiState('claimDiiLifecycleOutbox', {
+      tenantId: diiTenant, workerId: 'mas-revocation-consumer-v1', limit: 1, leaseSeconds: 60,
+    });
+    assert.equal(firstOutboxClaim.events.length, 1);
+    const secondOutboxClaim = await callDiiState('claimDiiLifecycleOutbox', {
+      tenantId: diiTenant, workerId: 'mas-revocation-consumer-v1', limit: 1, leaseSeconds: 60,
+    });
+    assert.equal(secondOutboxClaim.events.length, 1,
+      'a currently leased first event must not starve the next pending event');
+    assert.notEqual(secondOutboxClaim.events[0].eventId, firstOutboxClaim.events[0].eventId);
+    for (const claimedEvent of [...firstOutboxClaim.events, ...secondOutboxClaim.events]) {
+      const completed = await callDiiState('completeDiiLifecycleOutbox', {
+        tenantId: diiTenant, eventId: claimedEvent.eventId,
+        workerId: 'mas-revocation-consumer-v1', leaseToken: claimedEvent.leaseToken,
+        outcome: 'delivered',
+      });
+      assert.equal(completed.completed, true);
+    }
+
     const health = await repository.healthCheck();
     assert.equal(health.status, 'degraded');
     assert.equal(health.guarantees.signerRuntime, true);
