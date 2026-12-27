@@ -8,7 +8,7 @@
 
 DII is the identity authority. The DII application is database-free. It uses the already-operated DII State Authority as its explicitly selected durable state plane. MAS remains an independent authentication product and owns credentials, authenticators, MFA/recovery, authentication sessions, token issuance, signing keys and JWKS. DII must never become a credential or session store.
 
-The customer storage choices (standalone, customer-owned database, optional MIS) remain separate. The first-party standalone profile is not a customer PostgreSQL profile and must not silently fall back to any other provider.
+The four customer-facing installation options are Standalone, Customer Database, Metadusk MIS and Delegated Customer Identity. The first three are persistence arrangements; Delegated Customer Identity is a separate identity-authority model whose customer provider and persistence integration must be qualified. The first-party standalone profile uses the State Authority internally; it is not a separate customer-facing option. The first-party standalone profile is not a customer PostgreSQL profile and must not silently fall back to any other provider.
 
 The production request path is:
 
