@@ -328,6 +328,14 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       return envelope.result;
     }
 
+    const diiStateHealth = await callDiiState('healthCheckDiiIdentityState', { tenantId: diiTenant });
+    assert.equal(diiStateHealth.status, 'degraded');
+    assert.ok(diiStateHealth.blockers.includes('dii-identity-state-runtime-conformance-pending'));
+    assert.ok(!diiStateHealth.blockers.includes('independent-security-assessment-pending'),
+      'independent assessment remains a post-launch obligation, not a runtime blocker');
+    assert.ok(!diiStateHealth.blockers.includes('full-portable-authority-conformance-pending'),
+      'portable credential conformance must not be conflated with first-party DII identity-state conformance');
+
     const diiCreateInput = {
       tenantId: diiTenant,
       identityId: diiIdentityId,
