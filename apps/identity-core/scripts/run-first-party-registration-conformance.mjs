@@ -51,6 +51,7 @@ async function main() {
   if (!fixtures) throw new Error('First-party registration fixture factory returned no fixture.');
   try {
     if (fixtures.storageMode !== 'customer-owned' ||
+        fixtures.databaseOwner !== 'customer' ||
         fixtures.databaseProvider !== 'postgres' ||
         fixtures.isolated !== true ||
         fixtures.syntheticOnly !== true ||
