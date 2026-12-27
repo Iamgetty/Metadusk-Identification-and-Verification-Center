@@ -256,6 +256,8 @@ test('first-party production preflight requires a canonical DII identity-state t
  assert.ok(missing.errors.some(e=>e.includes('IDENTITY_DII_STATE_AUTHORITY_TENANT_ID')));
  const malformed=validate(validFirstPartyProductionEnvironment({IDENTITY_DII_STATE_AUTHORITY_TENANT_ID:'../other'}));
  assert.ok(malformed.errors.some(e=>e.includes('IDENTITY_DII_STATE_AUTHORITY_TENANT_ID')));
+ const placeholder=validate(validFirstPartyProductionEnvironment({IDENTITY_DII_STATE_AUTHORITY_TENANT_ID:'replace-with-tenant'}));
+ assert.ok(placeholder.errors.some(e=>e.includes('non-placeholder IDENTITY_DII_STATE_AUTHORITY_TENANT_ID')));
 });
 test('first-party production preflight requires distinct active and next KMS keys in the verification set',()=>{
  const missingNext=validate(validFirstPartyProductionEnvironment({IDENTITY_KMS_NEXT_KEY_ID:''}));
