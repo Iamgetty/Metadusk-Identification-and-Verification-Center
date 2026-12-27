@@ -768,12 +768,19 @@ test('Node repository adapter executes the real DII State Authority Worker and D
 
     const serviceOrganisationId = 'mdi_org_' + 'e'.repeat(32);
     const serviceIdentityId = 'mdi_svc_' + 'f'.repeat(32);
-    const organisationCreated = await callDiiState('createDiiOrganisation', {
+    const organisationInput = {
       tenantId: diiTenant, organisationId: serviceOrganisationId,
       ownerIdentityId: serviceOwnerRegistration.principalRef,
       name: 'Service Identity Integration',
       idempotencyKey: 'org-create-key-0001',
-    });
+    };
+    assert.deepEqual(Object.keys(organisationInput).sort(),
+      ['idempotencyKey','name','organisationId','ownerIdentityId','tenantId'].sort());
+    assert.match(organisationInput.organisationId, /^[A-Za-z0-9][A-Za-z0-9._:-]{15,255}$/);
+    assert.match(organisationInput.ownerIdentityId, /^[A-Za-z0-9][A-Za-z0-9._:-]{15,255}$/);
+    assert.ok(organisationInput.name.trim().length >= 2 && organisationInput.name.trim().length <= 120);
+    assert.ok(organisationInput.idempotencyKey.length >= 16 && organisationInput.idempotencyKey.length <= 256);
+    const organisationCreated = await callDiiState('createDiiOrganisation', organisationInput);
     assert.equal(organisationCreated.created, true);
     assert.equal(organisationCreated.organisation.status, 'active');
 
