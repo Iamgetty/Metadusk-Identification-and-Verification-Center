@@ -47,6 +47,7 @@ export async function runFirstPartyProofingConformance({
     idempotencyKey: opaque(namespace, 'idempotency-approved'),
   });
   try {
+    await setSubjectStatus({ namespace, tenantId, subjectRef, status: 'active' });
     const repository = await createRepository({ namespace });
     const verifier = createCustomerPostgresProofingVerifier({ repository });
     record(SCENARIOS[0], await repository.healthCheck() === true);
