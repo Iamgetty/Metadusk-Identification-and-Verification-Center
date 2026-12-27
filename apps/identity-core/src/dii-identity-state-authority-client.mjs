@@ -94,6 +94,7 @@ function assertAuditVerificationResult(result, { tenantId, receiptId }) {
       leaf.version !== 1 || leaf.tenantId !== tenantId || leaf.receiptId !== receiptId ||
       leaf.digest !== proof.digest || !Number.isSafeInteger(leaf.sequence) || leaf.sequence < 1 ||
       !Number.isSafeInteger(leaf.createdAt) || leaf.createdAt < 1 ||
+      proof.issuedAt !== leaf.createdAt || inclusion.checkpoint.issuedAt < leaf.createdAt ||
       inclusion.leafIndex !== leaf.sequence - 1 ||
       inclusion.checkpoint.treeSize < leaf.sequence ||
       !Array.isArray(inclusion.inclusionPath) || inclusion.inclusionPath.length > 64 ||
