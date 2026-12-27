@@ -24,6 +24,14 @@ test('MIS remains explicitly not production ready', () => {
   assert.equal(document.storage.qualification, 'not-production-ready');
 });
 
+test('DII State Authority is an explicit fourth state arrangement, not a fallback', () => {
+  const document = createRuntimeCapabilityDocument({ storageMode: 'dii-state-authority' });
+  assert.equal(document.storage.mode, 'dii-state-authority');
+  assert.equal(document.storage.stateCustody, 'dii-state-authority');
+  assert.equal(document.storage.diiOwnsDatabase, false);
+  assert.equal(document.storage.qualification, 'not-production-ready');
+});
+
 test('storage mode is not inferred from authority', () => {
   const document = createRuntimeCapabilityDocument({ authority: 'metadusk' });
   assert.equal(document.storage.mode, 'unselected');
@@ -59,7 +67,9 @@ test('resolves storage mode from initialized authorities rather than an environm
   assert.equal(resolveRuntimeStorageMode({ customerMetadataProvider: true }), 'unselected');
   assert.equal(resolveRuntimeStorageMode({ customerIdentityProvider: true, customerMetadataProvider: true }), 'customer-owned');
   assert.equal(resolveRuntimeStorageMode({ customerOwnedDatabase: true }), 'customer-owned');
-  assert.equal(resolveRuntimeStorageMode({ misProvider: true }), 'metadusk-mis');\n  assert.equal(resolveRuntimeStorageMode({ stateAuthorityProvider: true }), 'dii-state-authority');\n  assert.throws(() => resolveRuntimeStorageMode({ misProvider: true, stateAuthorityProvider: true }), /exactly one storage\/state provider/);
+  assert.equal(resolveRuntimeStorageMode({ misProvider: true }), 'metadusk-mis');
+  assert.equal(resolveRuntimeStorageMode({ stateAuthorityProvider: true }), 'dii-state-authority');
+  assert.throws(() => resolveRuntimeStorageMode({ misProvider: true, stateAuthorityProvider: true }), /exactly one storage\/state provider/);
   assert.equal(resolveRuntimeStorageMode({}), 'unselected');
 });
 
