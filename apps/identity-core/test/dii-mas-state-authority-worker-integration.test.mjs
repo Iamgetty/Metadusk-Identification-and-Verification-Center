@@ -339,7 +339,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     const masPrincipalSuspended = await callDiiState('transitionDiiIdentityStatus', {
       tenantId: request.tenantId, identityId: created.principalRef, expectedStatusVersion: 1,
       status: 'suspended', reasonCode: 'risk.review',
-      idempotencyKey: 'mas-linked-status-idempotency-0001',
+      idempotencyKey: 'a'.repeat(32),
     });
     assert.equal(masPrincipalSuspended.statusVersion, 2);
     const suspendedResolution = await repository.resolvePrincipalReference({
@@ -362,7 +362,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     const masPrincipalReactivated = await callDiiState('transitionDiiIdentityStatus', {
       tenantId: request.tenantId, identityId: created.principalRef, expectedStatusVersion: 2,
       status: 'active', reasonCode: 'review.cleared',
-      idempotencyKey: 'mas-linked-status-idempotency-0002',
+      idempotencyKey: 'b'.repeat(32),
     });
     assert.equal(masPrincipalReactivated.statusVersion, 3);
     const activeResolution = await repository.resolvePrincipalReference({
