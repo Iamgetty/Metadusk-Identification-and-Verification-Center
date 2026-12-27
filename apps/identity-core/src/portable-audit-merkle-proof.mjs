@@ -51,6 +51,7 @@ export function verifyPortableAuditMerkleInclusion({
         !Number.isSafeInteger(leaf.sequence) || leaf.sequence < 1 ||
         leaf.sequence > checkpoint.treeSize ||
         !Number.isSafeInteger(leaf.createdAt) || leaf.createdAt < 1 ||
+        leaf.createdAt > nowSeconds + 30 || checkpoint.issuedAt < leaf.createdAt ||
         proof.leafIndex !== leaf.sequence - 1 ||
         !Array.isArray(proof.inclusionPath) || proof.inclusionPath.length > 64) {
       return invalid();
