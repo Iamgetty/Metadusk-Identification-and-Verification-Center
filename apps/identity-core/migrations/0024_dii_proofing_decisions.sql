@@ -20,6 +20,10 @@ CREATE TABLE IF NOT EXISTS dii_proofing_decisions (
 CREATE INDEX IF NOT EXISTS dii_proofing_decisions_tenant_updated_idx
   ON dii_proofing_decisions (tenant_id, updated_at DESC);
 
+-- A proofing reference resolves to at most one current subject per tenant.
+CREATE UNIQUE INDEX IF NOT EXISTS dii_proofing_decisions_tenant_evidence_ref_uidx
+  ON dii_proofing_decisions (tenant_id, evidence_ref);
+
 CREATE TABLE IF NOT EXISTS dii_proofing_decision_idempotency (
   tenant_id text NOT NULL CHECK (tenant_id ~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$'),
   idempotency_key text NOT NULL CHECK (length(idempotency_key) BETWEEN 16 AND 256),
