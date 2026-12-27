@@ -268,6 +268,51 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
       tenantId: proofingTenant, proofingReference: activeAgainVerificationCommand.evidenceRef,
     })).verified, false, 'a suspended customer subject must invalidate previously approved proofing');
 
+    // Serialize an approved proofing write against a concurrent customer lifecycle suspension.
+    // The proofing transaction holds the lifecycle row FOR SHARE until its decision/audit commit;
+    // suspension then wins the next state transition and invalidates the newly approved reference.
+    await pool.query(
+      'UPDATE dii_test_customer_subject_lifecycle SET status=$3 WHERE tenant_id=$1 AND subject_ref=$2',
+      [proofingTenant, proofingSubject, 'active'],
+    );
+    let proofingLifecycleLockAcquired;
+    let releaseProofingLifecycleLock;
+    const proofingLockAcquired = new Promise(resolve => { proofingLifecycleLockAcquired = resolve; });
+    const proofingLockGate = new Promise(resolve => { releaseProofingLifecycleLock = resolve; });
+    const racingProofingRepository = new PostgresDiiProofingDecisionRepository(pool, {
+      assertSubjectActive: async ({ client, tenantId, subjectRef }) => {
+        const { rows } = await client.query(
+          'SELECT status FROM dii_test_customer_subject_lifecycle WHERE tenant_id=$1 AND subject_ref=$2 FOR SHARE',
+          [tenantId, subjectRef],
+        );
+        proofingLifecycleLockAcquired();
+        await proofingLockGate;
+        return rows[0]?.status === 'active';
+      },
+    });
+    const racingDecision = {
+      ...proofingBase,
+      decisionId: 'proofing-decision-race-' + randomBytes(6).toString('hex'),
+      evidenceRef: 'evidence-reference-race-' + randomBytes(6).toString('hex'),
+      idempotencyKey: 'proofing-idempotency-race-' + randomBytes(6).toString('hex'),
+      expectedProofingVersion: 5,
+    };
+    const pendingProofingWrite = racingProofingRepository.bindProofingDecision(racingDecision);
+    await proofingLockAcquired;
+    const pendingSuspension = pool.query(
+      'UPDATE dii_test_customer_subject_lifecycle SET status=$3 WHERE tenant_id=$1 AND subject_ref=$2',
+      [proofingTenant, proofingSubject, 'suspended'],
+    );
+    releaseProofingLifecycleLock();
+    const racingDecisionResult = await pendingProofingWrite;
+    await pendingSuspension;
+    assert.equal(racingDecisionResult.proofingVersion, 6,
+      'the proofing write that acquired the lifecycle lock first must commit before suspension');
+    assert.equal((await customerProofingVerifier.verify({
+      tenantId: proofingTenant, proofingReference: racingDecision.evidenceRef,
+    })).verified, false,
+    'a proofing decision committed before suspension must no longer verify after suspension commits');
+
     const otherTenantProofing = await proofingRepository.bindProofingDecision({
       ...proofingBase,
       tenantId: proofingTenant + '-other',
