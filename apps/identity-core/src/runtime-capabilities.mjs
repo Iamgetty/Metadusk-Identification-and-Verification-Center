@@ -77,7 +77,8 @@ export function createRuntimeCapabilityDocument({
       stateCustody: storageMode === 'standalone' ? 'process-memory-non-durable'
         : storageMode === 'customer-owned' ? 'customer-controlled'
           : storageMode === 'metadusk-mis' ? 'metadusk-mis'
-            : 'unresolved',
+            : storageMode === 'dii-state-authority' ? 'dii-state-authority'
+              : 'unresolved',
       diiOwnsDatabase: false,
       qualification: ['metadusk-mis', 'dii-state-authority'].includes(storageMode) ? 'not-production-ready' : 'not-qualified',
     }),
