@@ -8,7 +8,7 @@ const CONTRACT_VERSION = '1.2.0';
 const AUDITED_OPERATIONS = new Set([
   'registerCredential', 'registerMasIdentity', 'consumeMasServiceNonce', 'consumeHolderChallenge', 'revokeCredential', 'recoverCredential',
   'rotateHolderKey', 'revokeAllSessions', 'appendAuditEvent', 'exportIdentity', 'deleteIdentity',
-  'createOrRecoverDiiIdentity', 'bindDiiProofingDecision', 'transitionDiiIdentityStatus',
+  'healthCheckDiiIdentityState','createOrRecoverDiiIdentity', 'bindDiiProofingDecision', 'transitionDiiIdentityStatus',
   'appendDiiAuditReceipt', 'exportDiiIdentity', 'deleteDiiIdentity',
 ]);
 const OPERATIONS = new Set([
@@ -20,7 +20,7 @@ const OPERATIONS = new Set([
   'isTokenRevoked','revokeToken','getConsent','saveConsent','revokeConsent',
   'listConsents','createOidcSession','getOidcSession','deleteOidcSession',
   'saveOidcIdentity','getOidcIdentity',
-  'createOrRecoverDiiIdentity','getDiiIdentity','bindDiiProofingDecision',
+  'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','bindDiiProofingDecision',
   'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
   'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
   'exportDiiIdentity','deleteDiiIdentity',
@@ -687,6 +687,9 @@ export class DiiTenantState extends DurableObject {
       }
 
       case 'readDiiAuditHistory': {
+        if (!onlyKeys(input, ['tenantId','afterReceiptId','limit']) ||
+            (input.afterReceiptId !== undefined && typeof input.afterReceiptId !== 'string') ||
+            (input.limit !== undefined && !Number.isInteger(input.limit))) throw new Error('DII_AUDIT_HISTORY_QUERY_INVALID');
         const limit = Number.isInteger(input.limit) ? Math.min(100, Math.max(1, input.limit)) : 50;
         const rows = this.ctx.storage.sql.exec(
           "SELECT sequence,receipt_id,event_type,digest,created_at FROM audit_events WHERE event_type LIKE 'dii.%' AND sequence > ? ORDER BY sequence ASC LIMIT ?",
@@ -698,6 +701,9 @@ export class DiiTenantState extends DurableObject {
       }
 
       case 'verifyDiiAuditHistory':
+        if (!onlyKeys(input, ['tenantId','receiptId']) || typeof input.receiptId !== 'string') {
+          throw new Error('DII_AUDIT_VERIFY_INVALID');
+        }
         return this._verifyAuditHistory(input);
 
       case 'exportDiiIdentity': {
@@ -761,6 +767,29 @@ export class DiiTenantState extends DurableObject {
           this._remember(operation, input.idempotencyKey, result);
         });
         return result;
+      }
+
+      case 'healthCheckDiiIdentityState': {
+        if (!onlyKeys(input, ['tenantId'])) throw new Error('DII_IDENTITY_STATE_HEALTH_INVALID');
+        const base = await this._executeOperation('healthCheck', input);
+        const blockers = base.blockers.filter(code =>
+          code !== 'full-portable-authority-conformance-pending' &&
+          code !== 'independent-security-assessment-pending');
+        blockers.push('dii-identity-state-runtime-conformance-pending');
+        return {
+          status: blockers.length === 0 ? 'ready' : 'degraded',
+          contractVersion: '0.1.0',
+          guarantees: {
+            signerRuntime: base.guarantees.signerRuntime === true,
+            independentWitness: base.guarantees.independentWitness === true,
+            witnessTenantIsolation: base.guarantees.witnessTenantIsolation === true,
+            immutableArchive: base.guarantees.immutableArchive === true,
+            encryptedArchive: base.guarantees.encryptedArchive === true,
+            pointInTimeRecovery: base.guarantees.pointInTimeRecovery === true,
+            archiveConsistent: base.guarantees.archiveConsistent === true,
+          },
+          blockers,
+        };
       }
 
       case 'healthCheck': {
@@ -1584,7 +1613,7 @@ export default {
     const operation = url.pathname.slice(identityStateRoute ? identityStatePrefix.length : portablePrefix.length);
     const allowed = identityStateRoute
       ? new Set([
-          'healthCheck','createOrRecoverDiiIdentity','getDiiIdentity','bindDiiProofingDecision',
+          'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','bindDiiProofingDecision',
           'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
           'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
           'exportDiiIdentity','deleteDiiIdentity',
