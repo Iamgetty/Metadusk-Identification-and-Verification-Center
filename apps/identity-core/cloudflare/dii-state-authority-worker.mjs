@@ -717,7 +717,8 @@ export class DiiTenantState extends DurableObject {
             throw new Error('DII_APPLICATION_VERSION_CONFLICT');
           }
           const organisation = this._get('dii-organisation', latest.organisationId);
-          if (!organisation || organisation.status !== 'active' ||
+          const owner = this._get('dii-identity', input.ownerIdentityId);
+          if (!organisation || organisation.status !== 'active' || !owner || owner.status !== 'active' ||
               !organisation.members?.some(member => member.identityId === input.ownerIdentityId &&
                 member.status === 'active' && ['owner','admin'].includes(member.role))) {
             throw new Error('DII_APPLICATION_OWNER_NOT_AUTHORIZED');
@@ -760,7 +761,8 @@ export class DiiTenantState extends DurableObject {
             throw new Error('DII_APPLICATION_VERSION_CONFLICT');
           }
           const organisation = this._get('dii-organisation', latest.organisationId);
-          if (!organisation || organisation.status !== 'active' ||
+          const owner = this._get('dii-identity', input.ownerIdentityId);
+          if (!organisation || organisation.status !== 'active' || !owner || owner.status !== 'active' ||
               !organisation.members?.some(member => member.identityId === input.ownerIdentityId &&
                 member.status === 'active' && ['owner','admin'].includes(member.role))) {
             throw new Error('DII_APPLICATION_OWNER_NOT_AUTHORIZED');
