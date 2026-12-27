@@ -10,7 +10,7 @@ External systems such as Google, Microsoft Entra ID, Okta and Auth0 are optional
 
 In delegated mode, the customer's existing identity authority remains authoritative. It may be the customer's own application/database adapter or an identity system the customer already operates. Do not assume or require an external SaaS IdP.
 
-The current standalone runtime's disabled OAuth/OIDC issuance and JWKS are implementation gaps, not intended product limitations. They must be resolved and tested before standalone is called launch-ready or production-qualified.
+First-party DII does not own authentication-token issuance or JWKS; those are MAS responsibilities. The DII-to-MAS authentication, session and revocation integration must be implemented and qualified before first-party standalone is called launch-ready or production-qualified.
 
 ## 1. Standalone DII — no customer database and no MIS
 
@@ -20,9 +20,9 @@ The current standalone runtime's disabled OAuth/OIDC issuance and JWKS are imple
 
 Approved first-party standalone uses the separately operated DII State Authority as its explicitly selected durable state plane. This is an internal implementation dependency of that profile, not a customer-selected storage mode and not a DII-owned database. It must be configured explicitly and fail closed when unavailable. Do not add customer PostgreSQL, MIS, hidden KV/R2/DO sidecars, process-local persistence or a portable-credential fallback. Delegated installations and customer-selected persistence modes must not acquire this State Authority dependency.
 
-The standalone implementation must demonstrate safe semantics for identity lifecycle, holder/authenticator binding, MFA and recovery, replay prevention, sessions and revocation, OAuth/OIDC state and token lifecycle, privacy export/deletion, audit/history, tenant isolation and abuse controls while respecting this storage boundary. Any capability that is not genuinely implemented and qualified must remain unavailable in the runtime capability document; no volatile substitute may be described as durable or globally consistent.
+The standalone implementation must demonstrate durable DII identity lifecycle, proofing references, organisation relationships, authorization policy, privacy export/deletion, audit/history, tenant isolation and abuse controls. Its MAS integration must demonstrate authenticated-principal binding, credential/MFA/recovery ownership, session validation and revocation propagation, replay protection and token/JWKS trust without duplicating MAS-owned authentication state. Any capability that is not genuinely implemented and qualified must remain unavailable in the runtime capability document; no volatile substitute may be described as durable or globally consistent.
 
-A customer selecting standalone must not be asked to configure a customer database or MIS. The standalone installation package must provide all required DII components, preflight checks, capability reporting, upgrade/backup/recovery guidance applicable to this mode, and conformance tests. The exact standalone state and protocol design remains an open engineering gate; do not enable production selection until that design is implemented and independently qualified.
+A customer selecting standalone must not be asked to configure a customer database or MIS. The standalone installation package must provide all required DII components, preflight checks, capability reporting, upgrade/backup/recovery guidance applicable to this mode, and conformance tests. The State Authority state-plane decision is fixed by the owner-approved ADR. The remaining engineering gate is implementation and real runtime qualification; do not enable production selection until those checks pass.
 
 ## 2. DII with a customer-owned PostgreSQL database
 
