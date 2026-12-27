@@ -821,8 +821,9 @@ export class DiiTenantState extends DurableObject {
           ).toArray();
           for (const row of priorRequests) {
             const value = parse(row.result_json);
-            const belongsToIdentity = value?.identityId === input.identityId ||
-              value?.identity?.identityId === input.identityId;
+            const resultValue = value?.result ?? value;
+            const belongsToIdentity = resultValue?.identityId === input.identityId ||
+              resultValue?.identity?.identityId === input.identityId;
             const isCurrentDelete = row.operation === operation && row.idempotency_key === input.idempotencyKey;
             if (belongsToIdentity && !isCurrentDelete) {
               this.ctx.storage.sql.exec(
