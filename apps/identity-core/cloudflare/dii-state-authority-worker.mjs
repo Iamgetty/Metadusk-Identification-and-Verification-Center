@@ -665,8 +665,10 @@ export class DiiTenantState extends DurableObject {
                AND COALESCE(json_extract(value_json, '$.deliveryStatus'), 'pending') <> 'delivered'
                AND (json_extract(value_json, '$.leaseUntil') IS NULL
                     OR CAST(json_extract(value_json, '$.leaseUntil') AS INTEGER) <= ?)
+               AND (json_extract(value_json, '$.nextAttemptAt') IS NULL
+                    OR CAST(json_extract(value_json, '$.nextAttemptAt') AS INTEGER) <= ?)
              ORDER BY record_key LIMIT ?`,
-            'dii-lifecycle-outbox', now, input.limit,
+            'dii-lifecycle-outbox', now, now, input.limit,
           ).toArray();
           for (const row of rows) {
             const event = this._get('dii-lifecycle-outbox', row.record_key);
@@ -675,6 +677,7 @@ export class DiiTenantState extends DurableObject {
             event.leaseToken = randomToken(24);
             event.leaseOwner = input.workerId;
             event.leaseUntil = now + input.leaseSeconds;
+            event.nextAttemptAt = null;
             event.attempts += 1;
             this._put('dii-lifecycle-outbox', row.record_key, event);
             claimed.push({ ...event });
@@ -705,6 +708,10 @@ export class DiiTenantState extends DurableObject {
             event.leaseToken = null;
             event.leaseUntil = null;
             event.lastAttemptAt = nowSeconds();
+            // Bounded exponential retry delay prevents a failed downstream
+            // consumer from hot-looping the Durable Object and MAS endpoint.
+            const retryDelaySeconds = Math.min(3600, 5 * (2 ** Math.min(Math.max(event.attempts - 1, 0), 10)));
+            event.nextAttemptAt = event.lastAttemptAt + retryDelaySeconds;
             this._put('dii-lifecycle-outbox', input.eventId, event);
           }
           completed = true;
