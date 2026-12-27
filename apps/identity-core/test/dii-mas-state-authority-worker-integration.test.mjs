@@ -377,6 +377,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       tenantId: diiTenant,
       identityId: diiIdentityId,
       expectedStatusVersion: 1,
+      expectedProofingVersion: 0,
       decisionId: 'proofing-decision-dii-0001',
       evidenceRef: 'evidence-reference-dii-0001',
       evidenceDigest: 'a'.repeat(64),
