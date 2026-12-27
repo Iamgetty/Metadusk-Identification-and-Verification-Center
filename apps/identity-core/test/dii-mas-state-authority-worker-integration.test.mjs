@@ -418,6 +418,9 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       principalRef: created.principalRef, clientId: request.clientId,
       status: 'not_found',
     });
+    const replayAfterDeletion = await repository.registerOrRecover(request);
+    assert.equal(replayAfterDeletion.status, 'conflict',
+      'privacy deletion must leave a non-PII tombstone that prevents registration replay');
     assert.deepEqual(await callDiiState('getDiiIdentity', {
       tenantId: request.tenantId, identityId: created.principalRef,
     }), { status: 'not_found' });
