@@ -32,7 +32,7 @@ const OPERATIONS = new Set([
   'exportDiiIdentity','deleteDiiIdentity',
   'createDiiApplicationMetadata','getDiiApplicationMetadata','listDiiApplicationMetadataForOrganisation',
   'updateDiiApplicationMetadata','revokeDiiApplicationMetadata',
-  'createDiiServiceIdentityMetadata','getDiiServiceIdentityMetadata','listDiiServiceIdentityMetadataForOrganisation',
+  'createDiiServiceIdentityMetadata','getDiiServiceIdentityMetadata','listDiiServiceIdentityMetadataForOrganisation','resolveDiiSubjectReference','resolveDiiSubjectReference',
   'updateDiiServiceIdentityMetadata','revokeDiiServiceIdentityMetadata','getDiiAuthorizationPolicy','updateDiiAuthorizationPolicy',
 ]);
 const DII_IDENTITY_STATE_OPERATIONS = new Set([
@@ -134,6 +134,7 @@ export class DiiTenantState extends DurableObject {
         'kind TEXT NOT NULL, record_key TEXT NOT NULL, value_json TEXT NOT NULL, expires_at INTEGER, ' +
         'PRIMARY KEY (kind, record_key))');
       sql.exec('CREATE INDEX IF NOT EXISTS state_records_expiry ON state_records (expires_at) WHERE expires_at IS NOT NULL');
+      sql.exec("CREATE INDEX IF NOT EXISTS state_records_dii_identity_subject_ref ON state_records (json_extract(value_json, '$.subjectRef')) WHERE kind = 'dii-identity'");
       sql.exec('CREATE TABLE IF NOT EXISTS audit_events (' +
         'sequence INTEGER PRIMARY KEY AUTOINCREMENT, receipt_id TEXT NOT NULL UNIQUE, ' +
         'event_type TEXT NOT NULL, subject TEXT, digest TEXT NOT NULL, created_at INTEGER NOT NULL, ' +
@@ -822,7 +823,7 @@ export class DiiTenantState extends DurableObject {
           if (!authorized(latestOrg) || latestOwner?.status !== 'active') throw new Error('DII_SERVICE_IDENTITY_OWNER_NOT_AUTHORIZED');
           if (this._get('dii-service-identity', service.serviceIdentityId)) throw new Error('DII_SERVICE_IDENTITY_EXISTS');
           const now = nowSeconds();
-          const record = { ...service, status: 'active', version: 1, createdAt: now, updatedAt: now };
+          const record = { ...service, subjectRef: service.serviceIdentityId, status: 'active', version: 1, createdAt: now, updatedAt: now };
           const auditReceipt = this._commitAudit(preparedAudit);
           this._put('dii-service-identity', service.serviceIdentityId, record);
           result = { created: true, serviceIdentity: record, auditReceipt };
@@ -838,6 +839,38 @@ export class DiiTenantState extends DurableObject {
         }
         const serviceIdentity = this._get('dii-service-identity', input.serviceIdentityId);
         return serviceIdentity ? { status: 'found', serviceIdentity } : { status: 'not_found' };
+      }
+
+      case 'resolveDiiSubjectReference': {
+        if (!onlyKeys(input, ['tenantId','principalType','subjectRef']) ||
+            !['person','service'].includes(input.principalType) ||
+            typeof input.subjectRef !== 'string' || input.subjectRef.length < 16 || input.subjectRef.length > 256) {
+          throw new Error('DII_SUBJECT_REFERENCE_LOOKUP_INVALID');
+        }
+        if (input.principalType === 'person') {
+          const matches = this.ctx.storage.sql.exec(
+            "SELECT record_key, value_json FROM state_records WHERE kind = ? AND json_extract(value_json, '$.subjectRef') = ? ORDER BY record_key LIMIT 2",
+            'dii-identity', input.subjectRef,
+          ).toArray();
+          if (matches.length > 1) return { status: 'ambiguous' };
+          if (matches.length === 0) return { status: 'not_found' };
+          const identity = parse(matches[0].value_json);
+          if (!identity || identity.status !== 'active' || identity.subjectRef !== input.subjectRef) {
+            return { status: 'disabled' };
+          }
+          return { status: 'active', tenantId: input.tenantId, principalType: 'person',
+            subjectRef: input.subjectRef, identityId: identity.identityId };
+        }
+        if (!/^mdi_svc_[a-f0-9]{32}$/.test(input.subjectRef)) return { status: 'not_found' };
+        const service = this._get('dii-service-identity', input.subjectRef);
+        if (!service) return { status: 'not_found' };
+        const organisation = this._get('dii-organisation', service.organisationId);
+        if (service.status !== 'active' || organisation?.status !== 'active') {
+          return { status: 'disabled' };
+        }
+        return { status: 'active', tenantId: input.tenantId, principalType: 'service',
+          subjectRef: input.subjectRef, serviceIdentityId: service.serviceIdentityId,
+          organisationId: service.organisationId };
       }
 
       case 'listDiiServiceIdentityMetadataForOrganisation': {
@@ -1610,7 +1643,7 @@ export class DiiTenantState extends DurableObject {
         blockers.push('dii-identity-state-runtime-conformance-pending');
         return {
           status: blockers.length === 0 ? 'ready' : 'degraded',
-          contractVersion: '0.2.0',
+          contractVersion: '0.3.0',
           guarantees: {
             signerRuntime: base.guarantees.signerRuntime === true,
             independentWitness: base.guarantees.independentWitness === true,
