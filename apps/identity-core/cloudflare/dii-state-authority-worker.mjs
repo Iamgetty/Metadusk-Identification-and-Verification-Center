@@ -8,7 +8,7 @@ const CONTRACT_VERSION = '1.2.0';
 const AUDITED_OPERATIONS = new Set([
   'registerCredential', 'registerMasIdentity', 'consumeMasServiceNonce', 'consumeHolderChallenge', 'revokeCredential', 'recoverCredential',
   'rotateHolderKey', 'revokeAllSessions', 'appendAuditEvent', 'exportIdentity', 'deleteIdentity',
-  'createOrRecoverDiiIdentity', 'updateDiiIdentityProfile', 'bindDiiProofingDecision', 'transitionDiiIdentityStatus',
+  'createOrRecoverDiiIdentity', 'updateDiiIdentityProfile', 'createDiiOrganisation', 'addDiiOrganisationMember', 'updateDiiOrganisationMemberRole', 'removeDiiOrganisationMember', 'bindDiiProofingDecision', 'transitionDiiIdentityStatus',
   'appendDiiAuditReceipt', 'exportDiiIdentity', 'deleteDiiIdentity',
 ]);
 const OPERATIONS = new Set([
@@ -20,7 +20,9 @@ const OPERATIONS = new Set([
   'isTokenRevoked','revokeToken','getConsent','saveConsent','revokeConsent',
   'listConsents','createOidcSession','getOidcSession','deleteOidcSession',
   'saveOidcIdentity','getOidcIdentity',
-  'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','updateDiiIdentityProfile','bindDiiProofingDecision',
+  'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','updateDiiIdentityProfile',
+  'createDiiOrganisation','getDiiOrganisation','listDiiOrganisationsForIdentity','getDiiOrganisationMembers',
+  'addDiiOrganisationMember','updateDiiOrganisationMemberRole','removeDiiOrganisationMember','bindDiiProofingDecision',
   'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
   'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
   'exportDiiIdentity','deleteDiiIdentity',
@@ -560,6 +562,183 @@ export class DiiTenantState extends DurableObject {
           result = { updated: true, identityId: input.identityId, profile: latest.profile,
             profileVersion: latest.profileVersion, updatedAt: latest.updatedAt, auditReceipt: receipt };
           this._remember(operation, input.idempotencyKey, { requestDigest: commandDigest, result });
+        });
+        return result;
+      }
+
+      case 'createDiiOrganisation': {
+        if (!onlyKeys(input, ['tenantId','organisationId','ownerIdentityId','name','idempotencyKey']) ||
+            !validOpaqueRef(input.organisationId) || !validOpaqueRef(input.ownerIdentityId) ||
+            typeof input.name !== 'string' || input.name.trim().length < 2 ||
+            input.name.trim().length > 120 || /[\\u0000-\\u001f\\u007f]/.test(input.name) ||
+            typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
+            input.idempotencyKey.length > 256) throw new Error('DII_ORGANISATION_CREATE_INVALID');
+        const commandDigest = await digest(json([input.tenantId,input.organisationId,input.ownerIdentityId,input.name.trim()]));
+        const cached = this._idempotent(operation,input.idempotencyKey);
+        if (cached) {
+          if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+          return cached.result;
+        }
+        if (!this._get('dii-identity',input.ownerIdentityId)) throw new Error('DII_ORGANISATION_OWNER_NOT_FOUND');
+        if (this._get('dii-organisation',input.organisationId)) throw new Error('DII_ORGANISATION_EXISTS');
+        const preparedAudit = await this._prepareAudit(input.tenantId,'dii.organisation.created',input.organisationId);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation,input.idempotencyKey);
+          if (retry) {
+            if (retry.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+            result = retry.result; return;
+          }
+          if (this._get('dii-organisation',input.organisationId)) throw new Error('DII_ORGANISATION_EXISTS');
+          const now = nowSeconds();
+          const record = { organisationId:input.organisationId,name:input.name.trim(),status:'active',
+            createdAt:now,updatedAt:now,version:1,
+            members:[{identityId:input.ownerIdentityId,role:'owner',status:'active',joinedAt:now}] };
+          const auditReceipt = this._commitAudit(preparedAudit);
+          this._put('dii-organisation',input.organisationId,record);
+          result = { created:true,organisation:{...record,members:undefined},auditReceipt };
+          this._remember(operation,input.idempotencyKey,{requestDigest:commandDigest,result});
+        });
+        return result;
+      }
+
+      case 'getDiiOrganisation': {
+        if (!onlyKeys(input,['tenantId','organisationId']) || !validOpaqueRef(input.organisationId)) {
+          throw new Error('DII_ORGANISATION_LOOKUP_INVALID');
+        }
+        const record = this._get('dii-organisation',input.organisationId);
+        if (!record) return { status:'not_found' };
+        const { members,...organisation } = record;
+        return { status:'found',organisation };
+      }
+
+      case 'listDiiOrganisationsForIdentity': {
+        if (!onlyKeys(input,['tenantId','identityId']) || !validOpaqueRef(input.identityId)) {
+          throw new Error('DII_ORGANISATION_LIST_INVALID');
+        }
+        const rows = this.ctx.storage.sql.exec(
+          "SELECT record_key,value_json FROM state_records WHERE kind = 'dii-organisation' ORDER BY record_key",
+        ).toArray();
+        const organisations = [];
+        for (const row of rows) {
+          const record = parse(row.value_json);
+          if (record?.status === 'active' && record.members?.some(member =>
+            member.identityId === input.identityId && member.status === 'active')) {
+            const { members,...organisation } = record;
+            organisations.push(organisation);
+          }
+        }
+        return { organisations };
+      }
+
+      case 'getDiiOrganisationMembers': {
+        if (!onlyKeys(input,['tenantId','organisationId']) || !validOpaqueRef(input.organisationId)) {
+          throw new Error('DII_ORGANISATION_MEMBERS_INVALID');
+        }
+        const record = this._get('dii-organisation',input.organisationId);
+        return record ? { members:record.members.map(member => ({...member})) } : { status:'not_found' };
+      }
+
+      case 'addDiiOrganisationMember': {
+        if (!onlyKeys(input,['tenantId','organisationId','identityId','role','idempotencyKey']) ||
+            !validOpaqueRef(input.organisationId) || !validOpaqueRef(input.identityId) ||
+            !['admin','developer','member'].includes(input.role) ||
+            typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
+            input.idempotencyKey.length > 256) throw new Error('DII_ORGANISATION_MEMBER_INVALID');
+        const commandDigest = await digest(json([input.tenantId,input.organisationId,input.identityId,input.role]));
+        const cached = this._idempotent(operation,input.idempotencyKey);
+        if (cached) {
+          if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+          return cached.result;
+        }
+        if (!this._get('dii-identity',input.identityId)) throw new Error('DII_ORGANISATION_MEMBER_NOT_FOUND');
+        const preparedAudit = await this._prepareAudit(input.tenantId,'dii.organisation.member-added',input.organisationId);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation,input.idempotencyKey);
+          if (retry) {
+            if (retry.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+            result = retry.result; return;
+          }
+          const record = this._get('dii-organisation',input.organisationId);
+          if (!record || record.status !== 'active') throw new Error('DII_ORGANISATION_NOT_FOUND');
+          if (record.members.some(member => member.identityId === input.identityId)) throw new Error('DII_ORGANISATION_MEMBER_EXISTS');
+          const now = nowSeconds();
+          const member = {identityId:input.identityId,role:input.role,status:'active',joinedAt:now};
+          record.members.push(member); record.updatedAt = now; record.version += 1;
+          const auditReceipt = this._commitAudit(preparedAudit);
+          this._put('dii-organisation',input.organisationId,record);
+          result = { added:true,member,auditReceipt };
+          this._remember(operation,input.idempotencyKey,{requestDigest:commandDigest,result});
+        });
+        return result;
+      }
+
+      case 'updateDiiOrganisationMemberRole': {
+        if (!onlyKeys(input,['tenantId','organisationId','identityId','role','expectedVersion','idempotencyKey']) ||
+            !validOpaqueRef(input.organisationId) || !validOpaqueRef(input.identityId) ||
+            !['admin','developer','member'].includes(input.role) ||
+            !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1 ||
+            typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
+            input.idempotencyKey.length > 256) throw new Error('DII_ORGANISATION_ROLE_INVALID');
+        const commandDigest = await digest(json([input.tenantId,input.organisationId,input.identityId,input.role,input.expectedVersion]));
+        const cached = this._idempotent(operation,input.idempotencyKey);
+        if (cached) {
+          if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+          return cached.result;
+        }
+        const preparedAudit = await this._prepareAudit(input.tenantId,'dii.organisation.member-role-updated',input.organisationId);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation,input.idempotencyKey);
+          if (retry) {
+            if (retry.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+            result = retry.result; return;
+          }
+          const record = this._get('dii-organisation',input.organisationId);
+          if (!record || record.version !== input.expectedVersion) throw new Error('DII_ORGANISATION_VERSION_CONFLICT');
+          const member = record.members.find(value => value.identityId === input.identityId && value.status === 'active');
+          if (!member) throw new Error('DII_ORGANISATION_MEMBER_NOT_FOUND');
+          if (member.role === 'owner') throw new Error('DII_ORGANISATION_OWNER_PROTECTED');
+          member.role = input.role; record.version += 1; record.updatedAt = nowSeconds();
+          const auditReceipt = this._commitAudit(preparedAudit);
+          this._put('dii-organisation',input.organisationId,record);
+          result = { updated:true,member:{...member},version:record.version,auditReceipt };
+          this._remember(operation,input.idempotencyKey,{requestDigest:commandDigest,result});
+        });
+        return result;
+      }
+
+      case 'removeDiiOrganisationMember': {
+        if (!onlyKeys(input,['tenantId','organisationId','identityId','expectedVersion','idempotencyKey']) ||
+            !validOpaqueRef(input.organisationId) || !validOpaqueRef(input.identityId) ||
+            !Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1 ||
+            typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
+            input.idempotencyKey.length > 256) throw new Error('DII_ORGANISATION_MEMBER_REMOVE_INVALID');
+        const commandDigest = await digest(json([input.tenantId,input.organisationId,input.identityId,input.expectedVersion]));
+        const cached = this._idempotent(operation,input.idempotencyKey);
+        if (cached) {
+          if (cached.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+          return cached.result;
+        }
+        const preparedAudit = await this._prepareAudit(input.tenantId,'dii.organisation.member-removed',input.organisationId);
+        let result;
+        this.ctx.storage.transactionSync(() => {
+          const retry = this._idempotent(operation,input.idempotencyKey);
+          if (retry) {
+            if (retry.requestDigest !== commandDigest) throw new Error('DII_IDEMPOTENCY_CONFLICT');
+            result = retry.result; return;
+          }
+          const record = this._get('dii-organisation',input.organisationId);
+          if (!record || record.version !== input.expectedVersion) throw new Error('DII_ORGANISATION_VERSION_CONFLICT');
+          const member = record.members.find(value => value.identityId === input.identityId && value.status === 'active');
+          if (!member) throw new Error('DII_ORGANISATION_MEMBER_NOT_FOUND');
+          if (member.role === 'owner') throw new Error('DII_ORGANISATION_OWNER_PROTECTED');
+          member.status = 'removed'; record.version += 1; record.updatedAt = nowSeconds();
+          const auditReceipt = this._commitAudit(preparedAudit);
+          this._put('dii-organisation',input.organisationId,record);
+          result = { removed:true,version:record.version,auditReceipt };
+          this._remember(operation,input.idempotencyKey,{requestDigest:commandDigest,result});
         });
         return result;
       }
