@@ -14,7 +14,7 @@ First-party DII does not own authentication-token issuance or JWKS; those are MA
 
 ## 1. Standalone DII — no customer database and no MIS
 
-**Product contract:** standalone is a first-class, full-capability DII deployment choice. It requires neither a customer-owned database nor MIS. It is not a reduced-capability, trial, volatile-only or single-instance product tier. The customer selects this mode instead of the other three storage/state arrangements.
+**Product contract:** standalone is a first-class, full-capability DII deployment choice. It requires neither a customer-owned database nor MIS. It is not a reduced-capability, trial, volatile-only or single-instance product tier. The customer selects this mode as one of the four customer-facing installation options.
 
 **Implementation status:** not yet production-qualified. The existing in-memory runtime is a development/preview implementation only. Its process-local identities, sessions, registries and protocol state are volatile; OAuth/OIDC issuance and JWKS are currently disabled in that runtime. Those are implementation gaps, not approved standalone product limitations. The production startup guard must remain fail-closed until the standalone implementation passes the same core capability and security conformance requirements as the other storage modes.
 
