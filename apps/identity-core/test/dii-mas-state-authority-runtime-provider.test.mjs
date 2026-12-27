@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, chmod, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { createDiiMasRegistrationRuntimeProvider } from '../src/dii-mas-state-authority-runtime-provider.mjs';
 
 async function trustModule() {
@@ -26,25 +27,15 @@ async function trustModule() {
   return { directory, path };
 }
 
-const runtimeEnv = trustPath => ({
-  IDENTITY_MAS_STATE_AUTHORITY_URL: 'https://authority.example',
-  IDENTITY_MAS_STATE_AUTHORITY_TOKEN: 't'.repeat(48),
-  IDENTITY_DII_STATE_AUTHORITY_TENANT_ID: 'metadusk.dii.first-party',
-  IDENTITY_MAS_REGISTRATION_TRUST_MODULE: trustPath,
-});
-
-const readyIdentityState = {
-  status: 'ready',
-  contractVersion: '0.1.0',
-  guarantees: {},
-  blockers: [],
-};
-
 test('built-in runtime composes the existing authority repository and keeps degraded authority unready', async () => {
   const trust = await trustModule();
   try {
     const provider = await createDiiMasRegistrationRuntimeProvider({
-      env: runtimeEnv(trust.path),
+      env: {
+        IDENTITY_MAS_STATE_AUTHORITY_URL: 'https://authority.example',
+        IDENTITY_MAS_STATE_AUTHORITY_TOKEN: 't'.repeat(48),
+        IDENTITY_MAS_REGISTRATION_TRUST_MODULE: trust.path,
+      },
       fetchImpl: async () => Response.json({ ok: true, result: { status: 'degraded', blockers: ['qualification-pending'] } }),
     });
     assert.equal(provider.expectedAuthority, 'dii.internal.example');
@@ -64,57 +55,45 @@ test('built-in runtime rejects missing authority configuration and untrusted tru
     env: {
       IDENTITY_MAS_STATE_AUTHORITY_URL: 'https://authority.example',
       IDENTITY_MAS_STATE_AUTHORITY_TOKEN: 't'.repeat(48),
-      IDENTITY_DII_STATE_AUTHORITY_TENANT_ID: 'metadusk.dii.first-party',
       IDENTITY_MAS_REGISTRATION_TRUST_MODULE: 'relative/trust.mjs',
     },
   }), /absolute trusted module path/);
-  await assert.rejects(() => createDiiMasRegistrationRuntimeProvider({
-    env: {
-      IDENTITY_MAS_STATE_AUTHORITY_URL: 'https://authority.example',
-      IDENTITY_MAS_STATE_AUTHORITY_TOKEN: 't'.repeat(48),
-      IDENTITY_MAS_REGISTRATION_TRUST_MODULE: '/tmp/trust.mjs',
-    },
-  }), /IDENTITY_DII_STATE_AUTHORITY_TENANT_ID/);
 });
 
-test('first-party readiness requires the dedicated DII identity-state authority to be ready', async () => {
+
+test('built-in runtime exposes DII identity-state operations separately from MAS registration and fails closed on authority degradation', async () => {
   const trust = await trustModule();
   const calls = [];
   try {
     const provider = await createDiiMasRegistrationRuntimeProvider({
-      env: runtimeEnv(trust.path),
-      fetchImpl: async (url) => {
-        const target = String(url);
-        calls.push(target);
-        if (target.includes('/portable-identity/')) {
-          return Response.json({ ok: true, result: {
-            status: 'ready', blockers: [],
-          } });
+      env: {
+        IDENTITY_MAS_STATE_AUTHORITY_URL: 'https://authority.example',
+        IDENTITY_MAS_STATE_AUTHORITY_TOKEN: 't'.repeat(48),
+        IDENTITY_MAS_REGISTRATION_TRUST_MODULE: trust.path,
+      },
+      fetchImpl: async (url, init) => {
+        calls.push({ url: String(url), init });
+        if (String(url).includes('/portable-identity/')) {
+          return Response.json({ ok: true, result: { status: 'degraded', blockers: ['qualification-pending'] } });
         }
         return Response.json({ ok: true, result: {
-          ...readyIdentityState,
-          status: 'degraded',
-          blockers: ['dii-identity-state-runtime-conformance-pending'],
+          status: 'degraded', contractVersion: '0.1.0', guarantees: {},
+          blockers: ['identity-state-conformance-pending'],
         } });
       },
     });
+    assert.equal(typeof provider.registrationService.registerIdentity, 'function');
+    assert.equal(typeof provider.identityStateAuthority.createOrRecoverIdentity, 'function');
+    assert.equal(typeof provider.identityStateAuthority.transitionIdentityStatus, 'function');
+    assert.equal(typeof provider.identityStateAuthority.deleteIdentity, 'function');
+    assert.equal(provider.identityStateAuthority.guarantees.restartRecovery, false);
+    const health = await provider.identityStateAuthority.healthCheck('tenant-provider-test');
+    assert.equal(health.status, 'degraded');
+    assert.ok(calls.at(-1).url.endsWith('/v1/dii/identity-state/healthCheckDiiIdentityState'));
+    assert.equal(calls.at(-1).init.headers.authorization, 'Bearer ' + 't'.repeat(48));
+    // Existing provider readiness remains fail-closed; this adapter does not
+    // silently qualify the separate identity-state runtime.
     assert.equal(await provider.healthCheck(), false);
-    assert.ok(calls.some(url => url.endsWith('/v1/dii/identity-state/healthCheckDiiIdentityState')));
-  } finally {
-    await rm(trust.directory, { recursive: true, force: true });
-  }
-});
-
-test('first-party readiness passes the identity-state gate only when both authorities are ready', async () => {
-  const trust = await trustModule();
-  try {
-    const provider = await createDiiMasRegistrationRuntimeProvider({
-      env: runtimeEnv(trust.path),
-      fetchImpl: async (url) => Response.json({ ok: true, result: String(url).includes('/portable-identity/')
-        ? { status: 'ready', blockers: [] }
-        : readyIdentityState }),
-    });
-    assert.equal(await provider.healthCheck(), true);
   } finally {
     await rm(trust.directory, { recursive: true, force: true });
   }
