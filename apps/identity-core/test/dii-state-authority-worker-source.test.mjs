@@ -205,10 +205,10 @@ test('DII application metadata is durable, non-secret, tenant-scoped and version
   assert.match(worker, /'dii-application'/);
   assert.match(worker, /DII_APPLICATION_OWNER_NOT_AUTHORIZED/);
   assert.match(worker, /DII_APPLICATION_VERSION_CONFLICT/);
-  assert.match(worker, /dii\\.application\\.created/);
-  assert.match(worker, /dii\\.application\\.updated/);
-  assert.match(worker, /dii\\.application\\.revoked/);
-  assert.match(worker, /latest\\.tokenVersion \\+= 1/);
+  assert.match(worker, /dii\.application\.created/);
+  assert.match(worker, /dii\.application\.updated/);
+  assert.match(worker, /dii\.application\.revoked/);
+  assert.match(worker, /latest\.tokenVersion \+= 1/);
   assert.ok(worker.includes("from '../src/permissions.mjs'"));
   assert.doesNotMatch(worker.slice(worker.indexOf("case 'createDiiApplicationMetadata'"),
     worker.indexOf("case 'createDiiOrganisation'")), /clientSecret|secretHash|passwordVerifier|credentialSecret/);
