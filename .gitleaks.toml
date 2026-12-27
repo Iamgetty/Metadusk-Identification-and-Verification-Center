@@ -42,5 +42,6 @@ commits = [
   "0f1877cd4080d0e9013f248f5174aa879739b0ec",
   "4bbfc5e9ddbc506b05df441a3841f91d3932d534",
   "02a74fb273fc4964f601da46652c4a3497085cb1",
+  "cfa4cb842727840d89da711a076b9e96dab5d90c",
 ]
 paths = ['''^apps/identity-core/test/dii-mas-state-authority-worker-integration\.test\.mjs$''']
