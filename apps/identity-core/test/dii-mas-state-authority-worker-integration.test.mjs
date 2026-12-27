@@ -311,6 +311,12 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     const diiTenant = 'tenant-dii-state-e2e';
     const diiIdentityId = 'identity-dii-e2e-0001';
     async function callDiiState(operation, input) {
+      const state = binding.get(input.tenantId);
+      const execute = state.execute.bind(state);
+      state.execute = async (...args) => {
+        try { return await execute(...args); }
+        catch (error) { state.__integrationTestLastError = error; throw error; }
+      };
       const response = await stateAuthorityWorker.fetch(new Request(
         'https://state-authority.test/v1/dii/identity-state/' + operation,
         {
@@ -323,7 +329,11 @@ test('Node repository adapter executes the real DII State Authority Worker and D
         },
       ), env);
       const envelope = await response.json();
-      if (!response.ok) throw new Error('DII state operation ' + operation + ' failed: ' + response.status + ' ' + JSON.stringify(envelope));
+      if (!response.ok) {
+        const rawCode = state.__integrationTestLastError?.message ?? 'unknown';
+        throw new Error('DII state operation ' + operation + ' failed: ' + response.status + ' ' +
+          JSON.stringify(envelope) + ' (test-only underlying code: ' + rawCode + ')');
+      }
       assert.equal(envelope.ok, true);
       return envelope.result;
     }
