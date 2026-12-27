@@ -47,10 +47,13 @@ export const DII_IDENTITY_STATE_AUTHORITY_GUARANTEES = Object.freeze([
 ]);
 
 const FORBIDDEN_KEYS = new Set([
-  'password', 'passwordHash', 'passwordVerifier', 'credential', 'credentials',
-  'mfaSeed', 'totpSecret', 'recoverySecret', 'recoveryCode', 'refreshToken',
-  'accessToken', 'sessionToken', 'privateKey', 'signingKey', 'jwksPrivateKey',
-  'authenticatorSecret',
+  'password', 'passwordhash', 'passwordverifier',
+  'credential', 'credentials', 'credentialsecret', 'credentialprivatekey',
+  'mfaseed', 'mfasecret', 'totpsecret', 'recoverysecret', 'recoverycode',
+  'refreshtoken', 'refreshtokenhash', 'accesstoken', 'accesstokenhash',
+  'sessiontoken', 'authenticationsession', 'sessionid',
+  'privatekey', 'privatejwk', 'signingkey', 'jwksprivatekey',
+  'authenticatorsecret', 'webauthnprivatekey',
 ]);
 
 function fail(message, code = 'DII_IDENTITY_STATE_AUTHORITY_INVALID') {
@@ -91,8 +94,8 @@ export function assertDiiIdentityStateAuthority(provider, {
 
 /**
  * Recursively reject authentication material at the DII identity-state
- * boundary. This is a defensive payload guard, not a substitute for strict
- * operation-specific schemas or MAS-side ownership enforcement.
+ * boundary. Keys are canonicalised to catch camelCase, snake_case and
+ * kebab-case spellings. This guard is not a substitute for operation schemas.
  */
 export function assertNoMasAuthenticationMaterial(value, path = 'command') {
   if (Array.isArray(value)) {
@@ -101,7 +104,8 @@ export function assertNoMasAuthenticationMaterial(value, path = 'command') {
   }
   if (!value || typeof value !== 'object') return value;
   for (const [key, nested] of Object.entries(value)) {
-    if (FORBIDDEN_KEYS.has(key)) {
+    const canonicalKey = key.replace(/[_-]/g, '').toLowerCase();
+    if (FORBIDDEN_KEYS.has(canonicalKey)) {
       throw fail('Authentication material is forbidden at the DII identity-state boundary: ' + path + '.' + key,
         'DII_MAS_AUTHENTICATION_MATERIAL_FORBIDDEN');
     }
