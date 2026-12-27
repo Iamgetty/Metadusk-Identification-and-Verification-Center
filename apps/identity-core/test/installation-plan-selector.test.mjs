@@ -4,11 +4,15 @@ import { loadPlanCatalog, listInstallationPlans, resolveInstallationPlan } from 
 
 const catalog = loadPlanCatalog();
 
-test('catalogue exposes all three DII installation plans', () => {
+test('catalogue preserves all four DII customer installation options', () => {
   assert.deepEqual(listInstallationPlans(catalog).map(plan => plan.id), [
     'dii_standalone',
     'dii_customer_database',
     'dii_metadusk_mis',
+    'dii_delegated_customer',
+  ]);
+  assert.deepEqual(listInstallationPlans(catalog).map(plan => plan.installationMode), [
+    'standalone', 'customer_database', 'metadusk_mis', 'delegated_customer',
   ]);
 });
 
@@ -23,17 +27,20 @@ test('standalone selection returns a non-billable release-gated handoff', () => 
 });
 
 test('customer database plan remains visible but cannot be selected before commercial release approval', () => {
-  assert.throws(
-    () => resolveInstallationPlan('dii_customer_database', catalog),
-    /not available for installation/
-  );
+  assert.throws(() => resolveInstallationPlan('dii_customer_database', catalog), /not available for installation/);
 });
 
 test('MIS remains visible but cannot be selected or sold while under development', () => {
-  assert.throws(
-    () => resolveInstallationPlan('dii_metadusk_mis', catalog),
-    /unavailable_mis_under_development/
-  );
+  assert.throws(() => resolveInstallationPlan('dii_metadusk_mis', catalog), /unavailable_mis_under_development/);
+});
+
+test('delegated customer installation remains visible but gated on provider qualification', () => {
+  const plan = catalog.plans.find(item => item.id === 'dii_delegated_customer');
+  assert.equal(plan.installationMode, 'delegated_customer');
+  assert.equal(plan.availability, 'planned_for_commercial_release_after_qualification');
+  assert.ok(plan.includedCapabilities.includes('customer_retained_identity_authority'));
+  assert.ok(plan.excludedCapabilities.includes('dii_owned_customer_credentials_or_authentication_sessions'));
+  assert.throws(() => resolveInstallationPlan('dii_delegated_customer', catalog), /not available for installation/);
 });
 
 test('unknown plans and missing selections fail closed', () => {
