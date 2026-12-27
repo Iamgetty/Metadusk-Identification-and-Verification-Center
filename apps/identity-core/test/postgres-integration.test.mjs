@@ -257,7 +257,7 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
     );
     assert.equal((await proofingRepository.getProofingDecision({
       tenantId: proofingTenant, subjectRef: proofingSubject,
-    })).proofingVersion, 2);
+    })).proofingVersion, 5);
     const proofingAuditCount = await pool.query(
       'SELECT count(*)::int AS count FROM dii_proofing_decision_audit WHERE tenant_id=$1 AND subject_ref=$2',
       [proofingTenant, proofingSubject],
