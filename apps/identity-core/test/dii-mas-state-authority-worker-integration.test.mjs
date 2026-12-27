@@ -308,6 +308,139 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     assert.equal(witnessState.get('dii.mas.service')?.treeSize, 2,
       'subject-resolution replay must not append a second audit event');
 
+    const diiTenant = 'tenant-dii-state-e2e';
+    const diiIdentityId = 'identity-dii-e2e-0001';
+    async function callDiiState(operation, input) {
+      const response = await stateAuthorityWorker.fetch(new Request(
+        'https://state-authority.test/v1/dii/identity-state/' + operation,
+        {
+          method: 'POST',
+          headers: {
+            authorization: 'Bearer ' + testOnlyServiceToken,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify(input),
+        },
+      ), env);
+      const envelope = await response.json();
+      if (!response.ok) throw new Error('DII state operation ' + operation + ' failed: ' + response.status + ' ' + JSON.stringify(envelope));
+      assert.equal(envelope.ok, true);
+      return envelope.result;
+    }
+
+    const diiCreateInput = {
+      tenantId: diiTenant,
+      identityId: diiIdentityId,
+      idempotencyKey: 'dii-create-idempotency-0001',
+      profile: { displayName: 'DII Example', primaryEmail: 'dii@example.com', locale: 'en' },
+    };
+    const diiCreated = await callDiiState('createOrRecoverDiiIdentity', diiCreateInput);
+    assert.equal(diiCreated.status, 'created');
+    assert.equal(diiCreated.statusVersion, 1);
+    assert.match(diiCreated.subjectRef, /^dii_sub_[A-Za-z0-9_-]+$/);
+    const diiRetry = await callDiiState('createOrRecoverDiiIdentity', diiCreateInput);
+    assert.deepEqual(diiRetry, diiCreated, 'idempotent registration must return the original stable references');
+
+    const diiConflict = await callDiiState('createOrRecoverDiiIdentity', {
+      ...diiCreateInput,
+      idempotencyKey: 'dii-create-idempotency-0002',
+      profile: { displayName: 'Changed DII Example' },
+    });
+    assert.deepEqual(diiConflict, { status: 'conflict', identityId: diiIdentityId });
+
+    const diiRead = await callDiiState('getDiiIdentity', { tenantId: diiTenant, identityId: diiIdentityId });
+    assert.equal(diiRead.status, 'active');
+    assert.equal(diiRead.profile.displayName, 'DII Example');
+    const diiCrossTenant = await callDiiState('getDiiIdentity', {
+      tenantId: 'tenant-dii-other', identityId: diiIdentityId,
+    });
+    assert.deepEqual(diiCrossTenant, { status: 'not_found' });
+
+    await assert.rejects(async () => {
+      await callDiiState('createOrRecoverDiiIdentity', {
+        ...diiCreateInput,
+        identityId: 'identity-dii-e2e-0002',
+        idempotencyKey: 'dii-create-idempotency-0003',
+        profile: { displayName: 'No credentials', password_hash: 'must-not-persist' },
+      });
+    }, /failed: 503/);
+
+    const proofing = await callDiiState('bindDiiProofingDecision', {
+      tenantId: diiTenant,
+      identityId: diiIdentityId,
+      expectedStatusVersion: 1,
+      decisionId: 'proofing-decision-dii-0001',
+      evidenceRef: 'evidence-reference-dii-0001',
+      evidenceDigest: 'a'.repeat(64),
+      decision: 'approved',
+      issuer: 'metadusk-proofing-v1',
+      assuranceLevel: 'substantial',
+      decidedAt: Math.floor(Date.now() / 1000),
+      idempotencyKey: 'dii-proofing-idempotency-0001',
+    });
+    assert.equal(proofing.bound, true);
+    assert.equal(proofing.proofingVersion, 1);
+
+    const suspended = await callDiiState('transitionDiiIdentityStatus', {
+      tenantId: diiTenant, identityId: diiIdentityId, expectedStatusVersion: 1,
+      status: 'suspended', reasonCode: 'risk.review',
+      idempotencyKey: 'dii-status-idempotency-0001',
+    });
+    assert.equal(suspended.status, 'suspended');
+    assert.equal(suspended.statusVersion, 2);
+    const claimed = await callDiiState('claimDiiLifecycleOutbox', {
+      tenantId: diiTenant, workerId: 'mas-revocation-consumer-v1', limit: 10, leaseSeconds: 60,
+    });
+    assert.equal(claimed.events.length, 1);
+    assert.equal(claimed.events[0].status, 'suspended');
+    const acknowledged = await callDiiState('completeDiiLifecycleOutbox', {
+      tenantId: diiTenant, eventId: claimed.events[0].eventId,
+      workerId: 'mas-revocation-consumer-v1', leaseToken: claimed.events[0].leaseToken,
+      outcome: 'delivered',
+    });
+    assert.equal(acknowledged.completed, true);
+
+    const reactivated = await callDiiState('transitionDiiIdentityStatus', {
+      tenantId: diiTenant, identityId: diiIdentityId, expectedStatusVersion: 2,
+      status: 'active', reasonCode: 'review.cleared',
+      idempotencyKey: 'dii-status-idempotency-0002',
+    });
+    assert.equal(reactivated.statusVersion, 3);
+    const exported = await callDiiState('exportDiiIdentity', {
+      tenantId: diiTenant, identityId: diiIdentityId,
+      idempotencyKey: 'dii-export-idempotency-0001',
+    });
+    assert.equal(exported.format, 'dii-identity-export-v1');
+    assert.equal(exported.identity.profile.displayName, 'DII Example');
+    assert.equal(exported.identity.proofingDecision.decision, 'approved');
+
+    const history = await callDiiState('readDiiAuditHistory', {
+      tenantId: diiTenant, limit: 50,
+    });
+    assert.ok(history.events.some(event => event.eventType === 'dii.identity.created'));
+    assert.ok(history.events.some(event => event.eventType === 'dii.identity.proofing-bound'));
+    assert.ok(history.events.some(event => event.eventType === 'dii.identity.status-changed'));
+    const verified = await callDiiState('verifyDiiAuditHistory', {
+      tenantId: diiTenant, receiptId: diiCreated.auditReceipt.receiptId,
+    });
+    assert.ok(verified.inclusionProof);
+    assert.equal(verified.checkpoint.tenantId, diiTenant);
+
+    const deletedStatus = await callDiiState('transitionDiiIdentityStatus', {
+      tenantId: diiTenant, identityId: diiIdentityId, expectedStatusVersion: 3,
+      status: 'deleted', reasonCode: 'privacy.request',
+      idempotencyKey: 'dii-status-idempotency-0003',
+    });
+    assert.equal(deletedStatus.statusVersion, 4);
+    const privacyDeleted = await callDiiState('deleteDiiIdentity', {
+      tenantId: diiTenant, identityId: diiIdentityId, expectedStatusVersion: 4,
+      idempotencyKey: 'dii-delete-idempotency-0001',
+    });
+    assert.equal(privacyDeleted.deleted, true);
+    assert.deepEqual(await callDiiState('getDiiIdentity', {
+      tenantId: diiTenant, identityId: diiIdentityId,
+    }), { status: 'not_found' });
+
     const health = await repository.healthCheck();
     assert.equal(health.status, 'degraded');
     assert.equal(health.guarantees.signerRuntime, true);
