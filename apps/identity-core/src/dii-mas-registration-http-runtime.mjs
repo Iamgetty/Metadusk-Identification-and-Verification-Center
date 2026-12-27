@@ -65,16 +65,20 @@ export function createDiiMasRegistrationHttpServer({
   async function readBody(req) {
     const chunks = [];
     let size = 0;
-    for await (const chunk of req) {
-      size += chunk.length;
-      if (size > maxBodyBytes) {
-        for (const part of chunks) part.fill(0);
-        throw Object.assign(new Error('Request body is too large.'), { status: 413 });
+    try {
+      for await (const chunk of req) {
+        size += chunk.length;
+        if (size > maxBodyBytes) {
+          throw Object.assign(new Error('Request body is too large.'), { status: 413 });
+        }
+        chunks.push(Buffer.from(chunk));
       }
-      chunks.push(Buffer.from(chunk));
+      if (!size) throw Object.assign(new Error('Request body is required.'), { status: 400 });
+      return Buffer.concat(chunks, size);
+    } finally {
+      // Buffer.concat creates the retained body; erase every temporary chunk copy.
+      for (const part of chunks) part.fill(0);
     }
-    if (!size) throw Object.assign(new Error('Request body is required.'), { status: 400 });
-    return Buffer.concat(chunks, size);
   }
   const handler = async (req, res) => {
     const route = req.method === 'POST' && req.url === '/v1/mas/identities' ? 'registration'
