@@ -147,23 +147,23 @@ test('PostgreSQL migration is repeatable and durable adapters preserve identity 
       tenantId: proofingTenant, subjectRef: proofingSubject,
     });
     assert.equal(persistedProofing.proofingVersion, 1);
-    const proofingUpdate = await proofingRepository.bindDecision({
+    const proofingUpdateCommand = {
       ...proofingBase,
       decisionId: 'proofing-decision-next-' + randomBytes(6).toString('hex'),
       idempotencyKey: 'proofing-idempotency-next-' + randomBytes(6).toString('hex'),
       expectedProofingVersion: 1,
       decision: 'review',
-    });
+    };
+    const proofingUpdate = await proofingRepository.bindDecision(proofingUpdateCommand);
     assert.equal(proofingUpdate.proofingVersion, 2);
-    const proofingReplay = await proofingRepository.bindDecision({
-      ...proofingBase,
-      decisionId: 'proofing-decision-next-' + randomBytes(6).toString('hex'),
-      idempotencyKey: 'proofing-idempotency-next-' + randomBytes(6).toString('hex'),
-      expectedProofingVersion: 1,
-      decision: 'review',
-    }).catch(error => error);
-    assert.equal(proofingReplay.code, 'DII_IDEMPOTENCY_CONFLICT',
-      'changed payload under an already-used idempotency key must be rejected');
+    const proofingReplay = await proofingRepository.bindDecision(proofingUpdateCommand);
+    assert.deepEqual(proofingReplay, proofingUpdate,
+      'an identical retry must recover the original durable receipt');
+    await assert.rejects(
+      proofingRepository.bindDecision({ ...proofingUpdateCommand, decision: 'approved' }),
+      { code: 'DII_IDEMPOTENCY_CONFLICT' },
+      'changed payload under an already-used idempotency key must be rejected',
+    );
 
     const otherTenantProofing = await proofingRepository.bindDecision({
       ...proofingBase,
