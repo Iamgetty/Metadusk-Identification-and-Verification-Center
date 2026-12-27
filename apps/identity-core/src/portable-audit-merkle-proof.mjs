@@ -36,6 +36,7 @@ export function verifyPortableAuditMerkleInclusion({
   nowSeconds,
 }) {
   try {
+    if (!Number.isSafeInteger(nowSeconds) || nowSeconds < 1) return invalid();
     const checkpoint = proof?.checkpoint;
     const leaf = proof?.leaf;
     if (!checkpoint || checkpoint.version !== 1 ||
