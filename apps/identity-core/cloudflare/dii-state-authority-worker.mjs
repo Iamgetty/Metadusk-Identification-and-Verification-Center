@@ -1016,12 +1016,19 @@ export class DiiTenantState extends DurableObject {
       }
 
       case 'createDiiOrganisation': {
-        if (!onlyKeys(input, ['tenantId','organisationId','ownerIdentityId','name','idempotencyKey']) ||
-            !validOpaqueRef(input.organisationId) || !validOpaqueRef(input.ownerIdentityId) ||
-            typeof input.name !== 'string' || input.name.trim().length < 2 ||
-            input.name.trim().length > 120 || /[\\u0000-\\u001f\\u007f]/.test(input.name) ||
-            typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
-            input.idempotencyKey.length > 256) throw new Error('DII_ORGANISATION_CREATE_INVALID');
+        if (!onlyKeys(input, ['tenantId','organisationId','ownerIdentityId','name','idempotencyKey'])) {
+          throw new Error('DII_ORGANISATION_CREATE_INVALID_KEYS');
+        }
+        if (!validOpaqueRef(input.organisationId)) throw new Error('DII_ORGANISATION_CREATE_INVALID_ORGANISATION_REFERENCE');
+        if (!validOpaqueRef(input.ownerIdentityId)) throw new Error('DII_ORGANISATION_CREATE_INVALID_OWNER_REFERENCE');
+        if (typeof input.name !== 'string' || input.name.trim().length < 2 ||
+            input.name.trim().length > 120 || /[\\u0000-\\u001f\\u007f]/.test(input.name)) {
+          throw new Error('DII_ORGANISATION_CREATE_INVALID_NAME');
+        }
+        if (typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
+            input.idempotencyKey.length > 256) {
+          throw new Error('DII_ORGANISATION_CREATE_INVALID_IDEMPOTENCY'); 
+        }
         const commandDigest = await digest(json([input.tenantId,input.organisationId,input.ownerIdentityId,input.name.trim()]));
         const cached = this._idempotent(operation,input.idempotencyKey);
         if (cached) {
