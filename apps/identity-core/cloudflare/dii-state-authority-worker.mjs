@@ -49,7 +49,8 @@ const validIdentityProfile = value => onlyKeys(value, ['displayName', 'primaryEm
   Object.keys(value).length > 0 &&
   Object.entries(value).every(([key, item]) => typeof item === 'string' && item.length <=
     (key === 'primaryEmail' ? 254 : key === 'displayName' ? 120 : 64) &&
-    item.trim() === item && !/[\u0000-\u001f\u007f]/.test(item));
+    item.trim() === item && !/[\u0000-\u001f\u007f]/.test(item) &&
+    (key !== 'primaryEmail' || /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(item)));
 function validPublicHolderJwk(value) {
   if (!validObject(value) ||
       Object.keys(value).some(key => !['kty', 'crv', 'x', 'y', 'use', 'alg', 'kid'].includes(key))) return false;
@@ -673,7 +674,8 @@ export class DiiTenantState extends DurableObject {
           (typeof value === 'string' && value.length > 128))) throw new Error('DII_AUDIT_METADATA_INVALID');
         const cached = this._idempotent(operation, input.idempotencyKey);
         if (cached) return cached;
-        const preparedAudit = await this._prepareAudit(input.tenantId, input.eventType, input.subjectRef ?? null);
+        const auditSubject = json([input.subjectRef ?? null, input.metadata ?? {}]);
+        const preparedAudit = await this._prepareAudit(input.tenantId, input.eventType, auditSubject);
         let result;
         this.ctx.storage.transactionSync(() => {
           const retry = this._idempotent(operation, input.idempotencyKey);
