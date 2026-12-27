@@ -1,6 +1,6 @@
 # Documentation map
 
-This directory contains cross-service architecture, product, launch, operations, security, privacy and release documentation. Use this index to find the current source of truth before relying on a dated record.
+This directory contains DII/product architecture, launch, operations, security, privacy and release documentation. Use this index to find the current source of truth before relying on a dated record. The repository-root `architecture/` and `governance/` folders contain MIVC-wide service-boundary and consolidation material; `docs/architecture/` contains DII-specific architecture decisions and contracts.
 
 ## Current decision and implementation paths
 
