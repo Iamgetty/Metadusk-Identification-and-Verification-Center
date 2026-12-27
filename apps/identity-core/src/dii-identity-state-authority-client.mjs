@@ -6,7 +6,7 @@ import {
 
 const PATH = '/internal/dii-state-authority/v1/dii/identity-state/';
 const OPERATIONS = Object.freeze([
-  'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','bindDiiProofingDecision',
+  'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','updateDiiIdentityProfile','bindDiiProofingDecision',
   'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
   'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
   'exportDiiIdentity','deleteDiiIdentity',
@@ -64,6 +64,14 @@ function assertTenant(input) {
       typeof input.tenantId !== 'string' || !TENANT.test(input.tenantId)) {
     throw new TypeError('DII State Authority tenant context is invalid.');
   }
+}
+
+function validIdentityProfileResult(value) {
+  return value && typeof value === 'object' && !Array.isArray(value) &&
+    Object.keys(value).every(key => ['displayName','primaryEmail','locale','preferredName'].includes(key)) &&
+    typeof value.displayName === 'string' && value.displayName.length >= 1 &&
+    value.displayName.length <= 120 && value.displayName.trim() === value.displayName &&
+    !/[\\u0000-\\u001f\\u007f]/.test(value.displayName);
 }
 
 function assertAuditVerificationResult(result, { tenantId, receiptId }) {
@@ -179,6 +187,15 @@ export function createDiiIdentityStateAuthorityClient({
       const result = await call('getDiiIdentity', input);
       if (!result || !['not_found','active','suspended'].includes(result.status)) {
         throw new Error('DII identity lookup response is invalid.');
+      }
+      return result;
+    },
+    async updateProfile(input) {
+      const result = await call('updateDiiIdentityProfile', input);
+      if (!result || result.updated !== true || result.identityId !== input.identityId ||
+          !validIdentityProfileResult(result.profile) || !Number.isSafeInteger(result.profileVersion) ||
+          result.profileVersion < 2) {
+        throw new Error('DII identity profile update response is invalid.');
       }
       return result;
     },
