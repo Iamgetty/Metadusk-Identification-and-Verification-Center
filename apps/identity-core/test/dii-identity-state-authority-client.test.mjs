@@ -224,6 +224,20 @@ test('audit verification rejects malformed, mismatched and incomplete proof resp
     () => clientFor(malformedPath).verifyAuditHistory({ tenantId, receiptId }),
     /audit verification response is invalid/,
   );
+
+  const mismatchedProofTime = structuredClone(valid);
+  mismatchedProofTime.proof.issuedAt += 1;
+  await assert.rejects(
+    () => clientFor(mismatchedProofTime).verifyAuditHistory({ tenantId, receiptId }),
+    /audit verification response is invalid/,
+  );
+  const checkpointPredatesReceipt = structuredClone(valid);
+  checkpointPredatesReceipt.checkpoint.issuedAt -= 1;
+  checkpointPredatesReceipt.inclusionProof.checkpoint.issuedAt -= 1;
+  await assert.rejects(
+    () => clientFor(checkpointPredatesReceipt).verifyAuditHistory({ tenantId, receiptId }),
+    /audit verification response is invalid/,
+  );
   await assert.rejects(
     () => clientFor(valid).verifyAuditHistory({ tenantId, receiptId: '' }),
     /audit receipt reference is invalid/,
