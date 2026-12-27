@@ -842,35 +842,36 @@ export class DiiTenantState extends DurableObject {
       }
 
       case 'resolveDiiSubjectReference': {
-        if (!onlyKeys(input, ['tenantId','principalType','subjectRef']) ||
-            !['person','service'].includes(input.principalType) ||
+        if (!onlyKeys(input, ['tenantId','subjectRef']) ||
             typeof input.subjectRef !== 'string' || input.subjectRef.length < 16 || input.subjectRef.length > 256) {
           throw new Error('DII_SUBJECT_REFERENCE_LOOKUP_INVALID');
         }
-        if (input.principalType === 'person') {
-          const matches = this.ctx.storage.sql.exec(
-            "SELECT record_key, value_json FROM state_records WHERE kind = ? AND json_extract(value_json, '$.subjectRef') = ? ORDER BY record_key LIMIT 2",
-            'dii-identity', input.subjectRef,
-          ).toArray();
-          if (matches.length > 1) return { status: 'ambiguous' };
-          if (matches.length === 0) return { status: 'not_found' };
-          const identity = parse(matches[0].value_json);
-          if (!identity || identity.status !== 'active' || identity.subjectRef !== input.subjectRef) {
+        if (/^mdi_svc_[a-f0-9]{32}$/.test(input.subjectRef)) {
+          const service = this._get('dii-service-identity', input.subjectRef);
+          if (!service) return { status: 'not_found' };
+          const organisation = this._get('dii-organisation', service.organisationId);
+          if (service.status !== 'active' || organisation?.status !== 'active') {
             return { status: 'disabled' };
           }
-          return { status: 'active', tenantId: input.tenantId, principalType: 'person',
-            subjectRef: input.subjectRef, identityId: identity.identityId };
+          return { status: 'active', tenantId: input.tenantId, principalType: 'service',
+            subjectRef: input.subjectRef, serviceIdentityId: service.serviceIdentityId,
+            organisationId: service.organisationId };
         }
-        if (!/^mdi_svc_[a-f0-9]{32}$/.test(input.subjectRef)) return { status: 'not_found' };
-        const service = this._get('dii-service-identity', input.subjectRef);
-        if (!service) return { status: 'not_found' };
-        const organisation = this._get('dii-organisation', service.organisationId);
-        if (service.status !== 'active' || organisation?.status !== 'active') {
+        if (!/^dii_sub_[A-Za-z0-9_-]{32,128}$/.test(input.subjectRef)) {
+          return { status: 'not_found' };
+        }
+        const matches = this.ctx.storage.sql.exec(
+          "SELECT record_key, value_json FROM state_records WHERE kind = ? AND json_extract(value_json, '$.subjectRef') = ? ORDER BY record_key LIMIT 2",
+          'dii-identity', input.subjectRef,
+        ).toArray();
+        if (matches.length > 1) return { status: 'ambiguous' };
+        if (matches.length === 0) return { status: 'not_found' };
+        const identity = parse(matches[0].value_json);
+        if (!identity || identity.status !== 'active' || identity.subjectRef !== input.subjectRef) {
           return { status: 'disabled' };
         }
-        return { status: 'active', tenantId: input.tenantId, principalType: 'service',
-          subjectRef: input.subjectRef, serviceIdentityId: service.serviceIdentityId,
-          organisationId: service.organisationId };
+        return { status: 'active', tenantId: input.tenantId, principalType: 'person',
+          subjectRef: input.subjectRef, identityId: identity.identityId };
       }
 
       case 'listDiiServiceIdentityMetadataForOrganisation': {
