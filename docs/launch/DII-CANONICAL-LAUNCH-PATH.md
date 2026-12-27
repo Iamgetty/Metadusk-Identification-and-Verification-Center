@@ -68,6 +68,7 @@ Do not set `IDENTITY_RUNTIME_PROFILE=first-party-production` for this architectu
 - `metadusk-dii-state-authority` exists with its Durable Object namespace, signer service binding, State Authority service token, signer shared secret, qualification secret, and audit-witness token bindings.
 - `metadusk-dii-signer` exists and is bound to the State Authority.
 - The shared `metadusk-identity` Worker also has DII and MTS bindings. Preserve it and its MTS binding; do not use it as a shortcut for the dedicated DII route.
+- The `metadusk-dii-production-vpc` Cloudflare Tunnel is healthy with four active connections. Its tunnel ingress configuration is the default 404 catch-all, consistent with using it as a private VPC connector rather than a public hostname route. The dedicated DII Worker subdomain is the public edge; do not add a public hostname to the tunnel as a shortcut.
 - The only active Cloudflare zone returned by the account inventory is `trademate.cfd`. No Metadusk zone or dedicated DII custom-domain route was present. Do not publish DII on a TradeMate hostname. The DII custom domain must be supplied/connected before public custom-domain cutover.
 - The deployed dedicated DII edge Worker source was not previously tracked in this repository. `apps/identity-core/cloudflare/dii-edge-worker.mjs` is now the source of record. It strips browser cookies from State Authority requests and strips State Authority `Set-Cookie` responses. The deployed Worker must be updated to this reviewed source under a separately authorized production change.
 
