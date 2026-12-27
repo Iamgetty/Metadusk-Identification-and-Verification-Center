@@ -20,6 +20,7 @@ export function createDiiMasAuthorizationDecisionRuntime({
   resolveClientResourceContext,
   organisationRegistry,
   serviceIdentityRegistry,
+  authorizationPolicyRegistry = null,
   requestReplayRegistry,
   createDecisionWindow,
   now,
@@ -33,12 +34,17 @@ export function createDiiMasAuthorizationDecisionRuntime({
   requirePort(organisationRegistry, 'membership', 'Organisation registry');
   requireHealthChecked(serviceIdentityRegistry, 'Service-identity registry');
   requirePort(serviceIdentityRegistry, 'find', 'Service-identity registry');
+  if (authorizationPolicyRegistry) {
+    requireHealthChecked(authorizationPolicyRegistry, 'Authorization-policy registry');
+    requirePort(authorizationPolicyRegistry, 'find', 'Authorization-policy registry');
+  }
   requireHealthChecked(requestReplayRegistry, 'MAS request replay registry');
   requirePort(requestReplayRegistry, 'consume', 'MAS request replay registry');
 
   const authorizationService = new AuthorizationService({
     organisationRegistry,
     serviceIdentityRegistry,
+    authorizationPolicyRegistry,
   });
   const resolveAuthorizationContext = async (request) => {
     const [subject, clientResource] = await Promise.all([
@@ -89,6 +95,7 @@ export function createDiiMasAuthorizationDecisionRuntime({
         resolveClientResourceContext.healthCheck(),
         organisationRegistry.healthCheck(),
         serviceIdentityRegistry.healthCheck(),
+        ...(authorizationPolicyRegistry ? [authorizationPolicyRegistry.healthCheck()] : []),
         requestReplayRegistry.healthCheck(),
       ]);
       return checks.every((result) => result === true || result?.status === 'ready');
@@ -141,6 +148,7 @@ export function createDiiMasAuthorizationDecisionRuntimeFromPostgresPersistence(
     resolveClientResourceContext: persistence.masClientResourceRegistry,
     organisationRegistry: persistence.organisationRegistry,
     serviceIdentityRegistry: persistence.serviceIdentityRegistry,
+    ...(persistence.authorizationPolicyRegistry ? { authorizationPolicyRegistry: persistence.authorizationPolicyRegistry } : {}),
     requestReplayRegistry: persistence.masRequestReplayRegistry,
     createDecisionWindow,
     ...(now ? { now } : {}),
