@@ -342,6 +342,17 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     assert.equal(registeredDiiIdentity.subjectRef, created.subjectRef);
     assert.equal(registeredDiiIdentity.profile.primaryEmail, request.identity.email);
 
+    await assert.rejects(() => callDiiState('transitionDiiIdentityStatus', {
+      tenantId: request.tenantId, identityId: created.principalRef, expectedStatusVersion: 1,
+      status: 'suspended', reasonCode: 'Risk.Review',
+      idempotencyKey: 'z'.repeat(32),
+    }), /DII_IDENTITY_TRANSITION_INVALID/);
+    await assert.rejects(() => callDiiState('transitionDiiIdentityStatus', {
+      tenantId: request.tenantId, identityId: created.principalRef, expectedStatusVersion: 1,
+      status: 'suspended', reasonCode: 'r'.repeat(97),
+      idempotencyKey: 'y'.repeat(32),
+    }), /DII_IDENTITY_TRANSITION_INVALID/);
+
     const masPrincipalSuspended = await callDiiState('transitionDiiIdentityStatus', {
       tenantId: request.tenantId, identityId: created.principalRef, expectedStatusVersion: 1,
       status: 'suspended', reasonCode: 'risk.review',
