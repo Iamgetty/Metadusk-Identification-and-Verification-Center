@@ -122,6 +122,17 @@ const RUNNER_CHECKS = Object.freeze({
     'lifecycle-close-authoritative-readback', 'lifecycle-close-auth-rejection',
     'dii-lifecycle-mutation-rejected', 'synthetic-identity-cleanup',
   ]),
+  'first-party-registration': Object.freeze([
+    'first-party-registration-atomic-create',
+    'first-party-registration-idempotent-retry',
+    'first-party-registration-payload-conflict',
+    'first-party-registration-client-isolation',
+    'first-party-registration-tenant-isolation',
+    'first-party-registration-concurrent-single-subject',
+    'first-party-registration-cross-instance-single-subject',
+    'first-party-registration-restart-recovery',
+    'first-party-registration-synthetic-cleanup',
+  ]),
   'webauthn': Object.freeze([
     'synthetic-webauthn-fixtures', 'provider-contract', 'registration-challenge-expiry',
     'registration-options', 'registration-tenant-subject-binding',
@@ -138,6 +149,17 @@ const SHARED_CHECK_SOURCES = Object.freeze({
     ['portable-identity', ['portable-credential-issued', 'portable-proofing-result-bound']],
     ['identity-provider', ['identity-registration-delegation']],
     ['delegated-registration-lifecycle', ['positive-registration-create-readback', 'registration-authentication', 'registration-cross-tenant-denial', 'synthetic-identity-cleanup']],
+    ['first-party-registration', [
+      'first-party-registration-atomic-create',
+      'first-party-registration-idempotent-retry',
+      'first-party-registration-payload-conflict',
+      'first-party-registration-client-isolation',
+      'first-party-registration-tenant-isolation',
+      'first-party-registration-concurrent-single-subject',
+      'first-party-registration-cross-instance-single-subject',
+      'first-party-registration-restart-recovery',
+      'first-party-registration-synthetic-cleanup',
+    ]],
   ],
   'identity.proofing': [
     ['portable-identity', ['portable-proofing-result-bound', 'portable-holder-proof-presentation']],
@@ -237,8 +259,10 @@ function sharedSourcesFor(checkId, context = {}) {
     context.identityAuthority === 'first-party';
   const delegated = context.storageMode === 'customer-owned' &&
     context.identityAuthority === 'delegated';
+  const firstPartyCustomer = context.storageMode === 'customer-owned' &&
+    context.identityAuthority === 'first-party';
 
-  if (checkId === 'identity.registration' && !portable && !delegated) return [];
+  if (checkId === 'identity.registration' && !portable && !delegated && !firstPartyCustomer) return [];
   if (checkId === 'identity.lifecycle' && !portable && !delegated) return [];
   if (checkId === 'identity.proofing' && !portable) return [];
 
@@ -251,7 +275,9 @@ function sharedSourcesFor(checkId, context = {}) {
     return sources.filter(([runnerId]) => portable
       ? runnerId === 'portable-identity'
       : runnerId !== 'portable-identity' &&
-        (checkId !== 'identity.registration' || delegated) &&
+        (runnerId !== 'identity-provider' || !firstPartyCustomer) &&
+        (runnerId !== 'delegated-registration-lifecycle' || delegated) &&
+        (runnerId !== 'first-party-registration' || firstPartyCustomer) &&
         (checkId !== 'identity.lifecycle' || delegated));
   }
   return sources;
