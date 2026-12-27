@@ -16,9 +16,9 @@ function leaf(sequence) {
     createdAt: 1_800_000_000 + sequence,
   };
 }
-function fixture() {
+function fixture(initialSize = 0) {
   const nodes = new Map();
-  let treeSize = 0;
+  let treeSize = initialSize;
   const index = createPortableAuditMerkleIndex({
     subtle: webcrypto.subtle,
     readNode: async (level, nodeIndex) => nodes.get(level + ':' + nodeIndex) ?? null,
@@ -84,4 +84,14 @@ test('incremental index rejects gaps and invalid leaves without advancing durabl
   await fx.index.append(leaf(1));
   await assert.rejects(() => fx.index.append({ ...leaf(2), digest: 'invalid' }), /MERKLE_APPEND_INVALID/);
   assert.equal(fx.treeSize, 1);
+});
+
+
+test('incremental index rejects an exhausted safe-integer tree size', async () => {
+  const fx = fixture(Number.MAX_SAFE_INTEGER);
+  await assert.rejects(
+    () => fx.index.append({ ...leaf(Number.MAX_SAFE_INTEGER), sequence: Number.MAX_SAFE_INTEGER }),
+    /MERKLE_APPEND_INVALID/,
+  );
+  assert.equal(fx.treeSize, Number.MAX_SAFE_INTEGER);
 });
