@@ -50,7 +50,7 @@ const validIdentityProfile = value => onlyKeys(value, ['displayName', 'primaryEm
   Object.entries(value).every(([key, item]) => typeof item === 'string' && item.length <=
     (key === 'primaryEmail' ? 254 : key === 'displayName' ? 120 : 64) &&
     item.trim() === item && !/[\u0000-\u001f\u007f]/.test(item) &&
-    (key !== 'primaryEmail' || /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(item)));
+    (key !== 'primaryEmail' || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(item)));
 function validPublicHolderJwk(value) {
   if (!validObject(value) ||
       Object.keys(value).some(key => !['kty', 'crv', 'x', 'y', 'use', 'alg', 'kid'].includes(key))) return false;
