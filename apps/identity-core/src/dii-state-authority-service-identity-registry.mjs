@@ -4,7 +4,7 @@ const key = () => randomBytes(24).toString('base64url');
 const publicService = value => {
   if (!value || typeof value !== 'object' || typeof value.serviceIdentityId !== 'string') return null;
   const { serviceIdentityId, ...metadata } = value;
-  return { id: serviceIdentityId, ...metadata };
+  return { id: serviceIdentityId, subjectRef: serviceIdentityId, ...metadata };
 };
 
 /**
