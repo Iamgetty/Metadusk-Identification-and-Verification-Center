@@ -674,8 +674,11 @@ export class DiiTenantState extends DurableObject {
             typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
             input.idempotencyKey.length > 256) throw new Error('DII_AUDIT_RECEIPT_INVALID');
         if (input.metadata && Object.entries(input.metadata).some(([key, value]) =>
-          typeof value !== (key === 'stateVersion' ? 'number' : 'string') ||
-          (typeof value === 'string' && value.length > 128))) throw new Error('DII_AUDIT_METADATA_INVALID');
+          key === 'stateVersion' ? !Number.isSafeInteger(value) || value < 0
+            : typeof value !== 'string' || value.length > 128 || value.trim() !== value ||
+              (key === 'evidenceDigest' && !/^[a-f0-9]{64}$/.test(value)))) {
+          throw new Error('DII_AUDIT_METADATA_INVALID');
+        }
         const cached = this._idempotent(operation, input.idempotencyKey);
         if (cached) return cached;
         const auditSubject = json([input.subjectRef ?? null, input.metadata ?? {}]);
@@ -692,7 +695,7 @@ export class DiiTenantState extends DurableObject {
 
       case 'readDiiAuditHistory': {
         if (!onlyKeys(input, ['tenantId','afterReceiptId','limit']) ||
-            (input.afterReceiptId !== undefined && typeof input.afterReceiptId !== 'string') ||
+            (input.afterReceiptId !== undefined && (typeof input.afterReceiptId !== 'string' || input.afterReceiptId.length > 256)) ||
             (input.limit !== undefined && !Number.isInteger(input.limit))) throw new Error('DII_AUDIT_HISTORY_QUERY_INVALID');
         const limit = Number.isInteger(input.limit) ? Math.min(100, Math.max(1, input.limit)) : 50;
         const rows = this.ctx.storage.sql.exec(
@@ -724,7 +727,6 @@ export class DiiTenantState extends DurableObject {
         if (cached) return cached;
         const identity = this._get('dii-identity', input.identityId);
         if (!identity || identity.status === 'deleted') throw new Error('DII_IDENTITY_NOT_FOUND');
-        const proofing = this._get('dii-proofing', input.identityId);
         const preparedAudit = await this._prepareAudit(input.tenantId, 'dii.identity.exported', input.identityId);
         let exported;
         this.ctx.storage.transactionSync(() => {
@@ -732,6 +734,7 @@ export class DiiTenantState extends DurableObject {
           if (retry) { exported = retry; return; }
           const latest = this._get('dii-identity', input.identityId);
           if (!latest || latest.status === 'deleted') throw new Error('DII_IDENTITY_NOT_FOUND');
+          const proofing = this._get('dii-proofing', input.identityId);
           const receipt = this._commitAudit(preparedAudit);
           exported = { format: 'dii-identity-export-v1',
             identity: { identityId: latest.identityId, subjectRef: latest.subjectRef,
