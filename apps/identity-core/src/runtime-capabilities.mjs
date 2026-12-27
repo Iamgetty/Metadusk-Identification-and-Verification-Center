@@ -7,7 +7,7 @@
  */
 export const DII_CAPABILITY_DOCUMENT_VERSION = '1.1.0';
 export const DII_STORAGE_MODES = Object.freeze([
-  'standalone', 'customer-owned', 'metadusk-mis', 'unselected',
+  'standalone', 'customer-owned', 'metadusk-mis', 'dii-state-authority', 'unselected',
 ]);
 const CAPABILITY_KEYS = Object.freeze([
   'identity.registration', 'identity.proofing', 'identity.authentication',
@@ -25,7 +25,12 @@ export function resolveRuntimeStorageMode({
   customerMetadataProvider = false,
   customerOwnedDatabase = false,
   misProvider = false,
+  stateAuthorityProvider = false,
 } = {}) {
+  if (misProvider && stateAuthorityProvider) {
+    throw new TypeError('A runtime must select exactly one storage/state provider.');
+  }
+  if (stateAuthorityProvider) return 'dii-state-authority';
   if (misProvider) return 'metadusk-mis';
   if (standalone) return 'standalone';
   if (customerOwnedDatabase || (customerIdentityProvider && customerMetadataProvider)) return 'customer-owned';
@@ -37,7 +42,7 @@ export function createRuntimeCapabilityDocument({
   storageMode = 'unselected', authority = 'customer', profile = 'development', services = {},
 } = {}) {
   if (!DII_STORAGE_MODES.includes(storageMode)) {
-    throw new TypeError('IDENTITY_STORAGE_MODE must be standalone, customer-owned, metadusk-mis or unset.');
+    throw new TypeError('IDENTITY_STORAGE_MODE must be standalone, customer-owned, metadusk-mis, dii-state-authority or unset.');
   }
   if (!['customer', 'metadusk'].includes(authority)) {
     throw new TypeError('Identity authority must be customer or metadusk.');
@@ -72,9 +77,10 @@ export function createRuntimeCapabilityDocument({
       stateCustody: storageMode === 'standalone' ? 'process-memory-non-durable'
         : storageMode === 'customer-owned' ? 'customer-controlled'
           : storageMode === 'metadusk-mis' ? 'metadusk-mis'
-            : 'unresolved',
+            : storageMode === 'dii-state-authority' ? 'dii-state-authority'
+              : 'unresolved',
       diiOwnsDatabase: false,
-      qualification: storageMode === 'metadusk-mis' ? 'not-production-ready' : 'not-qualified',
+      qualification: ['metadusk-mis', 'dii-state-authority'].includes(storageMode) ? 'not-production-ready' : 'not-qualified',
     }),
     identityAuthority: authority === 'metadusk' ? 'first-party' : 'delegated',
     runtimeProfile: profile,
