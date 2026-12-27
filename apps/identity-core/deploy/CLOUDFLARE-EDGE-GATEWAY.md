@@ -1,3 +1,5 @@
+> **Scope clarification (2026-12-27):** This document describes the shared `metadusk-identity` gateway, which also carries MTS traffic. It is not the dedicated DII public edge. The dedicated DII edge is `metadusk-dii-edge`; its repository source is `../cloudflare/dii-edge-worker.mjs`. Follow [the canonical DII launch path](../../../docs/launch/DII-CANONICAL-LAUNCH-PATH.md) for the first-party DII route. Do not modify the shared gateway or MTS bindings as part of DII launch.
+
 # Metadusk Identity shared Cloudflare gateway
 
 The `metadusk-identity` Worker is a stateless edge router. It stores no
@@ -142,7 +144,7 @@ Add one service binding to the existing `metadusk-identity` Worker without chang
 - Service: `metadusk-dii-state-authority`
 - Environment: `production`
 
-The DII backend's `IDENTITY_MAS_STATE_AUTHORITY_URL` must use the existing shared origin `https://metadusk-identity.metadusk.workers.dev`. The Node adapter adds the reserved `/internal/dii-state-authority/` path automatically. `IDENTITY_MAS_STATE_AUTHORITY_TOKEN` must match the `DII_STATE_AUTHORITY_TOKEN` secret installed on the dedicated state-authority Worker. Provision the same fresh value through the approved secret-management path; never place it in this document, Git, logs or ordinary variables.
+The shared origin `https://metadusk-identity.metadusk.workers.dev` remains the gateway for the shared/delegated DII and MTS routes described in this document. It is **not** the first-party standalone State Authority client origin. The first-party Node runtime must use the dedicated DII edge origin `https://metadusk-dii-edge.metadusk.workers.dev` for `IDENTITY_MAS_STATE_AUTHORITY_URL`; its adapter adds `/internal/dii-state-authority/` and the dedicated edge forwards only through its `DII_STATE_AUTHORITY` service binding. The current SSM parameter `/metadusk/dii/production/state-authority-url` still points at the shared origin and must be updated under an approved production configuration change before first-party runtime cutover. Load the existing SecureString token from `/metadusk/dii/production/state-authority-token` through a protected runtime configuration path; never place the value in this document, Git, logs or ordinary variables. The token-to-Worker match remains to be verified without exposing the value.
 
 This binding is isolated from `DII_BACKEND` and `MTS_BACKEND`; do not change either existing binding or the MTS route. The live binding and secrets are not changed by this source PR.
 

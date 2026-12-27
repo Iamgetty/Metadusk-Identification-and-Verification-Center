@@ -1,3 +1,5 @@
+> **Superseded for current first-party DII launch (2026-12-27):** this plan predates the owner-approved DII State Authority architecture and contains older no-State-Authority assumptions. Use [ADR — first-party standalone through DII State Authority](ADR-DII-FIRST-PARTY-STATE-AUTHORITY.md) and the [canonical DII launch path](../launch/DII-CANONICAL-LAUNCH-PATH.md) as the source of truth. MAS remains an independent product and must not be merged into DII.
+
 # DII–MAS integration execution plan
 
 **Status:** Engineering execution plan; not an API specification or deployment authorization.  

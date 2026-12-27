@@ -1,3 +1,5 @@
+> **SUPERSEDED FOR FIRST-PARTY DII LAUNCH (2026-12-27).** This qualification procedure targets the legacy PostgreSQL-backed `first-party-production` profile. It does not qualify the approved database-free State Authority profile. Follow [the canonical DII launch path](../../../docs/launch/DII-CANONICAL-LAUNCH-PATH.md).
+
 # First-party DII production qualification
 
 **Status:** Qualification tooling implemented; live customer/provider evidence is pending. This procedure is read-only with respect to customer schema and AWS key lifecycle. It does not publish an image, change Cloudflare, change IAM, deploy a Worker, or approve production release.

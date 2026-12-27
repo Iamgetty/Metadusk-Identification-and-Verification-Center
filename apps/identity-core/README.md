@@ -1,3 +1,5 @@
+> **First-party launch source of truth (2026-12-27):** follow [the canonical DII launch path](../../docs/launch/DII-CANONICAL-LAUNCH-PATH.md). This README retains historical customer/development API notes; its PostgreSQL staging examples and local registry descriptions are not the approved first-party standalone production composition. MAS remains the independent authentication authority.
+
 # Metadusk Identity Core
 
 First-party identity authority for Metadusk products and approved external applications.

@@ -1,3 +1,5 @@
+> **Current first-party persistence amendment (2026-12-27):** this earlier contract remains authoritative for DII/MAS identity and authentication ownership where consistent, but its storage statements are superseded by [ADR — first-party standalone through DII State Authority](ADR-DII-FIRST-PARTY-STATE-AUTHORITY.md). Follow the [canonical DII launch path](../launch/DII-CANONICAL-LAUNCH-PATH.md) for the first-party runtime and deployment.
+
 # DII identity authority, storage and launch contract
 
 **Owner-approved decision — 2026-12-14 (supersedes conflicting earlier persistence requirements)**

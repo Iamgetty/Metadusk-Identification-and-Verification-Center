@@ -1,3 +1,5 @@
+> **Current inventory pointer (2026-12-27):** this file is a chronological engineering record. Earlier statements below that the State Authority token, witness, archive or signer were absent are historical and were superseded by later provisioning. Use [the canonical DII launch path](../launch/DII-CANONICAL-LAUNCH-PATH.md) for the current read-only AWS/Cloudflare inventory and remaining conformance work.
+
 # DII zero-additional-infrastructure audit and recovery track
 
 ## Verified storage baseline

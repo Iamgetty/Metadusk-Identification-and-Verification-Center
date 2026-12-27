@@ -1,0 +1,136 @@
+# DII canonical first-party launch path
+
+**Authority:** Owner-approved first-party standalone State Authority decision, 2026-12-27.  
+**Status:** Consolidation baseline. The target architecture is selected; the executable first-party runtime and live end-to-end path are not yet complete.  
+**This document supersedes:** the legacy PostgreSQL first-party installation path and the process-memory standalone preview as first-party production instructions.
+
+## 1. The one target architecture
+
+DII is the identity authority. The DII application is database-free. It uses the already-operated DII State Authority as its explicitly selected durable state plane. MAS remains an independent authentication product and owns credentials, authenticators, MFA/recovery, authentication sessions, token issuance, signing keys and JWKS. DII must never become a credential or session store.
+
+The customer storage choices (standalone, customer-owned database, optional MIS) remain separate. The first-party standalone profile is not a customer PostgreSQL profile and must not silently fall back to any other provider.
+
+The production request path is:
+
+```
+DII custom domain
+    -> metadusk-dii-edge Worker
+        -> DII-only VPC Service
+            -> DII API on the existing DII EC2 host
+                -> metadusk-dii-state-authority Worker
+                    -> DII signer Worker
+                    -> independent AWS audit-witness service
+
+MAS (independent service)
+    -> authenticated, versioned DII registration/authorization channel
+    -> DII identity authority / State Authority
+
+DII lifecycle outbox
+    -> authenticated MAS lifecycle consumer
+    -> MAS session and refresh-token revocation
+```
+
+The shared `metadusk-identity` Worker and its MTS binding are not the DII public entry point for this launch and must remain unchanged. TradeMate and MTS are outside this deployment.
+
+## 2A. Current source/runtime mismatch
+
+The repository does not yet implement the approved profile:
+- `index.mjs` currently composes `standalone` with process-local registries, `delegated-production` with customer PostgreSQL, and `first-party-production` with PostgreSQL. There is no first-party State Authority application profile.
+- The built-in DII State Authority runtime provider is attached to the MAS registration/subject-resolution service only. The main `IdentityService`, organisation registry, application registry, service-identity registry and authorization service still use PostgreSQL or process-local implementations; they are not composed over the approved first-party State Authority provider.
+- The deployed State Authority Worker currently has identity/lifecycle/proofing/privacy/audit operations, but no durable organisation, membership, application-metadata or authorization-policy operations. The no-PostgreSQL composition would otherwise fall back to process-local registries. Those DII-owned data domains need typed durable provider operations or their capabilities must remain disabled; they must never silently use memory.
+- The current DII application registry also creates and hashes application/service credentials locally. The first-party profile must keep only non-secret client/service metadata in DII and delegate credential verifiers/secrets to MAS under an approved MAS contract.
+- `loadDiiMasAuthorizationRuntime()` explicitly requires PostgreSQL persistence. The current MAS authorization listener therefore cannot be enabled in the approved database-free first-party profile.
+- The old `first-party-production` composition still constructs DII-local native identity/OAuth/OIDC services. That conflicts with MAS owning authentication sessions, token issuance and signing keys.
+- The app containers do not expose the State Authority or MAS authorization runtime environment variables. Existing SSM parameters and IAM permissions are not automatically loaded by the current runtime.
+- The State Authority Worker currently reports `dii-identity-state-runtime-conformance-pending`; this gate must remain fail-closed until the real provider conformance evidence is complete.
+
+These are application-composition gaps to implement, not reasons to create another database or duplicate Worker.
+
+## 2. Runtime rules
+
+The target runtime profile is **first-party standalone with DII State Authority**. It is not implemented by the current `first-party-production` or `standalone` profile values.
+
+The eventual runtime must:
+- use the State Authority for durable DII identity/lifecycle/proofing-reference/privacy/audit state;
+- keep organisation relationships and authorization policy DII-owned and durable through an explicitly qualified provider path;
+- use MAS for authentication and credentials; no local DII password verifier, authenticator, MFA/recovery secret, session, refresh token or access-token issuer;
+- fail closed if the State Authority or MAS trust/authorization dependency is missing, unhealthy, stale or tenant-mismatched;
+- have no process-memory, customer-PostgreSQL, MIS, or hidden KV/R2/DO fallback;
+- expose only capabilities backed by qualified durable providers. Unimplemented capabilities must be disabled, not simulated with in-memory registries.
+
+Do not set `IDENTITY_RUNTIME_PROFILE=first-party-production` for this architecture. That legacy profile selects customer PostgreSQL and legacy local authentication composition. Do not set `IDENTITY_RUNTIME_PROFILE=standalone` for production; that profile is explicitly process-local and non-durable.
+
+## 3. Existing infrastructure — verified read-only on 2026-12-27
+
+### Cloudflare
+
+- `metadusk-dii-edge` exists as a dedicated DII Worker. It has `DII_BACKEND` (VPC Service) and `DII_STATE_AUTHORITY` (service binding to `metadusk-dii-state-authority`). Its Workers subdomain is enabled.
+- The first-party Node runtime must call the State Authority through `https://metadusk-dii-edge.metadusk.workers.dev`; the edge strips `/internal/dii-state-authority` and forwards only through its dedicated State Authority service binding. Do not route first-party State Authority calls through the shared `metadusk-identity` Worker. The State Authority Worker has no direct public Workers subdomain.
+- The Node runtime must load the existing SSM SecureString into `IDENTITY_MAS_STATE_AUTHORITY_TOKEN` through a protected startup/configuration path. The Worker-side secret is configured, but the token match has not been tested; do not print, copy into Git, or expose either value.
+- `metadusk-dii-state-authority` exists with its Durable Object namespace, signer service binding, State Authority service token, signer shared secret, qualification secret, and audit-witness token bindings.
+- `metadusk-dii-signer` exists and is bound to the State Authority.
+- The shared `metadusk-identity` Worker also has DII and MTS bindings. Preserve it and its MTS binding; do not use it as a shortcut for the dedicated DII route.
+- The `metadusk-dii-production-vpc` Cloudflare Tunnel is healthy with four active connections. Its tunnel ingress configuration is the default 404 catch-all, consistent with using it as a private VPC connector rather than a public hostname route. The dedicated DII Worker subdomain is the public edge; do not add a public hostname to the tunnel as a shortcut.
+- The only active Cloudflare zone returned by the account inventory is `trademate.cfd`. No Metadusk zone or dedicated DII custom-domain route was present. Do not publish DII on a TradeMate hostname. The DII custom domain must be supplied/connected before public custom-domain cutover.
+- The deployed dedicated DII edge Worker source was not previously tracked in this repository. `apps/identity-core/cloudflare/dii-edge-worker.mjs` is now the source of record. It strips browser cookies from State Authority requests and strips State Authority `Set-Cookie` responses. The deployed Worker must be updated to this reviewed source under a separately authorized production change.
+
+### AWS
+
+- The existing DII EC2 host is `i-0ecdbd413082e2c08`, private address `10.80.1.64`, in `eu-north-1`; SSM is online.
+- The DII tunnel connector is running. The DII API origin is not: no listener was present on the expected application ports.
+- The independent witness Lambda `metadusk-dii-audit-witness-v3`, DynamoDB checkpoint table `metadusk-dii-audit-witness-v2`, and COMPLIANCE-retained archive bucket are already provisioned. Do not recreate them.
+- The witness has a genesis checkpoint. The recorded evidence does not yet prove a valid live checkpoint advance, concurrent/rollback qualification, or a production-data isolated restore.
+- The app-side State Authority settings already exist in SSM Parameter Store: `/metadusk/dii/production/state-authority-url` (String) and `/metadusk/dii/production/state-authority-token` (SecureString, encrypted with `alias/aws/ssm`). The DII runtime role already has scoped `ssm:GetParameter` and `kms:Decrypt` permissions for them. The URL currently points to the shared `metadusk-identity` Worker, not the dedicated DII edge. Neither running DII container exposes `IDENTITY_MAS_STATE_AUTHORITY_URL` or `IDENTITY_MAS_STATE_AUTHORITY_TOKEN`, and the current runtime does not load these parameters into the State Authority client. The credential is provisioned but not connected; the token-to-Worker match has not been verified. The canonical path must switch the URL to the dedicated DII edge and securely load the existing token without printing it. No new AWS secret or IAM permission is indicated by the current inventory.
+- Five non-secret MAS authorization response-signing parameters are also present under `/metadusk/dii/production/mas-authorization/` (algorithm, key ID, KMS key ID and public-key encodings), with a dedicated KMS signing permission on the DII runtime role. Neither running container exposes `IDENTITY_MAS_AUTHORIZATION_ENABLED` or `IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE`. The current source still requires PostgreSQL to load the MAS authorization runtime, so these provisioned signing settings are not connected to the approved first-party profile. Preserve the existing key; do not rotate or replace it as part of this source cleanup.
+- The expected `/etc/metadusk-dii` configuration directory is absent. The release directory on the host does not contain the application release bundle/Compose configuration.
+
+### DII application containers
+
+- `metadusk-dii-identity-production` is exited. Its recorded startup preflight belongs to the old KMS/PostgreSQL production profile.
+- `metadusk-dii-identity-launch-candidate` is a staging image, not a production release; it repeatedly fails startup and must not be promoted.
+- The stopped production container is configured as `first-party-production` + `postgres`, `IDENTITY_DATABASE_OWNER=customer`, and the shared `metadusk-identity` issuer; it binds `HOST=127.0.0.1` on port 8788. Its port is not published to the host, so it cannot be assumed reachable through the Cloudflare VPC Service; the VPC target and container bind/publish mode must be reconciled.
+- The launch candidate is explicitly `NODE_ENV=staging`, `IDENTITY_PERSISTENCE=postgres`, `IDENTITY_AUTO_MIGRATE=true`, and has restarted more than 3,100 times. It exposes only a container port (`8788/tcp`), not a host-published origin. It must not be promoted; verify the VPC Service's actual target before designing the final bind/publish configuration.
+- The two healthy release-preview containers are `NODE_ENV=staging` and `IDENTITY_PERSISTENCE=memory`; they are process-local previews, not production candidates.
+- The host must end with one canonical DII application container and its explicitly required DII-only dependencies. Staging, preview and failed production containers are cleanup candidates only after their image/config/mount provenance and rollback relevance are recorded. Do not remove them as part of a source-only PR.
+
+## 4. Cross-repository integration
+
+The MAS repository is `Iamgetty/Metadusk-Authentication-System`. MAS remains independent; it is not moved into DII.
+
+Source building blocks exist in MAS for DII registration transport, subject trust, lifecycle event verification and durable PostgreSQL session/revocation repositories. However:
+- `api/contracts/dii-mas/v0.1` is explicitly a draft logical message contract, not an approved production API;
+- the MAS access-token/JWKS proposal PR #20 is still draft;
+- the session/refresh adapter stack PRs #19, #22 and #23 are draft and their DynamoDB/D1 alternatives are not qualified production dependencies;
+- MAS main does not yet provide a deployable production authentication HTTP service/token issuer;
+- the DII lifecycle consumer exists as a module, but no live authenticated delivery/acknowledgement path to a deployed MAS service has been demonstrated.
+
+Use the approved mTLS + RFC 9421/RFC 9530 service-channel direction for the DII service-to-service work. Do not infer or invent JWT algorithms, issuer/audience values, token lifetimes, JWKS policy, endpoint URLs or credential custody. Finalize the MAS-owned runtime contract and its deployable service independently in the MAS repository, then connect DII to that contract.
+
+## 5. Single implementation and launch sequence
+
+1. **Retire the wrong runtime path.** Stop treating the old PostgreSQL `first-party-production` and process-memory `standalone` profiles as first-party production. Preserve customer-owned PostgreSQL for customer-selected storage modes; do not use it for first-party standalone.
+2. **Implement the DII runtime composition.** Add one explicit first-party standalone State Authority provider selection. Wire identity reads, profile/lifecycle changes, proofing references, privacy operations and audit to the State Authority. Add durable organisation/authorization state through the approved provider contract. Remove local DII credential/session/token issuance from this profile. No in-memory fallback.
+3. **Complete MAS as an independent service.** Finalize the versioned authenticated principal/registration/authorization contract, deployable MAS authentication/session/token runtime, and lifecycle-revocation consumer/acknowledgement path in the MAS repository. Do not use unqualified DynamoDB/D1 branches or add paid infrastructure.
+4. **Qualify the real State Authority.** Prove authenticated signer and witness calls, valid checkpoint advance, tenant isolation, idempotency/replay, concurrent writers, status freshness, restart/object-recreation recovery, privacy export/deletion, and isolated restore against a non-empty synthetic tenant. Keep the runtime fail-closed until the evidence passes.
+5. **Build one immutable DII release.** Publish the exact source SHA, provenance and SBOM. Install one root-owned protected runtime configuration on the existing DII host. It must select the new State Authority profile, contain the approved app-side State Authority credential, use no customer database, and start one DII API listener on the configured private origin.
+6. **Connect the dedicated edge.** Deploy the repository-tracked `dii-edge-worker.mjs` with cookie isolation. Point the existing DII-only VPC Service at the verified DII private origin. Add the approved DII custom domain/route. Leave the shared Worker, MTS binding, MTS VPC Service, TradeMate domain, and TradeMate infrastructure unchanged.
+7. **Run one end-to-end launch smoke.** Verify MAS registration -> DII identity/subject creation -> DII subject resolution and authorization -> status transition -> MAS session/refresh revocation -> acknowledgement -> audit receipt/witness verification -> privacy export/deletion. Verify the public DII custom domain, private origin isolation, readiness and rollback.
+8. **Launch.** Only after the exact image, real provider checks and end-to-end smoke pass should the DII custom domain receive production traffic.
+
+## 6. Explicitly obsolete for this launch
+
+The following artifacts describe earlier, incompatible first-party profiles. They are retained as historical/customer-mode material until their references are safely removed; they are not the canonical launch instructions:
+- `apps/identity-core/deploy/DII-FIRST-PARTY-PRODUCTION-INSTALLATION.md`
+- `apps/identity-core/deploy/docker-compose.first-party-production.yml`
+- `apps/identity-core/deploy/docker-compose.first-party-egress-production.yml`
+- `apps/identity-core/deploy/identity-first-party-production.env.example`
+- `apps/identity-core/deploy/scripts/deploy-dii-first-party-production.sh`
+- `apps/identity-core/scripts/qualify-first-party-production.mjs`
+- `apps/identity-core/deploy/DII-STANDALONE-INSTALLATION.md`
+The unreferenced `identity-standalone-production.env.example` process-memory production template was removed in this consolidation because it advertised a non-durable profile as a production configuration.
+
+Do not run the old first-party deployment helper or use its PostgreSQL Compose overlay for the approved State Authority profile. Do not delete shared signer/witness resources, production backups, Worker namespaces, or any MTS/TradeMate resource as part of code cleanup.
+
+## 7. Change-control boundary
+
+Source and test changes can be prepared in reviewed PRs. Production secret creation/rotation, Worker deployments or binding changes, Durable Object namespace mutations, AWS resource changes, VPC Service updates, DNS/custom-domain routes, traffic cutover, database operations, and MTS/TradeMate mutations remain separate explicitly authorized actions. This document does not authorize those operations.
