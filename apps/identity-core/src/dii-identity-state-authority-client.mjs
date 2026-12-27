@@ -71,7 +71,7 @@ function validIdentityProfileResult(value) {
     Object.keys(value).every(key => ['displayName','primaryEmail','locale','preferredName'].includes(key)) &&
     typeof value.displayName === 'string' && value.displayName.length >= 1 &&
     value.displayName.length <= 120 && value.displayName.trim() === value.displayName &&
-    !/[\\u0000-\\u001f\\u007f]/.test(value.displayName);
+    !/[\u0000-\u001f\u007f]/.test(value.displayName);
 }
 
 function assertAuditVerificationResult(result, { tenantId, receiptId }) {
