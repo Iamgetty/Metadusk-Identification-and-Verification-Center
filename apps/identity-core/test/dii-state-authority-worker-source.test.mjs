@@ -121,8 +121,10 @@ test('first-party DII identity-state operations are isolated from portable crede
     assert.ok(worker.includes(`case '${operation}'`) || operation === 'healthCheckDiiIdentityState',
       operation + ' must be implemented or dispatched');
   }
-  const identityStateRoute = worker.slice(worker.indexOf("const allowed = identityStateRoute"), worker.indexOf(": OPERATIONS;", worker.indexOf("const allowed = identityStateRoute")));
-  assert.match(identityStateRoute, /'updateDiiIdentityProfile'/, 'profile updates must be reachable through the authenticated identity-state route');
+  assert.match(worker, /const DII_IDENTITY_STATE_OPERATIONS = new Set\([\s\S]*?'updateDiiIdentityProfile'/,
+    'profile updates must be registered in the authenticated identity-state operation set');
+  assert.match(worker, /const allowed = identityStateRoute\s*\?\s*DII_IDENTITY_STATE_OPERATIONS/,
+    'identity-state routes must dispatch through the dedicated operation allowlist');
   assert.match(worker, /profileVersion: 1, auditReceipt: receipt/, 'identity creation must return the initial profile version');
   assert.match(worker, /profileVersion: existing\.profileVersion \?\? 1/);
   assert.match(worker, /profileVersion: latest\.profileVersion \?\? 1/);
@@ -190,4 +192,38 @@ test('State Authority failure telemetry is restricted to a fixed privacy-minimis
   assert.match(worker, /dii-state-authority-error-code\.mjs/);
   assert.doesNotMatch(worker, /const code = typeof error\?\.message === 'string' && \/\^\[A-Z0-9_\]\{1,64\}\$\//);
   assert.doesNotMatch(worker, /console\.(?:log|info|warn)\([^\n]*(?:error|input|request|tenantId)/i);
+});
+
+
+test('DII application metadata is durable, non-secret, tenant-scoped and versioned', () => {
+  for (const operation of [
+    'createDiiApplicationMetadata','getDiiApplicationMetadata',
+    'listDiiApplicationMetadataForOrganisation','updateDiiApplicationMetadata',
+    'revokeDiiApplicationMetadata',
+  ]) {
+    assert.ok(worker.includes(`case '${operation}'`), operation + ' must be implemented');
+    assert.ok(worker.includes(`'${operation}'`), operation + ' must be registered');
+  }
+  assert.match(worker, /'dii-application'/);
+  assert.match(worker, /DII_APPLICATION_OWNER_NOT_AUTHORIZED/);
+  assert.match(worker, /DII_APPLICATION_VERSION_CONFLICT/);
+  assert.match(worker, /dii\.application\.created/);
+  assert.match(worker, /dii\.application\.updated/);
+  assert.match(worker, /dii\.application\.revoked/);
+  assert.match(worker, /latest\.tokenVersion \+= 1/);
+  assert.ok(worker.includes("from '../src/permissions.mjs'"));
+  assert.doesNotMatch(worker.slice(worker.indexOf("case 'createDiiApplicationMetadata'"),
+    worker.indexOf("case 'createDiiOrganisation'")), /clientSecret|secretHash|passwordVerifier|credentialSecret/);
+});
+
+
+test('DII State Authority operations cannot be reached through the portable identity route', () => {
+  assert.match(worker, /const DII_IDENTITY_STATE_OPERATIONS = new Set/);
+  assert.match(worker, /identityStateRoute\s*\?\s*DII_IDENTITY_STATE_OPERATIONS/);
+  assert.match(worker, /filter\(operation => !DII_IDENTITY_STATE_OPERATIONS\.has\(operation\)\)/);
+  for (const operation of [
+    'createDiiApplicationMetadata','getDiiApplicationMetadata',
+    'listDiiApplicationMetadataForOrganisation','updateDiiApplicationMetadata',
+    'revokeDiiApplicationMetadata',
+  ]) assert.match(worker, new RegExp(operation));
 });

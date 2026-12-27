@@ -19,8 +19,8 @@ This folder contains implementation-specific API and operating notes for `apps/i
 ## DII State Authority implementation
 
 - `src/dii-identity-state-authority-client.mjs` — typed, bounded client for the tenant-scoped State Authority contract.
-- `src/dii-state-authority-identity-repository.mjs` and `src/dii-state-authority-organisation-registry.mjs` — tenant-scoped identity lifecycle/profile and organisation/membership adapters.
-- `src/dii-first-party-state-authority-runtime.mjs` — shared-client composition for both durable adapters with a combined fail-closed health check. It does not enable registration, email authentication, MAS sessions/tokens, application/service credentials or authorization policy.
+- `src/dii-state-authority-identity-repository.mjs`, `src/dii-state-authority-organisation-registry.mjs`, and `src/dii-state-authority-application-registry.mjs` — tenant-scoped identity lifecycle/profile, organisation/membership, and non-secret application metadata adapters.
+- `src/dii-first-party-state-authority-runtime.mjs` — shared-client composition for the durable identity, organisation and application metadata adapters with a combined fail-closed health check. Application credentials and OAuth/OIDC remain MAS-owned; service metadata and durable authorization policy are still pending.
 - `src/dii-state-authority-identity-runtime.mjs` and `src/dii-state-authority-organisation-runtime.mjs` — focused compatibility factories for tests and isolated provider qualification. Registration and email lookup remain fail-closed pending the MAS contract and indexed State Authority operations.
 - `cloudflare/dii-state-authority-worker.mjs` — State Authority Worker implementation.
 - [Canonical DII launch path](../../../docs/launch/DII-CANONICAL-LAUNCH-PATH.md) — production composition and qualification sequence.

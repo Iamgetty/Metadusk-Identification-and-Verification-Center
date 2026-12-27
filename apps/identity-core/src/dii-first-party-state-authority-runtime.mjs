@@ -1,6 +1,7 @@
 import { createDiiIdentityStateAuthorityClient } from './dii-identity-state-authority-client.mjs';
 import { DiiStateAuthorityIdentityRepository } from './dii-state-authority-identity-repository.mjs';
 import { DiiStateAuthorityOrganisationRegistry } from './dii-state-authority-organisation-registry.mjs';
+import { DiiStateAuthorityApplicationRegistry } from './dii-state-authority-application-registry.mjs';
 
 function required(env, name, max = 4096) {
   const value = env[name];
@@ -11,7 +12,7 @@ function required(env, name, max = 4096) {
 }
 
 /**
- * Composes the durable first-party DII identity and organisation providers
+ * Composes the durable first-party DII identity, organisation and application providers
  * over one dedicated State Authority client and tenant boundary.
  *
  * This factory deliberately does not compose password registration,
@@ -34,17 +35,20 @@ export function createDiiFirstPartyStateAuthorityRuntime({
   });
   const identityRepository = new DiiStateAuthorityIdentityRepository({ authority, tenantId });
   const organisationRegistry = new DiiStateAuthorityOrganisationRegistry({ authority, tenantId });
+  const applicationRegistry = new DiiStateAuthorityApplicationRegistry({ authority, tenantId });
   return Object.freeze({
     authority,
     tenantId,
     identityRepository,
     organisationRegistry,
+    applicationRegistry,
     async healthCheck() {
-      const [identity, organisation] = await Promise.all([
+      const [identity, organisation, application] = await Promise.all([
         identityRepository.healthCheck(),
         organisationRegistry.healthCheck(),
+        applicationRegistry.healthCheck(),
       ]);
-      return identity === true && organisation === true;
+      return identity === true && organisation === true && application === true;
     },
   });
 }

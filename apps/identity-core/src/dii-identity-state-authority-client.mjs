@@ -12,6 +12,8 @@ const OPERATIONS = Object.freeze([
   'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
   'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
   'exportDiiIdentity','deleteDiiIdentity',
+  'createDiiApplicationMetadata','getDiiApplicationMetadata','listDiiApplicationMetadataForOrganisation',
+  'updateDiiApplicationMetadata','revokeDiiApplicationMetadata',
 ]);
 const TENANT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
@@ -198,6 +200,46 @@ export function createDiiIdentityStateAuthorityClient({
           !validIdentityProfileResult(result.profile) || !Number.isSafeInteger(result.profileVersion) ||
           result.profileVersion < 2) {
         throw new Error('DII identity profile update response is invalid.');
+      }
+      return result;
+    },
+    async createApplicationMetadata(input) {
+      const result = await call('createDiiApplicationMetadata', input);
+      if (!result || result.created !== true || result.application?.applicationId !== input.application?.applicationId ||
+          result.application.status !== 'active' || result.application.version !== 1 ||
+          Object.keys(result.application).some(key => /secret|credential|password|tokenHash/i.test(key))) {
+        throw new Error('DII application metadata creation response is invalid.');
+      }
+      return result;
+    },
+    async getApplicationMetadata(input) {
+      const result = await call('getDiiApplicationMetadata', input);
+      if (!result || !['found','not_found'].includes(result.status) ||
+          (result.status === 'found' && !result.application)) {
+        throw new Error('DII application metadata lookup response is invalid.');
+      }
+      return result;
+    },
+    async listApplicationMetadataForOrganisation(input) {
+      const result = await call('listDiiApplicationMetadataForOrganisation', input);
+      if (!result || !Array.isArray(result.applications)) {
+        throw new Error('DII application metadata list response is invalid.');
+      }
+      return result;
+    },
+    async updateApplicationMetadata(input) {
+      const result = await call('updateDiiApplicationMetadata', input);
+      if (!result || result.updated !== true || result.application?.applicationId !== input.applicationId ||
+          !Number.isSafeInteger(result.application.version) || result.application.version <= input.expectedVersion) {
+        throw new Error('DII application metadata update response is invalid.');
+      }
+      return result;
+    },
+    async revokeApplicationMetadata(input) {
+      const result = await call('revokeDiiApplicationMetadata', input);
+      if (!result || result.revoked !== true || !Number.isSafeInteger(result.version) ||
+          !Number.isSafeInteger(result.tokenVersion)) {
+        throw new Error('DII application metadata revocation response is invalid.');
       }
       return result;
     },

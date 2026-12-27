@@ -35,10 +35,12 @@ test('identity and organisation providers share one dedicated tenant-scoped auth
   });
   assert.equal(runtime.identityRepository.authority, runtime.authority);
   assert.equal(runtime.organisationRegistry.authority, runtime.authority);
+  assert.equal(runtime.applicationRegistry.authority, runtime.authority);
   assert.equal(runtime.identityRepository.tenantId, env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID);
   assert.equal(runtime.organisationRegistry.tenantId, env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID);
+  assert.equal(runtime.applicationRegistry.tenantId, env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID);
   assert.equal(await runtime.healthCheck(), true);
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 3);
   assert.ok(requests.every(url => url.startsWith('https://dii-edge.example/internal/dii-state-authority/')));
   assert.ok(requests.every(url => url.endsWith('/healthCheckDiiIdentityState')));
 });

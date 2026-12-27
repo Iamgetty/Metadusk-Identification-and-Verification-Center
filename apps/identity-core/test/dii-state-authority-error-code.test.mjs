@@ -5,6 +5,8 @@ import { safeStateAuthorityErrorCode } from '../cloudflare/dii-state-authority-e
 test('State Authority diagnostics preserve only explicitly approved symbolic codes', () => {
   assert.equal(safeStateAuthorityErrorCode(new Error('TENANT_ISOLATION_VIOLATION')), 'TENANT_ISOLATION_VIOLATION');
   assert.equal(safeStateAuthorityErrorCode(new Error('AUDIT_WITNESS_FORK_DETECTED')), 'AUDIT_WITNESS_FORK_DETECTED');
+  assert.equal(safeStateAuthorityErrorCode(new Error('DII_APPLICATION_OWNER_NOT_AUTHORIZED')), 'DII_APPLICATION_OWNER_NOT_AUTHORIZED');
+  assert.equal(safeStateAuthorityErrorCode(new Error('DII_APPLICATION_VERSION_CONFLICT')), 'DII_APPLICATION_VERSION_CONFLICT');
 });
 
 test('State Authority diagnostics redact arbitrary uppercase and private exception messages', () => {
