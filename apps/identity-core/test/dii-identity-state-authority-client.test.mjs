@@ -104,6 +104,22 @@ test('bounds outbound request bodies before network access', async () => {
   assert.equal(called, false);
 });
 
+test('rejects unserializable and non-string request payloads before network access', async () => {
+  let called = false;
+  const client = createDiiIdentityStateAuthorityClient({
+    endpoint: 'https://state-authority.example', serviceToken: token,
+    fetchImpl: async () => { called = true; return response({}); },
+  });
+  const circular = { tenantId, identityId: 'identity-client-00000001' };
+  circular.self = circular;
+  await assert.rejects(() => client.getIdentity(circular), /request is not serializable/);
+  await assert.rejects(() => client.getIdentity({
+    tenantId, identityId: 'identity-client-00000001',
+    toJSON() { return undefined; },
+  }), /request is not serializable/);
+  assert.equal(called, false);
+});
+
 test('validates response envelopes and rejects non-success HTTP responses', async () => {
   const invalid = createDiiIdentityStateAuthorityClient({
     endpoint: 'https://state-authority.example', serviceToken: token,
