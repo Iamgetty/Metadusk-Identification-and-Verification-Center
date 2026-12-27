@@ -619,8 +619,22 @@ export class DiiTenantState extends DurableObject {
           const receipt = this._commitAudit(preparedAudit);
           this._put('dii-identity', input.identityId, latest);
           const outboxId = 'dii_evt_' + randomToken(18);
+          if (latest.registrationKey) {
+            const principal = this._get('mas-identity-principal', input.identityId);
+            if (principal) {
+              principal.status = input.status === 'active' ? 'active' : 'disabled';
+              this._put('mas-identity-principal', input.identityId, principal);
+            }
+            const registration = this._get('mas-identity', latest.registrationKey);
+            if (registration) {
+              registration.status = input.status;
+              this._put('mas-identity', latest.registrationKey, registration);
+            }
+          }
           this._put('dii-lifecycle-outbox', outboxId, {
             eventId: outboxId, tenantId: input.tenantId, identityId: input.identityId,
+            principalRef: latest.registrationKey ? input.identityId : null,
+            clientId: latest.clientId ?? null, principalType: latest.principalType ?? null,
             subjectRef: latest.subjectRef, eventType: 'identity.status.changed',
             status: input.status, statusVersion: latest.statusVersion,
             reasonCode: input.reasonCode, createdAt: nowSeconds(), deliveryStatus: 'pending',
@@ -826,6 +840,20 @@ export class DiiTenantState extends DurableObject {
           }
           this._delete('dii-identity', input.identityId);
           this._delete('dii-proofing', input.identityId);
+          const linkedIdentity = current;
+          if (linkedIdentity.registrationKey) {
+            const principalMapping = this._get('mas-identity-principal', input.identityId);
+            const registration = this._get('mas-identity', linkedIdentity.registrationKey);
+            this._delete('mas-identity-principal', input.identityId);
+            // Retain a non-PII registration tombstone so an old request reference
+            // cannot replay registration after privacy deletion.
+            this._put('mas-identity', linkedIdentity.registrationKey, {
+              tenantId: input.tenantId,
+              clientId: registration?.clientId ?? principalMapping?.clientId ?? null,
+              principalType: registration?.principalType ?? principalMapping?.principalType ?? 'person',
+              status: 'deleted', tombstone: true, deletedAt: nowSeconds(),
+            });
+          }
           const priorRequests = this.ctx.storage.sql.exec(
             'SELECT operation, idempotency_key, result_json FROM idempotency',
           ).toArray();
@@ -833,7 +861,9 @@ export class DiiTenantState extends DurableObject {
             const value = parse(row.result_json);
             const resultValue = value?.result ?? value;
             const belongsToIdentity = resultValue?.identityId === input.identityId ||
-              resultValue?.identity?.identityId === input.identityId;
+              resultValue?.identity?.identityId === input.identityId ||
+              resultValue?.principalRef === input.identityId ||
+              resultValue?.publicResult?.principalRef === input.identityId;
             const isCurrentDelete = row.operation === operation && row.idempotency_key === input.idempotencyKey;
             if (belongsToIdentity && !isCurrentDelete) {
               this.ctx.storage.sql.exec(
@@ -1004,6 +1034,7 @@ export class DiiTenantState extends DurableObject {
           return existing.publicResult;
         }
         const preparedAudit = await this._prepareAudit(input.tenantId, 'mas.identity.registered', tupleDigest);
+        const preparedDiiAudit = await this._prepareAudit(input.tenantId, 'dii.identity.created', tupleDigest);
         let result;
         this.ctx.storage.transactionSync(() => {
           const retry = this._idempotent(operation, idempotencyKey);
@@ -1023,6 +1054,7 @@ export class DiiTenantState extends DurableObject {
           const principalRef = 'dii_prn_' + randomToken(24);
           const subjectRef = 'dii_sub_' + randomToken(24);
           const receipt = this._commitAudit(preparedAudit);
+          const diiReceipt = this._commitAudit(preparedDiiAudit);
           const publicResult = {
             tenantId: input.tenantId, clientId, registrationRequestRef,
             status: 'created', principalRef, subjectRef, auditReceipt: receipt,
@@ -1033,7 +1065,17 @@ export class DiiTenantState extends DurableObject {
             auditReceipt: receipt, createdAt: nowSeconds(),
           });
           this._put('mas-identity-principal', principalRef, {
-            tenantId: input.tenantId, clientId, principalType, principalRef, subjectRef, status: 'active',
+            tenantId: input.tenantId, clientId, principalType, principalRef, subjectRef,
+            registrationKey: tupleDigest, status: 'active',
+          });
+          // MAS registration establishes the authentication principal; DII remains
+          // the identity authority and stores the matching lifecycle/profile record.
+          this._put('dii-identity', principalRef, {
+            identityId: principalRef, subjectRef, tenantId: input.tenantId, clientId, principalType,
+            profile: { displayName: identity.displayName, primaryEmail: identity.email },
+            status: 'active', statusVersion: 1, proofingVersion: 0,
+            requestDigest: identityDigest, registrationKey: tupleDigest,
+            createdAt: nowSeconds(), updatedAt: nowSeconds(), auditReceipt: diiReceipt,
           });
           this._remember(operation, idempotencyKey, { identityDigest, principalType, publicResult });
           result = publicResult;
@@ -1057,22 +1099,67 @@ export class DiiTenantState extends DurableObject {
           // Backfill the principal index for records created before this resolver
           // was introduced. The original registration record remains authoritative.
           const legacy = this.ctx.storage.sql.exec(
-            'SELECT value_json FROM state_records WHERE kind = ?',
+            'SELECT record_key, value_json FROM state_records WHERE kind = ?',
             'mas-identity',
-          ).toArray().map(row => parse(row.value_json))
-            .filter(row => row?.principalRef === principalRef);
+          ).toArray().map(item => ({ key: item.record_key, value: parse(item.value_json) }))
+            .filter(item => item.value?.principalRef === principalRef);
           if (legacy.length > 1) {
             return { tenantId, principalType, principalRef, clientId, status: 'ambiguous' };
           }
           if (legacy.length === 1) {
-            const row = legacy[0];
+            const item = legacy[0];
+            const row = item.value;
             mapping = {
-              tenantId: row.tenantId ?? row.publicResult?.tenantId, clientId: row.clientId, principalType: row.principalType,
-              principalRef: row.principalRef, subjectRef: row.subjectRef, status: row.status ?? 'active',
+              tenantId: row.tenantId ?? row.publicResult?.tenantId, clientId: row.clientId,
+              principalType: row.principalType, principalRef: row.principalRef,
+              subjectRef: row.subjectRef, registrationKey: item.key, status: row.status ?? 'active',
             };
             this.ctx.storage.transactionSync(() => {
               this._put('mas-identity-principal', principalRef, mapping);
+              if (!this._get('dii-identity', principalRef) && row.identity &&
+                  typeof row.identity.email === 'string' && typeof row.identity.displayName === 'string') {
+                this._put('dii-identity', principalRef, {
+                  identityId: principalRef, subjectRef: row.subjectRef,
+                  profile: { displayName: row.identity.displayName, primaryEmail: row.identity.email },
+                  status: row.status === 'active' ? 'active' : row.status === 'deleted' ? 'deleted' : 'suspended',
+                  statusVersion: row.status === 'active' ? 1 : 2, proofingVersion: 0,
+                  requestDigest: row.identityDigest, registrationKey: item.key,
+                  createdAt: row.createdAt ?? nowSeconds(), updatedAt: row.createdAt ?? nowSeconds(),
+                  auditReceipt: row.auditReceipt,
+                });
+              }
             });
+          }
+        }
+        if (mapping && mapping.tenantId === tenantId && mapping.clientId === clientId &&
+            mapping.principalType === principalType && mapping.principalRef === principalRef &&
+            !this._get('dii-identity', principalRef)) {
+          const legacyRows = this.ctx.storage.sql.exec(
+            'SELECT record_key, value_json FROM state_records WHERE kind = ?', 'mas-identity',
+          ).toArray().map(item => ({ key: item.record_key, value: parse(item.value_json) }))
+            .filter(item => item.value?.principalRef === principalRef);
+          if (legacyRows.length === 1) {
+            const item = legacyRows[0];
+            const row = item.value;
+            if (row.tenantId === tenantId && row.clientId === clientId && row.identity &&
+                typeof row.identity.email === 'string' && typeof row.identity.displayName === 'string') {
+              this.ctx.storage.transactionSync(() => {
+                const currentMapping = this._get('mas-identity-principal', principalRef) ?? mapping;
+                currentMapping.registrationKey = item.key;
+                this._put('mas-identity-principal', principalRef, currentMapping);
+                if (!this._get('dii-identity', principalRef)) {
+                  this._put('dii-identity', principalRef, {
+                    identityId: principalRef, subjectRef: row.subjectRef,
+                    profile: { displayName: row.identity.displayName, primaryEmail: row.identity.email },
+                    status: row.status === 'active' ? 'active' : row.status === 'deleted' ? 'deleted' : 'suspended',
+                    statusVersion: row.status === 'active' ? 1 : 2, proofingVersion: 0,
+                    requestDigest: row.identityDigest, registrationKey: item.key,
+                    createdAt: row.createdAt ?? nowSeconds(), updatedAt: row.createdAt ?? nowSeconds(),
+                    auditReceipt: row.auditReceipt,
+                  });
+                }
+              });
+            }
           }
         }
         if (!mapping || mapping.tenantId !== tenantId || mapping.clientId !== clientId ||

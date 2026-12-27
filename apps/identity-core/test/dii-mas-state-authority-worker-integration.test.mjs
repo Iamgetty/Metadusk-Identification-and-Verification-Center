@@ -328,6 +328,106 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       return envelope.result;
     }
 
+    const masDiiAudit = await callDiiState('readDiiAuditHistory', {
+      tenantId: request.tenantId, limit: 20,
+    });
+    assert.ok(masDiiAudit.events.some(event => event.eventType === 'dii.identity.created'),
+      'MAS registration must create a DII-owned identity audit receipt');
+
+    const registeredDiiIdentity = await callDiiState('getDiiIdentity', {
+      tenantId: request.tenantId, identityId: created.principalRef,
+    });
+    assert.equal(registeredDiiIdentity.status, 'active');
+    assert.equal(registeredDiiIdentity.identityId, created.principalRef);
+    assert.equal(registeredDiiIdentity.subjectRef, created.subjectRef);
+    assert.equal(registeredDiiIdentity.profile.primaryEmail, request.identity.email);
+
+    const masPrincipalSuspended = await callDiiState('transitionDiiIdentityStatus', {
+      tenantId: request.tenantId, identityId: created.principalRef, expectedStatusVersion: 1,
+      status: 'suspended', reasonCode: 'risk.review',
+      idempotencyKey: 'a'.repeat(32),
+    });
+    assert.equal(masPrincipalSuspended.statusVersion, 2);
+    const suspendedResolution = await repository.resolvePrincipalReference({
+      tenantId: request.tenantId, principalType: 'person',
+      principalRef: created.principalRef, clientId: request.clientId,
+    });
+    assert.equal(suspendedResolution.status, 'disabled');
+    assert.equal(Object.hasOwn(suspendedResolution, 'subjectRef'), false);
+    const suspendedEvent = await callDiiState('claimDiiLifecycleOutbox', {
+      tenantId: request.tenantId, workerId: 'mas-revocation-consumer-v1', limit: 10, leaseSeconds: 60,
+    });
+    assert.equal(suspendedEvent.events.length, 1);
+    assert.equal(suspendedEvent.events[0].subjectRef, created.subjectRef);
+    assert.equal(suspendedEvent.events[0].principalRef, created.principalRef);
+    assert.equal(suspendedEvent.events[0].clientId, request.clientId);
+    assert.equal(suspendedEvent.events[0].tenantId, request.tenantId);
+    assert.equal((await callDiiState('completeDiiLifecycleOutbox', {
+      tenantId: request.tenantId, eventId: suspendedEvent.events[0].eventId,
+      workerId: 'mas-revocation-consumer-v1', leaseToken: suspendedEvent.events[0].leaseToken,
+      outcome: 'delivered',
+    })).completed, true);
+
+    const masPrincipalReactivated = await callDiiState('transitionDiiIdentityStatus', {
+      tenantId: request.tenantId, identityId: created.principalRef, expectedStatusVersion: 2,
+      status: 'active', reasonCode: 'review.cleared',
+      idempotencyKey: 'b'.repeat(32),
+    });
+    assert.equal(masPrincipalReactivated.statusVersion, 3);
+    const activeResolution = await repository.resolvePrincipalReference({
+      tenantId: request.tenantId, principalType: 'person',
+      principalRef: created.principalRef, clientId: request.clientId,
+    });
+    assert.deepEqual(activeResolution, {
+      tenantId: request.tenantId, principalType: 'person',
+      principalRef: created.principalRef, clientId: request.clientId,
+      status: 'active', subjectRef: created.subjectRef,
+    });
+    const reactivatedEvent = await callDiiState('claimDiiLifecycleOutbox', {
+      tenantId: request.tenantId, workerId: 'mas-revocation-consumer-v1', limit: 10, leaseSeconds: 60,
+    });
+    assert.equal(reactivatedEvent.events.length, 1);
+    assert.equal(reactivatedEvent.events[0].status, 'active');
+    assert.equal((await callDiiState('completeDiiLifecycleOutbox', {
+      tenantId: request.tenantId, eventId: reactivatedEvent.events[0].eventId,
+      workerId: 'mas-revocation-consumer-v1', leaseToken: reactivatedEvent.events[0].leaseToken,
+      outcome: 'delivered',
+    })).completed, true);
+
+    const masDeleted = await callDiiState('transitionDiiIdentityStatus', {
+      tenantId: request.tenantId, identityId: created.principalRef, expectedStatusVersion: 3,
+      status: 'deleted', reasonCode: 'privacy.request',
+      idempotencyKey: 'c'.repeat(32),
+    });
+    assert.equal(masDeleted.statusVersion, 4);
+    const masDeletionEvent = await callDiiState('claimDiiLifecycleOutbox', {
+      tenantId: request.tenantId, workerId: 'mas-revocation-consumer-v1', limit: 10, leaseSeconds: 60,
+    });
+    assert.equal(masDeletionEvent.events.length, 1);
+    assert.equal((await callDiiState('completeDiiLifecycleOutbox', {
+      tenantId: request.tenantId, eventId: masDeletionEvent.events[0].eventId,
+      workerId: 'mas-revocation-consumer-v1', leaseToken: masDeletionEvent.events[0].leaseToken,
+      outcome: 'delivered',
+    })).completed, true);
+    assert.equal((await callDiiState('deleteDiiIdentity', {
+      tenantId: request.tenantId, identityId: created.principalRef, expectedStatusVersion: 4,
+      idempotencyKey: 'd'.repeat(32),
+    })).deleted, true);
+    assert.deepEqual(await repository.resolvePrincipalReference({
+      tenantId: request.tenantId, principalType: 'person',
+      principalRef: created.principalRef, clientId: request.clientId,
+    }), {
+      tenantId: request.tenantId, principalType: 'person',
+      principalRef: created.principalRef, clientId: request.clientId,
+      status: 'not_found',
+    });
+    const replayAfterDeletion = await repository.registerOrRecover(request);
+    assert.equal(replayAfterDeletion.status, 'conflict',
+      'privacy deletion must leave a non-PII tombstone that prevents registration replay');
+    assert.deepEqual(await callDiiState('getDiiIdentity', {
+      tenantId: request.tenantId, identityId: created.principalRef,
+    }), { status: 'not_found' });
+
     const diiStateHealth = await callDiiState('healthCheckDiiIdentityState', { tenantId: diiTenant });
     assert.equal(diiStateHealth.status, 'degraded');
     assert.ok(diiStateHealth.blockers.includes('dii-identity-state-runtime-conformance-pending'));
