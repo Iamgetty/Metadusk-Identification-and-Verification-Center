@@ -149,7 +149,8 @@ export function createDiiIdentityStateAuthorityClient({
     async transitionIdentityStatus(input) {
       const result = await call('transitionDiiIdentityStatus', input);
       if (!result || !['active','suspended','deleted'].includes(result.status) ||
-          !Number.isSafeInteger(result.statusVersion) || typeof result.lifecycleEventId !== 'string') {
+          !Number.isSafeInteger(result.statusVersion) ||
+          !(result.lifecycleEventId === null || typeof result.lifecycleEventId === 'string')) {
         throw new Error('DII lifecycle response is invalid.');
       }
       return result;
