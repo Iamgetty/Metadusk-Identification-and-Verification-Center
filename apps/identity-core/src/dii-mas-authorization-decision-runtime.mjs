@@ -173,11 +173,11 @@ export function createDiiMasAuthorizationDecisionRuntimeFromStateAuthority({
   }
   return createDiiMasAuthorizationDecisionRuntime({
     resolveSubjectReference: stateAuthorityRuntime.subjectReferenceRegistry,
-    resolveClientResourceContext,
+    resolveClientResourceContext: resolveClientResourceContext ?? stateAuthorityRuntime.clientResourceContextRegistry,
     organisationRegistry: stateAuthorityRuntime.organisationRegistry,
     serviceIdentityRegistry: stateAuthorityRuntime.serviceIdentityRegistry,
     authorizationPolicyRegistry: stateAuthorityRuntime.authorizationPolicyRegistry,
-    requestReplayRegistry,
+    requestReplayRegistry: requestReplayRegistry ?? stateAuthorityRuntime.requestReplayRegistry,
     createDecisionWindow,
     ...(now ? { now } : {}),
   });
