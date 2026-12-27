@@ -1,3 +1,5 @@
+> **SUPERSEDED FOR FIRST-PARTY DII LAUNCH (2026-12-27).** This guide describes the legacy PostgreSQL-backed `first-party-production` profile and DII-local authentication ownership. Do not use it for first-party standalone production. The approved architecture uses the separate DII State Authority and MAS-owned authentication. Follow [the canonical DII launch path](../../../docs/launch/DII-CANONICAL-LAUNCH-PATH.md). Customer-selected PostgreSQL storage remains a separate customer storage mode.
+
 # First-party production installation
 
 This profile runs Metadusk as the identity authority. DII owns registration, password authentication, email verification, MFA, recovery, sessions, OAuth/OIDC state, revocation and account lifecycle. It is a production runtime profile, not a production release approval.
