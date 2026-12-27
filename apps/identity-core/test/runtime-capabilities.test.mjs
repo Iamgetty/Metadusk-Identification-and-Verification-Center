@@ -59,7 +59,7 @@ test('resolves storage mode from initialized authorities rather than an environm
   assert.equal(resolveRuntimeStorageMode({ customerMetadataProvider: true }), 'unselected');
   assert.equal(resolveRuntimeStorageMode({ customerIdentityProvider: true, customerMetadataProvider: true }), 'customer-owned');
   assert.equal(resolveRuntimeStorageMode({ customerOwnedDatabase: true }), 'customer-owned');
-  assert.equal(resolveRuntimeStorageMode({ misProvider: true }), 'metadusk-mis');
+  assert.equal(resolveRuntimeStorageMode({ misProvider: true }), 'metadusk-mis');\n  assert.equal(resolveRuntimeStorageMode({ stateAuthorityProvider: true }), 'dii-state-authority');\n  assert.throws(() => resolveRuntimeStorageMode({ misProvider: true, stateAuthorityProvider: true }), /exactly one storage\/state provider/);
   assert.equal(resolveRuntimeStorageMode({}), 'unselected');
 });
 
