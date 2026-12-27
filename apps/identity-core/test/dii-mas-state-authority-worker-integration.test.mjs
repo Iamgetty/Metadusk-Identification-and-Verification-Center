@@ -373,6 +373,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       });
     }, /failed: 503/);
 
+    const proofingDecidedAt = Math.floor(Date.now() / 1000);
     const proofing = await callDiiState('bindDiiProofingDecision', {
       tenantId: diiTenant,
       identityId: diiIdentityId,
@@ -384,7 +385,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       decision: 'approved',
       issuer: 'metadusk-proofing-v1',
       assuranceLevel: 'substantial',
-      decidedAt: Math.floor(Date.now() / 1000),
+      decidedAt: proofingDecidedAt,
       idempotencyKey: 'dii-proofing-idempotency-0001',
     });
     assert.equal(proofing.bound, true);
@@ -394,7 +395,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       expectedProofingVersion: 0, decisionId: 'proofing-decision-dii-0001',
       evidenceRef: 'evidence-reference-dii-0001', evidenceDigest: 'a'.repeat(64),
       decision: 'approved', issuer: 'metadusk-proofing-v1',
-      assuranceLevel: 'substantial', decidedAt: proofing.decidedAt ?? Math.floor(Date.now() / 1000),
+      assuranceLevel: 'substantial', decidedAt: proofingDecidedAt,
       idempotencyKey: 'dii-proofing-idempotency-0001',
     });
     assert.equal(proofingRetry.proofingVersion, 1);
