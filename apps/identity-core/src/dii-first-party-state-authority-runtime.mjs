@@ -12,7 +12,7 @@ function required(env, name, max = 4096) {
 }
 
 /**
- * Composes the durable first-party DII identity and organisation providers
+ * Composes the durable first-party DII identity, organisation and application providers
  * over one dedicated State Authority client and tenant boundary.
  *
  * This factory deliberately does not compose password registration,
@@ -41,12 +41,14 @@ export function createDiiFirstPartyStateAuthorityRuntime({
     tenantId,
     identityRepository,
     organisationRegistry,
+    applicationRegistry,
     async healthCheck() {
-      const [identity, organisation] = await Promise.all([
+      const [identity, organisation, application] = await Promise.all([
         identityRepository.healthCheck(),
         organisationRegistry.healthCheck(),
+        applicationRegistry.healthCheck(),
       ]);
-      return identity === true && organisation === true;
+      return identity === true && organisation === true && application === true;
     },
   });
 }
