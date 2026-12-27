@@ -482,6 +482,21 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       idempotencyKey: 'dii-status-idempotency-0003',
     });
     assert.equal(deletedStatus.statusVersion, 4);
+    await assert.rejects(() => callDiiState('deleteDiiIdentity', {
+      tenantId: diiTenant, identityId: diiIdentityId, expectedStatusVersion: 4,
+      idempotencyKey: 'dii-delete-idempotency-0001',
+    }), /failed: 503/, 'final privacy deletion must wait for downstream revocation');
+    const deletionEvent = await callDiiState('claimDiiLifecycleOutbox', {
+      tenantId: diiTenant, workerId: 'mas-revocation-consumer-v1', limit: 10, leaseSeconds: 60,
+    });
+    assert.equal(deletionEvent.events.length, 1);
+    assert.equal(deletionEvent.events[0].status, 'deleted');
+    const deletionAcknowledged = await callDiiState('completeDiiLifecycleOutbox', {
+      tenantId: diiTenant, eventId: deletionEvent.events[0].eventId,
+      workerId: 'mas-revocation-consumer-v1', leaseToken: deletionEvent.events[0].leaseToken,
+      outcome: 'delivered',
+    });
+    assert.equal(deletionAcknowledged.completed, true);
     const privacyDeleted = await callDiiState('deleteDiiIdentity', {
       tenantId: diiTenant, identityId: diiIdentityId, expectedStatusVersion: 4,
       idempotencyKey: 'dii-delete-idempotency-0001',
