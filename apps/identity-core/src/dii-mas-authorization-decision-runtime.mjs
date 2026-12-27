@@ -159,7 +159,7 @@ export function createDiiMasAuthorizationDecisionRuntimeFromPostgresPersistence(
 /**
  * First-party DII composition: use the dedicated State Authority for subject,
  * organisation, service-principal and policy state. MAS client/resource context
- * and replay state remain injected MAS-owned authorities.
+ * Client/resource bindings and replay protection are also State Authority-owned; MAS supplies only the verified request.
  */
 export function createDiiMasAuthorizationDecisionRuntimeFromStateAuthority({
   stateAuthorityRuntime,
