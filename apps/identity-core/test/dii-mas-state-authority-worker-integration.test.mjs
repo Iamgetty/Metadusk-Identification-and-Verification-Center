@@ -805,6 +805,18 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       serviceIdentity: { ...serviceInput.serviceIdentity, name: 'Conflicting Build Agent' },
     }), /DII_IDEMPOTENCY_CONFLICT/);
 
+    const ownerSubjectResolution = await callDiiState('resolveDiiSubjectReference', {
+      tenantId: diiTenant, subjectRef: serviceOwnerRegistration.subjectRef,
+    });
+    assert.equal(ownerSubjectResolution.status, 'active');
+    assert.equal(ownerSubjectResolution.principalType, 'person');
+    assert.equal(ownerSubjectResolution.identityId, serviceOwnerRegistration.principalRef);
+    const serviceSubjectResolution = await callDiiState('resolveDiiSubjectReference', {
+      tenantId: diiTenant, subjectRef: serviceIdentityId,
+    });
+    assert.equal(serviceSubjectResolution.status, 'active');
+    assert.equal(serviceSubjectResolution.principalType, 'service');
+    assert.equal(serviceSubjectResolution.serviceIdentityId, serviceIdentityId);
     const serviceRead = await callDiiState('getDiiServiceIdentityMetadata', {
       tenantId: diiTenant, serviceIdentityId,
     });
@@ -899,6 +911,9 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       tenantId: diiTenant, serviceIdentityId,
     });
     assert.equal(revokedRead.serviceIdentity.status, 'revoked');
+    assert.deepEqual(await callDiiState('resolveDiiSubjectReference', {
+      tenantId: diiTenant, subjectRef: serviceIdentityId,
+    }), { status: 'disabled' }, 'revoked service identities must no longer resolve');
     await assert.rejects(() => callDiiState('updateDiiAuthorizationPolicy', {
       tenantId: diiTenant, organisationId: serviceOrganisationId,
       ownerIdentityId: serviceOwnerRegistration.principalRef,
