@@ -30,6 +30,11 @@ export const DII_IDENTITY_STATE_AUTHORITY_OPERATIONS = Object.freeze([
   'verifyAuditHistory',
   'exportIdentity',
   'deleteIdentity',
+  'createApplicationMetadata',
+  'getApplicationMetadata',
+  'listApplicationMetadataForOrganisation',
+  'updateApplicationMetadata',
+  'revokeApplicationMetadata',
 ]);
 
 export const DII_IDENTITY_STATE_AUTHORITY_GUARANTEES = Object.freeze([
