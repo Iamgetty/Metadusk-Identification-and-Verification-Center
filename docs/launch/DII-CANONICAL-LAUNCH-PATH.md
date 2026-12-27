@@ -32,6 +32,18 @@ DII lifecycle outbox
 
 The shared `metadusk-identity` Worker and its MTS binding are not the DII public entry point for this launch and must remain unchanged. TradeMate and MTS are outside this deployment.
 
+## 2A. Current source/runtime mismatch
+
+The repository does not yet implement the approved profile:
+- `index.mjs` currently composes `standalone` with process-local registries, `delegated-production` with customer PostgreSQL, and `first-party-production` with PostgreSQL. There is no first-party State Authority application profile.
+- The built-in DII State Authority runtime provider is attached to the MAS registration/subject-resolution service only. The main `IdentityService`, organisation registry, application registry, service-identity registry and authorization service still use PostgreSQL or process-local implementations; they are not composed over the approved first-party State Authority provider.
+- `loadDiiMasAuthorizationRuntime()` explicitly requires PostgreSQL persistence. The current MAS authorization listener therefore cannot be enabled in the approved database-free first-party profile.
+- The old `first-party-production` composition still constructs DII-local native identity/OAuth/OIDC services. That conflicts with MAS owning authentication sessions, token issuance and signing keys.
+- The app containers do not expose the State Authority or MAS authorization runtime environment variables. Existing SSM parameters and IAM permissions are not automatically loaded by the current runtime.
+- The State Authority Worker currently reports `dii-identity-state-runtime-conformance-pending`; this gate must remain fail-closed until the real provider conformance evidence is complete.
+
+These are application-composition gaps to implement, not reasons to create another database or duplicate Worker.
+
 ## 2. Runtime rules
 
 The target runtime profile is **first-party standalone with DII State Authority**. It is not implemented by the current `first-party-production` or `standalone` profile values.
