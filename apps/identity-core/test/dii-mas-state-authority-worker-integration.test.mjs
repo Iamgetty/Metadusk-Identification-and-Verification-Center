@@ -797,6 +797,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     assert.equal(serviceCreated.created, true);
     assert.equal(serviceCreated.serviceIdentity.status, 'active');
     assert.equal(serviceCreated.serviceIdentity.version, 1);
+    assert.equal(serviceCreated.serviceIdentity.subjectRef, serviceIdentityId);
     assert.equal(Object.keys(serviceCreated.serviceIdentity).some(key => /secret|credential|password|token/i.test(key)), false);
     const serviceRetry = await callDiiState('createDiiServiceIdentityMetadata', serviceInput);
     assert.deepEqual(serviceRetry, serviceCreated, 'service metadata creation must be idempotent');
