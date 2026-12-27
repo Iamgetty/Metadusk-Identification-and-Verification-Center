@@ -580,7 +580,7 @@ export class DiiTenantState extends DurableObject {
             !validOpaqueRef(input.identityId) ||
             !Number.isSafeInteger(input.expectedStatusVersion) || input.expectedStatusVersion < 1 ||
             !['active','suspended','deleted'].includes(input.status) ||
-            typeof input.reasonCode !== 'string' || !/^[A-Za-z0-9._:-]{1,128}$/.test(input.reasonCode) ||
+            typeof input.reasonCode !== 'string' || !/^[a-z][a-z0-9._:-]{0,95}$/.test(input.reasonCode) ||
             typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
             input.idempotencyKey.length > 256) throw new Error('DII_IDENTITY_TRANSITION_INVALID');
         const commandDigest = await digest(json([input.tenantId, input.identityId, input.expectedStatusVersion,
