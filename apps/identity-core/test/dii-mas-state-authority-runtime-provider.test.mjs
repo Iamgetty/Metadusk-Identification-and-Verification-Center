@@ -89,7 +89,7 @@ test('built-in runtime exposes DII identity-state operations separately from MAS
     assert.equal(provider.identityStateAuthority.guarantees.restartRecovery, false);
     const health = await provider.identityStateAuthority.healthCheck('tenant-provider-test');
     assert.equal(health.status, 'degraded');
-    assert.match(calls.at(-1).url, /\\/v1\\/dii\\/identity-state\\/healthCheckDiiIdentityState$/);
+    assert.ok(calls.at(-1).url.endsWith('/v1/dii/identity-state/healthCheckDiiIdentityState'));
     assert.equal(calls.at(-1).init.headers.authorization, 'Bearer ' + 't'.repeat(48));
     // Existing provider readiness remains fail-closed; this adapter does not
     // silently qualify the separate identity-state runtime.
