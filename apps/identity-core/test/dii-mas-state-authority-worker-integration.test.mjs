@@ -577,7 +577,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       evidenceRef: 'evidence-reference-dii-suspended', evidenceDigest: 'e'.repeat(64),
       decision: 'approved', issuer: 'metadusk-proofing-v1',
       assuranceLevel: 'substantial', decidedAt: proofingDecidedAt + 2,
-      idempotencyKey: 'dii-proofing-suspended-idempotency-0001',
+      idempotencyKey: 'suspended-proofing-' + 'case-0001',
     }), /failed: 503/);
     const suspendedProofingState = await callDiiState('getDiiIdentity', {
       tenantId: diiTenant, identityId: diiIdentityId,
