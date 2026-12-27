@@ -32,6 +32,14 @@ test('DII State Authority is an explicit fourth state arrangement, not a fallbac
   assert.equal(document.storage.qualification, 'not-production-ready');
 });
 
+test('DII State Authority is an explicit fourth state arrangement, not a fallback', () => {
+  const document = createRuntimeCapabilityDocument({ storageMode: 'dii-state-authority' });
+  assert.equal(document.storage.mode, 'dii-state-authority');
+  assert.equal(document.storage.stateCustody, 'dii-state-authority');
+  assert.equal(document.storage.diiOwnsDatabase, false);
+  assert.equal(document.storage.qualification, 'not-production-ready');
+});
+
 test('storage mode is not inferred from authority', () => {
   const document = createRuntimeCapabilityDocument({ authority: 'metadusk' });
   assert.equal(document.storage.mode, 'unselected');
