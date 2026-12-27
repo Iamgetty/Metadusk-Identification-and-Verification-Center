@@ -4,7 +4,7 @@
  */
 export class DiiStateAuthoritySubjectReferenceRegistry {
   constructor({ authority, tenantId }) {
-    if (!authority || typeof authority.resolveDiiSubjectReference !== 'function' ||
+    if (!authority || typeof authority.resolveSubjectReference !== 'function' ||
         typeof authority.healthCheck !== 'function' ||
         typeof tenantId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(tenantId)) {
       throw new TypeError('A DII State Authority subject-reference provider and tenant are required.');
@@ -18,7 +18,7 @@ export class DiiStateAuthoritySubjectReferenceRegistry {
         subjectRef.length < 16 || subjectRef.length > 256 || subjectRef.trim() !== subjectRef) {
       return { status: 'not_found' };
     }
-    const result = await this.authority.resolveDiiSubjectReference({ tenantId, subjectRef });
+    const result = await this.authority.resolveSubjectReference({ tenantId, subjectRef });
     if (!result || !['active','disabled','not_found','ambiguous'].includes(result.status)) {
       throw new Error('DII State Authority returned an invalid subject-reference result.');
     }
