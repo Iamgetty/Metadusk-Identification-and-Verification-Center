@@ -3,11 +3,11 @@
  *
  * "configured" describes runtime wiring only. It is not proof of security,
  * durability, parity or production qualification; those require conformance
- * evidence for the selected storage mode.
+ * evidence for the selected customer storage mode.
  */
-export const DII_CAPABILITY_DOCUMENT_VERSION = '1.1.0';
+export const DII_CAPABILITY_DOCUMENT_VERSION = '1.2.0';
 export const DII_STORAGE_MODES = Object.freeze([
-  'standalone', 'customer-owned', 'metadusk-mis', 'dii-state-authority', 'unselected',
+  'standalone', 'customer-owned', 'metadusk-mis', 'unselected',
 ]);
 const CAPABILITY_KEYS = Object.freeze([
   'identity.registration', 'identity.proofing', 'identity.authentication',
@@ -18,31 +18,36 @@ const CAPABILITY_KEYS = Object.freeze([
 ]);
 const status = value => value === true ? 'configured' : 'not-configured';
 
-/** Resolve storage from initialized runtime authorities, never a display-only env override. */
+/**
+ * Resolve one of the three customer storage choices from initialized providers.
+ * Optional DII State Authority is an independent technical arrangement and is
+ * deliberately not represented as a customer storage mode here.
+ */
 export function resolveRuntimeStorageMode({
   standalone = false,
   customerIdentityProvider = false,
   customerMetadataProvider = false,
   customerOwnedDatabase = false,
   misProvider = false,
-  stateAuthorityProvider = false,
 } = {}) {
-  if (misProvider && stateAuthorityProvider) {
-    throw new TypeError('A runtime must select exactly one storage/state provider.');
+  const customerProviderSelected = customerIdentityProvider || customerMetadataProvider || customerOwnedDatabase;
+  if (standalone && (misProvider || customerProviderSelected)) {
+    throw new TypeError('Standalone storage cannot be combined with a customer database/provider or MIS.');
   }
-  if (stateAuthorityProvider) return 'dii-state-authority';
+  if (misProvider && customerProviderSelected) {
+    throw new TypeError('MIS storage cannot be combined with customer-owned storage providers.');
+  }
   if (misProvider) return 'metadusk-mis';
   if (standalone) return 'standalone';
   if (customerOwnedDatabase || (customerIdentityProvider && customerMetadataProvider)) return 'customer-owned';
   return 'unselected';
 }
 
-
 export function createRuntimeCapabilityDocument({
   storageMode = 'unselected', authority = 'customer', profile = 'development', services = {},
 } = {}) {
   if (!DII_STORAGE_MODES.includes(storageMode)) {
-    throw new TypeError('IDENTITY_STORAGE_MODE must be standalone, customer-owned, metadusk-mis, dii-state-authority or unset.');
+    throw new TypeError('IDENTITY_STORAGE_MODE must be standalone, customer-owned, metadusk-mis or unset.');
   }
   if (!['customer', 'metadusk'].includes(authority)) {
     throw new TypeError('Identity authority must be customer or metadusk.');
@@ -77,10 +82,9 @@ export function createRuntimeCapabilityDocument({
       stateCustody: storageMode === 'standalone' ? 'process-memory-non-durable'
         : storageMode === 'customer-owned' ? 'customer-controlled'
           : storageMode === 'metadusk-mis' ? 'metadusk-mis'
-            : storageMode === 'dii-state-authority' ? 'dii-state-authority'
-              : 'unresolved',
+            : 'unresolved',
       diiOwnsDatabase: false,
-      qualification: ['metadusk-mis', 'dii-state-authority'].includes(storageMode) ? 'not-production-ready' : 'not-qualified',
+      qualification: storageMode === 'metadusk-mis' ? 'not-production-ready' : 'not-qualified',
     }),
     identityAuthority: authority === 'metadusk' ? 'first-party' : 'delegated',
     runtimeProfile: profile,
