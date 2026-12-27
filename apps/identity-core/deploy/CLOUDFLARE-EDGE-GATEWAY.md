@@ -1,3 +1,5 @@
+> **Scope clarification (2026-12-27):** This document describes the shared `metadusk-identity` gateway, which also carries MTS traffic. It is not the dedicated DII public edge. The dedicated DII edge is `metadusk-dii-edge`; its repository source is `../cloudflare/dii-edge-worker.mjs`. Follow [the canonical DII launch path](../../../docs/launch/DII-CANONICAL-LAUNCH-PATH.md) for the first-party DII route. Do not modify the shared gateway or MTS bindings as part of DII launch.
+
 # Metadusk Identity shared Cloudflare gateway
 
 The `metadusk-identity` Worker is a stateless edge router. It stores no
