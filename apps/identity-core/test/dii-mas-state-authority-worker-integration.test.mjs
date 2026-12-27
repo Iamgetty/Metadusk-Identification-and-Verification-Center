@@ -444,6 +444,11 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       outcome: 'delivered',
     });
     assert.equal(acknowledged.completed, true);
+    const afterAcknowledgement = await callDiiState('claimDiiLifecycleOutbox', {
+      tenantId: diiTenant, workerId: 'mas-revocation-consumer-v1', limit: 10, leaseSeconds: 60,
+    });
+    assert.equal(afterAcknowledgement.events.length, 0,
+      'delivered outbox rows must release their subject references');
 
     const reactivated = await callDiiState('transitionDiiIdentityStatus', {
       tenantId: diiTenant, identityId: diiIdentityId, expectedStatusVersion: 2,
