@@ -302,8 +302,11 @@ export class DiiTenantState extends DurableObject {
             !Number.isSafeInteger(row.created_at) || row.created_at < 1) {
           throw new Error('AUDIT_EVENT_CORRUPT');
         }
+        // audit_events predates the explicit leaf-version field. Its canonical
+        // digest has always used version 1, so restore that version only when
+        // rebuilding the Merkle index from this legacy, versionless SQL row.
         await index.append({
-          tenantId, receiptId: row.receipt_id, sequence: row.sequence,
+          version: 1, tenantId, receiptId: row.receipt_id, sequence: row.sequence,
           digest: row.digest, createdAt: row.created_at,
         });
       }
