@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRuntimeCapabilityDocument, resolveRuntimeStorageMode, DII_CAPABILITY_DOCUMENT_VERSION } from '../src/runtime-capabilities.mjs';
+import { createRuntimeCapabilityDocument, resolveRuntimeStorageMode, DII_CAPABILITY_DOCUMENT_VERSION, DII_STORAGE_MODES } from '../src/runtime-capabilities.mjs';
 
 test('reports selected storage mode and separates availability from qualification', () => {
   const document = createRuntimeCapabilityDocument({
@@ -19,28 +19,17 @@ test('reports selected storage mode and separates availability from qualificatio
   assert.equal(document.qualification.status, 'not-qualified');
 });
 
+test('only the three customer storage choices are exposed', () => {
+  assert.deepEqual(DII_STORAGE_MODES, ['standalone', 'customer-owned', 'metadusk-mis', 'unselected']);
+  assert.throws(() => createRuntimeCapabilityDocument({ storageMode: 'dii-state-authority' }), /IDENTITY_STORAGE_MODE/);
+});
+
 test('MIS remains explicitly not production ready', () => {
   const document = createRuntimeCapabilityDocument({ storageMode: 'metadusk-mis' });
   assert.equal(document.storage.qualification, 'not-production-ready');
 });
 
-test('DII State Authority is an explicit fourth state arrangement, not a fallback', () => {
-  const document = createRuntimeCapabilityDocument({ storageMode: 'dii-state-authority' });
-  assert.equal(document.storage.mode, 'dii-state-authority');
-  assert.equal(document.storage.stateCustody, 'dii-state-authority');
-  assert.equal(document.storage.diiOwnsDatabase, false);
-  assert.equal(document.storage.qualification, 'not-production-ready');
-});
-
-test('DII State Authority is an explicit fourth state arrangement, not a fallback', () => {
-  const document = createRuntimeCapabilityDocument({ storageMode: 'dii-state-authority' });
-  assert.equal(document.storage.mode, 'dii-state-authority');
-  assert.equal(document.storage.stateCustody, 'dii-state-authority');
-  assert.equal(document.storage.diiOwnsDatabase, false);
-  assert.equal(document.storage.qualification, 'not-production-ready');
-});
-
-test('storage mode is not inferred from authority', () => {
+test('storage mode is not inferred from identity authority', () => {
   const document = createRuntimeCapabilityDocument({ authority: 'metadusk' });
   assert.equal(document.storage.mode, 'unselected');
   assert.equal(document.identityAuthority, 'first-party');
@@ -68,17 +57,21 @@ test('only explicit boolean true marks a capability configured', () => {
   assert.equal(document.capabilities['audit.history'].availability, 'configured');
 });
 
-
-test('resolves storage mode from initialized authorities rather than an environment label', () => {
+test('resolves each customer storage choice from initialized providers', () => {
   assert.equal(resolveRuntimeStorageMode({ standalone: true }), 'standalone');
   assert.equal(resolveRuntimeStorageMode({ customerIdentityProvider: true }), 'unselected');
   assert.equal(resolveRuntimeStorageMode({ customerMetadataProvider: true }), 'unselected');
   assert.equal(resolveRuntimeStorageMode({ customerIdentityProvider: true, customerMetadataProvider: true }), 'customer-owned');
   assert.equal(resolveRuntimeStorageMode({ customerOwnedDatabase: true }), 'customer-owned');
   assert.equal(resolveRuntimeStorageMode({ misProvider: true }), 'metadusk-mis');
-  assert.equal(resolveRuntimeStorageMode({ stateAuthorityProvider: true }), 'dii-state-authority');
-  assert.throws(() => resolveRuntimeStorageMode({ misProvider: true, stateAuthorityProvider: true }), /exactly one storage\/state provider/);
   assert.equal(resolveRuntimeStorageMode({}), 'unselected');
+});
+
+test('rejects ambiguous combinations of customer storage choices', () => {
+  assert.throws(() => resolveRuntimeStorageMode({ standalone: true, customerOwnedDatabase: true }), /Standalone storage cannot be combined/);
+  assert.throws(() => resolveRuntimeStorageMode({ standalone: true, misProvider: true }), /Standalone storage cannot be combined/);
+  assert.throws(() => resolveRuntimeStorageMode({ misProvider: true, customerIdentityProvider: true, customerMetadataProvider: true }), /MIS storage cannot be combined/);
+  assert.throws(() => resolveRuntimeStorageMode({ misProvider: true, customerOwnedDatabase: true }), /MIS storage cannot be combined/);
 });
 
 test('reports non-durable standalone custody and unresolved custody honestly', () => {
