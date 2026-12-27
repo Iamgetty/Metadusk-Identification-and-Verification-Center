@@ -176,6 +176,12 @@ test('first-party customer-owned registration requires its own repository confor
     'first-party-registration-concurrent-single-subject',
     'first-party-registration-cross-instance-single-subject',
     'first-party-registration-restart-recovery',
+    'first-party-registration-service-create-readback',
+    'first-party-registration-service-scope-authorization',
+    'first-party-registration-service-idempotent-retry',
+    'first-party-registration-service-denial-before-write',
+    'first-party-registration-credential-exclusion',
+    'first-party-registration-no-credential-persistence',
     'first-party-registration-synthetic-cleanup',
   ];
   const result = normalizeDiiRunnerEvidence([{
@@ -202,6 +208,12 @@ test('first-party registration evidence cannot be borrowed by delegated or other
     'first-party-registration-concurrent-single-subject',
     'first-party-registration-cross-instance-single-subject',
     'first-party-registration-restart-recovery',
+    'first-party-registration-service-create-readback',
+    'first-party-registration-service-scope-authorization',
+    'first-party-registration-service-idempotent-retry',
+    'first-party-registration-service-denial-before-write',
+    'first-party-registration-credential-exclusion',
+    'first-party-registration-no-credential-persistence',
     'first-party-registration-synthetic-cleanup',
   ];
   const entry = {
