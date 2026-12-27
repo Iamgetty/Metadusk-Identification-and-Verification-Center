@@ -6,7 +6,7 @@ This directory contains cross-service architecture, product, launch, operations,
 
 - [Architecture decisions](architecture/): cross-service boundaries and approved architecture decisions. ADRs are the authority for design decisions; implementation and release status must be checked against current code and launch evidence.
 - [DII launch](launch/README.md): one canonical first-party launch path, with older gap registers and dated proposals clearly identified as historical snapshots.
-- [Installation modes](installation/DII-INSTALLATION-MODES.md): customer installation and authority models.
+- [Installation modes](installation/DII-INSTALLATION-MODES.md): four customer-facing options—Standalone, Customer Database, Metadusk MIS and Delegated Customer Identity. The first-party State Authority is an internal durable-state component, not a separate customer option.
 - [Commercial plans](commercial/): entitlements, plan definitions and commercial availability.
 - [Operations](operations/): runtime procedures, current implementation baseline, qualification and controlled-release procedures.
 - [Security](security/): security boundaries, trust profiles, key operations and incident response.
