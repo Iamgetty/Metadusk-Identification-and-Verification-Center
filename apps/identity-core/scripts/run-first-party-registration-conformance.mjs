@@ -50,7 +50,8 @@ async function main() {
   const fixtures = await factory({ env });
   if (!fixtures) throw new Error('First-party registration fixture factory returned no fixture.');
   try {
-    if (fixtures.storageMode !== 'customer-owned' ||
+    if (fixtures.targetEnvironment !== process.env.NODE_ENV ||
+        fixtures.storageMode !== 'customer-owned' ||
         fixtures.databaseOwner !== 'customer' ||
         fixtures.databaseProvider !== 'postgres' ||
         fixtures.isolated !== true ||
