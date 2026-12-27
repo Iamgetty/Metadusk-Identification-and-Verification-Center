@@ -27,6 +27,7 @@ test('well-known capability endpoint exposes only the supplied public capability
     const body = await response.json();
     assert.equal(body.storage.mode, 'customer-owned');
     assert.equal(body.storage.diiOwnsDatabase, false);
+    assert.equal(body.stateAuthority.availability, 'not-configured');
     assert.equal(body.capabilities['identity.authentication'].availability, 'configured');
     assert.equal(body.qualification.status, 'not-qualified');
     assert.equal(JSON.stringify(body).includes('DATABASE_URL'), false);
