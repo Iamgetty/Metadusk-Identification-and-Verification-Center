@@ -515,7 +515,7 @@ export class DiiTenantState extends DurableObject {
 
       case 'bindDiiProofingDecision': {
         assertNoMasAuthenticationMaterial(input);
-        if (!onlyKeys(input, ['tenantId','identityId','expectedStatusVersion','decisionId',
+        if (!onlyKeys(input, ['tenantId','identityId','expectedStatusVersion','expectedProofingVersion','decisionId',
               'evidenceRef','evidenceDigest','decision','issuer','assuranceLevel','decidedAt','idempotencyKey']) ||
             !validOpaqueRef(input.identityId) || !validOpaqueRef(input.decisionId) ||
             !validOpaqueRef(input.evidenceRef) || !/^[a-f0-9]{64}$/.test(input.evidenceDigest ?? '') ||
@@ -524,6 +524,7 @@ export class DiiTenantState extends DurableObject {
             !['low','substantial','high'].includes(input.assuranceLevel) ||
             !Number.isSafeInteger(input.decidedAt) || input.decidedAt < 1 ||
             !Number.isSafeInteger(input.expectedStatusVersion) || input.expectedStatusVersion < 1 ||
+            !Number.isSafeInteger(input.expectedProofingVersion) || input.expectedProofingVersion < 0 ||
             typeof input.idempotencyKey !== 'string' || input.idempotencyKey.length < 16 ||
             input.idempotencyKey.length > 256) {
           throw new Error('DII_PROOFING_DECISION_INVALID');
@@ -542,6 +543,9 @@ export class DiiTenantState extends DurableObject {
           if (!latest || latest.status !== 'active' ||
               latest.statusVersion !== input.expectedStatusVersion) throw new Error('DII_IDENTITY_VERSION_CONFLICT');
           const prior = this._get('dii-proofing', input.identityId);
+          if ((prior?.proofingVersion ?? 0) !== input.expectedProofingVersion) {
+            throw new Error('DII_PROOFING_VERSION_CONFLICT');
+          }
           const proofingVersion = (prior?.proofingVersion ?? 0) + 1;
           const decision = {
             decisionId: input.decisionId, evidenceRef: input.evidenceRef,
@@ -700,11 +704,16 @@ export class DiiTenantState extends DurableObject {
           nextAfterReceiptId: rows.length === limit ? rows[rows.length - 1].receipt_id : null };
       }
 
-      case 'verifyDiiAuditHistory':
+      case 'verifyDiiAuditHistory': {
         if (!onlyKeys(input, ['tenantId','receiptId']) || typeof input.receiptId !== 'string') {
           throw new Error('DII_AUDIT_VERIFY_INVALID');
         }
+        const event = this.ctx.storage.sql.exec(
+          'SELECT event_type FROM audit_events WHERE receipt_id = ?', input.receiptId,
+        ).toArray()[0];
+        if (!event || !event.event_type.startsWith('dii.')) throw new Error('DII_AUDIT_RECEIPT_NOT_FOUND');
         return this._verifyAuditHistory(input);
+      }
 
       case 'exportDiiIdentity': {
         if (!onlyKeys(input, ['tenantId','identityId','idempotencyKey']) ||
@@ -761,6 +770,21 @@ export class DiiTenantState extends DurableObject {
           }
           this._delete('dii-identity', input.identityId);
           this._delete('dii-proofing', input.identityId);
+          const priorRequests = this.ctx.storage.sql.exec(
+            'SELECT operation, idempotency_key, result_json FROM idempotency',
+          ).toArray();
+          for (const row of priorRequests) {
+            const value = parse(row.result_json);
+            const belongsToIdentity = value?.identityId === input.identityId ||
+              value?.identity?.identityId === input.identityId;
+            const isCurrentDelete = row.operation === operation && row.idempotency_key === input.idempotencyKey;
+            if (belongsToIdentity && !isCurrentDelete) {
+              this.ctx.storage.sql.exec(
+                'DELETE FROM idempotency WHERE operation = ? AND idempotency_key = ?',
+                row.operation, row.idempotency_key,
+              );
+            }
+          }
           const receipt = this._commitAudit(preparedAudit);
           result = { deleted: true, identityId: input.identityId,
             retainedIntegrityReceipt: receipt, deletedAt: nowSeconds() };
