@@ -191,3 +191,25 @@ test('State Authority failure telemetry is restricted to a fixed privacy-minimis
   assert.doesNotMatch(worker, /const code = typeof error\?\.message === 'string' && \/\^\[A-Z0-9_\]\{1,64\}\$\//);
   assert.doesNotMatch(worker, /console\.(?:log|info|warn)\([^\n]*(?:error|input|request|tenantId)/i);
 });
+
+
+test('DII application metadata is durable, non-secret, tenant-scoped and versioned', () => {
+  for (const operation of [
+    'createDiiApplicationMetadata','getDiiApplicationMetadata',
+    'listDiiApplicationMetadataForOrganisation','updateDiiApplicationMetadata',
+    'revokeDiiApplicationMetadata',
+  ]) {
+    assert.ok(worker.includes(`case '${operation}'`), operation + ' must be implemented');
+    assert.ok(worker.includes(`'${operation}'`), operation + ' must be registered');
+  }
+  assert.match(worker, /'dii-application'/);
+  assert.match(worker, /DII_APPLICATION_OWNER_NOT_AUTHORIZED/);
+  assert.match(worker, /DII_APPLICATION_VERSION_CONFLICT/);
+  assert.match(worker, /dii\\.application\\.created/);
+  assert.match(worker, /dii\\.application\\.updated/);
+  assert.match(worker, /dii\\.application\\.revoked/);
+  assert.match(worker, /latest\\.tokenVersion \\+= 1/);
+  assert.match(worker, /from '..\\/src\\/permissions\\.mjs'/);
+  assert.doesNotMatch(worker.slice(worker.indexOf("case 'createDiiApplicationMetadata'"),
+    worker.indexOf("case 'createDiiOrganisation'")), /clientSecret|secretHash|passwordVerifier|credentialSecret/);
+});
