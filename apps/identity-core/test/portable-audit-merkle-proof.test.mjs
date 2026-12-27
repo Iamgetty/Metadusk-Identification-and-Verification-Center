@@ -14,7 +14,7 @@ function hashLeaf(leaf) {
 function hashNode(left, right) {
   return createHash('sha256').update(Buffer.from([1])).update(left).update(right).digest();
 }
-function signedProof({ leaves, leafIndex = 0, path = [], overrides = {} }) {
+function signedProof({ leaves, leafIndex = 0, path = [], overrides = {}, checkpointIssuedAt = nowSeconds }) {
   const pair = generateKeyPairSync('ed25519');
   const leafHashes = leaves.map(hashLeaf);
   const root = leaves.length === 1 ? leafHashes[0]
@@ -26,7 +26,7 @@ function signedProof({ leaves, leafIndex = 0, path = [], overrides = {} }) {
     tenantId,
     treeSize: leaves.length,
     rootHash: root.toString('hex'),
-    issuedAt: nowSeconds,
+    issuedAt: checkpointIssuedAt,
   };
   const payload = JSON.stringify([
     checkpoint.version, checkpoint.keyId, checkpoint.tenantId,
@@ -46,11 +46,11 @@ function signedProof({ leaves, leafIndex = 0, path = [], overrides = {} }) {
     },
   };
 }
-function leaf(sequence, receiptId) {
+function leaf(sequence, receiptId, createdAt = nowSeconds - 100 + sequence) {
   return {
     version: 1, tenantId, receiptId, sequence,
     digest: (sequence.toString(16).padStart(2, '0')).repeat(32),
-    createdAt: nowSeconds - 100 + sequence,
+    createdAt,
   };
 }
 
@@ -126,4 +126,25 @@ test('verifies a checkpoint signed through the dedicated DII signer JWS interfac
     receiptId: fx.receiptId, digest: fx.digest, nowSeconds,
   });
   assert.equal(result.verified, true);
+});
+
+
+test('rejects a checkpoint issued before its included audit receipt', () => {
+  const event = leaf(1, 'receipt-before-checkpoint', nowSeconds - 10);
+  const fx = signedProof({ leaves: [event], checkpointIssuedAt: nowSeconds - 20 });
+  const result = verifyPortableAuditMerkleInclusion({
+    proof: fx.proof, publicKey: fx.publicKey, expectedKeyId: keyId, tenantId,
+    receiptId: fx.receiptId, digest: fx.digest, nowSeconds,
+  });
+  assert.equal(result.verified, false);
+});
+
+test('rejects an audit receipt leaf with a future creation timestamp', () => {
+  const event = leaf(1, 'receipt-future-leaf', nowSeconds + 31);
+  const fx = signedProof({ leaves: [event] });
+  const result = verifyPortableAuditMerkleInclusion({
+    proof: fx.proof, publicKey: fx.publicKey, expectedKeyId: keyId, tenantId,
+    receiptId: fx.receiptId, digest: fx.digest, nowSeconds,
+  });
+  assert.equal(result.verified, false);
 });
