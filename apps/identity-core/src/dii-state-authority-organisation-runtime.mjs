@@ -1,5 +1,6 @@
 import { createDiiIdentityStateAuthorityClient } from './dii-identity-state-authority-client.mjs';
 import { DiiStateAuthorityOrganisationRegistry } from './dii-state-authority-organisation-registry.mjs';
+import { DiiStateAuthorityIdentityRepository } from './dii-state-authority-identity-repository.mjs';
 
 function required(env,name,max=4096) {
   const value=env[name];
@@ -23,8 +24,10 @@ export function createDiiStateAuthorityOrganisationRuntime({env=process.env,fetc
       ? {timeoutMs:Number(env.IDENTITY_DII_STATE_AUTHORITY_TIMEOUT_MS)} : {}),
   });
   const organisationRegistry=new DiiStateAuthorityOrganisationRegistry({authority,tenantId});
+  const identityRepository=new DiiStateAuthorityIdentityRepository({authority,tenantId});
   return Object.freeze({
     authority,
+    identityRepository,
     organisationRegistry,
     healthCheck:()=>organisationRegistry.healthCheck(),
   });
