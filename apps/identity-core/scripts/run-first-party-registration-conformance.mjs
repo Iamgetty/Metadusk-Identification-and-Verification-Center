@@ -1,6 +1,6 @@
 import { constants as fsConstants, closeSync, fstatSync, openSync, readFileSync } from 'node:fs';
-import { isAbsolute, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { isAbsolute } from 'node:path';
+import { loadTrustedOperatorModule } from '../src/trusted-operator-module.mjs';
 import { runFirstPartyRegistrationConformance } from '../src/first-party-registration-conformance.mjs';
 
 function readProtectedEnvironment(path) {
@@ -42,30 +42,34 @@ async function main() {
     throw new Error('An absolute protected first-party registration fixture module is required.');
   }
   const env = Object.freeze({ ...process.env, ...readProtectedEnvironment(process.env.DII_CONFORMANCE_CELL_ENV_FILE) });
-  const loaded = await import(pathToFileURL(resolve(fixturePath)).href);
+  const loaded = await loadTrustedOperatorModule(fixturePath, 'DII_FIRST_PARTY_REGISTRATION_FIXTURES_MODULE');
   const factory = loaded.createDiiFirstPartyRegistrationConformanceFixtures ?? loaded.default;
   if (typeof factory !== 'function') {
     throw new Error('Fixture module must export createDiiFirstPartyRegistrationConformanceFixtures().');
   }
   const fixtures = await factory({ env });
-  if (!fixtures || typeof fixtures.createRepository !== 'function' ||
-      typeof fixtures.cleanup !== 'function' ||
-      typeof fixtures.healthCheck !== 'function' ||
-      await fixtures.healthCheck() !== true) {
-    throw new Error('First-party registration fixtures must provide healthy repository and cleanup adapters.');
-  }
+  if (!fixtures) throw new Error('First-party registration fixture factory returned no fixture.');
+  try {
+    if (typeof fixtures.createRepository !== 'function' ||
+        typeof fixtures.cleanup !== 'function' ||
+        typeof fixtures.healthCheck !== 'function' ||
+        await fixtures.healthCheck() !== true) {
+      throw new Error('First-party registration fixtures must provide healthy repository and cleanup adapters.');
+    }
 
-  const report = await runFirstPartyRegistrationConformance({
-    createRepository: fixtures.createRepository,
-    cleanup: fixtures.cleanup,
-  });
-  process.stdout.write(JSON.stringify({
-    ...report,
-    evidenceAuthenticated: false,
-    productionQualified: false,
-  }, null, 2) + '\n');
-  if (!report.passed) process.exitCode = 1;
-  await fixtures.close?.();
+    const report = await runFirstPartyRegistrationConformance({
+      createRepository: options => fixtures.createRepository(options),
+      cleanup: options => fixtures.cleanup(options),
+    });
+    process.stdout.write(JSON.stringify({
+      ...report,
+      evidenceAuthenticated: false,
+      productionQualified: false,
+    }, null, 2) + '\n');
+    if (!report.passed) process.exitCode = 1;
+  } finally {
+    await fixtures.close?.();
+  }
 }
 
 main().catch(() => {
