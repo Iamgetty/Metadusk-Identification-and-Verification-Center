@@ -79,7 +79,12 @@ export function createDiiIdentityStateAuthorityClient({
   async function call(operation, input) {
     if (!OPERATIONS.includes(operation)) throw new TypeError('Unsupported DII State Authority operation.');
     assertTenant(input);
-    const body = JSON.stringify(input);
+    let body;
+    try { body = JSON.stringify(input); }
+    catch { throw new TypeError('DII State Authority request is not serializable.'); }
+    if (typeof body !== 'string') {
+      throw new TypeError('DII State Authority request is not serializable.');
+    }
     if (new TextEncoder().encode(body).byteLength > 32768) {
       throw new TypeError('DII State Authority request exceeded its size limit.');
     }
