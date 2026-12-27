@@ -22,7 +22,7 @@ test('client exposes the exact versioned contract but makes no unqualified produ
       guarantees: {}, blockers: ['dii-identity-state-runtime-conformance-pending'],
     }),
   });
-  assert.equal(client.contractVersion, '0.1.0');
+  assert.equal(client.contractVersion, '0.2.0');
   assert.equal(assertDiiIdentityStateAuthority(client), client);
   assert.throws(
     () => assertDiiIdentityStateAuthority(client, { requireProductionGuarantees: true }),
