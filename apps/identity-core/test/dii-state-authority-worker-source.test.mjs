@@ -260,7 +260,7 @@ test('DII authorization policy is versioned, organisation-scoped, permission-cat
   assert.ok(worker.includes('dii.authorization-policy.updated'));
   const routeOperations = worker.slice(worker.indexOf('const DII_IDENTITY_STATE_OPERATIONS'), worker.indexOf('const TENANT'));
   assert.ok(routeOperations.includes('updateDiiAuthorizationPolicy'));
-  assert.ok(worker.includes("contractVersion: '0.3.0'"));
+  assert.ok(worker.includes("contractVersion: '0.4.0'"));
 });
 
 
