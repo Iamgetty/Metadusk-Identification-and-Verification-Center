@@ -14,6 +14,19 @@ function persistenceFixture() {
   };
 }
 
+function stateAuthorityFixture() {
+  const ready = async () => true;
+  return {
+    healthCheck: ready,
+    subjectReferenceRegistry: { healthCheck: ready, resolve: async () => null },
+    clientResourceContextRegistry: { healthCheck: ready, resolve: async () => null },
+    requestReplayRegistry: { healthCheck: ready, consume: async () => true },
+    organisationRegistry: { healthCheck: ready, find: async () => null, membership: async () => null },
+    serviceIdentityRegistry: { healthCheck: ready, find: async () => null },
+    authorizationPolicyRegistry: { healthCheck: ready, find: async () => ({ status: 'not_found' }) },
+  };
+}
+
 function trustFixture() {
   return {
     tlsOptions: { key: 'test-key', cert: 'test-cert', ca: 'test-ca' },
@@ -42,6 +55,34 @@ test('MAS authorization runtime requires the selected durable PostgreSQL authori
   assert.throws(() => createDiiMasAuthorizationHttpRuntime({
     persistence: {}, trustProvider: trustFixture(), createDecisionWindow: () => ({}),
   }), /Complete DII PostgreSQL MAS/);
+});
+
+test('MAS authorization runtime accepts the complete first-party DII State Authority composition', async () => {
+  const stateAuthorityRuntime = stateAuthorityFixture();
+  const runtime = createDiiMasAuthorizationHttpRuntime({
+    stateAuthorityRuntime,
+    trustProvider: trustFixture(),
+    createDecisionWindow: ({ now }) => ({
+      evaluatedAt: now.toISOString(),
+      expiresAt: new Date(now.getTime() + 1000).toISOString(),
+    }),
+  });
+  assert.equal(await runtime.healthCheck(), true);
+  assert.equal(await runtime.decisionRuntime.healthCheck(), true);
+  assert.equal(typeof runtime.adapter.handle, 'function');
+});
+
+test('MAS authorization runtime rejects ambiguous or incomplete persistence selection', () => {
+  assert.throws(() => createDiiMasAuthorizationHttpRuntime({
+    trustProvider: trustFixture(), createDecisionWindow: () => ({}),
+  }), /Select exactly one DII MAS authorization persistence composition/);
+  assert.throws(() => createDiiMasAuthorizationHttpRuntime({
+    persistence: persistenceFixture(), stateAuthorityRuntime: stateAuthorityFixture(),
+    trustProvider: trustFixture(), createDecisionWindow: () => ({}),
+  }), /Select exactly one DII MAS authorization persistence composition/);
+  assert.throws(() => createDiiMasAuthorizationHttpRuntime({
+    stateAuthorityRuntime: {}, trustProvider: trustFixture(), createDecisionWindow: () => ({}),
+  }), /Complete durable DII State Authority authorization providers/);
 });
 
 test('MAS authorization runtime fails closed when trust or decision-window policy is absent', () => {
