@@ -93,5 +93,5 @@ test('application metadata create derives a stable resource id from its idempote
   const second = await registry.createMetadata(input);
   assert.equal(first.id, second.id);
   assert.equal(calls[0][1].idempotencyKey, calls[1][1].idempotencyKey);
-  assert.throws(() => registry.createMetadata({ ...input, idempotencyKey: 'short' }), { code: 'INVALID_IDEMPOTENCY_KEY' });
+  await assert.rejects(() => registry.createMetadata({ ...input, idempotencyKey: 'short' }), { code: 'INVALID_IDEMPOTENCY_KEY' });
 });
