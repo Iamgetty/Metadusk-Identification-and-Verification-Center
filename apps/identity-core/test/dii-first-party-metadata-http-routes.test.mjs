@@ -45,7 +45,7 @@ test('first-party application routes persist metadata only and require organisat
   }, async (origin, token) => {
     const noOrg = await fetch(origin + '/v1/applications', { method: 'POST', headers: headers(token), body: JSON.stringify({ name: 'Example', type: 'public' }) });
     assert.equal(noOrg.status, 400);
-    const create = await fetch(origin + '/v1/applications', { method: 'POST', headers: headers(token), body: JSON.stringify({ organisationId: 'mdi_org_1234567890', name: 'Example', type: 'public', redirectUris: ['https://client.example/callback'], scopes: ['identity:read'] }) });
+    const create = await fetch(origin + '/v1/applications', { method: 'POST', headers: { ...headers(token), 'idempotency-key': 'application-create-request-0001' }, body: JSON.stringify({ organisationId: 'mdi_org_1234567890', name: 'Example', type: 'public', redirectUris: ['https://client.example/callback'], scopes: ['identity:read'] }) });
     assert.equal(create.status, 201);
     assert.equal(created.length, 1);
     assert.equal(created[0].ownerIdentityId, 'mdi_identity_1234567890');
@@ -78,7 +78,7 @@ test('first-party service identity routes persist metadata and delegate credenti
     diiFirstPartyMetadataOnly: true,
   }, async (origin, token) => {
     const base = '/v1/organisations/mdi_org_1234567890/service-identities';
-    const create = await fetch(origin + base, { method: 'POST', headers: headers(token), body: JSON.stringify({ name: 'Worker', description: 'Background processor' }) });
+    const create = await fetch(origin + base, { method: 'POST', headers: { ...headers(token), 'idempotency-key': 'service-create-request-0001' }, body: JSON.stringify({ name: 'Worker', description: 'Background processor' }) });
     assert.equal(create.status, 201);
     assert.equal(created[0].ownerIdentityId, 'mdi_identity_1234567890');
     assert.equal(created[0].organisationId, 'mdi_org_1234567890');
