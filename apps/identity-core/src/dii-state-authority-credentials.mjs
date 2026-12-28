@@ -4,7 +4,8 @@ import { lstatSync } from 'node:fs';
 
 function validateToken(value) {
   if (typeof value !== 'string' || value.length < 32 || value.length > 4096 ||
-      value.trim() !== value || /[\\r\\n\\u0000]/.test(value)) {
+      value.trim() !== value || value.includes(String.fromCharCode(10)) ||
+      value.includes(String.fromCharCode(13)) || value.includes(String.fromCharCode(0))) {
     throw new Error('DII State Authority service token is invalid.');
   }
   return value;
