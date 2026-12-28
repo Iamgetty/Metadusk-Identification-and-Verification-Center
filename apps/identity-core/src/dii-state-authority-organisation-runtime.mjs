@@ -1,3 +1,4 @@
+import { loadDiiStateAuthorityToken } from './dii-state-authority-credentials.mjs';
 import { createDiiIdentityStateAuthorityClient } from './dii-identity-state-authority-client.mjs';
 import { DiiStateAuthorityOrganisationRegistry } from './dii-state-authority-organisation-registry.mjs';
 
