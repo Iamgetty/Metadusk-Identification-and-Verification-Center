@@ -152,7 +152,8 @@ export class DiiTenantState extends DurableObject {
         'PRIMARY KEY (kind, record_key))');
       sql.exec('CREATE INDEX IF NOT EXISTS state_records_expiry ON state_records (expires_at) WHERE expires_at IS NOT NULL');
       sql.exec("CREATE INDEX IF NOT EXISTS state_records_dii_identity_subject_ref ON state_records (json_extract(value_json, '$.subjectRef')) WHERE kind = 'dii-identity'");
-      sql.exec("CREATE INDEX IF NOT EXISTS state_records_mas_identity_email ON state_records (json_extract(value_json, '$.identity.email')) WHERE kind = 'mas-identity'");
+      sql.exec("CREATE INDEX IF NOT EXISTS state_records_mas_identity_email ON state_records (lower(trim(json_extract(value_json, '$.identity.email')))) WHERE kind = 'mas-identity'");
+      sql.exec("CREATE INDEX IF NOT EXISTS state_records_dii_identity_email ON state_records (lower(trim(json_extract(value_json, '$.profile.primaryEmail')))) WHERE kind = 'dii-identity'");
       sql.exec('CREATE TABLE IF NOT EXISTS audit_events (' +
         'sequence INTEGER PRIMARY KEY AUTOINCREMENT, receipt_id TEXT NOT NULL UNIQUE, ' +
         'event_type TEXT NOT NULL, subject TEXT, digest TEXT NOT NULL, created_at INTEGER NOT NULL, ' +
@@ -2009,8 +2010,8 @@ export class DiiTenantState extends DurableObject {
           return existing.publicResult;
         }
         const duplicateEmail = this.ctx.storage.sql.exec(
-          "SELECT record_key FROM state_records WHERE kind = ? AND json_extract(value_json, '$.identity.email') = ? LIMIT 1",
-          'mas-identity', identity.email,
+          "SELECT record_key FROM state_records WHERE (kind = ? AND lower(trim(json_extract(value_json, '$.identity.email'))) = ?) OR (kind = ? AND lower(trim(json_extract(value_json, '$.profile.primaryEmail'))) = ?) LIMIT 1",
+          'mas-identity', identity.email, 'dii-identity', identity.email,
         ).toArray()[0];
         if (duplicateEmail) {
           return { tenantId: input.tenantId, clientId, registrationRequestRef, status: 'conflict' };
@@ -2034,8 +2035,8 @@ export class DiiTenantState extends DurableObject {
             return;
           }
           const duplicateEmail = this.ctx.storage.sql.exec(
-            "SELECT record_key FROM state_records WHERE kind = ? AND json_extract(value_json, '$.identity.email') = ? LIMIT 1",
-            'mas-identity', identity.email,
+            "SELECT record_key FROM state_records WHERE (kind = ? AND lower(trim(json_extract(value_json, '$.identity.email'))) = ?) OR (kind = ? AND lower(trim(json_extract(value_json, '$.profile.primaryEmail'))) = ?) LIMIT 1",
+            'mas-identity', identity.email, 'dii-identity', identity.email,
           ).toArray()[0];
           if (duplicateEmail) {
             result = { tenantId: input.tenantId, clientId, registrationRequestRef, status: 'conflict' };
