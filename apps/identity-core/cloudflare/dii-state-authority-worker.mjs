@@ -49,6 +49,11 @@ const DII_IDENTITY_STATE_OPERATIONS = new Set([
   'transitionDiiIdentityStatus','claimDiiLifecycleOutbox','completeDiiLifecycleOutbox',
   'appendDiiAuditReceipt','readDiiAuditHistory','verifyDiiAuditHistory',
   'exportDiiIdentity','deleteDiiIdentity',
+  'bindDiiClientResource',
+  'resolveDiiClientResourceContext',
+  'revokeDiiClientResource',
+  'consumeDiiAuthorizationReplay',
+  'pruneDiiAuthorizationReplay',
 ]);
 const TENANT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 const ID = /^[A-Za-z0-9_-]{16,128}$/;
