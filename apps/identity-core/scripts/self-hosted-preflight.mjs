@@ -534,7 +534,13 @@ function validateFirstPartyStandaloneEnvironment(env, nodeVersion, trustedOwnerU
     ['IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE', env.IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE],
     ['IDENTITY_MAS_REGISTRATION_TRUST_MODULE', env.IDENTITY_MAS_REGISTRATION_TRUST_MODULE],
     ['IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE', env.IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE],
-  ]) validateTrustedModulePath(errors, name, value, trustedOwnerUid);
+  ]) {
+    if (typeof value === 'string' && value.startsWith('builtin:')) {
+      errors.push(name + ' must point to an approved absolute trusted module path.');
+    } else {
+      validateTrustedModulePath(errors, name, value, trustedOwnerUid);
+    }
+  }
   if (env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK !== 'true') errors.push('Set IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true for every production dependency.');
   const networkMode = env.IDENTITY_SELF_HOSTED_NETWORK_MODE ?? 'container';
   if (!['systemd','container'].includes(networkMode)) errors.push('IDENTITY_SELF_HOSTED_NETWORK_MODE must be systemd or container.');
