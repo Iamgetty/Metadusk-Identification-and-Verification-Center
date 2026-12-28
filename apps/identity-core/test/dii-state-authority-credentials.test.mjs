@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, chmod, writeFile, symlink, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { loadDiiStateAuthorityToken } from '../src/dii-state-authority-credentials.mjs';
+import { loadDiiStateAuthorityToken, assertDedicatedDiiStateAuthorityEndpoint, DII_STATE_AUTHORITY_EXPECTED_ORIGIN } from '../src/dii-state-authority-credentials.mjs';
 
 test('local development may use an injected token but production requires a protected file', () => {
   const token = 't'.repeat(48);
@@ -57,4 +57,13 @@ test('production rejects weak token-file permissions and malformed token content
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
+});
+
+test('production runtime accepts only the dedicated DII edge origin', () => {
+  assert.equal(assertDedicatedDiiStateAuthorityEndpoint(DII_STATE_AUTHORITY_EXPECTED_ORIGIN, {
+    NODE_ENV: 'production',
+  }), DII_STATE_AUTHORITY_EXPECTED_ORIGIN);
+  assert.throws(() => assertDedicatedDiiStateAuthorityEndpoint('https://metadusk-identity.metadusk.workers.dev', {
+    NODE_ENV: 'production',
+  }), /dedicated DII edge origin/);
 });
