@@ -1,4 +1,4 @@
-const AUTHORITY_PATH = '/internal/dii-state-authority/v1/dii/portable-identity/';
+const AUTHORITY_PATH = '/internal/dii-state-authority/v1/dii/identity-state/';
 const SYSTEM_NONCE_TENANT = 'dii.mas.service';
 const MAX_REQUEST_BYTES = 32768;
 
