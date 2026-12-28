@@ -186,12 +186,12 @@ test('MAS authorization startup gate refuses unhealthy durable or trust dependen
   assert.equal(await assertDiiMasAuthorizationRuntimeHealthy({ healthCheck: async () => true }), true);
   await assert.rejects(
     assertDiiMasAuthorizationRuntimeHealthy({ healthCheck: async () => false }),
-    /trust or PostgreSQL dependency health check failed/,
+    /trust or durable persistence health check failed/,
   );
   await assert.rejects(
     assertDiiMasAuthorizationRuntimeHealthy({ healthCheck: async () => { throw new Error('private dependency detail'); } }),
     error => {
-      assert.match(error.message, /trust or PostgreSQL dependency health check failed/);
+      assert.match(error.message, /trust or durable persistence health check failed/);
       assert.doesNotMatch(error.message, /private dependency detail/);
       return true;
     },
