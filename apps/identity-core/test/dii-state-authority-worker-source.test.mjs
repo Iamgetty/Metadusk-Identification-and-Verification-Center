@@ -273,3 +273,22 @@ test('DII State Authority resolves immutable person and service subject referenc
   const routeOperations = worker.slice(worker.indexOf('const DII_IDENTITY_STATE_OPERATIONS'), worker.indexOf('const TENANT'));
   assert.ok(routeOperations.includes('resolveDiiSubjectReference'));
 });
+
+test('DII client/resource bindings and authorization replay state are durable and isolated', () => {
+  for (const operation of [
+    'bindDiiClientResource','resolveDiiClientResourceContext','revokeDiiClientResource',
+    'consumeDiiAuthorizationReplay','pruneDiiAuthorizationReplay',
+  ]) {
+    assert.ok(worker.includes(`case '${operation}'`), operation + ' must be implemented');
+    assert.match(worker, new RegExp(`DII_IDENTITY_STATE_OPERATIONS = new Set\\([\\s\\S]*?'${operation}'`),
+      operation + ' must be isolated to the DII identity-state route');
+  }
+  assert.match(worker, /dii-client-resource-binding/);
+  assert.match(worker, /dii-mas-request-replay/);
+  assert.match(worker, /DII_CLIENT_RESOURCE_BINDING_OWNER_NOT_AUTHORIZED/);
+  assert.match(worker, /DII_CLIENT_RESOURCE_VERSION_CONFLICT/);
+  assert.match(worker, /DII_AUTHORIZATION_REPLAY_INPUT_INVALID/);
+  assert.match(worker, /input\.signatureExpires <= nowSeconds\(\)/);
+  assert.match(worker, /this\.ctx\.storage\.transactionSync\(\(\) => \{/);
+  assert.match(worker, /validHttpsResourceUri/);
+});
