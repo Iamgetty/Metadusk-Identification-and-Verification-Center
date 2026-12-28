@@ -1,6 +1,5 @@
-import { constants, fstatSync, openSync, readFileSync, closeSync } from 'node:fs';
+import { constants, fstatSync, openSync, readFileSync, closeSync, lstatSync } from 'node:fs';
 import { dirname, isAbsolute } from 'node:path';
-import { lstatSync } from 'node:fs';
 
 function validateToken(value) {
   if (typeof value !== 'string' || value.length < 32 || value.length > 4096 ||
