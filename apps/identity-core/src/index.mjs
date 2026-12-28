@@ -35,6 +35,8 @@ import { createRuntimeCapabilityDocument, resolveRuntimeStorageMode } from './ru
 import { requireFirstPartyMasAuthority } from './first-party-mas-authority-preflight.mjs';
 import { resolveCredentialAuthorityBoundary } from './credential-authority-boundary.mjs';
 import { DiiMasSubjectResolutionService } from './dii-mas-subject-resolution-service.mjs';
+import { createDiiFirstPartyStateAuthorityRuntime } from './dii-first-party-state-authority-runtime.mjs';
+import { createDiiFirstPartyStandaloneRuntime } from './dii-first-party-standalone-runtime.mjs';
 
 async function loadCustomerIdentityServices(metadataStore = null) {
   const modulePath = process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE;
@@ -202,6 +204,30 @@ async function loadDiiMasSubjectTrustProvider() {
   return provider;
 }
 
+async function loadDiiMasAuthenticationService(stateAuthorityRuntime) {
+  const modulePath = process.env.IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE;
+  if (!modulePath) {
+    throw Object.assign(new Error('First-party DII requires an approved MAS authentication runtime module.'), {
+      code: 'DII_MAS_SESSION_VALIDATION_REQUIRED',
+    });
+  }
+  const loaded = await loadTrustedOperatorModule(
+    modulePath, 'IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE',
+  );
+  const factory = loaded.createDiiMasAuthenticationService ?? loaded.default;
+  if (typeof factory !== 'function') {
+    throw new Error('MAS authentication runtime module must export createDiiMasAuthenticationService().');
+  }
+  const service = await factory({ env: process.env, stateAuthorityRuntime });
+  if (!service || typeof service.authenticate !== 'function' ||
+      typeof service.healthCheck !== 'function') {
+    throw Object.assign(new Error('MAS authentication runtime must expose authenticate() and healthCheck().'), {
+      code: 'DII_MAS_SESSION_VALIDATION_REQUIRED',
+    });
+  }
+  return service;
+}
+
 async function loadDiiMasRegistrationRuntime(persistence) {
   if (process.env.IDENTITY_MAS_REGISTRATION_ENABLED !== 'true') return null;
   const modulePath = process.env.IDENTITY_MAS_REGISTRATION_RUNTIME_MODULE;
@@ -325,15 +351,50 @@ async function main() {
   }
   const delegatedProduction = process.env.IDENTITY_RUNTIME_PROFILE === 'delegated-production';
   const firstPartyProduction = process.env.IDENTITY_RUNTIME_PROFILE === 'first-party-production';
+  const firstPartyStandalone = process.env.IDENTITY_RUNTIME_PROFILE === 'first-party-standalone';
   const standaloneProduction = process.env.IDENTITY_RUNTIME_PROFILE === 'standalone';
   if (process.env.NODE_ENV === 'production') {
-    if (!delegatedProduction && !firstPartyProduction && !standaloneProduction) {
+    if (!delegatedProduction && !firstPartyProduction && !firstPartyStandalone && !standaloneProduction) {
       throw new Error('Production startup requires an explicit supported runtime profile.');
     }
     const preflight = validateSelfHostedEnvironment(process.env, process.versions.node, process.getuid?.() ?? 0);
     if (!preflight.ok) throw Object.assign(new Error('Production runtime preflight failed.'), { code: 'PRODUCTION_PREFLIGHT_FAILED' });
-  } else if (delegatedProduction || firstPartyProduction || standaloneProduction) {
+  } else if (delegatedProduction || firstPartyProduction || firstPartyStandalone || standaloneProduction) {
     throw new Error('Production runtime profiles require NODE_ENV=production.');
+  }
+
+  if (firstPartyStandalone) {
+    const stateAuthorityRuntime = createDiiFirstPartyStateAuthorityRuntime();
+    const masAuthenticationService = await loadDiiMasAuthenticationService(stateAuthorityRuntime);
+    const diiMasRegistrationRuntime = await loadDiiMasRegistrationRuntime(null);
+    const diiMasAuthorizationRuntime = await loadDiiMasAuthorizationRuntime(null, stateAuthorityRuntime);
+    const runtime = createDiiFirstPartyStandaloneRuntime({
+      env: process.env,
+      stateAuthorityRuntime,
+      masAuthenticationService,
+      registrationRuntime: diiMasRegistrationRuntime,
+      authorizationRuntime: diiMasAuthorizationRuntime,
+    });
+    if (await runtime.readinessCheck() !== true) {
+      throw Object.assign(new Error('First-party DII State Authority or MAS dependency readiness failed.'), {
+        code: 'DII_FIRST_PARTY_DEPENDENCY_UNAVAILABLE',
+      });
+    }
+    runtime.server.listen(runtime.port, runtime.host, () =>
+      process.stdout.write('Metadusk DII first-party State Authority runtime listening on ' + runtime.host + ':' + runtime.port + '\\n'));
+    runtime.registrationRuntime.server.listen(runtime.registrationRuntime.port, runtime.registrationRuntime.host, () =>
+      process.stdout.write('Metadusk DII MAS registration listener ready on ' + runtime.registrationRuntime.host + ':' + runtime.registrationRuntime.port + '\\n'));
+    runtime.authorizationRuntime.server.listen(runtime.authorizationRuntime.port, runtime.authorizationRuntime.host, () =>
+      process.stdout.write('Metadusk DII MAS authorization listener ready on ' + runtime.authorizationRuntime.host + ':' + runtime.authorizationRuntime.port + '\\n'));
+    for (const signal of ['SIGINT', 'SIGTERM']) {
+      process.once(signal, () => {
+        runtime.shutdown().catch(() => {
+          process.stderr.write('Metadusk DII first-party shutdown failed.\\n');
+          process.exitCode = 1;
+        });
+      });
+    }
+    return;
   }
 
   const authority = process.env.IDENTITY_AUTHORITY ?? 'customer';
