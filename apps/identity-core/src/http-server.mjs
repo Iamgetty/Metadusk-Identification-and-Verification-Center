@@ -83,7 +83,7 @@ function isLegacyMasCredentialRoute(method, path) {
 
   return false;
 }
-export function createIdentityHttpServer({identityService,authenticationService,diiMasRegistrationHttpAdapter=null,accountSecurityService,accountDeletionService,accountSecurityRateLimiter,oidcLoginProvider=null,readinessCheck=async()=>true,applicationRegistry,organisationRegistry,organisationService,serviceIdentityRegistry,authorizationService,oauthServer,oidcServer,awsWorkloadOidc,federationRegistry,federationService,capabilityDocument=null,disableLegacyPasswordFlows=false,disableLegacyTokenFlows=false,logger=()=>{}}){
+export function createIdentityHttpServer({identityService,authenticationService,diiMasRegistrationHttpAdapter=null,accountSecurityService,accountDeletionService,accountSecurityRateLimiter,oidcLoginProvider=null,readinessCheck=async()=>true,applicationRegistry,organisationRegistry,organisationService,serviceIdentityRegistry,authorizationService,oauthServer,oidcServer,awsWorkloadOidc,federationRegistry,federationService,capabilityDocument=null,disableLegacyPasswordFlows=false,disableLegacyTokenFlows=false,diiFirstPartyMetadataOnly=false,logger=()=>{}}){
  if(!identityService||!authenticationService)throw new TypeError('Identity services are required.');
  if(typeof logger!=='function')throw new TypeError('HTTP request logger must be a function.');
  const authorize=async(identityId,orgId,permission)=>Boolean(authorizationService&&(await authorizationService.decide({identityId,organisationId:orgId,permission})).allowed);
@@ -316,11 +316,35 @@ export function createIdentityHttpServer({identityService,authenticationService,
   if(method==='POST'&&path==='/v1/federation/resources'&&federationService){const b=await readBody(req);const resource=await federationService.createResource({ownerIdentityId:actor,name:b.name,audience:b.audience,clientIds:b.clientIds,scopes:b.scopes});return send(res,201,{resource})}
   if(method==='GET'&&path==='/v1/federation/resources'&&federationRegistry)return send(res,200,{resources:await federationRegistry.list(actor)});
   const resourcePrefix='/v1/federation/resources/';if(method==='DELETE'&&federationRegistry&&path.startsWith(resourcePrefix)){const resourceId=path.slice(resourcePrefix.length);if(!resourceId||resourceId.includes('/'))return send(res,404,{error:{code:'resource_not_found',message:'Resource server not found.'}});return await federationRegistry.revoke(resourceId,actor)?send(res,200,{revoked:true}):send(res,404,{error:{code:'resource_not_found',message:'Resource server not found.'}})}
-  if(method==='POST'&&path==='/v1/applications'){const b=await readBody(req);const created=await applicationRegistry.create({ownerIdentityId:actor,name:b.name,type:b.type,redirectUris:b.redirectUris,scopes:b.scopes??[]});return send(res,201,created)}
-  if(method==='GET'&&path==='/v1/applications')return send(res,200,{applications:await applicationRegistry.list(actor)});
-  const scopePrefix='/v1/applications/',scopeSuffix='/scopes',scopeId=method==='PATCH'&&path.startsWith(scopePrefix)&&path.endsWith(scopeSuffix)?path.slice(scopePrefix.length,-scopeSuffix.length):'';if(scopeId&&!scopeId.includes('/')){const b=await readBody(req);if(!Array.isArray(b.scopes))return send(res,400,{error:{code:'invalid_scopes',message:'A scopes array is required.'}});const updated=await applicationRegistry.updateScopes(scopeId,actor,b.scopes);return updated?send(res,200,{application:updated}):send(res,404,{error:{code:'application_not_found',message:'Application not found.'}})}
-  let m=/^\/v1\/applications\/([^/]+)\/secret\/rotate$/.exec(path);if(m&&method==='POST'){const result=await applicationRegistry.rotate(m[1],actor);return result?send(res,200,result):send(res,404,{error:{code:'application_not_found',message:'Application not found.'}})}
-  m=/^\/v1\/applications\/([^/]+)$/.exec(path);if(m&&method==='DELETE')return await applicationRegistry.revoke(m[1],actor)?send(res,204,{}):send(res,404,{error:{code:'application_not_found',message:'Application not found.'}});
+  if(method==='POST'&&path==='/v1/applications'){
+   const b=await readBody(req);
+   if(diiFirstPartyMetadataOnly){
+    if(typeof b.organisationId!=='string'||!b.organisationId)return send(res,400,{error:{code:'organisation_required',message:'An organisationId is required.'}});
+    return send(res,201,await applicationRegistry.createMetadata({ownerIdentityId:actor,organisationId:b.organisationId,name:b.name,type:b.type,redirectUris:b.redirectUris,scopes:b.scopes??[]}));
+   }
+   const created=await applicationRegistry.create({ownerIdentityId:actor,name:b.name,type:b.type,redirectUris:b.redirectUris,scopes:b.scopes??[]});return send(res,201,created)
+  }
+  if(method==='GET'&&path==='/v1/applications'){
+   if(diiFirstPartyMetadataOnly){
+    const organisationId=requestUrl.searchParams.get('organisationId');
+    if(!organisationId)return send(res,400,{error:{code:'organisation_required',message:'An organisationId query parameter is required.'}});
+    return send(res,200,{applications:await applicationRegistry.listForOrganisation(organisationId)});
+   }
+   return send(res,200,{applications:await applicationRegistry.list(actor)});
+  }
+  const scopePrefix='/v1/applications/',scopeSuffix='/scopes',scopeId=method==='PATCH'&&path.startsWith(scopePrefix)&&path.endsWith(scopeSuffix)?path.slice(scopePrefix.length,-scopeSuffix.length):'';
+  if(scopeId&&!scopeId.includes('/')){
+   const b=await readBody(req);if(!Array.isArray(b.scopes))return send(res,400,{error:{code:'invalid_scopes',message:'A scopes array is required.'}});
+   if(diiFirstPartyMetadataOnly){const updated=await applicationRegistry.update(scopeId,actor,{scopes:b.scopes});return updated?send(res,200,{application:updated}):send(res,404,{error:{code:'application_not_found',message:'Application not found.'}})}
+   const updated=await applicationRegistry.updateScopes(scopeId,actor,b.scopes);return updated?send(res,200,{application:updated}):send(res,404,{error:{code:'application_not_found',message:'Application not found.'}})
+  }
+  let m=/^\\/v1\\/applications\\/([^/]+)\\/secret\\/rotate$/.exec(path);
+  if(m&&method==='POST'){
+   if(diiFirstPartyMetadataOnly)return send(res,410,{error:{code:'credential_authority_moved',message:'Application credentials and rotation are owned by MAS.'}});
+   const result=await applicationRegistry.rotate(m[1],actor);return result?send(res,200,result):send(res,404,{error:{code:'application_not_found',message:'Application not found.'}})
+  }
+  m=/^\\/v1\\/applications\\/([^/]+)$/.exec(path);
+  if(m&&method==='DELETE')return await applicationRegistry.revoke(m[1],actor)?send(res,204,{}):send(res,404,{error:{code:'application_not_found',message:'Application not found.'}});
   if(method==='POST'&&path==='/v1/organisations'){const b=await readBody(req);return send(res,201,{organisation:await organisationService.create({name:b.name,ownerIdentityId:actor})})}
   if(method==='GET'&&path==='/v1/organisations')return send(res,200,{organisations:await organisationService.list(actor)});
   m=/^\/v1\/organisations\/([^/]+)\/members$/.exec(path);
@@ -329,14 +353,40 @@ export function createIdentityHttpServer({identityService,authenticationService,
   m=/^\/v1\/organisations\/([^/]+)\/members\/([^/]+)$/.exec(path);
   if(m&&method==='PATCH'){if(!await authorize(actor,m[1],'members:manage'))return denied(res);const b=await readBody(req);const member=await organisationService.updateRole(m[1],m[2],b.role);return member?send(res,200,{membership:member}):send(res,404,{error:{code:'membership_not_found',message:'Membership not found.'}})}
   if(m&&method==='DELETE'){if(!await authorize(actor,m[1],'members:manage'))return denied(res);return await organisationService.removeMember(m[1],m[2])?send(res,204,{}):send(res,404,{error:{code:'membership_not_found',message:'Membership not found.'}})}
-  m=/^\/v1\/organisations\/([^/]+)\/service-identities$/.exec(path);
-  if(m&&method==='GET'){if(!await authorize(actor,m[1],'service-identities:manage'))return denied(res);return send(res,200,{serviceIdentities:await serviceIdentityRegistry.list(m[1])})}
-  if(m&&method==='POST'){if(!await authorize(actor,m[1],'service-identities:manage'))return denied(res);const b=await readBody(req);if(!Array.isArray(b.scopes)||b.scopes.some(s=>!ALL_PERMISSIONS.includes(s)))return send(res,400,{error:{code:'invalid_service_scopes',message:'Service scopes must be selected from the permission catalogue.'}});return send(res,201,await serviceIdentityRegistry.create({organisationId:m[1],name:b.name,scopes:b.scopes}))}
-  m=/^\/v1\/organisations\/([^/]+)\/service-identities\/([^/]+)\/scopes$/.exec(path);if(m&&method==='PATCH'){if(!await authorize(actor,m[1],'service-identities:manage'))return denied(res);const b=await readBody(req);if(!Array.isArray(b.scopes)||b.scopes.some(scope=>!ALL_PERMISSIONS.includes(scope)))return send(res,400,{error:{code:'invalid_service_scopes',message:'Service scopes must be selected from the permission catalogue.'}});const updated=await serviceIdentityRegistry.updateScopes(m[2],m[1],b.scopes);return updated?send(res,200,{serviceIdentity:updated}):send(res,404,{error:{code:'service_identity_not_found',message:'Service identity not found.'}})}
-  m=/^\/v1\/organisations\/([^/]+)\/service-identities\/([^/]+)\/secret\/rotate$/.exec(path);
-  if(m&&method==='POST'){if(!await authorize(actor,m[1],'service-identities:manage'))return denied(res);const v=await serviceIdentityRegistry.rotate(m[2],m[1]);return v?send(res,200,v):send(res,404,{error:{code:'service_identity_not_found',message:'Service identity not found.'}})}
-  m=/^\/v1\/organisations\/([^/]+)\/service-identities\/([^/]+)$/.exec(path);
-  if(m&&method==='DELETE'){if(!await authorize(actor,m[1],'service-identities:manage'))return denied(res);return await serviceIdentityRegistry.revoke(m[2],m[1])?send(res,204,{}):send(res,404,{error:{code:'service_identity_not_found',message:'Service identity not found.'}})}
+  m=/^\\/v1\\/organisations\\/([^/]+)\\/service-identities$/.exec(path);
+  if(m&&method==='GET'){if(!await authorize(actor,m[1],'service-identities:manage'))return denied(res);return send(res,200,{serviceIdentities:diiFirstPartyMetadataOnly?await serviceIdentityRegistry.listForOrganisation(m[1]):await serviceIdentityRegistry.list(m[1])})}
+  if(m&&method==='POST'){
+   if(!await authorize(actor,m[1],'service-identities:manage'))return denied(res);
+   const b=await readBody(req);
+   if(diiFirstPartyMetadataOnly){
+    if(b.scopes!==undefined)return send(res,400,{error:{code:'authorization_policy_managed',message:'Service permissions are managed by DII authorization policy; service metadata does not store credential scopes.'}});
+    return send(res,201,await serviceIdentityRegistry.create({ownerIdentityId:actor,organisationId:m[1],name:b.name,description:b.description??''}));
+   }
+   if(!Array.isArray(b.scopes)||b.scopes.some(s=>!ALL_PERMISSIONS.includes(s)))return send(res,400,{error:{code:'invalid_service_scopes',message:'Service scopes must be selected from the permission catalogue.'}});
+   return send(res,201,await serviceIdentityRegistry.create({organisationId:m[1],name:b.name,scopes:b.scopes}));
+  }
+  m=/^\\/v1\\/organisations\\/([^/]+)\\/service-identities\\/([^/]+)\\/scopes$/.exec(path);
+  if(m&&method==='PATCH'){
+   if(!await authorize(actor,m[1],'service-identities:manage'))return denied(res);
+   if(diiFirstPartyMetadataOnly)return send(res,410,{error:{code:'authorization_policy_managed',message:'Service permissions are managed by the DII authorization policy provider.'}});
+   const b=await readBody(req);if(!Array.isArray(b.scopes)||b.scopes.some(scope=>!ALL_PERMISSIONS.includes(scope)))return send(res,400,{error:{code:'invalid_service_scopes',message:'Service scopes must be selected from the permission catalogue.'}});
+   const updated=await serviceIdentityRegistry.updateScopes(m[2],m[1],b.scopes);return updated?send(res,200,{serviceIdentity:updated}):send(res,404,{error:{code:'service_identity_not_found',message:'Service identity not found.'}});
+  }
+  m=/^\\/v1\\/organisations\\/([^/]+)\\/service-identities\\/([^/]+)\\/secret\\/rotate$/.exec(path);
+  if(m&&method==='POST'){
+   if(!await authorize(actor,m[1],'service-identities:manage'))return denied(res);
+   if(diiFirstPartyMetadataOnly)return send(res,410,{error:{code:'credential_authority_moved',message:'Service credentials and rotation are owned by MAS.'}});
+   const v=await serviceIdentityRegistry.rotate(m[2],m[1]);return v?send(res,200,v):send(res,404,{error:{code:'service_identity_not_found',message:'Service identity not found.'}});
+  }
+  m=/^\\/v1\\/organisations\\/([^/]+)\\/service-identities\\/([^/]+)$/.exec(path);
+  if(m&&method==='PATCH'){
+   if(!await authorize(actor,m[1],'service-identities:manage'))return denied(res);
+   const b=await readBody(req);
+   if(!diiFirstPartyMetadataOnly)return send(res,404,{error:{code:'not_found',message:'The requested endpoint does not exist.'}});
+   if(Object.keys(b).some(key=>!['name','description'].includes(key)))return send(res,400,{error:{code:'invalid_service_metadata',message:'Only name and description metadata can be updated.'}});
+   const updated=await serviceIdentityRegistry.update(m[2],actor,b);return updated?send(res,200,{serviceIdentity:updated}):send(res,404,{error:{code:'service_identity_not_found',message:'Service identity not found.'}});
+  }
+  if(m&&method==='DELETE'){if(!await authorize(actor,m[1],'service-identities:manage'))return denied(res);return await serviceIdentityRegistry.revoke(m[2],diiFirstPartyMetadataOnly?actor:m[1])?send(res,204,{}):send(res,404,{error:{code:'service_identity_not_found',message:'Service identity not found.'}})}
   return send(res,404,{error:{code:'not_found',message:'The requested endpoint does not exist.'}});
  }catch(error){const code=error?.code??'request_failed';if(path.startsWith('/oauth2/')||path==='/.well-known/openid-configuration'){const status=error?.status??({INVALID_CLIENT:401,UNAUTHORIZED_CLIENT:400,INVALID_SCOPE:400,INVALID_AUDIENCE:400,INVALID_REDIRECT_URI:400,INVALID_STATE:400,INVALID_NONCE:400,INVALID_PKCE:400,INVALID_GRANT:400,INVALID_IDENTITY:401,INVALID_CONSENT:400,INVALID_TOKEN:401,INVALID_TOKEN_TYPE:400,INVALID_TARGET:400,INVALID_RESOURCE_NAME:400,INVALID_RESOURCE_AUDIENCE:400,INVALID_RESOURCE_OWNER:400,INVALID_RESOURCE_CLIENTS:400,INVALID_RESOURCE_SCOPES:400,RESOURCE_AUDIENCE_EXISTS:409,INVALID_TARGET:400,UNAUTHORIZED_CLIENT:400,INVALID_SUBJECT_TOKEN:401}[code]??500);return send(res,status,{error:status>=500?'server_error':code.toLowerCase(),error_description:status>=500?'The token request could not be completed.':(OAUTH_ERROR_DESCRIPTIONS[code]??'The token request could not be completed.')})}const status=error?.status??({IDENTITY_EXISTS:409,INVALID_EMAIL:400,INVALID_DISPLAY_NAME:400,INVALID_PASSWORD:400,INVALID_CREDENTIALS:401,PASSWORD_REUSE:409,INVALID_STATUS:400,INVALID_APPLICATION_NAME:400,INVALID_APPLICATION_TYPE:400,INVALID_REDIRECT_URIS:400,INVALID_APPLICATION_SCOPES:400,INVALID_ORGANISATION_NAME:400,INVALID_MEMBER_ROLE:400,INVALID_SERVICE_IDENTITY_NAME:400,INVALID_SERVICE_SCOPES:400,INVALID_ORGANISATION_ID:400,MEMBERSHIP_EXISTS:409,OWNER_ROLE_PROTECTED:409,IDENTITY_NOT_FOUND:404,INVALID_CUSTOMER_IDENTITY:502,INVALID_CUSTOMER_SESSION:502,CUSTOMER_IDENTITY_PROVIDER_UNAVAILABLE:503,ACCOUNT_SECURITY_UNAVAILABLE:503,MFA_METHOD_NOT_SUPPORTED:501,MFA_ALREADY_ENABLED:409,INVALID_MFA_RESPONSE:401,INVALID_RECOVERY_REQUEST:400,ACCOUNT_DELETION_OWNERSHIP_BLOCKED:409,ACCOUNT_DELETION_GRACE_EXPIRED:409,IDENTITY_NOT_ACTIVE:409,DII_SERVICE_AUTH_REQUIRED:401,DII_SERVICE_OPERATION_FORBIDDEN:403,INVALID_DII_REGISTRATION_REQUEST:400,DII_REGISTRATION_UNAVAILABLE:503,DII_REGISTRATION_INVALID_RESULT:502}[code]??500);return send(res,status,{error:{code:status>=500?'internal_error':code.toLowerCase(),message:'The request could not be completed.'}})}
  };
