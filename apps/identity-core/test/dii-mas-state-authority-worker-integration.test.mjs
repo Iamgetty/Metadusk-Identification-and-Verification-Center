@@ -259,7 +259,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       'MAS registration must remain on the dedicated DII identity-state route');
 
     const duplicateEmail = await repository.registerOrRecover({
-      ...request, clientId: 'another-mas-client',
+      ...request,
       registrationRequestRef: 'registration-e2e-002',
       identity: { ...request.identity, displayName: 'Different Person' },
     });
