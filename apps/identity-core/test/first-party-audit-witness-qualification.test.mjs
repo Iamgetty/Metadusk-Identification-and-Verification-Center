@@ -5,9 +5,9 @@ import { qualifyAuditWitness } from '../scripts/qualify-first-party-production.m
 const token = 'audit-witness-test-token-' + 'x'.repeat(32);
 const tenantId = 'dii.production.qualification';
 const env = {
-  IDENTITY_MAS_STATE_AUTHORITY_URL: 'https://audit-witness.example.test/',
-  IDENTITY_MAS_STATE_AUTHORITY_TOKEN: token,
-  IDENTITY_RATE_LIMIT_TENANT_ID: tenantId,
+  IDENTITY_DII_STATE_AUTHORITY_URL: 'https://metadusk-dii-edge.metadusk.workers.dev',
+  IDENTITY_DII_STATE_AUTHORITY_TOKEN: token,
+  IDENTITY_DII_STATE_AUTHORITY_TENANT_ID: tenantId,
 };
 const ready = {
   guarantees: {
@@ -27,7 +27,7 @@ test('audit witness qualification authenticates a non-mutating health probe and 
     },
   });
   assert.equal(passed, true);
-  assert.equal(request.url, 'https://audit-witness.example.test/internal/dii-state-authority/v1/dii/portable-identity/healthCheck');
+  assert.equal(request.url, 'https://metadusk-dii-edge.metadusk.workers.devinternal/dii-state-authority/v1/dii/portable-identity/healthCheck');
   assert.equal(request.init.method, 'POST');
   assert.equal(request.init.headers.authorization, 'Bearer ' + token);
   assert.equal(request.init.headers['cache-control'], 'no-store');
@@ -39,12 +39,12 @@ test('audit witness qualification authenticates a non-mutating health probe and 
 test('audit witness qualification fails closed when URL, token, or tenant is missing or unsafe', async () => {
   let calls = 0;
   for (const invalid of [
-    { ...env, IDENTITY_MAS_STATE_AUTHORITY_URL: '' },
-    { ...env, IDENTITY_MAS_STATE_AUTHORITY_URL: 'http://audit-witness.example.test' },
-    { ...env, IDENTITY_MAS_STATE_AUTHORITY_URL: 'https://user:pass@audit-witness.example.test' },
-    { ...env, IDENTITY_MAS_STATE_AUTHORITY_TOKEN: 'short' },
-    { ...env, IDENTITY_RATE_LIMIT_TENANT_ID: '../other-tenant' },
-    { IDENTITY_MAS_STATE_AUTHORITY_URL: env.IDENTITY_MAS_STATE_AUTHORITY_URL },
+    { ...env, IDENTITY_DII_STATE_AUTHORITY_URL: '' },
+    { ...env, IDENTITY_DII_STATE_AUTHORITY_URL: 'http://audit-witness.example.test' },
+    { ...env, IDENTITY_DII_STATE_AUTHORITY_URL: 'https://user:pass@audit-witness.example.test' },
+    { ...env, IDENTITY_DII_STATE_AUTHORITY_TOKEN: 'short' },
+    { ...env, IDENTITY_DII_STATE_AUTHORITY_TENANT_ID: '../other-tenant' },
+    { IDENTITY_DII_STATE_AUTHORITY_URL: env.IDENTITY_DII_STATE_AUTHORITY_URL },
   ]) {
     assert.equal(await qualifyAuditWitness({
       env: invalid,
