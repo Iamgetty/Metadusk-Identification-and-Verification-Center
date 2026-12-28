@@ -6,7 +6,7 @@ function canonicalHttpsUrl(value, name) {
   }
   let url;
   try { url = new URL(value); } catch { throw new TypeError(name + ' must be an absolute HTTPS URL.'); }
-  if (url.protocol !== 'https:' || url.username || url.password || url.hash || url.href !== value) {
+  if (url.protocol !== 'https:' || url.username || url.password || url.hash || (url.href !== value && url.origin !== value)) {
     throw new TypeError(name + ' must be an absolute HTTPS URL without credentials or fragments.');
   }
 }
