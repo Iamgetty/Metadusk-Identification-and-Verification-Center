@@ -331,8 +331,14 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       const envelope = await response.json();
       if (!response.ok) {
         const rawCode = state.__integrationTestLastError?.message ?? 'unknown';
+        const auditRows = operation === 'bindDiiClientResource'
+          ? state.ctx.storage.sql.exec(
+              'SELECT receipt_id,event_type FROM audit_events ORDER BY sequence DESC LIMIT 4',
+            ).toArray()
+          : [];
         throw new Error('DII state operation ' + operation + ' failed: ' + response.status + ' ' +
-          JSON.stringify(envelope) + ' (test-only underlying code: ' + rawCode + ')');
+          JSON.stringify(envelope) + ' (test-only underlying code: ' + rawCode +
+          '; audit tail: ' + JSON.stringify(auditRows) + ')');
       }
       assert.equal(envelope.ok, true);
       return envelope.result;
