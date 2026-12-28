@@ -355,7 +355,7 @@ export function createIdentityHttpServer({identityService,authenticationService,
   m=/^\/v1\/organisations\/([^/]+)\/members\/([^/]+)$/.exec(path);
   if(m&&method==='PATCH'){if(!await authorize(actor,m[1],'members:manage'))return denied(res);const b=await readBody(req);const member=await organisationService.updateRole(m[1],m[2],b.role);return member?send(res,200,{membership:member}):send(res,404,{error:{code:'membership_not_found',message:'Membership not found.'}})}
   if(m&&method==='DELETE'){if(!await authorize(actor,m[1],'members:manage'))return denied(res);return await organisationService.removeMember(m[1],m[2])?send(res,204,{}):send(res,404,{error:{code:'membership_not_found',message:'Membership not found.'}})}
-  m=/^\\/v1\\/organisations\\/([^/]+)\\/authorization-policy$/.exec(path);
+  m=/^\/v1\/organisations\/([^/]+)\/authorization-policy$/.exec(path);
   if(m&&method==='GET'){
    if(!await authorize(actor,m[1],'organisation:manage'))return denied(res);
    if(!authorizationPolicyRegistry)return send(res,501,{error:{code:'capability_not_configured',message:'Durable authorization policy is not configured.'}});
