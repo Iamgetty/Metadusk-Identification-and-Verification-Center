@@ -97,6 +97,7 @@ test('production unified runtime reads the State Authority token from an owner-o
     const productionEnv = {
       ...env,
       NODE_ENV: 'production',
+      IDENTITY_DII_STATE_AUTHORITY_URL: 'https://metadusk-dii-edge.metadusk.workers.dev',
       IDENTITY_DII_STATE_AUTHORITY_TOKEN_FILE: tokenFile,
     };
     delete productionEnv.IDENTITY_DII_STATE_AUTHORITY_TOKEN;
