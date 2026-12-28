@@ -45,7 +45,7 @@ export function resolveRuntimeStorageMode({
 
 export function createRuntimeCapabilityDocument({
   storageMode = 'unselected', authority = 'customer', profile = 'development',
-  stateAuthorityProvider = false, services = {},
+  stateAuthorityProvider = false, firstPartyStateAuthority = false, services = {},
 } = {}) {
   if (!DII_STORAGE_MODES.includes(storageMode)) {
     throw new TypeError('IDENTITY_STORAGE_MODE must be standalone, customer-owned, metadusk-mis or unset.');
@@ -80,7 +80,8 @@ export function createRuntimeCapabilityDocument({
     schemaVersion: DII_CAPABILITY_DOCUMENT_VERSION,
     storage: Object.freeze({
       mode: storageMode,
-      stateCustody: storageMode === 'standalone' ? 'process-memory-non-durable'
+      stateCustody: firstPartyStateAuthority ? 'dii-state-authority'
+        : storageMode === 'standalone' ? 'process-memory-non-durable'
         : storageMode === 'customer-owned' ? 'customer-controlled'
           : storageMode === 'metadusk-mis' ? 'metadusk-mis'
             : 'unresolved',
@@ -91,7 +92,8 @@ export function createRuntimeCapabilityDocument({
     stateAuthority: Object.freeze({
       availability: status(stateAuthorityProvider),
       assurance: 'unverified',
-      scope: stateAuthorityProvider === true ? 'dii-identity-state-and-mas-registration' : 'none',
+      scope: firstPartyStateAuthority ? 'dii-identity-organisation-application-service-policy-and-mas-subject-resolution'
+        : stateAuthorityProvider === true ? 'dii-identity-state-and-mas-registration' : 'none',
     }),
     runtimeProfile: profile,
     capabilities: Object.freeze(capabilities),
