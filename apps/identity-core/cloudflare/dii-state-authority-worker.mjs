@@ -152,6 +152,7 @@ export class DiiTenantState extends DurableObject {
         'PRIMARY KEY (kind, record_key))');
       sql.exec('CREATE INDEX IF NOT EXISTS state_records_expiry ON state_records (expires_at) WHERE expires_at IS NOT NULL');
       sql.exec("CREATE INDEX IF NOT EXISTS state_records_dii_identity_subject_ref ON state_records (json_extract(value_json, '$.subjectRef')) WHERE kind = 'dii-identity'");
+      sql.exec("CREATE INDEX IF NOT EXISTS state_records_mas_identity_email ON state_records (json_extract(value_json, '$.identity.email')) WHERE kind = 'mas-identity'");
       sql.exec('CREATE TABLE IF NOT EXISTS audit_events (' +
         'sequence INTEGER PRIMARY KEY AUTOINCREMENT, receipt_id TEXT NOT NULL UNIQUE, ' +
         'event_type TEXT NOT NULL, subject TEXT, digest TEXT NOT NULL, created_at INTEGER NOT NULL, ' +
@@ -1984,6 +1985,7 @@ export class DiiTenantState extends DurableObject {
             Object.keys(identity).some(key => !['email', 'displayName'].includes(key)) ||
             typeof identity.email !== 'string' || identity.email.length < 3 || identity.email.length > 254 ||
             !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(identity.email) ||
+            identity.email !== identity.email.trim().toLowerCase() || /[\u0000-\u001f\u007f]/.test(identity.email) ||
             typeof identity.displayName !== 'string' || identity.displayName.trim() !== identity.displayName ||
             identity.displayName.length < 1 || identity.displayName.length > 100) {
           throw new Error('MAS_IDENTITY_REGISTRATION_INVALID');
@@ -2006,6 +2008,13 @@ export class DiiTenantState extends DurableObject {
           }
           return existing.publicResult;
         }
+        const duplicateEmail = this.ctx.storage.sql.exec(
+          "SELECT record_key FROM state_records WHERE kind = ? AND json_extract(value_json, '$.identity.email') = ? LIMIT 1",
+          'mas-identity', identity.email,
+        ).toArray()[0];
+        if (duplicateEmail) {
+          return { tenantId: input.tenantId, clientId, registrationRequestRef, status: 'conflict' };
+        }
         const preparedAudit = await this._prepareAudit(input.tenantId, 'mas.identity.registered', tupleDigest);
         const preparedDiiAudit = await this._prepareAudit(input.tenantId, 'dii.identity.created', tupleDigest);
         let result;
@@ -2015,6 +2024,14 @@ export class DiiTenantState extends DurableObject {
             result = retry.identityDigest === identityDigest && retry.principalType === principalType
               ? retry.publicResult
               : { tenantId: input.tenantId, clientId, registrationRequestRef, status: 'conflict' };
+            return;
+          }
+          const duplicateEmail = this.ctx.storage.sql.exec(
+            "SELECT record_key FROM state_records WHERE kind = ? AND json_extract(value_json, '$.identity.email') = ? LIMIT 1",
+            'mas-identity', identity.email,
+          ).toArray()[0];
+          if (duplicateEmail) {
+            result = { tenantId: input.tenantId, clientId, registrationRequestRef, status: 'conflict' };
             return;
           }
           const latest = this._get('mas-identity', tupleDigest);
