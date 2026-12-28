@@ -317,6 +317,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
         try { return await execute(...args); }
         catch (error) { state.__integrationTestLastError = error; throw error; }
       };
+      state.__integrationTestLastError = null;
       const response = await stateAuthorityWorker.fetch(new Request(
         'https://state-authority.test/v1/dii/identity-state/' + operation,
         {
