@@ -215,7 +215,7 @@ export async function assertDiiMasAuthorizationRuntimeHealthy(runtime) {
     healthy = false;
   }
   if (!healthy) {
-    throw new Error('MAS authorization trust or PostgreSQL dependency health check failed.');
+    throw new Error('MAS authorization trust or durable persistence health check failed.');
   }
   return true;
 }
