@@ -486,8 +486,72 @@ function validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerU
   return Object.freeze({ok:errors.length===0,errors:Object.freeze(errors)});
 }
 
+function validateFirstPartyStandaloneEnvironment(env, nodeVersion, trustedOwnerUid) {
+  const errors = [];
+  const major = Number(String(nodeVersion).split('.')[0]);
+  if (!Number.isInteger(major) || major < 24) errors.push('Node.js 24 or later is required.');
+  if (env.NODE_ENV !== 'production') errors.push('Set NODE_ENV=production for first-party standalone.');
+  if (env.IDENTITY_RUNTIME_PROFILE !== 'first-party-standalone') errors.push('IDENTITY_RUNTIME_PROFILE must be first-party-standalone.');
+  if (env.IDENTITY_PRODUCTION_RELEASE_APPROVED !== 'true') errors.push('Production requires IDENTITY_PRODUCTION_RELEASE_APPROVED=true.');
+  const releaseId = env.IDENTITY_PRODUCTION_RELEASE_ID ?? '';
+  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(releaseId) || /^(?:replace|inject|placeholder|todo)(?:[-_:]|$)/i.test(releaseId)) {
+    errors.push('Production requires a valid, non-placeholder IDENTITY_PRODUCTION_RELEASE_ID.');
+  }
+  if (env.IDENTITY_AUTHORITY !== 'metadusk') errors.push('First-party standalone requires IDENTITY_AUTHORITY=metadusk.');
+  if (env.IDENTITY_PERSISTENCE !== 'state-authority') errors.push('First-party standalone requires IDENTITY_PERSISTENCE=state-authority.');
+  if (env.IDENTITY_DATABASE_OWNER !== undefined) errors.push('IDENTITY_DATABASE_OWNER must not be set for first-party standalone.');
+  if (env.IDENTITY_AUTO_MIGRATE === 'true') errors.push('Automatic migrations are forbidden in first-party standalone.');
+  for (const name of ['DATABASE_URL','IDENTITY_DATABASE_URL','IDENTITY_CUSTOMER_DATABASE_URL']) {
+    if (typeof env[name] === 'string' && env[name].trim()) errors.push(name + ' must not be configured in first-party standalone.');
+  }
+  for (const name of ['IDENTITY_CUSTOMER_PROVIDER_MODULE','IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE',
+    'IDENTITY_CUSTOMER_METADATA_STORE_MODULE','IDENTITY_CUSTOMER_TENANT_ID']) {
+    if (env[name]) errors.push(name + ' is forbidden in first-party standalone.');
+  }
+  const expectedStateAuthority = 'https://metadusk-dii-edge.metadusk.workers.dev';
+  if (env.IDENTITY_DII_STATE_AUTHORITY_URL !== expectedStateAuthority) {
+    errors.push('IDENTITY_DII_STATE_AUTHORITY_URL must use the dedicated DII edge origin.');
+  }
+  if (typeof env.IDENTITY_DII_STATE_AUTHORITY_TOKEN_FILE !== 'string' ||
+      !isAbsolute(env.IDENTITY_DII_STATE_AUTHORITY_TOKEN_FILE) ||
+      env.IDENTITY_DII_STATE_AUTHORITY_TOKEN !== undefined) {
+    errors.push('First-party standalone requires an absolute protected State Authority token file and no environment token.');
+  }
+  if (!env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID)) {
+    errors.push('A valid IDENTITY_DII_STATE_AUTHORITY_TENANT_ID is required.');
+  }
+  if (!env.IDENTITY_MAS_AUTHORITY_ID ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(env.IDENTITY_MAS_AUTHORITY_ID)) {
+    errors.push('A valid IDENTITY_MAS_AUTHORITY_ID is required.');
+  }
+  if (env.IDENTITY_MAS_REGISTRATION_ENABLED !== 'true' ||
+      env.IDENTITY_MAS_REGISTRATION_RUNTIME_MODULE !== 'builtin:dii-state-authority') {
+    errors.push('First-party standalone requires the built-in DII State Authority MAS registration runtime.');
+  }
+  if (env.IDENTITY_MAS_AUTHORIZATION_ENABLED !== 'true') errors.push('First-party standalone requires the DII MAS authorization listener.');
+  for (const [name, value] of [
+    ['IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE', env.IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE],
+    ['IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE', env.IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE],
+  ]) validateTrustedModulePath(errors, name, value, trustedOwnerUid);
+  if (env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK !== 'true') errors.push('Set IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true for every production dependency.');
+  const networkMode = env.IDENTITY_SELF_HOSTED_NETWORK_MODE ?? 'container';
+  if (!['systemd','container'].includes(networkMode)) errors.push('IDENTITY_SELF_HOSTED_NETWORK_MODE must be systemd or container.');
+  const allowedHosts = networkMode === 'container' ? ['0.0.0.0','::'] : ['127.0.0.1','::1'];
+  for (const [name, portValue, hostValue] of [
+    ['DII HTTP', env.PORT ?? '8788', env.HOST ?? (networkMode === 'container' ? '0.0.0.0' : '127.0.0.1')],
+    ['MAS registration', env.IDENTITY_MAS_REGISTRATION_PORT, env.IDENTITY_MAS_REGISTRATION_HOST],
+    ['MAS authorization', env.IDENTITY_MAS_AUTHORIZATION_PORT, env.IDENTITY_MAS_AUTHORIZATION_HOST],
+  ]) {
+    const port = Number(portValue);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) errors.push(name + ' listener requires a valid port.');
+    if (!allowedHosts.includes(hostValue)) errors.push(name + ' listener host is incompatible with the selected network mode.');
+  }
+  return Object.freeze({ ok: errors.length === 0, errors: Object.freeze(errors) });
+}
+
 export function validateSelfHostedEnvironment(env = process.env, nodeVersion = process.versions.node, trustedOwnerUid = 0) {
-  if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-production') return validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerUid);
+  if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-standalone') return validateFirstPartyStandaloneEnvironment(env, nodeVersion, trustedOwnerUid);\n  if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-production') return validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerUid);
   if (env.IDENTITY_RUNTIME_PROFILE === 'delegated-production') {
     return validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUid);
   }
