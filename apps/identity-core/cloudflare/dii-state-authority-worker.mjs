@@ -1040,7 +1040,7 @@ export class DiiTenantState extends DurableObject {
 
       case 'pruneDiiAuthorizationReplay': {
         if (!onlyKeys(input, ['tenantId','safeBefore']) ||
-            !Number.isSafeInteger(input.safeBefore) || input.safeBefore < 0) {
+            !Number.isSafeInteger(input.safeBefore) || input.safeBefore < 0 || input.safeBefore > nowSeconds()) {
           throw new Error('DII_AUTHORIZATION_REPLAY_PRUNE_INVALID');
         }
         const rows = this.ctx.storage.sql.exec(
