@@ -303,7 +303,7 @@ test('MAS registration and subject resolution use the dedicated DII identity-sta
   }
   assert.match(worker, /state_records_mas_identity_email/);
   assert.match(worker, /state_records_dii_identity_email/);
-  assert.match(worker, /json_extract\\(value_json, '\$\\.identity\\.email'\\)/);
+  assert.ok(worker.includes("json_extract(value_json, '$.identity.email')"));
   assert.match(worker, /duplicateEmail/);
-  assert.match(worker, /identity\\.email !== identity\\.email\\.trim\\(\\)\\.toLowerCase\\(\\)/);
+  assert.ok(worker.includes('identity.email !== identity.email.trim().toLowerCase()'));
 });
