@@ -2,7 +2,8 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { constants } from 'node:fs';
 import { lstat, mkdir, open, rename, chmod, unlink } from 'node:fs/promises';
-import { basename, dirname, isAbsolute, join } from 'node:path';
+import { basename, dirname, isAbsolute, join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { randomUUID } from 'node:crypto';
 
 const execFileAsync = promisify(execFile);
@@ -103,7 +104,7 @@ export async function loadDiiStateAuthoritySsmConfig({
   return Object.freeze({ endpoint, tokenFile, environmentFile });
 }
 
-if (process.argv[1] && import.meta.url === new URL('file://' + process.argv[1]).href) {
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
     const result = await loadDiiStateAuthoritySsmConfig();
     process.stdout.write('DII State Authority protected runtime configuration prepared.\n');
