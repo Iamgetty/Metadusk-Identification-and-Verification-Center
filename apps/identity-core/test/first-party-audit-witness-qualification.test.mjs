@@ -27,7 +27,7 @@ test('audit witness qualification authenticates a non-mutating health probe and 
     },
   });
   assert.equal(passed, true);
-  assert.equal(request.url, 'https://metadusk-dii-edge.metadusk.workers.devinternal/dii-state-authority/v1/dii/portable-identity/healthCheck');
+  assert.equal(request.url, 'https://metadusk-dii-edge.metadusk.workers.dev/internal/dii-state-authority/v1/dii/identity-state/healthCheckDiiIdentityState');
   assert.equal(request.init.method, 'POST');
   assert.equal(request.init.headers.authorization, 'Bearer ' + token);
   assert.equal(request.init.headers['cache-control'], 'no-store');
