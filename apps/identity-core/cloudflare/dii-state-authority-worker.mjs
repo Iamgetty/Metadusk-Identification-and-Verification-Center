@@ -13,7 +13,7 @@ const AUDITED_OPERATIONS = new Set([
   'appendDiiAuditReceipt', 'exportDiiIdentity', 'deleteDiiIdentity',
   'createDiiApplicationMetadata', 'updateDiiApplicationMetadata', 'revokeDiiApplicationMetadata',
   'createDiiServiceIdentityMetadata', 'updateDiiServiceIdentityMetadata', 'revokeDiiServiceIdentityMetadata',
-  'updateDiiAuthorizationPolicy',
+  'updateDiiAuthorizationPolicy','bindDiiClientResource','revokeDiiClientResource',
 ]);
 const OPERATIONS = new Set([
   'healthCheck','registerCredential','registerMasIdentity','resolveMasIdentity','consumeMasServiceNonce','getCredentialStatus','createHolderChallenge',
@@ -74,7 +74,7 @@ const validHttpsResourceUri = value => {
   if (typeof value !== 'string' || value.length < 1 || value.length > 512 || value.trim() !== value) return false;
   try {
     const url = new URL(value);
-    return url.protocol === 'https:' && !url.username && !url.password && !url.hash && url.href === value;
+    return url.protocol === 'https:' && !url.username && !url.password && !url.hash && (url.href === value || url.origin === value);
   } catch { return false; }
 };
 const validIdentityProfile = value => onlyKeys(value, ['displayName', 'primaryEmail', 'locale', 'preferredName']) &&
