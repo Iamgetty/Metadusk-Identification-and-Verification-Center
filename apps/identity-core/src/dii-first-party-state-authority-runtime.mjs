@@ -1,3 +1,4 @@
+import { loadDiiStateAuthorityToken } from './dii-state-authority-credentials.mjs';
 import { createDiiIdentityStateAuthorityClient } from './dii-identity-state-authority-client.mjs';
 import { DiiStateAuthorityIdentityRepository } from './dii-state-authority-identity-repository.mjs';
 import { DiiStateAuthorityOrganisationRegistry } from './dii-state-authority-organisation-registry.mjs';
@@ -30,7 +31,7 @@ export function createDiiFirstPartyStateAuthorityRuntime({
   fetchImpl = globalThis.fetch,
 } = {}) {
   const endpoint = required(env, 'IDENTITY_DII_STATE_AUTHORITY_URL', 2048);
-  const serviceToken = required(env, 'IDENTITY_DII_STATE_AUTHORITY_TOKEN');
+  const serviceToken = loadDiiStateAuthorityToken(env);
   const tenantId = required(env, 'IDENTITY_DII_STATE_AUTHORITY_TENANT_ID', 128);
   const authorityId = required(env, 'IDENTITY_MAS_AUTHORITY_ID', 128);
   const timeoutMs = env.IDENTITY_DII_STATE_AUTHORITY_TIMEOUT_MS === undefined
