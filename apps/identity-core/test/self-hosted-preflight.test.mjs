@@ -247,6 +247,60 @@ function validFirstPartyProductionEnvironment(overrides = {}) {
     ...overrides,
   };
 }
+function validFirstPartyStandaloneEnvironment(overrides = {}) {
+ return {
+  NODE_ENV:'production', IDENTITY_RUNTIME_PROFILE:'first-party-standalone',
+  IDENTITY_PRODUCTION_RELEASE_APPROVED:'true', IDENTITY_PRODUCTION_RELEASE_ID:'dii-first-party-sa-2026-12',
+  IDENTITY_AUTHORITY:'metadusk', IDENTITY_PERSISTENCE:'state-authority',
+  IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK:'true', IDENTITY_SELF_HOSTED_NETWORK_MODE:'container',
+  HOST:'0.0.0.0', PORT:'8788',
+  IDENTITY_DII_STATE_AUTHORITY_URL:'https://metadusk-dii-edge.metadusk.workers.dev',
+  IDENTITY_DII_STATE_AUTHORITY_TOKEN_FILE:'/run/metadusk-dii/state-authority.token',
+  IDENTITY_DII_STATE_AUTHORITY_TENANT_ID:'metadusk-first-party',
+  IDENTITY_MAS_AUTHORITY_ID:'metadusk-mas',
+  IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE:provider,
+  IDENTITY_MAS_REGISTRATION_ENABLED:'true',
+  IDENTITY_MAS_REGISTRATION_RUNTIME_MODULE:'builtin:dii-state-authority',
+  IDENTITY_MAS_REGISTRATION_TRUST_MODULE:signing,
+  IDENTITY_MAS_REGISTRATION_HOST:'0.0.0.0', IDENTITY_MAS_REGISTRATION_PORT:'8790',
+  IDENTITY_MAS_AUTHORIZATION_ENABLED:'true',
+  IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE:metadata,
+  IDENTITY_MAS_AUTHORIZATION_HOST:'0.0.0.0', IDENTITY_MAS_AUTHORIZATION_PORT:'8791',
+  ...overrides,
+ };
+}
+
+test('first-party standalone preflight accepts database-free State Authority and MAS adapters',()=>{
+ assert.deepEqual(validate(validFirstPartyStandaloneEnvironment()),{ok:true,errors:[]});
+});
+test('first-party standalone preflight rejects database and process-local persistence fallback',()=>{
+ const r=validate(validFirstPartyStandaloneEnvironment({
+  IDENTITY_PERSISTENCE:'memory', DATABASE_URL:'postgresql://local.invalid/dii',
+  IDENTITY_DATABASE_OWNER:'metadusk',
+ }));
+ assert.ok(r.errors.some(e=>e.includes('IDENTITY_PERSISTENCE=state-authority')));
+ assert.ok(r.errors.some(e=>e.includes('DATABASE_URL')));
+ assert.ok(r.errors.some(e=>e.includes('IDENTITY_DATABASE_OWNER')));
+});
+test('first-party standalone preflight requires the dedicated DII edge and protected token file',()=>{
+ const r=validate(validFirstPartyStandaloneEnvironment({
+  IDENTITY_DII_STATE_AUTHORITY_URL:'https://metadusk-identity.metadusk.workers.dev',
+  IDENTITY_DII_STATE_AUTHORITY_TOKEN_FILE:'',
+ }));
+ assert.ok(r.errors.some(e=>e.includes('dedicated DII edge origin')));
+ assert.ok(r.errors.some(e=>e.includes('protected State Authority token file')));
+});
+test('first-party standalone preflight requires trusted MAS authentication and trust modules',()=>{
+ const r=validate(validFirstPartyStandaloneEnvironment({
+  IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE:'',
+  IDENTITY_MAS_REGISTRATION_TRUST_MODULE:'',
+  IDENTITY_MAS_AUTHORIZATION_ENABLED:'false',
+ }));
+ assert.ok(r.errors.some(e=>e.includes('IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE')));
+ assert.ok(r.errors.some(e=>e.includes('IDENTITY_MAS_REGISTRATION_TRUST_MODULE')));
+ assert.ok(r.errors.some(e=>e.includes('MAS authorization listener')));
+});
+
 test('first-party production preflight accepts release-gated customer PostgreSQL and managed providers',()=>{
  assert.deepEqual(validate(validFirstPartyProductionEnvironment()),{ok:true,errors:[]});
 });
