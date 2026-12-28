@@ -1092,13 +1092,21 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     );
     try {
       const persistedMasIdentity = persistedDatabase.prepare(
-        "SELECT record_key FROM state_records WHERE kind = 'mas-identity'",
+        "SELECT value_json FROM state_records WHERE kind = 'mas-identity'",
       ).all();
       const persistedDiiIdentity = persistedDatabase.prepare(
         "SELECT record_key FROM state_records WHERE kind = 'dii-identity'",
       ).all();
-      assert.equal(persistedMasIdentity.length, 1, 'MAS registration mapping must be present in durable storage');
-      assert.equal(persistedDiiIdentity.length, 1, 'DII identity record must be present in durable storage');
+      assert.equal(persistedMasIdentity.length, 1, 'privacy tombstone must remain in durable storage');
+      const tombstone = JSON.parse(persistedMasIdentity[0].value_json);
+      assert.equal(tombstone.status, 'deleted');
+      assert.equal(tombstone.tombstone, true);
+      assert.equal(Object.hasOwn(tombstone, 'identity'), false,
+        'deleted MAS registration must not retain email or display-name PII');
+      assert.equal(Object.hasOwn(tombstone, 'principalRef'), false);
+      assert.equal(Object.hasOwn(tombstone, 'subjectRef'), false);
+      assert.equal(persistedDiiIdentity.length, 0,
+        'privacy-deleted DII identity profile must not survive in the identity table');
     } finally {
       persistedDatabase.close();
     }
@@ -1108,8 +1116,13 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     env.TENANT_STATE = binding;
 
     const registrationAfterRestart = await repository.registerOrRecover(request);
-    assert.equal(registrationAfterRestart.principalRef, created.principalRef, JSON.stringify(registrationAfterRestart));
-    assert.equal(registrationAfterRestart.subjectRef, created.subjectRef);
+    assert.equal(registrationAfterRestart.status, 'conflict',
+      'the privacy tombstone must prevent registration replay after restart');
+    assert.equal(Object.hasOwn(registrationAfterRestart, 'principalRef'), false);
+    assert.equal(Object.hasOwn(registrationAfterRestart, 'subjectRef'), false);
+    assert.deepEqual(await callDiiState('getDiiIdentity', {
+      tenantId: request.tenantId, identityId: created.principalRef,
+    }), { status: 'not_found' });
     const replayAfterRestart = await callDiiState('consumeDiiAuthorizationReplay', replayInput);
     assert.deepEqual(replayAfterRestart, { consumed: false, reason: 'replay' },
       'consumed authorization correlations must remain consumed after a Durable Object restart');
