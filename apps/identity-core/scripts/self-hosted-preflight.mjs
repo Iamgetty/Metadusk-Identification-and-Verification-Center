@@ -532,6 +532,7 @@ function validateFirstPartyStandaloneEnvironment(env, nodeVersion, trustedOwnerU
   if (env.IDENTITY_MAS_AUTHORIZATION_ENABLED !== 'true') errors.push('First-party standalone requires the DII MAS authorization listener.');
   for (const [name, value] of [
     ['IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE', env.IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE],
+    ['IDENTITY_MAS_REGISTRATION_TRUST_MODULE', env.IDENTITY_MAS_REGISTRATION_TRUST_MODULE],
     ['IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE', env.IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE],
   ]) validateTrustedModulePath(errors, name, value, trustedOwnerUid);
   if (env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK !== 'true') errors.push('Set IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true for every production dependency.');
