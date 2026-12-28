@@ -869,7 +869,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       tenantId: diiTenant, keyId: 'mas-signing-key-2026-01',
       correlationId: 'mas-correlation-0000000001',
       signatureCreated: Math.floor(Date.now() / 1000) - 5,
-      signatureExpires: Math.floor(Date.now() / 1000) + 30,
+      signatureExpires: Math.floor(Date.now() / 1000) + 3600,
       requestBodySha256: 'a'.repeat(64),
     };
     const firstReplay = await callDiiState('consumeDiiAuthorizationReplay', replayInput);
