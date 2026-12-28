@@ -133,3 +133,18 @@ test('adapter rejects oversized requests before invoking the authority transport
   }), /request exceeded its size limit/);
   assert.equal(called, false);
 });
+
+test('registration provider health uses the dedicated DII identity-state health operation', async () => {
+  let seen;
+  const repository = createDiiMasStateAuthorityRepository({
+    endpoint: 'https://authority.example',
+    serviceToken: token,
+    fetchImpl: async (url) => {
+      seen = String(url);
+      return Response.json({ ok: true, result: { status: 'ready', blockers: [] } });
+    },
+  });
+  const result = await repository.healthCheck();
+  assert.equal(result.status, 'ready');
+  assert.equal(seen, 'https://authority.example/internal/dii-state-authority/v1/dii/identity-state/healthCheckDiiIdentityState');
+});
