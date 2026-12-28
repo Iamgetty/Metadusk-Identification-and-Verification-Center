@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createDiiMasStateAuthorityRepository } from '../src/dii-mas-state-authority-repository.mjs';
 
 // The Worker module imports Cloudflare's DurableObject base class. The adapter
@@ -43,7 +46,7 @@ function createSqlStorage(database) {
   };
 }
 
-function createDurableObjectBinding(env) {
+function createDurableObjectBinding(env, { databaseFactory = () => new DatabaseSync(':memory:') } = {}) {
   const instances = new Map();
   const databases = [];
   const binding = {
@@ -52,7 +55,7 @@ function createDurableObjectBinding(env) {
     },
     get(id) {
       if (!instances.has(id)) {
-        const database = new DatabaseSync(':memory:');
+        const database = databaseFactory(id);
         databases.push(database);
         const storage = {
           sql: createSqlStorage(database),
@@ -148,6 +151,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
   };
 
   let binding;
+  const storageDirectory = await mkdtemp(join(tmpdir(), 'dii-state-authority-restart-'));
   try {
     const env = {
       DII_STATE_AUTHORITY_TOKEN: testOnlyServiceToken,
@@ -156,7 +160,9 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       DII_AUDIT_WITNESS_URL: 'https://audit-witness.test/',
       DII_AUDIT_WITNESS_TOKEN: testOnlyWitnessToken,
     };
-    binding = createDurableObjectBinding(env);
+    binding = createDurableObjectBinding(env, {
+      databaseFactory: tenantId => new DatabaseSync(join(storageDirectory, encodeURIComponent(tenantId) + '.sqlite')),
+    });
     env.TENANT_STATE = binding;
 
     const repository = createDiiMasStateAuthorityRepository({
@@ -1074,8 +1080,40 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     assert.equal(health.guarantees.archiveConsistent, true);
     assert.ok(!health.blockers.includes('signer-and-witness-runtime-not-configured-or-qualified'));
     assert.ok(health.blockers.includes('backup-and-restore-not-qualified'));
+
+    // Re-open the same tenant-partitioned SQLite files to simulate a Durable
+    // Object restart. This validates persisted records, not Cloudflare's live
+    // production restore service or the independent witness recovery process.
+    binding.close();
+    binding = createDurableObjectBinding(env, {
+      databaseFactory: tenantId => new DatabaseSync(join(storageDirectory, encodeURIComponent(tenantId) + '.sqlite')),
+    });
+    env.TENANT_STATE = binding;
+
+    const registrationAfterRestart = await repository.registerOrRecover(request);
+    assert.equal(registrationAfterRestart.principalRef, created.principalRef);
+    assert.equal(registrationAfterRestart.subjectRef, created.subjectRef);
+    const replayAfterRestart = await callDiiState('consumeDiiAuthorizationReplay', replayInput);
+    assert.deepEqual(replayAfterRestart, { consumed: false, reason: 'replay' },
+      'consumed authorization correlations must remain consumed after a Durable Object restart');
+    const policyAfterRestart = await callDiiState('getDiiAuthorizationPolicy', {
+      tenantId: diiTenant, organisationId: serviceOrganisationId,
+    });
+    assert.equal(policyAfterRestart.status, 'found');
+    assert.equal(policyAfterRestart.policy.version, 1);
+    const serviceAfterRestart = await callDiiState('getDiiServiceIdentityMetadata', {
+      tenantId: diiTenant, serviceIdentityId,
+    });
+    assert.equal(serviceAfterRestart.serviceIdentity.status, 'revoked');
+    assert.equal(serviceAfterRestart.serviceIdentity.version, 3);
+    const resourceAfterRestart = await callDiiState('resolveDiiClientResourceContext', {
+      tenantId: diiTenant, authorityId: bindingInput.authorityId,
+      clientId: applicationId, audience: bindingInput.audience, resource: bindingInput.resource,
+    });
+    assert.deepEqual(resourceAfterRestart, { status: 'disabled' });
   } finally {
     globalThis.fetch = originalFetch;
     binding?.close();
+    await rm(storageDirectory, { recursive: true, force: true });
   }
 });
