@@ -61,6 +61,8 @@ test('first-party HTTP composition wires durable DII providers and MAS authentic
   assert.equal(composition.disableLegacyTokenFlows, true);
   assert.equal(composition.diiFirstPartyMetadataOnly, true);
   assert.equal('sessions' in composition, false);
+  assert.equal('register' in composition.identityService, false);
+  assert.equal('login' in composition.authenticationService, false);
   assert.equal('oauthServer' in composition, false);
   assert.equal(await composition.healthCheck(), true);
   assert.equal((await composition.identityService.getById(identity.id)).id, identity.id);
