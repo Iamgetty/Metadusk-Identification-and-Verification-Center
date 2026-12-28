@@ -36,8 +36,8 @@ test('consumes replay identity from exact verified raw bytes and signature windo
 
 test('prunes only through an explicit safe-before boundary', async () => {
   const { registry, calls } = fixture();
-  assert.equal(await registry.pruneExpired({ safeBefore: new Date('2026-12-28T13:00:00Z') }), 3);
-  assert.equal(calls[0][1].safeBefore, 1798462800);
+  assert.equal(await registry.pruneExpired({ safeBefore: new Date('2026-12-28T12:00:00Z') }), 3);
+  assert.equal(calls[0][1].safeBefore, 1798459200);
 });
 
 test('rejects malformed replay windows and missing exact request bytes', async () => {
@@ -50,4 +50,11 @@ test('rejects malformed replay windows and missing exact request bytes', async (
     keyId: 'key', correlationId: 'correlation-000000000001',
     signatureCreated: 10, signatureExpires: 20, rawBody: 'not-bytes',
   }), /raw request body bytes/);
+});
+
+test('replay pruning refuses a future retention boundary', async () => {
+  const { registry } = fixture();
+  await assert.rejects(() => registry.pruneExpired({
+    safeBefore: new Date(Date.now() + 60_000),
+  }), /safeBefore Date/);
 });
