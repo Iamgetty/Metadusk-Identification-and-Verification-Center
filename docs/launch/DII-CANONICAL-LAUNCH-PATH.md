@@ -123,6 +123,8 @@ Use the approved mTLS + RFC 9421/RFC 9530 service-channel direction for the DII 
 - DII PR #592 merged: main MAS authorization loader accepts the unified State Authority runtime as an alternative to PostgreSQL. No first-party profile currently passes that runtime into the loader.
 - DII PR #594 merged: opt-in metadata-only application/service HTTP routes bind metadata to organisations and owners and keep credential rotation in MAS. The mode is not activated by the main runtime.
 - DII PR #595 merged: organisation-scoped, permission-checked, versioned authorization-policy HTTP routes with mandatory request idempotency. The policy provider is not yet injected by the main runtime.
+- DII PR #596 merged: first-party application and service metadata creation now requires caller idempotency keys and derives stable tenant-scoped record IDs, preventing duplicate records on retries.
+- MAS PR #28 merged: legacy DynamoDB session/refresh key builders now reject oversized UTF-8 partition/sort keys before I/O. This is a request-time safety guard, not a migration to the bounded-v1 key layout or full PR #19 adapter qualification.
 - MAS PRs #46–#52 merged to MAS `main`: DII lifecycle fencing, PostgreSQL sessions/refresh rotation and atomic credential revocation source. A production MAS HTTP service, approved JWT/JWKS contract and live cross-service channel remain unqualified.
 
 
