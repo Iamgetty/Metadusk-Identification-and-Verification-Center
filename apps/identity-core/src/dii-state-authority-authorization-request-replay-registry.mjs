@@ -41,7 +41,7 @@ export class DiiStateAuthorityAuthorizationRequestReplayRegistry {
   }
 
   async pruneExpired({ safeBefore } = {}) {
-    if (!(safeBefore instanceof Date) || !Number.isFinite(safeBefore.getTime())) {
+    if (!(safeBefore instanceof Date) || !Number.isFinite(safeBefore.getTime()) || safeBefore.getTime() > Date.now()) {
       throw new TypeError('A policy-approved safeBefore Date is required.');
     }
     const result = await this.authority.pruneAuthorizationReplay({
