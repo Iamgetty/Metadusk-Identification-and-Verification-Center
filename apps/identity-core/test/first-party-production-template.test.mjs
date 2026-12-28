@@ -20,7 +20,7 @@ test('first-party DII workload OIDC endpoints are deployment-supplied and not Tr
 
 test('first-party production template configures the authenticated State Authority health qualification', async () => {
   const source = await readFile(templateUrl, 'utf8');
-  assert.match(source, /^IDENTITY_MAS_STATE_AUTHORITY_URL=https:\/\/replace-with-dii-state-authority-origin$/m);
-  assert.match(source, /^IDENTITY_MAS_STATE_AUTHORITY_TOKEN=inject-from-secret-manager$/m);
-  assert.match(source, /^IDENTITY_RATE_LIMIT_TENANT_ID=replace-with-dii-installation-tenant$/m);
+  assert.match(source, /^IDENTITY_DII_STATE_AUTHORITY_URL=https:\/\/metadusk-dii-edge\.metadusk\.workers\.dev$/m);
+  assert.match(source, /^IDENTITY_DII_STATE_AUTHORITY_TOKEN_FILE=\/run\/metadusk-dii\/secrets\/state-authority-token$/m);
+  assert.match(source, /^IDENTITY_DII_STATE_AUTHORITY_TENANT_ID=replace-with-dii-installation-tenant$/m);
 });

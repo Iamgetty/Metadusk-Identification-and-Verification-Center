@@ -1,5 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtemp, writeFile, chmod, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createDiiFirstPartyStateAuthorityRuntime } from '../src/dii-first-party-state-authority-runtime.mjs';
 
 const env = {
@@ -81,4 +84,38 @@ test('unified runtime rejects non-HTTPS endpoints and invalid timeouts', () => {
   assert.throws(() => createDiiFirstPartyStateAuthorityRuntime({
     env: { ...env, IDENTITY_DII_STATE_AUTHORITY_TIMEOUT_MS: 'not-a-number' },
   }), /configuration is invalid/);
+});
+
+test('production unified runtime reads the State Authority token from an owner-only file', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'dii-runtime-token-'));
+  await chmod(directory, 0o700);
+  const tokenFile = join(directory, 'state-authority-token');
+  const token = 'production-state-authority-token-' + 'x'.repeat(32);
+  try {
+    await writeFile(tokenFile, token, { mode: 0o400 });
+    await chmod(tokenFile, 0o400);
+    const productionEnv = {
+      ...env,
+      NODE_ENV: 'production',
+      IDENTITY_DII_STATE_AUTHORITY_URL: 'https://metadusk-dii-edge.metadusk.workers.dev',
+      IDENTITY_DII_STATE_AUTHORITY_TOKEN_FILE: tokenFile,
+    };
+    delete productionEnv.IDENTITY_DII_STATE_AUTHORITY_TOKEN;
+    const runtime = createDiiFirstPartyStateAuthorityRuntime({
+      env: productionEnv,
+      fetchImpl: async (_url, init) => {
+        assert.equal(init.headers.authorization, 'Bearer ' + token);
+        return Response.json({
+          ok: true,
+          result: {
+            status: 'ready', contractVersion: '0.4.0',
+            guarantees: { durableState: true, strictTenantIsolation: true }, blockers: [],
+          },
+        });
+      },
+    });
+    assert.equal(await runtime.healthCheck(), true);
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
 });

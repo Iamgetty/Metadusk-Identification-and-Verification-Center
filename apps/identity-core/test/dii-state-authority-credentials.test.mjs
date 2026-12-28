@@ -48,8 +48,8 @@ test('production rejects weak token-file permissions and malformed token content
     assert.throws(() => loadDiiStateAuthorityToken({
       NODE_ENV: 'production', IDENTITY_DII_STATE_AUTHORITY_TOKEN_FILE: file,
     }), /unavailable or invalid/);
-    await chmod(file, 0o400);
-    await writeFile(file, 'x'.repeat(48) + '\n', { mode: 0o400 });
+    await chmod(file, 0o600);
+    await writeFile(file, 'x'.repeat(48) + '\n', { mode: 0o600 });
     await chmod(file, 0o400);
     assert.throws(() => loadDiiStateAuthorityToken({
       NODE_ENV: 'production', IDENTITY_DII_STATE_AUTHORITY_TOKEN_FILE: file,

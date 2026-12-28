@@ -33,13 +33,15 @@ The built-in registration repository now calls the dedicated DII identity-state 
 
 Required:
 - `IDENTITY_DII_STATE_AUTHORITY_URL=<dedicated DII State Authority HTTPS origin>`
-- `IDENTITY_DII_STATE_AUTHORITY_TOKEN=<protected DII-internal service token>`
+- `IDENTITY_DII_STATE_AUTHORITY_TOKEN_FILE=/run/metadusk-dii/secrets/state-authority-token`
 - `IDENTITY_MAS_REGISTRATION_ENABLED=true`
 - `IDENTITY_MAS_REGISTRATION_RUNTIME_MODULE=<trusted absolute module path>`
 - `IDENTITY_MAS_REGISTRATION_HOST=<private listener bind IP>`
 - `IDENTITY_MAS_REGISTRATION_PORT=<private listener port>`
 
 The module itself obtains certificate/key material and trust roots from the approved secret manager / HSM / KMS integration. No generic PEM environment variables are prescribed because the approved custody system and its API have not yet been selected.
+
+The DII State Authority token is loaded separately by `npm run configure:dii-state-authority`. This uses the existing SSM parameters in `eu-north-1`, validates the dedicated DII edge origin, writes the SecureString to an owner-only 0400 file and emits only the URL and token-file path in the environment file. The runtime rejects plaintext token environment variables in production. The loader is source-only until the SSM URL parameter is approved and changed from the shared Identity Worker to the dedicated DII edge; it never mutates Parameter Store. The dedicated DII systemd unit must run the loader as its service user and load `/run/metadusk-dii/state-authority.env` before starting Node. This PR does not alter or reuse the shared `metadusk-identity.service`.
 
 The bind address must be private and reachable only by MAS workload networking. Security groups/network policy must deny public ingress. The service must not be routed through the shared public Cloudflare Worker.
 

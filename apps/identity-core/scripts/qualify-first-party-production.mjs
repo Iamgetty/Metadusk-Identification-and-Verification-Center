@@ -1,3 +1,4 @@
+import { loadDiiStateAuthorityToken } from '../src/dii-state-authority-credentials.mjs';
 import { createPublicKey, verify } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { resolve } from 'node:path';
@@ -18,20 +19,20 @@ async function probe(checks, id, detail, operation) {
 
 
 export async function qualifyAuditWitness({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
-  const endpointValue = env.IDENTITY_MAS_STATE_AUTHORITY_URL;
-  const token = env.IDENTITY_MAS_STATE_AUTHORITY_TOKEN;
-  const tenantId = env.IDENTITY_RATE_LIMIT_TENANT_ID;
-  if (typeof endpointValue !== 'string' || typeof token !== 'string' ||
-      token.length < 32 || token.length > 4096 ||
-      typeof tenantId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(tenantId)) return false;
+  const endpointValue = env.IDENTITY_DII_STATE_AUTHORITY_URL;
+  let token;
+  try { token = loadDiiStateAuthorityToken(env); } catch { return false; }
+  const tenantId = env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID;
+  if (typeof endpointValue !== 'string' || typeof tenantId !== 'string' ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(tenantId)) return false;
 
   let endpoint;
   try { endpoint = new URL(endpointValue); } catch { return false; }
-  if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password ||
-      endpoint.search || endpoint.hash) return false;
+  if (endpoint.protocol !== 'https:' || endpoint.origin !== 'https://metadusk-dii-edge.metadusk.workers.dev' ||
+      endpoint.username || endpoint.password || endpoint.search || endpoint.hash) return false;
 
   try {
-    const url = new URL('/internal/dii-state-authority/v1/dii/portable-identity/healthCheck', endpoint);
+    const url = new URL('/internal/dii-state-authority/v1/dii/identity-state/healthCheckDiiIdentityState', endpoint);
     const response = await fetchImpl(url, {
       method: 'POST',
       headers: {

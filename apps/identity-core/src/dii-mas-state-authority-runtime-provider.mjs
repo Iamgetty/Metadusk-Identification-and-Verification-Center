@@ -1,3 +1,4 @@
+import { loadDiiStateAuthorityToken, assertDedicatedDiiStateAuthorityEndpoint } from './dii-state-authority-credentials.mjs';
 import { loadTrustedOperatorModule } from './trusted-operator-module.mjs';
 import { DiiMasRegistrationService } from './dii-mas-registration-service.mjs';
 import { DiiMasSubjectResolutionService } from './dii-mas-subject-resolution-service.mjs';
@@ -18,8 +19,8 @@ function required(env, name, max = 4096) {
  * approved operator module; this factory never manufactures trust material.
  */
 export async function createDiiMasRegistrationRuntimeProvider({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
-  const endpoint = required(env, 'IDENTITY_DII_STATE_AUTHORITY_URL', 2048);
-  const serviceToken = required(env, 'IDENTITY_DII_STATE_AUTHORITY_TOKEN');
+  const endpoint = assertDedicatedDiiStateAuthorityEndpoint(required(env, 'IDENTITY_DII_STATE_AUTHORITY_URL', 2048), env);
+  const serviceToken = loadDiiStateAuthorityToken(env);
   const trustModulePath = required(env, 'IDENTITY_MAS_REGISTRATION_TRUST_MODULE', 4096);
   const loaded = await loadTrustedOperatorModule(
     trustModulePath, 'IDENTITY_MAS_REGISTRATION_TRUST_MODULE',

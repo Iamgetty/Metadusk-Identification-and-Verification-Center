@@ -38,7 +38,8 @@ async function readSsmParameter(name, { region, execFileImpl }) {
 async function ensurePrivateDirectory(directory) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const stat = await lstat(directory);
-  if (!stat.isDirectory() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0) {
+  if (!stat.isDirectory() || stat.isSymbolicLink() || (stat.mode & 0o077) !== 0 ||
+      (typeof process.getuid === 'function' && stat.uid !== process.getuid())) {
     throw new Error('DII State Authority secret directory permissions are invalid.');
   }
   await chmod(directory, 0o700);
