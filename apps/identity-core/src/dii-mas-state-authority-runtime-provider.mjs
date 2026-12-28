@@ -18,8 +18,8 @@ function required(env, name, max = 4096) {
  * approved operator module; this factory never manufactures trust material.
  */
 export async function createDiiMasRegistrationRuntimeProvider({ env = process.env, fetchImpl = globalThis.fetch } = {}) {
-  const endpoint = required(env, 'IDENTITY_MAS_STATE_AUTHORITY_URL', 2048);
-  const serviceToken = required(env, 'IDENTITY_MAS_STATE_AUTHORITY_TOKEN');
+  const endpoint = required(env, 'IDENTITY_DII_STATE_AUTHORITY_URL', 2048);
+  const serviceToken = required(env, 'IDENTITY_DII_STATE_AUTHORITY_TOKEN');
   const trustModulePath = required(env, 'IDENTITY_MAS_REGISTRATION_TRUST_MODULE', 4096);
   const loaded = await loadTrustedOperatorModule(
     trustModulePath, 'IDENTITY_MAS_REGISTRATION_TRUST_MODULE',
@@ -42,13 +42,13 @@ export async function createDiiMasRegistrationRuntimeProvider({ env = process.en
 
   const repository = createDiiMasStateAuthorityRepository({
     endpoint, serviceToken, fetchImpl,
-    ...(env.IDENTITY_MAS_STATE_AUTHORITY_TIMEOUT_MS
-      ? { timeoutMs: Number(env.IDENTITY_MAS_STATE_AUTHORITY_TIMEOUT_MS) } : {}),
+    ...(env.IDENTITY_DII_STATE_AUTHORITY_TIMEOUT_MS
+      ? { timeoutMs: Number(env.IDENTITY_DII_STATE_AUTHORITY_TIMEOUT_MS) } : {}),
   });
   const identityStateAuthority = createDiiIdentityStateAuthorityClient({
     endpoint, serviceToken, fetchImpl,
-    ...(env.IDENTITY_MAS_STATE_AUTHORITY_TIMEOUT_MS
-      ? { timeoutMs: Number(env.IDENTITY_MAS_STATE_AUTHORITY_TIMEOUT_MS) } : {}),
+    ...(env.IDENTITY_DII_STATE_AUTHORITY_TIMEOUT_MS
+      ? { timeoutMs: Number(env.IDENTITY_DII_STATE_AUTHORITY_TIMEOUT_MS) } : {}),
   });
   const registrationService = new DiiMasRegistrationService({ registrationRepository: repository });
   const subjectResolutionService = new DiiMasSubjectResolutionService({ subjectRepository: repository });
