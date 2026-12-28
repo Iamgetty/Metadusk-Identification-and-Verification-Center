@@ -82,7 +82,10 @@ function createDurableObjectBinding(env, { databaseFactory = () => new DatabaseS
       return instances.get(id);
     },
     close() {
-      for (const database of databases) database.close();
+      for (const database of databases) {
+        try { database.close(); }
+        catch (error) { if (error?.code !== 'ERR_INVALID_STATE') throw error; }
+      }
     },
   };
   return binding;
