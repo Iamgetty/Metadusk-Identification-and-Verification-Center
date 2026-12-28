@@ -317,6 +317,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
         try { return await execute(...args); }
         catch (error) { state.__integrationTestLastError = error; throw error; }
       };
+      state.__integrationTestLastError = null;
       const response = await stateAuthorityWorker.fetch(new Request(
         'https://state-authority.test/v1/dii/identity-state/' + operation,
         {
@@ -784,6 +785,69 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     assert.equal(organisationCreated.created, true);
     assert.equal(organisationCreated.organisation.status, 'active');
 
+    const applicationId = 'mdi_app_' + 'a'.repeat(32);
+    const applicationCreated = await callDiiState('createDiiApplicationMetadata', {
+      tenantId: diiTenant,
+      application: {
+        applicationId, organisationId: serviceOrganisationId,
+        ownerIdentityId: serviceOwnerRegistration.principalRef,
+        name: 'DII Authorization Client', type: 'confidential',
+        redirectUris: ['https://console.example/callback'],
+        scopes: ['organisation:read'],
+      },
+      idempotencyKey: 'app-create-key-0001',
+    });
+    assert.equal(applicationCreated.created, true);
+    assert.equal(applicationCreated.application.applicationId, applicationId);
+
+    const bindingInput = {
+      tenantId: diiTenant, authorityId: 'metadusk-production-authority',
+      clientId: applicationId, audience: 'https://api.example.com',
+      resource: 'https://api.example.com/v1',
+      actorIdentityId: serviceOwnerRegistration.principalRef,
+      idempotencyKey: 'client-resource-bind-0001',
+    };
+    const resourceBinding = await callDiiState('bindDiiClientResource', bindingInput);
+    assert.equal(resourceBinding.bound, true);
+    assert.equal(resourceBinding.binding.status, 'active');
+    assert.equal(resourceBinding.binding.organisationId, serviceOrganisationId);
+    assert.deepEqual(await callDiiState('bindDiiClientResource', bindingInput), resourceBinding,
+      'client/resource binding must be idempotent');
+    const resourceContext = await callDiiState('resolveDiiClientResourceContext', {
+      tenantId: diiTenant, authorityId: bindingInput.authorityId,
+      clientId: applicationId, audience: bindingInput.audience, resource: bindingInput.resource,
+    });
+    assert.equal(resourceContext.status, 'active');
+    assert.equal(resourceContext.organisationId, serviceOrganisationId);
+    assert.deepEqual(await callDiiState('resolveDiiClientResourceContext', {
+      tenantId: 'tenant-dii-client-isolation', authorityId: bindingInput.authorityId,
+      clientId: applicationId, audience: bindingInput.audience, resource: bindingInput.resource,
+    }), { status: 'not_found' }, 'client/resource bindings must not cross tenant partitions');
+    await assert.rejects(() => callDiiState('bindDiiClientResource', {
+      ...bindingInput, actorIdentityId: otherOwnerRegistration.principalRef,
+      idempotencyKey: 'client-resource-denied-001',
+    }), /DII_CLIENT_RESOURCE_BINDING_OWNER_NOT_AUTHORIZED/);
+
+    const replayInput = {
+      tenantId: diiTenant, keyId: 'mas-signing-key-2026-01',
+      correlationId: 'mas-correlation-0000000001',
+      signatureCreated: Math.floor(Date.now() / 1000) - 5,
+      signatureExpires: Math.floor(Date.now() / 1000) + 30,
+      requestBodySha256: 'a'.repeat(64),
+    };
+    const firstReplay = await callDiiState('consumeDiiAuthorizationReplay', replayInput);
+    assert.deepEqual(firstReplay, { consumed: true, reason: 'consumed' });
+    const duplicateReplay = await callDiiState('consumeDiiAuthorizationReplay', replayInput);
+    assert.deepEqual(duplicateReplay, { consumed: false, reason: 'replay' },
+      'the same MAS key and correlation must only be consumed once');
+    assert.deepEqual(await callDiiState('consumeDiiAuthorizationReplay', {
+      ...replayInput, tenantId: 'tenant-dii-replay-isolation',
+    }), { consumed: true, reason: 'consumed' }, 'replay keys must be tenant-partitioned');
+    assert.deepEqual(await callDiiState('consumeDiiAuthorizationReplay', {
+      ...replayInput, correlationId: 'mas-correlation-expired-0001',
+      signatureExpires: Math.floor(Date.now() / 1000) - 1,
+    }), { consumed: false, reason: 'expired' });
+
     const serviceInput = {
       tenantId: diiTenant,
       serviceIdentity: {
@@ -922,6 +986,20 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       idempotencyKey: 'policy-revoked-000000001',
     }), /DII_AUTHORIZATION_POLICY_SUBJECT_INVALID/);
 
+    const portableResourceRoute = await stateAuthorityWorker.fetch(new Request(
+      'https://state-authority.test/v1/dii/portable-identity/bindDiiClientResource',
+      {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + testOnlyServiceToken,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(bindingInput),
+      },
+    ), env);
+    assert.equal(portableResourceRoute.status, 404,
+      'client/resource and replay operations must remain on the dedicated identity-state route');
+
     const portableServiceRoute = await stateAuthorityWorker.fetch(new Request(
       'https://state-authority.test/v1/dii/portable-identity/createDiiServiceIdentityMetadata',
       {
@@ -935,6 +1013,19 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     ), env);
     assert.equal(portableServiceRoute.status, 404,
       'service metadata operations must remain on the dedicated identity-state route');
+
+    const bindingRevoked = await callDiiState('revokeDiiClientResource', {
+      tenantId: diiTenant, authorityId: bindingInput.authorityId,
+      clientId: applicationId, audience: bindingInput.audience, resource: bindingInput.resource,
+      actorIdentityId: serviceOwnerRegistration.principalRef,
+      expectedVersion: 1, idempotencyKey: 'client-resource-revoke-0001',
+    });
+    assert.equal(bindingRevoked.revoked, true);
+    assert.equal(bindingRevoked.version, 2);
+    assert.deepEqual(await callDiiState('resolveDiiClientResourceContext', {
+      tenantId: diiTenant, authorityId: bindingInput.authorityId,
+      clientId: applicationId, audience: bindingInput.audience, resource: bindingInput.resource,
+    }), { status: 'disabled' }, 'revoked client/resource bindings must fail closed');
 
     const servicePolicyAudit = await callDiiState('readDiiAuditHistory', {
       tenantId: diiTenant, limit: 100,

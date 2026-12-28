@@ -6,6 +6,7 @@ const env = {
   IDENTITY_DII_STATE_AUTHORITY_URL: 'https://dii-edge.example',
   IDENTITY_DII_STATE_AUTHORITY_TOKEN: 'state-authority-token-' + 'x'.repeat(32),
   IDENTITY_DII_STATE_AUTHORITY_TENANT_ID: 'metadusk-first-party',
+  IDENTITY_MAS_AUTHORITY_ID: 'metadusk-production-authority',
 };
 
 test('unified runtime requires the dedicated endpoint, token and tenant', () => {
@@ -26,7 +27,7 @@ test('first-party DII providers share one dedicated tenant-scoped authority clie
         ok: true,
         result: {
           status: 'ready',
-          contractVersion: '0.3.0',
+          contractVersion: '0.4.0',
           guarantees: { durableState: true, strictTenantIsolation: true },
           blockers: [],
         },
@@ -45,8 +46,10 @@ test('first-party DII providers share one dedicated tenant-scoped authority clie
   assert.equal(runtime.serviceIdentityRegistry.tenantId, env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID);
   assert.equal(runtime.authorizationPolicyRegistry.tenantId, env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID);
   assert.equal(runtime.subjectReferenceRegistry.tenantId, env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID);
+  assert.equal(runtime.clientResourceContextRegistry.authorityId, env.IDENTITY_MAS_AUTHORITY_ID);
+  assert.equal(runtime.requestReplayRegistry.tenantId, env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID);
   assert.equal(await runtime.healthCheck(), true);
-  assert.equal(requests.length, 6);
+  assert.equal(requests.length, 8);
   assert.ok(requests.every(url => url.startsWith('https://dii-edge.example/internal/dii-state-authority/')));
   assert.ok(requests.every(url => url.endsWith('/healthCheckDiiIdentityState')));
 });
@@ -61,7 +64,7 @@ test('unified runtime fails health when any State Authority health result is deg
         ok: true,
         result: {
           status: count === 1 ? 'ready' : 'degraded',
-          contractVersion: '0.3.0',
+          contractVersion: '0.4.0',
           guarantees: { durableState: true, strictTenantIsolation: true },
           blockers: count === 1 ? [] : ['audit-witness-pending'],
         },

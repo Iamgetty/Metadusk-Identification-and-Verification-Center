@@ -16,7 +16,7 @@ const OPERATIONS = Object.freeze([
   'updateDiiApplicationMetadata','revokeDiiApplicationMetadata',
   'createDiiServiceIdentityMetadata','getDiiServiceIdentityMetadata',
   'listDiiServiceIdentityMetadataForOrganisation','updateDiiServiceIdentityMetadata',
-  'revokeDiiServiceIdentityMetadata','getDiiAuthorizationPolicy','updateDiiAuthorizationPolicy','resolveDiiSubjectReference',
+  'revokeDiiServiceIdentityMetadata','getDiiAuthorizationPolicy','updateDiiAuthorizationPolicy','resolveDiiSubjectReference','bindDiiClientResource','resolveDiiClientResourceContext','revokeDiiClientResource','consumeDiiAuthorizationReplay','pruneDiiAuthorizationReplay',
 ]);
 const TENANT = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
 
@@ -284,6 +284,50 @@ export function createDiiIdentityStateAuthorityClient({
       const result = await call('revokeDiiServiceIdentityMetadata', input);
       if (!result || result.revoked !== true || !Number.isSafeInteger(result.version)) {
         throw new Error('DII service identity metadata revocation response is invalid.');
+      }
+      return result;
+    },
+    async bindClientResource(input) {
+      const result = await call('bindDiiClientResource', input);
+      if (!result || result.bound !== true || !result.binding ||
+          result.binding.clientId !== input.clientId || result.binding.audience !== input.audience ||
+          result.binding.resource !== input.resource || result.binding.tenantId !== input.tenantId) {
+        throw new Error('DII client-resource binding response is invalid.');
+      }
+      return result;
+    },
+    async resolveClientResourceContext(input) {
+      const result = await call('resolveDiiClientResourceContext', input);
+      if (!result || !['active','disabled','not_found'].includes(result.status)) {
+        throw new Error('DII client-resource context response is invalid.');
+      }
+      if (result.status === 'active' &&
+          (result.tenantId !== input.tenantId || result.authorityId !== input.authorityId ||
+            result.clientId !== input.clientId || result.audience !== input.audience ||
+            result.resource !== input.resource || typeof result.organisationId !== 'string')) {
+        throw new Error('DII client-resource context scope is invalid.');
+      }
+      return result;
+    },
+    async revokeClientResource(input) {
+      const result = await call('revokeDiiClientResource', input);
+      if (!result || result.revoked !== true || !Number.isSafeInteger(result.version)) {
+        throw new Error('DII client-resource revocation response is invalid.');
+      }
+      return result;
+    },
+    async consumeAuthorizationReplay(input) {
+      const result = await call('consumeDiiAuthorizationReplay', input);
+      if (!result || typeof result.consumed !== 'boolean' ||
+          !['consumed','replay','expired'].includes(result.reason)) {
+        throw new Error('DII authorization replay response is invalid.');
+      }
+      return result;
+    },
+    async pruneAuthorizationReplay(input) {
+      const result = await call('pruneDiiAuthorizationReplay', input);
+      if (!result || !Number.isSafeInteger(result.pruned) || result.pruned < 0) {
+        throw new Error('DII authorization replay pruning response is invalid.');
       }
       return result;
     },

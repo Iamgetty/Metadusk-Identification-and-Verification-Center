@@ -5,6 +5,8 @@ import { DiiStateAuthorityApplicationRegistry } from './dii-state-authority-appl
 import { DiiStateAuthorityServiceIdentityRegistry } from './dii-state-authority-service-identity-registry.mjs';
 import { DiiStateAuthorityAuthorizationPolicyRegistry } from './dii-state-authority-authorization-policy-registry.mjs';
 import { DiiStateAuthoritySubjectReferenceRegistry } from './dii-state-authority-subject-reference-registry.mjs';
+import { DiiStateAuthorityClientResourceContextRegistry } from './dii-state-authority-client-resource-context-registry.mjs';
+import { DiiStateAuthorityAuthorizationRequestReplayRegistry } from './dii-state-authority-authorization-request-replay-registry.mjs';
 
 function required(env, name, max = 4096) {
   const value = env[name];
@@ -30,6 +32,7 @@ export function createDiiFirstPartyStateAuthorityRuntime({
   const endpoint = required(env, 'IDENTITY_DII_STATE_AUTHORITY_URL', 2048);
   const serviceToken = required(env, 'IDENTITY_DII_STATE_AUTHORITY_TOKEN');
   const tenantId = required(env, 'IDENTITY_DII_STATE_AUTHORITY_TENANT_ID', 128);
+  const authorityId = required(env, 'IDENTITY_MAS_AUTHORITY_ID', 128);
   const timeoutMs = env.IDENTITY_DII_STATE_AUTHORITY_TIMEOUT_MS === undefined
     ? 5000
     : Number(env.IDENTITY_DII_STATE_AUTHORITY_TIMEOUT_MS);
@@ -42,6 +45,8 @@ export function createDiiFirstPartyStateAuthorityRuntime({
   const serviceIdentityRegistry = new DiiStateAuthorityServiceIdentityRegistry({ authority, tenantId });
   const authorizationPolicyRegistry = new DiiStateAuthorityAuthorizationPolicyRegistry({ authority, tenantId });
   const subjectReferenceRegistry = new DiiStateAuthoritySubjectReferenceRegistry({ authority, tenantId });
+  const clientResourceContextRegistry = new DiiStateAuthorityClientResourceContextRegistry({ authority, tenantId, authorityId });
+  const requestReplayRegistry = new DiiStateAuthorityAuthorizationRequestReplayRegistry({ authority, tenantId });
   return Object.freeze({
     authority,
     tenantId,
@@ -51,17 +56,23 @@ export function createDiiFirstPartyStateAuthorityRuntime({
     serviceIdentityRegistry,
     authorizationPolicyRegistry,
     subjectReferenceRegistry,
+    clientResourceContextRegistry,
+    requestReplayRegistry,
+    authorityId,
     async healthCheck() {
-      const [identity, organisation, application, serviceIdentity, authorizationPolicy, subjectReference] = await Promise.all([
+      const [identity, organisation, application, serviceIdentity, authorizationPolicy, subjectReference, clientResourceContext, requestReplay] = await Promise.all([
         identityRepository.healthCheck(),
         organisationRegistry.healthCheck(),
         applicationRegistry.healthCheck(),
         serviceIdentityRegistry.healthCheck(),
         authorizationPolicyRegistry.healthCheck(),
         subjectReferenceRegistry.healthCheck(),
+        clientResourceContextRegistry.healthCheck(),
+        requestReplayRegistry.healthCheck(),
       ]);
       return identity === true && organisation === true && application === true &&
-        serviceIdentity === true && authorizationPolicy === true && subjectReference === true;
+        serviceIdentity === true && authorizationPolicy === true && subjectReference === true &&
+        clientResourceContext === true && requestReplay === true;
     },
   });
 }
