@@ -2026,19 +2026,19 @@ export class DiiTenantState extends DurableObject {
               : { tenantId: input.tenantId, clientId, registrationRequestRef, status: 'conflict' };
             return;
           }
+          const latest = this._get('mas-identity', tupleDigest);
+          if (latest) {
+            result = latest.identityDigest === identityDigest && latest.principalType === principalType
+              ? latest.publicResult
+              : { tenantId: input.tenantId, clientId, registrationRequestRef, status: 'conflict' };
+            return;
+          }
           const duplicateEmail = this.ctx.storage.sql.exec(
             "SELECT record_key FROM state_records WHERE kind = ? AND json_extract(value_json, '$.identity.email') = ? LIMIT 1",
             'mas-identity', identity.email,
           ).toArray()[0];
           if (duplicateEmail) {
             result = { tenantId: input.tenantId, clientId, registrationRequestRef, status: 'conflict' };
-            return;
-          }
-          const latest = this._get('mas-identity', tupleDigest);
-          if (latest) {
-            result = latest.identityDigest === identityDigest && latest.principalType === principalType
-              ? latest.publicResult
-              : { tenantId: input.tenantId, clientId, registrationRequestRef, status: 'conflict' };
             return;
           }
           const principalRef = 'dii_prn_' + randomToken(24);
