@@ -263,9 +263,11 @@ async function loadDiiMasRegistrationRuntime(persistence) {
   };
 }
 
-async function loadDiiMasAuthorizationRuntime(persistence) {
+async function loadDiiMasAuthorizationRuntime(persistence, stateAuthorityRuntime = null) {
   if (process.env.IDENTITY_MAS_AUTHORIZATION_ENABLED !== 'true') return null;
-  if (!persistence) throw new Error('MAS authorization requires the selected DII PostgreSQL persistence authority.');
+  if (Boolean(persistence) === Boolean(stateAuthorityRuntime)) {
+    throw new Error('MAS authorization requires exactly one durable DII persistence composition.');
+  }
   const modulePath = process.env.IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE;
   if (!modulePath) throw new Error('MAS authorization requires IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE.');
   const loaded = await loadTrustedOperatorModule(modulePath, 'IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE');
@@ -283,7 +285,9 @@ async function loadDiiMasAuthorizationRuntime(persistence) {
       assertDiiMasAuthorizationRuntimeHealthy } =
       await import('./dii-mas-authorization-http-runtime.mjs');
     runtime = createDiiMasAuthorizationHttpRuntime({
-      persistence, trustProvider, createDecisionWindow: trustProvider.createDecisionWindow.bind(trustProvider),
+      ...(persistence ? { persistence } : {}),
+      ...(stateAuthorityRuntime ? { stateAuthorityRuntime } : {}),
+      trustProvider, createDecisionWindow: trustProvider.createDecisionWindow.bind(trustProvider),
       ...(typeof trustProvider.now === 'function' ? { now: trustProvider.now.bind(trustProvider) } : {}),
     });
     const port = Number(process.env.IDENTITY_MAS_AUTHORIZATION_PORT);
