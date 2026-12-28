@@ -551,7 +551,8 @@ function validateFirstPartyStandaloneEnvironment(env, nodeVersion, trustedOwnerU
 }
 
 export function validateSelfHostedEnvironment(env = process.env, nodeVersion = process.versions.node, trustedOwnerUid = 0) {
-  if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-standalone') return validateFirstPartyStandaloneEnvironment(env, nodeVersion, trustedOwnerUid);\n  if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-production') return validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerUid);
+  if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-standalone') return validateFirstPartyStandaloneEnvironment(env, nodeVersion, trustedOwnerUid);
+  if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-production') return validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerUid);
   if (env.IDENTITY_RUNTIME_PROFILE === 'delegated-production') {
     return validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUid);
   }
