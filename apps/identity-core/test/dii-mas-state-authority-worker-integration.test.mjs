@@ -1084,7 +1084,9 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     // Re-open the same tenant-partitioned SQLite files to simulate a Durable
     // Object restart. This validates persisted records, not Cloudflare's live
     // production restore service or the independent witness recovery process.
-    binding.close();
+    const previousBinding = binding;
+    binding = undefined;
+    previousBinding.close();
     const persistedDatabase = new DatabaseSync(
       join(storageDirectory, encodeURIComponent(request.tenantId) + '.sqlite'),
     );
