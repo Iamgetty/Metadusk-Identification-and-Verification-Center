@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { createDiiMasStateAuthorityRepository } from '../src/dii-mas-state-authority-repository.mjs';
 
 // The Worker module imports Cloudflare's DurableObject base class. The adapter
@@ -43,7 +46,7 @@ function createSqlStorage(database) {
   };
 }
 
-function createDurableObjectBinding(env) {
+function createDurableObjectBinding(env, { databaseFactory = () => new DatabaseSync(':memory:') } = {}) {
   const instances = new Map();
   const databases = [];
   const binding = {
@@ -52,7 +55,7 @@ function createDurableObjectBinding(env) {
     },
     get(id) {
       if (!instances.has(id)) {
-        const database = new DatabaseSync(':memory:');
+        const database = databaseFactory(id);
         databases.push(database);
         const storage = {
           sql: createSqlStorage(database),
@@ -79,7 +82,10 @@ function createDurableObjectBinding(env) {
       return instances.get(id);
     },
     close() {
-      for (const database of databases) database.close();
+      for (const database of databases) {
+        try { database.close(); }
+        catch (error) { if (error?.code !== 'ERR_INVALID_STATE') throw error; }
+      }
     },
   };
   return binding;
@@ -148,6 +154,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
   };
 
   let binding;
+  const storageDirectory = await mkdtemp(join(tmpdir(), 'dii-state-authority-restart-'));
   try {
     const env = {
       DII_STATE_AUTHORITY_TOKEN: testOnlyServiceToken,
@@ -156,7 +163,9 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       DII_AUDIT_WITNESS_URL: 'https://audit-witness.test/',
       DII_AUDIT_WITNESS_TOKEN: testOnlyWitnessToken,
     };
-    binding = createDurableObjectBinding(env);
+    binding = createDurableObjectBinding(env, {
+      databaseFactory: tenantId => new DatabaseSync(join(storageDirectory, encodeURIComponent(tenantId) + '.sqlite')),
+    });
     env.TENANT_STATE = binding;
 
     const repository = createDiiMasStateAuthorityRepository({
@@ -863,7 +872,7 @@ test('Node repository adapter executes the real DII State Authority Worker and D
       tenantId: diiTenant, keyId: 'mas-signing-key-2026-01',
       correlationId: 'mas-correlation-0000000001',
       signatureCreated: Math.floor(Date.now() / 1000) - 5,
-      signatureExpires: Math.floor(Date.now() / 1000) + 30,
+      signatureExpires: Math.floor(Date.now() / 1000) + 3600,
       requestBodySha256: 'a'.repeat(64),
     };
     const firstReplay = await callDiiState('consumeDiiAuthorizationReplay', replayInput);
@@ -1074,8 +1083,70 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     assert.equal(health.guarantees.archiveConsistent, true);
     assert.ok(!health.blockers.includes('signer-and-witness-runtime-not-configured-or-qualified'));
     assert.ok(health.blockers.includes('backup-and-restore-not-qualified'));
+
+    // Re-open the same tenant-partitioned SQLite files to simulate a Durable
+    // Object restart. This validates persisted records, not Cloudflare's live
+    // production restore service or the independent witness recovery process.
+    const previousBinding = binding;
+    binding = undefined;
+    previousBinding.close();
+    const persistedDatabase = new DatabaseSync(
+      join(storageDirectory, encodeURIComponent(request.tenantId) + '.sqlite'),
+    );
+    try {
+      const persistedMasIdentity = persistedDatabase.prepare(
+        "SELECT value_json FROM state_records WHERE kind = 'mas-identity'",
+      ).all();
+      const persistedDiiIdentity = persistedDatabase.prepare(
+        "SELECT record_key FROM state_records WHERE kind = 'dii-identity'",
+      ).all();
+      assert.equal(persistedMasIdentity.length, 1, 'privacy tombstone must remain in durable storage');
+      const tombstone = JSON.parse(persistedMasIdentity[0].value_json);
+      assert.equal(tombstone.status, 'deleted');
+      assert.equal(tombstone.tombstone, true);
+      assert.equal(Object.hasOwn(tombstone, 'identity'), false,
+        'deleted MAS registration must not retain email or display-name PII');
+      assert.equal(Object.hasOwn(tombstone, 'principalRef'), false);
+      assert.equal(Object.hasOwn(tombstone, 'subjectRef'), false);
+      assert.equal(persistedDiiIdentity.length, 0,
+        'privacy-deleted DII identity profile must not survive in the identity table');
+    } finally {
+      persistedDatabase.close();
+    }
+    binding = createDurableObjectBinding(env, {
+      databaseFactory: tenantId => new DatabaseSync(join(storageDirectory, encodeURIComponent(tenantId) + '.sqlite')),
+    });
+    env.TENANT_STATE = binding;
+
+    const registrationAfterRestart = await repository.registerOrRecover(request);
+    assert.equal(registrationAfterRestart.status, 'conflict',
+      'the privacy tombstone must prevent registration replay after restart');
+    assert.equal(Object.hasOwn(registrationAfterRestart, 'principalRef'), false);
+    assert.equal(Object.hasOwn(registrationAfterRestart, 'subjectRef'), false);
+    assert.deepEqual(await callDiiState('getDiiIdentity', {
+      tenantId: request.tenantId, identityId: created.principalRef,
+    }), { status: 'not_found' });
+    const replayAfterRestart = await callDiiState('consumeDiiAuthorizationReplay', replayInput);
+    assert.deepEqual(replayAfterRestart, { consumed: false, reason: 'replay' },
+      'consumed authorization correlations must remain consumed after a Durable Object restart');
+    const policyAfterRestart = await callDiiState('getDiiAuthorizationPolicy', {
+      tenantId: diiTenant, organisationId: serviceOrganisationId,
+    });
+    assert.equal(policyAfterRestart.status, 'found');
+    assert.equal(policyAfterRestart.policy.version, 1);
+    const serviceAfterRestart = await callDiiState('getDiiServiceIdentityMetadata', {
+      tenantId: diiTenant, serviceIdentityId,
+    });
+    assert.equal(serviceAfterRestart.serviceIdentity.status, 'revoked');
+    assert.equal(serviceAfterRestart.serviceIdentity.version, 3);
+    const resourceAfterRestart = await callDiiState('resolveDiiClientResourceContext', {
+      tenantId: diiTenant, authorityId: bindingInput.authorityId,
+      clientId: applicationId, audience: bindingInput.audience, resource: bindingInput.resource,
+    });
+    assert.deepEqual(resourceAfterRestart, { status: 'disabled' });
   } finally {
     globalThis.fetch = originalFetch;
     binding?.close();
+    await rm(storageDirectory, { recursive: true, force: true });
   }
 });
