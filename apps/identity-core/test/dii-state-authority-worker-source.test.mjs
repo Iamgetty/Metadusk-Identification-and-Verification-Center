@@ -295,7 +295,7 @@ test('DII client/resource bindings and authorization replay state are durable an
 
 test('MAS registration and subject resolution use the dedicated DII identity-state route', () => {
   const start = worker.indexOf('const DII_IDENTITY_STATE_OPERATIONS = new Set([');
-  const end = worker.indexOf('\\n]);', start);
+  const end = worker.indexOf(']);', start);
   assert.ok(start >= 0 && end > start);
   const route = worker.slice(start, end);
   for (const operation of ['registerMasIdentity','resolveMasIdentity','consumeMasServiceNonce']) {
