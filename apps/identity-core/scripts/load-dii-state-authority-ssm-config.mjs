@@ -13,7 +13,8 @@ export const DII_STATE_AUTHORITY_EXPECTED_ORIGIN = 'https://metadusk-dii-edge.me
 
 function validToken(value) {
   return typeof value === 'string' && value.length >= 32 && value.length <= 4096 &&
-    value.trim() === value && !/[\\r\\n\\u0000]/.test(value);
+    value.trim() === value && !value.includes(String.fromCharCode(10)) &&
+    !value.includes(String.fromCharCode(13)) && !value.includes(String.fromCharCode(0));
 }
 
 function parameterValue(document) {
@@ -73,7 +74,7 @@ export async function loadDiiStateAuthoritySsmConfig({
   getParameter,
   execFileImpl = execFileAsync,
 } = {}) {
-  if (typeof region !== 'string' || !/^[a-z]{2}-[a-z]+-\\d$/.test(region) ||
+  if (typeof region !== 'string' || !/^[a-z]{2}-[a-z]+-[0-9]$/.test(region) ||
       !isAbsolute(secretDirectory) || !isAbsolute(environmentFile) ||
       typeof execFileImpl !== 'function') {
     throw new TypeError('DII State Authority SSM loader configuration is invalid.');
