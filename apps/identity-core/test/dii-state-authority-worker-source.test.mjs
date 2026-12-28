@@ -292,3 +292,17 @@ test('DII client/resource bindings and authorization replay state are durable an
   assert.match(worker, /this\.ctx\.storage\.transactionSync\(\(\) => \{/);
   assert.match(worker, /validHttpsResourceUri/);
 });
+
+test('MAS registration and subject resolution use the dedicated DII identity-state route', () => {
+  const start = worker.indexOf('const DII_IDENTITY_STATE_OPERATIONS = new Set([');
+  const end = worker.indexOf('\\n]);', start);
+  assert.ok(start >= 0 && end > start);
+  const route = worker.slice(start, end);
+  for (const operation of ['registerMasIdentity','resolveMasIdentity','consumeMasServiceNonce']) {
+    assert.ok(route.includes(`'${operation}'`), operation + ' must use the dedicated DII route');
+  }
+  assert.match(worker, /state_records_mas_identity_email/);
+  assert.match(worker, /json_extract\\(value_json, '\$\\.identity\\.email'\\)/);
+  assert.match(worker, /duplicateEmail/);
+  assert.match(worker, /identity\\.email !== identity\\.email\\.trim\\(\\)\\.toLowerCase\\(\\)/);
+});
