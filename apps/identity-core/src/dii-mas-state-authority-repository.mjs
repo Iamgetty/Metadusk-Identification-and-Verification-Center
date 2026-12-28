@@ -195,7 +195,7 @@ export function createDiiMasStateAuthorityRepository({
     },
 
     async healthCheck() {
-      return call('healthCheck', { tenantId: SYSTEM_NONCE_TENANT });
+      return call('healthCheckDiiIdentityState', { tenantId: SYSTEM_NONCE_TENANT });
     },
   });
 }
