@@ -27,9 +27,13 @@ Set `IDENTITY_MAS_REGISTRATION_ENABLED=true` and `IDENTITY_MAS_REGISTRATION_RUNT
 
 The application already validates the required provider methods and refuses to start when the feature is enabled but the provider is incomplete.
 
+The built-in registration repository now calls the dedicated DII identity-state route for `registerMasIdentity`, `resolveMasIdentity` and `consumeMasServiceNonce`. Do not configure the superseded portable-identity route or a separate `IDENTITY_MAS_STATE_AUTHORITY_URL`/token. The same dedicated State Authority endpoint/token is shared with first-party DII provider composition.
+
 ## Environment contract
 
 Required:
+- `IDENTITY_DII_STATE_AUTHORITY_URL=<dedicated DII State Authority HTTPS origin>`
+- `IDENTITY_DII_STATE_AUTHORITY_TOKEN=<protected DII-internal service token>`
 - `IDENTITY_MAS_REGISTRATION_ENABLED=true`
 - `IDENTITY_MAS_REGISTRATION_RUNTIME_MODULE=<trusted absolute module path>`
 - `IDENTITY_MAS_REGISTRATION_HOST=<private listener bind IP>`

@@ -244,6 +244,37 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     assert.match(created.principalRef, /^dii_prn_[A-Za-z0-9_-]+$/);
     assert.match(created.subjectRef, /^dii_sub_[A-Za-z0-9_-]+$/);
 
+    const portableRegistrationRoute = await stateAuthorityWorker.fetch(new Request(
+      'https://state-authority.test/v1/dii/portable-identity/registerMasIdentity',
+      {
+        method: 'POST',
+        headers: {
+          authorization: 'Bearer ' + testOnlyServiceToken,
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify(request),
+      },
+    ), env);
+    assert.equal(portableRegistrationRoute.status, 404,
+      'MAS registration must remain on the dedicated DII identity-state route');
+
+    const duplicateEmail = await repository.registerOrRecover({
+      ...request,
+      registrationRequestRef: 'registration-e2e-002',
+      identity: { ...request.identity, displayName: 'Different Person' },
+    });
+    assert.equal(duplicateEmail.status, 'conflict');
+    assert.equal(Object.hasOwn(duplicateEmail, 'principalRef'), false);
+    assert.equal(Object.hasOwn(duplicateEmail, 'subjectRef'), false,
+      'duplicate email must not disclose existing DII references');
+
+    const otherTenantEmail = await repository.registerOrRecover({
+      ...request, tenantId: 'tenant-mas-e2e-other',
+      registrationRequestRef: 'registration-e2e-other-001',
+    });
+    assert.equal(otherTenantEmail.status, 'created',
+      'email uniqueness must be tenant-scoped');
+
     const resolved = await repository.resolvePrincipalReference({
       tenantId: request.tenantId, principalType: 'person',
       principalRef: created.principalRef, clientId: request.clientId,

@@ -32,8 +32,8 @@ test('built-in runtime composes the existing authority repository and keeps degr
   try {
     const provider = await createDiiMasRegistrationRuntimeProvider({
       env: {
-        IDENTITY_MAS_STATE_AUTHORITY_URL: 'https://authority.example',
-        IDENTITY_MAS_STATE_AUTHORITY_TOKEN: 't'.repeat(48),
+        IDENTITY_DII_STATE_AUTHORITY_URL: 'https://authority.example',
+        IDENTITY_DII_STATE_AUTHORITY_TOKEN: 't'.repeat(48),
         IDENTITY_MAS_REGISTRATION_TRUST_MODULE: trust.path,
       },
       fetchImpl: async () => Response.json({ ok: true, result: { status: 'degraded', blockers: ['qualification-pending'] } }),
@@ -50,11 +50,11 @@ test('built-in runtime composes the existing authority repository and keeps degr
 });
 
 test('built-in runtime rejects missing authority configuration and untrusted trust paths', async () => {
-  await assert.rejects(() => createDiiMasRegistrationRuntimeProvider({ env: {} }), /IDENTITY_MAS_STATE_AUTHORITY_URL/);
+  await assert.rejects(() => createDiiMasRegistrationRuntimeProvider({ env: {} }), /IDENTITY_DII_STATE_AUTHORITY_URL/);
   await assert.rejects(() => createDiiMasRegistrationRuntimeProvider({
     env: {
-      IDENTITY_MAS_STATE_AUTHORITY_URL: 'https://authority.example',
-      IDENTITY_MAS_STATE_AUTHORITY_TOKEN: 't'.repeat(48),
+      IDENTITY_DII_STATE_AUTHORITY_URL: 'https://authority.example',
+      IDENTITY_DII_STATE_AUTHORITY_TOKEN: 't'.repeat(48),
       IDENTITY_MAS_REGISTRATION_TRUST_MODULE: 'relative/trust.mjs',
     },
   }), /absolute trusted module path/);
@@ -67,8 +67,8 @@ test('built-in runtime exposes DII identity-state operations separately from MAS
   try {
     const provider = await createDiiMasRegistrationRuntimeProvider({
       env: {
-        IDENTITY_MAS_STATE_AUTHORITY_URL: 'https://authority.example',
-        IDENTITY_MAS_STATE_AUTHORITY_TOKEN: 't'.repeat(48),
+        IDENTITY_DII_STATE_AUTHORITY_URL: 'https://authority.example',
+        IDENTITY_DII_STATE_AUTHORITY_TOKEN: 't'.repeat(48),
         IDENTITY_MAS_REGISTRATION_TRUST_MODULE: trust.path,
       },
       fetchImpl: async (url, init) => {

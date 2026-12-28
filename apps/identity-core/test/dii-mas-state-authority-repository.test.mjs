@@ -25,7 +25,7 @@ test('registration adapter uses the fixed HTTPS operation path and strips intern
     },
   });
   const result = await repository.registerOrRecover(registration);
-  assert.equal(seen.url, 'https://authority.example/internal/dii-state-authority/v1/dii/portable-identity/registerMasIdentity');
+  assert.equal(seen.url, 'https://authority.example/internal/dii-state-authority/v1/dii/identity-state/registerMasIdentity');
   assert.equal(seen.options.headers.authorization, 'Bearer ' + token);
   assert.equal(result.status, 'created');
   assert.equal(result.principalRef, 'dii_prn_reference');
@@ -132,4 +132,19 @@ test('adapter rejects oversized requests before invoking the authority transport
     identity: { displayName: 'x'.repeat(33000) },
   }), /request exceeded its size limit/);
   assert.equal(called, false);
+});
+
+test('registration provider health uses the dedicated DII identity-state health operation', async () => {
+  let seen;
+  const repository = createDiiMasStateAuthorityRepository({
+    endpoint: 'https://authority.example',
+    serviceToken: token,
+    fetchImpl: async (url) => {
+      seen = String(url);
+      return Response.json({ ok: true, result: { status: 'ready', blockers: [] } });
+    },
+  });
+  const result = await repository.healthCheck();
+  assert.equal(result.status, 'ready');
+  assert.equal(seen, 'https://authority.example/internal/dii-state-authority/v1/dii/identity-state/healthCheckDiiIdentityState');
 });

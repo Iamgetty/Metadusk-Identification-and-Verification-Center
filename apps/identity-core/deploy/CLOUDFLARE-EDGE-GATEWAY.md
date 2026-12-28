@@ -16,7 +16,7 @@ One hostname serves the independently deployed DII and MTS services, plus a rese
 
 - DII: all ordinary paths outside `/mts/` and `/internal/dii-state-authority/`.
 - MTS: paths below `/mts/`; the Worker strips this prefix before forwarding.
-- DII state authority: `POST /internal/dii-state-authority/v1/dii/portable-identity/{operation}`; the Worker strips the reserved prefix and forwards only through the dedicated `DII_STATE_AUTHORITY` Worker service binding to `metadusk-dii-state-authority`.
+- DII state authority: `POST /internal/dii-state-authority/v1/dii/identity-state/{operation}`; the Worker strips the reserved prefix and forwards only through the dedicated `DII_STATE_AUTHORITY` Worker service binding to `metadusk-dii-state-authority`.
 
 The Worker and its hostname are shared infrastructure. DII and MTS backends
 must remain isolated and use their own VPC Service and tunnel.
@@ -144,7 +144,7 @@ Add one service binding to the existing `metadusk-identity` Worker without chang
 - Service: `metadusk-dii-state-authority`
 - Environment: `production`
 
-The shared origin `https://metadusk-identity.metadusk.workers.dev` remains the gateway for the shared/delegated DII and MTS routes described in this document. It is **not** the first-party standalone State Authority client origin. The first-party Node runtime must use the dedicated DII edge origin `https://metadusk-dii-edge.metadusk.workers.dev` for `IDENTITY_MAS_STATE_AUTHORITY_URL`; its adapter adds `/internal/dii-state-authority/` and the dedicated edge forwards only through its `DII_STATE_AUTHORITY` service binding. The current SSM parameter `/metadusk/dii/production/state-authority-url` still points at the shared origin and must be updated under an approved production configuration change before first-party runtime cutover. Load the existing SecureString token from `/metadusk/dii/production/state-authority-token` through a protected runtime configuration path; never place the value in this document, Git, logs or ordinary variables. The token-to-Worker match remains to be verified without exposing the value.
+The shared origin `https://metadusk-identity.metadusk.workers.dev` remains the gateway for the shared/delegated DII and MTS routes described in this document. It is **not** the first-party standalone State Authority client origin. The first-party Node runtime must use the dedicated DII edge origin `https://metadusk-dii-edge.metadusk.workers.dev` for `IDENTITY_DII_STATE_AUTHORITY_URL`; its adapter adds `/internal/dii-state-authority/` and the dedicated edge forwards only through its `DII_STATE_AUTHORITY` service binding. The current SSM parameter `/metadusk/dii/production/state-authority-url` still points at the shared origin and must be updated under an approved production configuration change before first-party runtime cutover. Load the existing SecureString token from `/metadusk/dii/production/state-authority-token` through a protected runtime configuration path; never place the value in this document, Git, logs or ordinary variables. The token-to-Worker match remains to be verified without exposing the value.
 
 This binding is isolated from `DII_BACKEND` and `MTS_BACKEND`; do not change either existing binding or the MTS route. The live binding and secrets are not changed by this source PR.
 
