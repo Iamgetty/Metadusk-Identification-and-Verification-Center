@@ -1,24 +1,43 @@
 import { createServer as createHttpsServer } from 'node:https';
 import { DiiMasAuthorizationHttpAdapter } from './dii-mas-authorization-http-adapter.mjs';
-import { createDiiMasAuthorizationDecisionRuntimeFromPostgresPersistence } from './dii-mas-authorization-decision-runtime.mjs';
+import {
+  createDiiMasAuthorizationDecisionRuntimeFromPostgresPersistence,
+  createDiiMasAuthorizationDecisionRuntimeFromStateAuthority,
+} from './dii-mas-authorization-decision-runtime.mjs';
 import { assertNoDuplicateDiiMasSecurityHeaders } from './dii-mas-http-header-policy.mjs';
 
 /**
- * First-party authorization exchange composition. Identity, organisation,
- * client/resource, subject-link and replay authorities all come from the
- * already-selected DII PostgreSQL persistence. Certificate/key and freshness
- * policy are supplied by a separately approved operator trust provider.
+ * First-party authorization exchange composition. Durable identity,
+ * organisation, client/resource, subject-link, policy and replay authorities
+ * come from exactly one explicitly selected persistence composition: the
+ * legacy customer PostgreSQL adapter or the first-party DII State Authority.
+ * Certificate/key and freshness policy are supplied by a separately approved
+ * operator trust provider.
  */
 export function createDiiMasAuthorizationHttpRuntime({
   persistence,
+  stateAuthorityRuntime,
   trustProvider,
   createDecisionWindow,
   now,
 } = {}) {
-  if (!persistence || !persistence.masSubjectReferenceRegistry ||
+  if (Boolean(persistence) === Boolean(stateAuthorityRuntime)) {
+    throw new TypeError('Select exactly one DII MAS authorization persistence composition.');
+  }
+  if (persistence && (!persistence.masSubjectReferenceRegistry ||
       !persistence.masClientResourceRegistry || !persistence.masRequestReplayRegistry ||
-      !persistence.organisationRegistry || !persistence.serviceIdentityRegistry) {
+      !persistence.organisationRegistry || !persistence.serviceIdentityRegistry)) {
     throw new TypeError('Complete DII PostgreSQL MAS, identity and organisation persistence is required.');
+  }
+  if (stateAuthorityRuntime && (
+      typeof stateAuthorityRuntime.healthCheck !== 'function' ||
+      !stateAuthorityRuntime.subjectReferenceRegistry ||
+      !stateAuthorityRuntime.clientResourceContextRegistry ||
+      !stateAuthorityRuntime.requestReplayRegistry ||
+      !stateAuthorityRuntime.organisationRegistry ||
+      !stateAuthorityRuntime.serviceIdentityRegistry ||
+      !stateAuthorityRuntime.authorizationPolicyRegistry)) {
+    throw new TypeError('Complete durable DII State Authority authorization providers are required.');
   }
   if (!trustProvider?.tlsOptions?.key || !trustProvider.tlsOptions.cert || !trustProvider.tlsOptions.ca) {
     throw new TypeError('Dedicated DII MAS authorization listener requires server key, certificate and client CA.');
@@ -41,9 +60,13 @@ export function createDiiMasAuthorizationHttpRuntime({
     throw new TypeError('An explicit DII authorization-decision validity policy is required.');
   }
 
-  const decisionRuntime = createDiiMasAuthorizationDecisionRuntimeFromPostgresPersistence({
-    persistence, createDecisionWindow, ...(now ? { now } : {}),
-  });
+  const decisionRuntime = stateAuthorityRuntime
+    ? createDiiMasAuthorizationDecisionRuntimeFromStateAuthority({
+      stateAuthorityRuntime, createDecisionWindow, ...(now ? { now } : {}),
+    })
+    : createDiiMasAuthorizationDecisionRuntimeFromPostgresPersistence({
+      persistence, createDecisionWindow, ...(now ? { now } : {}),
+    });
   const adapter = new DiiMasAuthorizationHttpAdapter({
     runtime: decisionRuntime,
     serviceChannel: { authenticateTransport: trustProvider.authenticateTransport.bind(trustProvider) },
