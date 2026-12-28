@@ -17,11 +17,11 @@ function validateToken(value) {
 export function loadDiiStateAuthorityToken(env = process.env) {
   const filePath = env.IDENTITY_DII_STATE_AUTHORITY_TOKEN_FILE;
   const environmentToken = env.IDENTITY_DII_STATE_AUTHORITY_TOKEN;
-  if (filePath && environmentToken) {
+  if (filePath !== undefined && environmentToken !== undefined) {
     throw new Error('Configure only the DII State Authority token file, not both token sources.');
   }
   if (filePath !== undefined) {
-    if (typeof filePath !== 'string' || !isAbsolute(filePath) ||
+    if (typeof filePath !== 'string' || filePath.length === 0 || !isAbsolute(filePath) ||
         !Number.isInteger(constants.O_NOFOLLOW)) {
       throw new Error('DII State Authority token file path is invalid.');
     }
@@ -46,6 +46,9 @@ export function loadDiiStateAuthorityToken(env = process.env) {
   }
   if (env.NODE_ENV === 'production') {
     throw new Error('Production DII State Authority requires a protected token file.');
+  }
+  if (environmentToken === undefined) {
+    throw new Error('IDENTITY_DII_STATE_AUTHORITY_TOKEN_FILE or IDENTITY_DII_STATE_AUTHORITY_TOKEN is required.');
   }
   return validateToken(environmentToken);
 }
