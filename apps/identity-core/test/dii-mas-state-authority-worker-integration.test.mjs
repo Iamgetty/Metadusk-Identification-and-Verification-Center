@@ -1085,13 +1085,28 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     // Object restart. This validates persisted records, not Cloudflare's live
     // production restore service or the independent witness recovery process.
     binding.close();
+    const persistedDatabase = new DatabaseSync(
+      join(storageDirectory, encodeURIComponent(request.tenantId) + '.sqlite'),
+    );
+    try {
+      const persistedMasIdentity = persistedDatabase.prepare(
+        "SELECT record_key FROM state_records WHERE kind = 'mas-identity'",
+      ).all();
+      const persistedDiiIdentity = persistedDatabase.prepare(
+        "SELECT record_key FROM state_records WHERE kind = 'dii-identity'",
+      ).all();
+      assert.equal(persistedMasIdentity.length, 1, 'MAS registration mapping must be present in durable storage');
+      assert.equal(persistedDiiIdentity.length, 1, 'DII identity record must be present in durable storage');
+    } finally {
+      persistedDatabase.close();
+    }
     binding = createDurableObjectBinding(env, {
       databaseFactory: tenantId => new DatabaseSync(join(storageDirectory, encodeURIComponent(tenantId) + '.sqlite')),
     });
     env.TENANT_STATE = binding;
 
     const registrationAfterRestart = await repository.registerOrRecover(request);
-    assert.equal(registrationAfterRestart.principalRef, created.principalRef);
+    assert.equal(registrationAfterRestart.principalRef, created.principalRef, JSON.stringify(registrationAfterRestart));
     assert.equal(registrationAfterRestart.subjectRef, created.subjectRef);
     const replayAfterRestart = await callDiiState('consumeDiiAuthorizationReplay', replayInput);
     assert.deepEqual(replayAfterRestart, { consumed: false, reason: 'replay' },
