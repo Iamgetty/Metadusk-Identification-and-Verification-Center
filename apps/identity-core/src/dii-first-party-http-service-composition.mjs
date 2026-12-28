@@ -1,4 +1,3 @@
-import { IdentityService } from './identity-service.mjs';
 import { OrganisationService } from './organisation-service.mjs';
 import { AuthorizationService } from './authorization-service.mjs';
 
@@ -33,7 +32,11 @@ export function createDiiFirstPartyHttpServiceComposition({
     );
   }
 
-  const identityService = new IdentityService(stateAuthorityRuntime.identityRepository);
+  const identityService = Object.freeze({
+    getById: identityId => stateAuthorityRuntime.identityRepository.findById(identityId),
+    updateProfile: (identityId, patch) => stateAuthorityRuntime.identityRepository.updateProfile(identityId, patch),
+    setStatus: (identityId, status) => stateAuthorityRuntime.identityRepository.setStatus(identityId, status),
+  });
   const organisationService = new OrganisationService(
     stateAuthorityRuntime.organisationRegistry,
     identityService,
