@@ -1,5 +1,6 @@
 import { constants, fstatSync, openSync, readFileSync, closeSync } from 'node:fs';
-import { isAbsolute } from 'node:path';
+import { dirname, isAbsolute } from 'node:path';
+import { lstatSync } from 'node:fs';
 
 function validateToken(value) {
   if (typeof value !== 'string' || value.length < 32 || value.length > 4096 ||
@@ -28,6 +29,12 @@ export function loadDiiStateAuthorityToken(env = process.env) {
     let descriptor;
     let buffer;
     try {
+      const directoryStat = lstatSync(dirname(filePath));
+      if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink() ||
+          (directoryStat.mode & 0o077) !== 0 ||
+          (typeof process.getuid === 'function' && directoryStat.uid !== process.getuid())) {
+        throw new Error('DII State Authority token directory permissions are invalid.');
+      }
       descriptor = openSync(filePath, constants.O_RDONLY | constants.O_NOFOLLOW);
       const stat = fstatSync(descriptor);
       if (!stat.isFile() || (stat.mode & 0o077) !== 0 ||
