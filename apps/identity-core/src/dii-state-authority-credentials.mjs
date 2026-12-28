@@ -1,6 +1,15 @@
 import { constants, fstatSync, openSync, readFileSync, closeSync, lstatSync } from 'node:fs';
 import { dirname, isAbsolute } from 'node:path';
 
+export const DII_STATE_AUTHORITY_EXPECTED_ORIGIN = 'https://metadusk-dii-edge.metadusk.workers.dev';
+
+export function assertDedicatedDiiStateAuthorityEndpoint(endpoint, env = process.env) {
+  if (env.NODE_ENV === 'production' && endpoint !== DII_STATE_AUTHORITY_EXPECTED_ORIGIN) {
+    throw new Error('Production DII State Authority must use the dedicated DII edge origin.');
+  }
+  return endpoint;
+}
+
 function validateToken(value) {
   if (typeof value !== 'string' || value.length < 32 || value.length > 4096 ||
       value.trim() !== value || value.includes(String.fromCharCode(10)) ||
