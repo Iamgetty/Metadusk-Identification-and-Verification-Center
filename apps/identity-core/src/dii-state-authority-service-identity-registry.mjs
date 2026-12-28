@@ -1,6 +1,7 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 const key = () => randomBytes(24).toString('base64url');
+const stableId = (prefix, tenantId, idempotencyKey) => prefix + createHash('sha256').update(tenantId).update('\\0').update(idempotencyKey).digest('hex').slice(0, 32);
 const publicService = value => {
   if (!value || typeof value !== 'object' || typeof value.serviceIdentityId !== 'string') return null;
   const { serviceIdentityId, ...metadata } = value;
@@ -25,12 +26,15 @@ export class DiiStateAuthorityServiceIdentityRegistry {
     this.tenantId = tenantId;
   }
 
-  async create({ ownerIdentityId, organisationId, name, description = '' }) {
-    const serviceIdentityId = 'mdi_svc_' + randomBytes(16).toString('hex');
+  async create({ ownerIdentityId, organisationId, name, description = '', idempotencyKey = key() }) {
+    if (typeof idempotencyKey !== 'string' || !/^[A-Za-z0-9._~-]{16,128}$/.test(idempotencyKey)) {
+      throw Object.assign(new Error('A valid service-identity metadata idempotency key is required.'), { code: 'INVALID_IDEMPOTENCY_KEY' });
+    }
+    const serviceIdentityId = stableId('mdi_svc_', this.tenantId, idempotencyKey);
     const result = await this.authority.createServiceIdentityMetadata({
       tenantId: this.tenantId,
       serviceIdentity: { serviceIdentityId, ownerIdentityId, organisationId, name, description },
-      idempotencyKey: key(),
+      idempotencyKey,
     });
     return publicService(result.serviceIdentity);
   }

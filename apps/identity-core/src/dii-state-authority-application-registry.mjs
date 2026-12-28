@@ -1,7 +1,8 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 const fail = (message, code) => Object.assign(new Error(message), { code });
 const key = () => randomBytes(24).toString('base64url');
+const stableId = (prefix, tenantId, idempotencyKey) => prefix + createHash('sha256').update(tenantId).update('\\0').update(idempotencyKey).digest('hex').slice(0, 32);
 const publicApplication = value => {
   if (!value || typeof value !== 'object' || typeof value.applicationId !== 'string') return null;
   const { applicationId, ...metadata } = value;
@@ -25,12 +26,15 @@ export class DiiStateAuthorityApplicationRegistry {
     this.tenantId = tenantId;
   }
 
-  async createMetadata({ ownerIdentityId, organisationId, name, type, redirectUris, scopes = [] }) {
-    const applicationId = 'mdi_app_' + randomBytes(16).toString('hex');
+  async createMetadata({ ownerIdentityId, organisationId, name, type, redirectUris, scopes = [], idempotencyKey = key() }) {
+    if (typeof idempotencyKey !== 'string' || !/^[A-Za-z0-9._~-]{16,128}$/.test(idempotencyKey)) {
+      throw fail('A valid application metadata idempotency key is required.', 'INVALID_IDEMPOTENCY_KEY');
+    }
+    const applicationId = stableId('mdi_app_', this.tenantId, idempotencyKey);
     const result = await this.authority.createApplicationMetadata({
       tenantId: this.tenantId,
       application: { applicationId, organisationId, ownerIdentityId, name, type, redirectUris, scopes },
-      idempotencyKey: key(),
+      idempotencyKey,
     });
     return publicApplication(result.application);
   }

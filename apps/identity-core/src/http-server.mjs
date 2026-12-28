@@ -320,8 +320,10 @@ export function createIdentityHttpServer({identityService,authenticationService,
    const b=await readBody(req);
    if(diiFirstPartyMetadataOnly){
     if(typeof b.organisationId!=='string'||!b.organisationId)return send(res,400,{error:{code:'organisation_required',message:'An organisationId is required.'}});
+    const idempotencyKey=req.headers['idempotency-key'];
+    if(typeof idempotencyKey!=='string'||!/^[A-Za-z0-9._~-]{16,128}$/.test(idempotencyKey))return send(res,400,{error:{code:'invalid_idempotency_key',message:'A valid Idempotency-Key header is required.'}});
     if(!await authorize(actor,b.organisationId,'applications:manage'))return denied(res);
-    return send(res,201,await applicationRegistry.createMetadata({ownerIdentityId:actor,organisationId:b.organisationId,name:b.name,type:b.type,redirectUris:b.redirectUris,scopes:b.scopes??[]}));
+    return send(res,201,await applicationRegistry.createMetadata({ownerIdentityId:actor,organisationId:b.organisationId,name:b.name,type:b.type,redirectUris:b.redirectUris,scopes:b.scopes??[],idempotencyKey}));
    }
    const created=await applicationRegistry.create({ownerIdentityId:actor,name:b.name,type:b.type,redirectUris:b.redirectUris,scopes:b.scopes??[]});return send(res,201,created)
   }
@@ -378,7 +380,9 @@ export function createIdentityHttpServer({identityService,authenticationService,
    const b=await readBody(req);
    if(diiFirstPartyMetadataOnly){
     if(b.scopes!==undefined)return send(res,400,{error:{code:'authorization_policy_managed',message:'Service permissions are managed by DII authorization policy; service metadata does not store credential scopes.'}});
-    return send(res,201,await serviceIdentityRegistry.create({ownerIdentityId:actor,organisationId:m[1],name:b.name,description:b.description??''}));
+    const idempotencyKey=req.headers['idempotency-key'];
+    if(typeof idempotencyKey!=='string'||!/^[A-Za-z0-9._~-]{16,128}$/.test(idempotencyKey))return send(res,400,{error:{code:'invalid_idempotency_key',message:'A valid Idempotency-Key header is required.'}});
+    return send(res,201,await serviceIdentityRegistry.create({ownerIdentityId:actor,organisationId:m[1],name:b.name,description:b.description??'',idempotencyKey}));
    }
    if(!Array.isArray(b.scopes)||b.scopes.some(s=>!ALL_PERMISSIONS.includes(s)))return send(res,400,{error:{code:'invalid_service_scopes',message:'Service scopes must be selected from the permission catalogue.'}});
    return send(res,201,await serviceIdentityRegistry.create({organisationId:m[1],name:b.name,scopes:b.scopes}));

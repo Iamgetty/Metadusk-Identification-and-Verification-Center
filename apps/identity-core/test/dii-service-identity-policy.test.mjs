@@ -55,7 +55,7 @@ test('service identity registry stores only non-secret metadata and uses tenant-
   const provider = authority();
   const registry = new DiiStateAuthorityServiceIdentityRegistry({ authority: provider, tenantId });
   const created = await registry.create({
-    ownerIdentityId, organisationId, name: 'Build worker', description: 'CI deployment workload',
+    ownerIdentityId, organisationId, name: 'Build worker', description: 'CI deployment workload', idempotencyKey: 'service-create-idem-0001',
   });
   assert.match(created.id, /^mdi_svc_[a-f0-9]{32}$/);
   assert.equal(created.status, 'active');
@@ -63,6 +63,7 @@ test('service identity registry stores only non-secret metadata and uses tenant-
   assert.equal('clientSecret' in created, false);
   assert.equal('credential' in created, false);
   assert.equal(provider.calls[0][1].tenantId, tenantId);
+  assert.equal(provider.calls[0][1].idempotencyKey, 'service-create-idem-0001');
   assert.equal((await registry.find(serviceIdentityId)).id, serviceIdentityId);
   assert.equal((await registry.listForOrganisation(organisationId)).length, 1);
 });
@@ -123,4 +124,17 @@ test('State Authority client exposes the versioned DII service and policy operat
   assert.deepEqual(seen, [
     'createDiiServiceIdentityMetadata', 'getDiiAuthorizationPolicy', 'updateDiiAuthorizationPolicy',
   ]);
+});
+
+
+test('service identity metadata create derives a stable resource id from its idempotency key', async () => {
+  const provider = authority();
+  const registry = new DiiStateAuthorityServiceIdentityRegistry({ authority: provider, tenantId });
+  const input = { ownerIdentityId, organisationId, name: 'Build worker', description: 'CI deployment workload',
+    idempotencyKey: 'service-create-idem-0002' };
+  const first = await registry.create(input);
+  const second = await registry.create(input);
+  assert.equal(first.id, second.id);
+  assert.equal(provider.calls[0][1].idempotencyKey, provider.calls[1][1].idempotencyKey);
+  await assert.rejects(() => registry.create({ ...input, idempotencyKey: 'short' }), { code: 'INVALID_IDEMPOTENCY_KEY' });
 });

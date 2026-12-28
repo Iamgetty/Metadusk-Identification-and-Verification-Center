@@ -44,7 +44,7 @@ test('application registry creates metadata without returning or storing credent
   const result = await registry.createMetadata({
     ownerIdentityId: application.ownerIdentityId, organisationId: application.organisationId,
     name: application.name, type: application.type,
-    redirectUris: application.redirectUris, scopes: application.scopes,
+    redirectUris: application.redirectUris, scopes: application.scopes, idempotencyKey: 'application-create-idem-0001',
   });
   assert.match(result.id, /^mdi_app_[a-f0-9]{32}$/);
   assert.equal(result.clientId, result.id);
@@ -53,6 +53,7 @@ test('application registry creates metadata without returning or storing credent
   assert.equal('secretHash' in result, false);
   assert.equal(calls[0][1].tenantId, tenantId);
   assert.equal('clientSecret' in calls[0][1], false);
+  assert.equal(calls[0][1].idempotencyKey, 'application-create-idem-0001');
 });
 
 test('application registry maps tenant-scoped reads and organisation lists', async () => {
@@ -79,4 +80,18 @@ test('application credential verification and rotation fail closed to MAS', asyn
     { code: 'DII_MAS_APPLICATION_CREDENTIALS_REQUIRED' });
   await assert.rejects(() => registry.rotate(application.applicationId, application.ownerIdentityId),
     { code: 'DII_MAS_APPLICATION_CREDENTIALS_REQUIRED' });
+});
+
+
+test('application metadata create derives a stable resource id from its idempotency key', async () => {
+  const { authority, calls } = provider();
+  const registry = new DiiStateAuthorityApplicationRegistry({ authority, tenantId });
+  const input = { ownerIdentityId: application.ownerIdentityId, organisationId: application.organisationId,
+    name: application.name, type: application.type, redirectUris: application.redirectUris,
+    scopes: application.scopes, idempotencyKey: 'application-create-idem-0002' };
+  const first = await registry.createMetadata(input);
+  const second = await registry.createMetadata(input);
+  assert.equal(first.id, second.id);
+  assert.equal(calls[0][1].idempotencyKey, calls[1][1].idempotencyKey);
+  await assert.rejects(() => registry.createMetadata({ ...input, idempotencyKey: 'short' }), { code: 'INVALID_IDEMPOTENCY_KEY' });
 });
