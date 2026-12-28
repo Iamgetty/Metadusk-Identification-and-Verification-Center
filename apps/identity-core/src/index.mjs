@@ -381,15 +381,15 @@ async function main() {
       });
     }
     runtime.server.listen(runtime.port, runtime.host, () =>
-      process.stdout.write('Metadusk DII first-party State Authority runtime listening on ' + runtime.host + ':' + runtime.port + '\\n'));
+      process.stdout.write('Metadusk DII first-party State Authority runtime listening on ' + runtime.host + ':' + runtime.port + '\n'));
     runtime.registrationRuntime.server.listen(runtime.registrationRuntime.port, runtime.registrationRuntime.host, () =>
-      process.stdout.write('Metadusk DII MAS registration listener ready on ' + runtime.registrationRuntime.host + ':' + runtime.registrationRuntime.port + '\\n'));
+      process.stdout.write('Metadusk DII MAS registration listener ready on ' + runtime.registrationRuntime.host + ':' + runtime.registrationRuntime.port + '\n'));
     runtime.authorizationRuntime.server.listen(runtime.authorizationRuntime.port, runtime.authorizationRuntime.host, () =>
-      process.stdout.write('Metadusk DII MAS authorization listener ready on ' + runtime.authorizationRuntime.host + ':' + runtime.authorizationRuntime.port + '\\n'));
+      process.stdout.write('Metadusk DII MAS authorization listener ready on ' + runtime.authorizationRuntime.host + ':' + runtime.authorizationRuntime.port + '\n'));
     for (const signal of ['SIGINT', 'SIGTERM']) {
       process.once(signal, () => {
         runtime.shutdown().catch(() => {
-          process.stderr.write('Metadusk DII first-party shutdown failed.\\n');
+          process.stderr.write('Metadusk DII first-party shutdown failed.\n');
           process.exitCode = 1;
         });
       });
@@ -726,11 +726,11 @@ async function main() {
   server.listen(port, host, () => process.stdout.write(`Metadusk Identity Core listening on ${port} (persistence: ${mode}, customer auth mode: ${customerAuthMode})\n`));
   if (diiMasRegistrationRuntime) {
     diiMasRegistrationRuntime.server.listen(diiMasRegistrationRuntime.port, diiMasRegistrationRuntime.host, () =>
-      process.stdout.write('Metadusk DII MAS mTLS registration listener ready on ' + diiMasRegistrationRuntime.host + ':' + diiMasRegistrationRuntime.port + '\\n'));
+      process.stdout.write('Metadusk DII MAS mTLS registration listener ready on ' + diiMasRegistrationRuntime.host + ':' + diiMasRegistrationRuntime.port + '\n'));
   }
   if (diiMasAuthorizationRuntime) {
     diiMasAuthorizationRuntime.server.listen(diiMasAuthorizationRuntime.port, diiMasAuthorizationRuntime.host, () =>
-      process.stdout.write('Metadusk DII MAS mTLS authorization listener ready on ' + diiMasAuthorizationRuntime.host + ':' + diiMasAuthorizationRuntime.port + '\\n'));
+      process.stdout.write('Metadusk DII MAS mTLS authorization listener ready on ' + diiMasAuthorizationRuntime.host + ':' + diiMasAuthorizationRuntime.port + '\n'));
   }
 }
 
