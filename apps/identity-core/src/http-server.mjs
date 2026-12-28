@@ -320,6 +320,7 @@ export function createIdentityHttpServer({identityService,authenticationService,
    const b=await readBody(req);
    if(diiFirstPartyMetadataOnly){
     if(typeof b.organisationId!=='string'||!b.organisationId)return send(res,400,{error:{code:'organisation_required',message:'An organisationId is required.'}});
+    if(!await authorize(actor,b.organisationId,'applications:manage'))return denied(res);
     return send(res,201,await applicationRegistry.createMetadata({ownerIdentityId:actor,organisationId:b.organisationId,name:b.name,type:b.type,redirectUris:b.redirectUris,scopes:b.scopes??[]}));
    }
    const created=await applicationRegistry.create({ownerIdentityId:actor,name:b.name,type:b.type,redirectUris:b.redirectUris,scopes:b.scopes??[]});return send(res,201,created)
@@ -328,6 +329,7 @@ export function createIdentityHttpServer({identityService,authenticationService,
    if(diiFirstPartyMetadataOnly){
     const organisationId=requestUrl.searchParams.get('organisationId');
     if(!organisationId)return send(res,400,{error:{code:'organisation_required',message:'An organisationId query parameter is required.'}});
+    if(!await authorize(actor,organisationId,'applications:manage'))return denied(res);
     return send(res,200,{applications:await applicationRegistry.listForOrganisation(organisationId)});
    }
    return send(res,200,{applications:await applicationRegistry.list(actor)});
@@ -335,7 +337,7 @@ export function createIdentityHttpServer({identityService,authenticationService,
   const scopePrefix='/v1/applications/',scopeSuffix='/scopes',scopeId=method==='PATCH'&&path.startsWith(scopePrefix)&&path.endsWith(scopeSuffix)?path.slice(scopePrefix.length,-scopeSuffix.length):'';
   if(scopeId&&!scopeId.includes('/')){
    const b=await readBody(req);if(!Array.isArray(b.scopes))return send(res,400,{error:{code:'invalid_scopes',message:'A scopes array is required.'}});
-   if(diiFirstPartyMetadataOnly){const updated=await applicationRegistry.update(scopeId,actor,{scopes:b.scopes});return updated?send(res,200,{application:updated}):send(res,404,{error:{code:'application_not_found',message:'Application not found.'}})}
+   if(diiFirstPartyMetadataOnly){const current=await applicationRegistry.find(scopeId);if(!current)return send(res,404,{error:{code:'application_not_found',message:'Application not found.'}});if(!await authorize(actor,current.organisationId,'applications:manage'))return denied(res);const updated=await applicationRegistry.update(scopeId,actor,{scopes:b.scopes});return updated?send(res,200,{application:updated}):send(res,404,{error:{code:'application_not_found',message:'Application not found.'}})}
    const updated=await applicationRegistry.updateScopes(scopeId,actor,b.scopes);return updated?send(res,200,{application:updated}):send(res,404,{error:{code:'application_not_found',message:'Application not found.'}})
   }
   let m=/^\/v1\/applications\/([^/]+)\/secret\/rotate$/.exec(path);
@@ -344,7 +346,7 @@ export function createIdentityHttpServer({identityService,authenticationService,
    const result=await applicationRegistry.rotate(m[1],actor);return result?send(res,200,result):send(res,404,{error:{code:'application_not_found',message:'Application not found.'}})
   }
   m=/^\/v1\/applications\/([^/]+)$/.exec(path);
-  if(m&&method==='DELETE')return await applicationRegistry.revoke(m[1],actor)?send(res,204,{}):send(res,404,{error:{code:'application_not_found',message:'Application not found.'}});
+  if(m&&method==='DELETE'){if(diiFirstPartyMetadataOnly){const current=await applicationRegistry.find(m[1]);if(!current)return send(res,404,{error:{code:'application_not_found',message:'Application not found.'}});if(!await authorize(actor,current.organisationId,'applications:manage'))return denied(res)}return await applicationRegistry.revoke(m[1],actor)?send(res,204,{}):send(res,404,{error:{code:'application_not_found',message:'Application not found.'}})}
   if(method==='POST'&&path==='/v1/organisations'){const b=await readBody(req);return send(res,201,{organisation:await organisationService.create({name:b.name,ownerIdentityId:actor})})}
   if(method==='GET'&&path==='/v1/organisations')return send(res,200,{organisations:await organisationService.list(actor)});
   m=/^\/v1\/organisations\/([^/]+)\/members$/.exec(path);
