@@ -34,6 +34,8 @@ const OPERATIONS = new Set([
   'updateDiiApplicationMetadata','revokeDiiApplicationMetadata',
   'createDiiServiceIdentityMetadata','getDiiServiceIdentityMetadata','listDiiServiceIdentityMetadataForOrganisation','resolveDiiSubjectReference','bindDiiClientResource','resolveDiiClientResourceContext','revokeDiiClientResource','consumeDiiAuthorizationReplay','pruneDiiAuthorizationReplay',
   'updateDiiServiceIdentityMetadata','revokeDiiServiceIdentityMetadata','getDiiAuthorizationPolicy','updateDiiAuthorizationPolicy',
+  'bindDiiClientResource','resolveDiiClientResourceContext','revokeDiiClientResource',
+  'consumeDiiAuthorizationReplay','pruneDiiAuthorizationReplay',
 ]);
 const DII_IDENTITY_STATE_OPERATIONS = new Set([
   'healthCheckDiiIdentityState','createOrRecoverDiiIdentity','getDiiIdentity','updateDiiIdentityProfile',
