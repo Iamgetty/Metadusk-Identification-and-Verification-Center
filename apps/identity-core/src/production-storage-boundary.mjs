@@ -11,7 +11,7 @@ export function assertProductionStorageBoundary({
   persistenceMode,
   databaseOwner,
 }) {
-  if (!['delegated-production', 'first-party-production', 'standalone'].includes(profile)) {
+  if (!['delegated-production', 'first-party-production', 'first-party-standalone', 'standalone'].includes(profile)) {
     throw new TypeError('A supported DII production profile is required.');
   }
 
@@ -21,6 +21,26 @@ export function assertProductionStorageBoundary({
     );
     error.code = 'STANDALONE_PARITY_NOT_QUALIFIED';
     throw error;
+  }
+
+  if (profile === 'first-party-standalone') {
+    if (authority !== 'metadusk') {
+      throw new TypeError('First-party standalone requires Metadusk identity authority.');
+    }
+    if (persistenceMode !== 'state-authority' || databaseOwner !== undefined) {
+      const error = new Error(
+        'First-party standalone requires the dedicated DII State Authority as its only durable persistence provider; PostgreSQL and process-local persistence are forbidden.',
+      );
+      error.code = 'DII_STATE_AUTHORITY_REQUIRED';
+      throw error;
+    }
+    return Object.freeze({
+      profile,
+      authority,
+      databaseOwner: null,
+      diiOwnsDatabase: false,
+      persistenceProvider: 'dii-state-authority',
+    });
   }
 
   if (profile === 'first-party-production') {

@@ -95,3 +95,39 @@ test('first-party production cannot be selected with delegated authority', () =>
     databaseOwner: 'customer',
   }), /First-party production requires Metadusk identity authority/);
 });
+
+
+test('first-party standalone requires the dedicated DII State Authority and no database', () => {
+  assert.deepEqual(assertProductionStorageBoundary({
+    profile: 'first-party-standalone',
+    authority: 'metadusk',
+    persistenceMode: 'state-authority',
+  }), {
+    profile: 'first-party-standalone',
+    authority: 'metadusk',
+    databaseOwner: null,
+    diiOwnsDatabase: false,
+    persistenceProvider: 'dii-state-authority',
+  });
+});
+
+test('first-party standalone rejects process memory, PostgreSQL and database ownership', () => {
+  for (const persistenceMode of ['memory', 'postgres']) {
+    for (const databaseOwner of [undefined, 'customer', 'metadusk']) {
+      assert.throws(() => assertProductionStorageBoundary({
+        profile: 'first-party-standalone',
+        authority: 'metadusk',
+        persistenceMode,
+        databaseOwner,
+      }), error => error.code === 'DII_STATE_AUTHORITY_REQUIRED');
+    }
+  }
+});
+
+test('first-party standalone rejects customer identity authority', () => {
+  assert.throws(() => assertProductionStorageBoundary({
+    profile: 'first-party-standalone',
+    authority: 'customer',
+    persistenceMode: 'state-authority',
+  }), /Metadusk identity authority/);
+});
