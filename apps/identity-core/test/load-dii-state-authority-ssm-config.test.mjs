@@ -74,3 +74,33 @@ test('SSM loader suppresses AWS CLI failures and never includes returned secret 
     return /could not be loaded/.test(error.message);
   });
 });
+
+
+test('SSM loader uses the IPv6-capable regional dual-stack endpoint for AWS CLI reads', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'dii-ssm-dualstack-'));
+  await chmod(root, 0o700);
+  const invocations = [];
+  const token = 'dii-secret-token-'.padEnd(64, 'y');
+  try {
+    const result = await loadDiiStateAuthoritySsmConfig({
+      secretDirectory: join(root, 'run', 'secrets'),
+      environmentFile: join(root, 'run', 'state-authority.env'),
+      execFileImpl: async (command, args) => {
+        invocations.push({ command, args });
+        const name = args[args.indexOf('--name') + 1];
+        const value = name === DII_STATE_AUTHORITY_URL_PARAMETER
+          ? DII_STATE_AUTHORITY_EXPECTED_ORIGIN : token;
+        return { stdout: JSON.stringify({ Parameter: { Value: value } }) };
+      },
+    });
+    assert.equal(result.endpoint, DII_STATE_AUTHORITY_EXPECTED_ORIGIN);
+    assert.equal(invocations.length, 2);
+    for (const invocation of invocations) {
+      assert.equal(invocation.command, 'aws');
+      assert.ok(invocation.args.includes('--endpoint-url'));
+      assert.ok(invocation.args.includes('https://ssm.eu-north-1.api.aws'));
+    }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

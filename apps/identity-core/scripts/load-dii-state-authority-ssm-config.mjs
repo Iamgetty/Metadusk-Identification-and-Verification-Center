@@ -26,6 +26,7 @@ function parameterValue(document) {
 async function readSsmParameter(name, { region, execFileImpl }) {
   try {
     const { stdout } = await execFileImpl('aws', [
+      '--endpoint-url', 'https://ssm.' + region + '.api.aws',
       'ssm', 'get-parameter', '--name', name, '--with-decryption',
       '--region', region, '--output', 'json',
     ], { encoding: 'utf8', timeout: 15000, maxBuffer: 16384, windowsHide: true });
