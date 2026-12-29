@@ -65,9 +65,12 @@ When enabled, the following values are mandatory and have no defaults:
 
 The listener exposes only `POST /v1/mas/authorization/decision`, on a
 dedicated HTTPS server, separate from the browser-facing identity listener.
-The request body is bounded at 16 KiB. PostgreSQL remains the selected durable
-authority for subject links, client/resource-to-organisation bindings, and
-request replay markers.
+The request body is bounded at 16 KiB. In the first-party standalone DII
+profile, durable subject links, client/resource-to-organisation bindings, and
+request replay markers must use the existing DII State Authority composition.
+Do not introduce PostgreSQL, a second database, process-local state, or a
+separate replay store for this profile. The runtime receives exactly one
+qualified durable composition and fails closed if it is unavailable.
 
 ## Required approval before activation
 

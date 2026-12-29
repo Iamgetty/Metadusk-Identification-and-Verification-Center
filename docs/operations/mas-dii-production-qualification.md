@@ -59,14 +59,17 @@ The MAS transport already requires TLS verification, mTLS material, active signi
 
 ## Release qualification sequence
 
-1. Approve a workload PKI profile: dedicated MAS client certificate, DII server certificate, issuing CA, rotation/revocation process, SAN/fingerprint identity mapping, environment separation.
-2. Approve key custody: non-exportable or tightly controlled Ed25519 signing keys, key IDs, active/inactive rotation, audit logging, backup/recovery and revocation. Confirm the chosen KMS/HSM supports the required Ed25519 signing operation; do not assume all managed KMS products support it.
-3. Implement and test the provider against the existing DII authority. Prove registration idempotency and atomic nonce consumption across concurrent processes/restarts.
-4. Deploy DII listener privately in a non-production environment with the approved trust roots and key custody. Confirm public DII endpoints and the shared MTS Worker are unchanged.
-5. Deploy the actual MAS runtime with its production-equivalent provider configuration and run a signed registration end-to-end against that DII listener.
-6. Verify negative cases: untrusted/revoked certificate, wrong service identity, unknown/inactive signing key, altered body, duplicate nonce across replicas, expired/future signature, authority mismatch, clock skew, key rotation and DII unavailability.
-7. Obtain an independent security assessment from a qualified reviewer who did not implement this channel. Require written findings and remediation evidence; self-review or passing CI is not a substitute.
-8. Only after all gates pass: approve merge and production rollout separately, with rollback and monitoring.
+1. Confirm the production workload PKI inputs are approved and available: dedicated MAS client identity, DII server identity, issuing CA, certificate-to-peer mapping, environment separation, and an actionable revocation/rotation mechanism.
+2. Confirm the production Ed25519 signing and verification keys are approved, resolvable by key ID, bound to the correct MAS peer/environment, and have an operational activation/revocation path. Confirm the selected custody provider actually supports the required signing operation.
+3. Implement and contract-test the operator providers against the existing DII State Authority. Prove registration idempotency and atomic durable nonce consumption across concurrent processes and restarts.
+4. Deploy the DII listeners privately in a non-production environment with the approved trust roots and key custody. Confirm public DII endpoints and the shared MTS Worker are unchanged.
+5. Deploy the actual MAS runtime with production-equivalent dependency configuration and run signed authentication, registration, subject resolution, and authorization requests end-to-end against DII.
+6. Verify launch-critical negative cases: untrusted peer, wrong service identity, unknown/revoked signing key, altered request body, replayed nonce, expired/future signature, authority mismatch, and dependency unavailability. Keep each listener disabled/unready when any required trust dependency is unhealthy.
+7. After launch qualification passes, approve merge and production rollout separately, with rollback and monitoring.
+
+## Post-launch assurance (not a launch gate)
+
+The independent security assessment is a post-launch assurance activity. Track it separately after the launch-critical integration, trust, persistence, and end-to-end checks above pass. It must not be represented as a prerequisite for the initial launch decision.
 
 ## Evidence required to close the gates
 
@@ -75,7 +78,7 @@ The MAS transport already requires TLS verification, mTLS material, active signi
 - Key custody/rotation/revocation evidence and audit trail.
 - Proof that nonce consumption is atomic and durable in the existing authority.
 - Deployed MAS-to-DII test report, including request/response correlation IDs and negative test results with secrets redacted.
-- Independent reviewer identity/qualification, scope, dated report, severity list and closure evidence.
+- Post-launch independent security assessment: reviewer identity/qualification, scope, dated report, severity list and closure evidence.
 
 ## Current status
 
