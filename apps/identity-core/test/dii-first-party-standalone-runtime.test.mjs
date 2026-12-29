@@ -54,6 +54,21 @@ test('first-party standalone runtime is State Authority-backed and requires both
   assert.equal(runtime.server.listening, false);
 });
 
+test('first-party standalone runtime defaults to a container-reachable listener', () => {
+  const runtime = createDiiFirstPartyStandaloneRuntime({
+    env: {
+      NODE_ENV: 'production',
+      IDENTITY_RUNTIME_PROFILE: 'first-party-standalone',
+      IDENTITY_AUTHORITY: 'metadusk',
+      IDENTITY_PERSISTENCE: 'state-authority',
+    },
+    ...dependencies(),
+  });
+  assert.equal(runtime.host, '0.0.0.0');
+  assert.equal(runtime.port, 8788);
+  assert.equal(runtime.server.listening, false);
+});
+
 test('first-party standalone runtime rejects database ownership and missing MAS listeners', () => {
   const deps = dependencies();
   assert.throws(() => createDiiFirstPartyStandaloneRuntime({
