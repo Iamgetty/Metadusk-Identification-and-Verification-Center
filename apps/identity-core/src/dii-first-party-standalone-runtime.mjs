@@ -84,7 +84,10 @@ export function createDiiFirstPartyStandaloneRuntime({
   configureHttpServerPolicy(server);
 
   const port = Number(env.PORT ?? 8788);
-  const host = env.HOST ?? '127.0.0.1';
+  // DII runs behind its private Cloudflare VPC service inside the container.
+  // Bind the container interface by default; operators may still explicitly
+  // select loopback for a local-only deployment.
+  const host = env.HOST ?? '0.0.0.0';
   if (!Number.isInteger(port) || port < 1 || port > 65535 ||
       typeof host !== 'string' || !['0.0.0.0', '::', '127.0.0.1', '::1'].includes(host)) {
     throw new TypeError('First-party DII requires a valid explicit HTTP host and port.');
