@@ -2,14 +2,12 @@
 # MAS source is public and pinned to an immutable commit; update deliberately.
 ARG MAS_SOURCE_COMMIT=78654f4ef6b866a3e0241044d64d46e9e748bdbe
 
-FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS mas-runtime
+FROM node:24.24-alpine3.25@sha256:315dfd2667ee8871f17e3ff68ceb3712a85c42f50356853103d1d341e7b5fb70 AS mas-runtime
 
 ARG MAS_SOURCE_COMMIT
 WORKDIR /mas
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates git python3 make g++ \
-    && update-ca-certificates \
-    && rm -rf /var/lib/apt/lists/* \
+RUN apk upgrade --no-cache \
+    && apk add --no-cache ca-certificates git python3 make g++ linux-headers \
     && git clone --filter=blob:none --no-checkout https://github.com/Iamgetty/Metadusk-Authentication-System.git /mas \
     && git -C /mas fetch --depth=1 origin "${MAS_SOURCE_COMMIT}" \
     && git -C /mas checkout --detach FETCH_HEAD \
@@ -21,7 +19,7 @@ RUN apt-get update \
       --include-workspace-root=false \
     && npm cache clean --force
 
-FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
+FROM node:24.24-alpine3.25@sha256:315dfd2667ee8871f17e3ff68ceb3712a85c42f50356853103d1d341e7b5fb70
 
 ENV NODE_ENV=production \
     PORT=8788 \
@@ -33,13 +31,9 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 
-# Apply current Debian security updates to the pinned Node.js base before
-# installing application dependencies; the immutable base digest alone can age.
-RUN apt-get update \
-    && apt-get upgrade -y --no-install-recommends \
-    && apt-get install -y --no-install-recommends libstdc++6 \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
+# Apply current Alpine security updates to the pinned Node.js base. Keep the
+# runtime stage minimal: build-only toolchains exist only in the MAS build stage.
+RUN apk upgrade --no-cache
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
