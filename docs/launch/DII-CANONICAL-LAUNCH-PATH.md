@@ -32,9 +32,11 @@ DII API
   -> metadusk-dii-edge service binding
   -> metadusk-dii-state-authority Worker
   -> Durable Object tenant boundary
-  -> metadusk-dii-signer Worker
-  -> independent AWS audit-witness service
+       |-> metadusk-dii-signer Worker -> AWS KMS signing API (Ed25519)
+       |-> independent AWS audit-witness API (checkpoint advance / health)
 ```
+
+The signer and audit witness are separate outbound dependencies: the signer supplies cryptographic signatures, while the State Authority Worker calls the independent witness API directly for checkpoint advancement and health. Do not model the witness as downstream of the signer.
 
 The Node client must load its State Authority token from the protected `IDENTITY_DII_STATE_AUTHORITY_TOKEN_FILE`; production must not use an environment-injected token. The endpoint and token loader are implemented in [`dii-state-authority-credentials.mjs`](../../apps/identity-core/src/dii-state-authority-credentials.mjs) and [`load-dii-state-authority-ssm-config.mjs`](../../apps/identity-core/scripts/load-dii-state-authority-ssm-config.mjs).
 
