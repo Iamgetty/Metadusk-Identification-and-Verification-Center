@@ -15,7 +15,7 @@
 
 ```text
 Client / DII SDK
-  -> https://metadusk-dii-edge.metadusk.workers.dev  (temporary public endpoint)
+  -> [https://metadusk-dii-edge.metadusk.workers.dev](https://metadusk-dii-edge.metadusk.workers.dev)  (temporary public endpoint)
   -> metadusk-dii-edge Worker
   -> DII-only VPC Service binding (DII_BACKEND)
   -> DII API on the existing DII host :8788
