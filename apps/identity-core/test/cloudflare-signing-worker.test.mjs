@@ -423,8 +423,8 @@ test('isolated DII signer keeps redirect rejection enabled in code and Worker co
 
 test('production DII signer config is private and uses only the KMS signing path', async () => {
   const config = await readFile(new URL('../wrangler.dii-signer.toml', import.meta.url), 'utf8');
-  assert.match(config, /^workers_dev\\s*=\\s*false$/m);
-  assert.match(config, /compatibility_flags\\s*=\\s*\\[[^\\]]*fetch_redirect_error/);
-  assert.match(config, /DII_KMS_SIGNER_URL\\s*=\\s*"https:\\/\\/xia3xt1i1j\\.execute-api\\.eu-north-1\\.amazonaws\\.com\\/prod"/);
-  assert.doesNotMatch(config, /DII_NATIVE_SIGNER|MDI_SIGNING_KEYS_JSON|\\[\\[services\\]\\]/);
+  assert.match(config, /^workers_dev\s*=\s*false$/m);
+  assert.match(config, /compatibility_flags\s*=\s*\[[^\]]*fetch_redirect_error/);
+  assert.match(config, /DII_KMS_SIGNER_URL\s*=\s*"https:\/\/xia3xt1i1j\.execute-api\.eu-north-1\.amazonaws\.com\/prod"/);
+  assert.doesNotMatch(config, /DII_NATIVE_SIGNER|MDI_SIGNING_KEYS_JSON|\[\[services\]\]/);
 });
