@@ -242,58 +242,70 @@ async function loadDiiMasRegistrationRuntime(persistence) {
   const factory = loaded.createDiiMasRegistrationRuntimeProvider ?? loaded.default;
   if (typeof factory !== 'function') throw new Error('MAS registration runtime module must export createDiiMasRegistrationRuntimeProvider().');
   const provider = await factory({ env: process.env });
-  if (!provider || typeof provider.healthCheck !== 'function') {
-    throw new Error('MAS registration runtime provider must expose healthCheck().');
+  let server;
+  try {
+    if (!provider || typeof provider.healthCheck !== 'function') {
+      throw new Error('MAS registration runtime provider must expose healthCheck().');
+    }
+    if (!provider.tlsOptions || !provider.registrationService || !provider.resolvePeerCertificate ||
+        !provider.resolveMasPublicKey || typeof provider.registrationService.consumeServiceNonce !== 'function' || !provider.diiSigningKeyProvider ||
+        typeof provider.expectedAuthority !== 'string') {
+      throw new Error('MAS registration runtime provider is missing required trust, identity or replay authorities.');
+    }
+    const subjectResolutionService = provider.subjectResolutionService ??
+      (persistence?.masSubjectReferenceRegistry
+        ? new DiiMasSubjectResolutionService({ subjectRepository: persistence.masSubjectReferenceRegistry })
+        : null);
+    if (!subjectResolutionService || typeof subjectResolutionService.resolveSubject !== 'function' ||
+        typeof subjectResolutionService.healthCheck !== 'function' ||
+        await subjectResolutionService.healthCheck() !== true) {
+      throw new Error('MAS subject resolution requires a healthy durable DII principal-reference authority.');
+    }
+    const { createDiiMasRegistrationHttpRuntime, createDiiMasRegistrationHttpServer } =
+      await import('./dii-mas-registration-http-runtime.mjs');
+    const runtime = createDiiMasRegistrationHttpRuntime({
+      registrationService: provider.registrationService,
+      subjectResolutionService,
+      expectedAuthority: provider.expectedAuthority,
+      resolvePeerCertificate: provider.resolvePeerCertificate,
+      resolveMasPublicKey: provider.resolveMasPublicKey,
+      authorizeOperation: provider.authorizeOperation,
+      diiSigningKeyProvider: provider.diiSigningKeyProvider,
+      freshness: provider.freshness,
+    });
+    server = createDiiMasRegistrationHttpServer({ adapter: runtime.adapter, tlsOptions: provider.tlsOptions });
+    const port = Number(process.env.IDENTITY_MAS_REGISTRATION_PORT);
+    const host = process.env.IDENTITY_MAS_REGISTRATION_HOST;
+    if (!Number.isInteger(port) || port < 1 || port > 65535 || typeof host !== 'string' || isIP(host) === 0) {
+      throw new Error('MAS registration requires an explicit valid host and port.');
+    }
+    return {
+      server, host, port,
+      healthCheck: async () => {
+        try {
+          const [providerReady, subjectReady] = await Promise.all([
+            provider.healthCheck(), subjectResolutionService.healthCheck(),
+          ]);
+          return (providerReady === true || providerReady?.status === 'ready') && subjectReady === true;
+        } catch { return false; }
+      },
+      close: async () => {
+        try {
+          if (server.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+        } finally {
+          if (typeof provider.close === 'function') await provider.close();
+        }
+      },
+    };
+  } catch (error) {
+    try {
+      if (server?.listening) await new Promise(resolve => server.close(() => resolve()));
+    } finally {
+      if (typeof provider?.close === 'function') await provider.close();
+    }
+    throw error;
   }
-  if (!provider.tlsOptions || !provider.registrationService || !provider.resolvePeerCertificate ||
-      !provider.resolveMasPublicKey || typeof provider.registrationService.consumeServiceNonce !== 'function' || !provider.diiSigningKeyProvider ||
-      typeof provider.expectedAuthority !== 'string') {
-    throw new Error('MAS registration runtime provider is missing required trust, identity or replay authorities.');
-  }
-  const subjectResolutionService = provider.subjectResolutionService ??
-    (persistence?.masSubjectReferenceRegistry
-      ? new DiiMasSubjectResolutionService({ subjectRepository: persistence.masSubjectReferenceRegistry })
-      : null);
-  if (!subjectResolutionService || typeof subjectResolutionService.resolveSubject !== 'function' ||
-      typeof subjectResolutionService.healthCheck !== 'function' ||
-      await subjectResolutionService.healthCheck() !== true) {
-    throw new Error('MAS subject resolution requires a healthy durable DII principal-reference authority.');
-  }
-  const { createDiiMasRegistrationHttpRuntime, createDiiMasRegistrationHttpServer } =
-    await import('./dii-mas-registration-http-runtime.mjs');
-  const runtime = createDiiMasRegistrationHttpRuntime({
-    registrationService: provider.registrationService,
-    subjectResolutionService,
-    expectedAuthority: provider.expectedAuthority,
-    resolvePeerCertificate: provider.resolvePeerCertificate,
-    resolveMasPublicKey: provider.resolveMasPublicKey,
-    authorizeOperation: provider.authorizeOperation,
-    diiSigningKeyProvider: provider.diiSigningKeyProvider,
-    freshness: provider.freshness,
-  });
-  const server = createDiiMasRegistrationHttpServer({ adapter: runtime.adapter, tlsOptions: provider.tlsOptions });
-  const port = Number(process.env.IDENTITY_MAS_REGISTRATION_PORT);
-  const host = process.env.IDENTITY_MAS_REGISTRATION_HOST;
-  if (!Number.isInteger(port) || port < 1 || port > 65535 || typeof host !== 'string' || isIP(host) === 0) {
-    throw new Error('MAS registration requires an explicit valid host and port.');
-  }
-  return {
-    server, host, port,
-    healthCheck: async () => {
-      try {
-        const [providerReady, subjectReady] = await Promise.all([
-          provider.healthCheck(), subjectResolutionService.healthCheck(),
-        ]);
-        return (providerReady === true || providerReady?.status === 'ready') && subjectReady === true;
-      } catch { return false; }
-    },
-    close: async () => {
-      if (server.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-      if (typeof provider.close === 'function') await provider.close();
-    },
-  };
 }
-
 async function loadDiiMasAuthorizationRuntime(persistence, stateAuthorityRuntime = null) {
   if (process.env.IDENTITY_MAS_AUTHORIZATION_ENABLED !== 'true') return null;
   if (Boolean(persistence) === Boolean(stateAuthorityRuntime)) {
@@ -397,8 +409,7 @@ async function main() {
         authorizationRuntime: diiMasAuthorizationRuntime,
         masAuthenticationService,
       });
-      throw error;
-    }
+      throw error;    }
     runtime.server.listen(runtime.port, runtime.host, () =>
       process.stdout.write('Metadusk DII first-party State Authority runtime listening on ' + runtime.host + ':' + runtime.port + '\n'));
     runtime.registrationRuntime.server.listen(runtime.registrationRuntime.port, runtime.registrationRuntime.host, () =>
@@ -597,8 +608,7 @@ async function main() {
   const signingKeys = await loadSigningKeyStore({ ephemeralPreview });
   const awsWorkloadOidc = process.env.IDENTITY_AWS_WORKLOAD_ISSUER
     ? createAwsWorkloadOidc({ env: process.env }) : null;
-  const accountSecurityRateLimiter = await loadAccountSecurityRateLimiter(pool, { ephemeralPreview, standaloneProduction });
-  if (delegatedProduction && (
+  const accountSecurityRateLimiter = await loadAccountSecurityRateLimiter(pool, { ephemeralPreview, standaloneProduction });  if (delegatedProduction && (
       !customerServices?.identityService ||
       !customerMetadata?.applicationRegistry ||
       !customerMetadata?.organisationRegistry ||
