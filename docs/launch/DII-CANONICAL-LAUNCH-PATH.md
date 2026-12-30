@@ -1,6 +1,6 @@
 # DII canonical launch and audit path
 
-**Status:** Updated through PR #619 (`4c38fc4f3b68d279d6c0116089a3ddf52bd82819`) on 2026-12-30. PR #618 KMS signer source checks passed 30/30; PR #619 audit documentation checks passed 12/12. This is source/CI evidence only; no production image or Worker was deployed. This file is the single entry point for an auditor tracing DII from public ingress to durable state and the independent MAS integration. It supersedes earlier first-party PostgreSQL and process-memory standalone deployment instructions.
+**Status:** Updated through PR #621 (`a4a42fe99b2205601263ae36b7cd353c5edc2c6c`) on 2026-12-30. PR #618 KMS signer source checks passed 30/30; PR #619 audit documentation checks passed 12/12; PR #620 signer-auth inventory and post-launch cost-gate correction merged; PR #621 added a read-only live Cloudflare Worker version snapshot. These are source/CI and configuration-inventory evidence only; no production image or Worker was deployed. This file is the single entry point for an auditor tracing DII from public ingress to durable state and the independent MAS integration. It supersedes earlier first-party PostgreSQL and process-memory standalone deployment instructions.
 
 ## 1. Product and authority boundaries
 
