@@ -267,6 +267,7 @@ async function loadDiiMasRegistrationRuntime(persistence) {
     expectedAuthority: provider.expectedAuthority,
     resolvePeerCertificate: provider.resolvePeerCertificate,
     resolveMasPublicKey: provider.resolveMasPublicKey,
+    authorizeOperation: provider.authorizeOperation,
     diiSigningKeyProvider: provider.diiSigningKeyProvider,
     freshness: provider.freshness,
   });
