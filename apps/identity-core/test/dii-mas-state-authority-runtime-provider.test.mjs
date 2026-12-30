@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createDiiMasRegistrationRuntimeProvider } from '../src/dii-mas-state-authority-runtime-provider.mjs';
 
-async function trustModule() {
+async function trustModule({ includeFreshness = true } = {}) {
   const directory = await mkdtemp(join(tmpdir(), 'dii-mas-trust-'));
   await chmod(directory, 0o700);
   const path = join(directory, 'trust.mjs');
@@ -15,6 +15,7 @@ async function trustModule() {
       return {
         tlsOptions: { key: 'test-key', cert: 'test-cert', ca: 'test-ca' },
         expectedAuthority: 'dii.internal.example',
+        ${includeFreshness ? "freshness: { maxAgeSeconds: 45, maxFutureSkewSeconds: 3 }," : ""}
         resolvePeerCertificate: async () => ({ serviceId: 'mas' }),
         resolveMasPublicKey: async () => ({ keyId: 'mas-key' }),
         authorizeOperation: async () => true,
@@ -39,6 +40,7 @@ test('built-in runtime composes the existing authority repository and keeps degr
       fetchImpl: async () => Response.json({ ok: true, result: { status: 'degraded', blockers: ['qualification-pending'] } }),
     });
     assert.equal(provider.expectedAuthority, 'dii.internal.example');
+    assert.deepEqual(provider.freshness, { maxAgeSeconds: 45, maxFutureSkewSeconds: 3 });
     assert.equal(typeof provider.registrationService.registerIdentity, 'function');
     assert.equal(typeof provider.registrationService.consumeServiceNonce, 'function');
     assert.equal(typeof provider.subjectResolutionService.resolveSubject, 'function');
@@ -94,6 +96,22 @@ test('built-in runtime exposes DII identity-state operations separately from MAS
     // Existing provider readiness remains fail-closed; this adapter does not
     // silently qualify the separate identity-state runtime.
     assert.equal(await provider.healthCheck(), false);
+  } finally {
+    await rm(trust.directory, { recursive: true, force: true });
+  }
+});
+
+
+test('built-in runtime refuses an operator trust provider without an explicit freshness policy', async () => {
+  const trust = await trustModule({ includeFreshness: false });
+  try {
+    await assert.rejects(() => createDiiMasRegistrationRuntimeProvider({
+      env: {
+        IDENTITY_DII_STATE_AUTHORITY_URL: 'https://authority.example',
+        IDENTITY_DII_STATE_AUTHORITY_TOKEN: 't'.repeat(48),
+        IDENTITY_MAS_REGISTRATION_TRUST_MODULE: trust.path,
+      },
+    }), /TLS or signing authorities/);
   } finally {
     await rm(trust.directory, { recursive: true, force: true });
   }

@@ -37,7 +37,9 @@ export async function createDiiMasRegistrationRuntimeProvider({ env = process.en
   }
   if (!trust.tlsOptions?.key || !trust.tlsOptions?.cert || !trust.tlsOptions?.ca ||
       typeof trust.expectedAuthority !== 'string' ||
-      typeof trust.diiSigningKeyProvider !== 'function') {
+      typeof trust.diiSigningKeyProvider !== 'function' ||
+      !trust.freshness || !Number.isSafeInteger(trust.freshness.maxAgeSeconds) || trust.freshness.maxAgeSeconds <= 0 ||
+      !Number.isSafeInteger(trust.freshness.maxFutureSkewSeconds) || trust.freshness.maxFutureSkewSeconds < 0) {
     throw new Error('MAS registration trust provider is missing TLS or signing authorities.');
   }
 
@@ -60,6 +62,10 @@ export async function createDiiMasRegistrationRuntimeProvider({ env = process.en
     resolveMasPublicKey: trust.resolveMasPublicKey,
     authorizeOperation: trust.authorizeOperation,
     diiSigningKeyProvider: trust.diiSigningKeyProvider,
+    freshness: Object.freeze({
+      maxAgeSeconds: trust.freshness.maxAgeSeconds,
+      maxFutureSkewSeconds: trust.freshness.maxFutureSkewSeconds,
+    }),
     registrationService,
     subjectResolutionService,
     // Internal DII-owned identity/lifecycle state adapter. This does not expose

@@ -18,8 +18,6 @@ const RESPONSE_COMPONENTS = Object.freeze([
   ['content-digest', new Map([['req', true]])],
   ['x-dii-mas-correlation-id', new Map([['req', true]])],
 ]);
-const MAX_AGE_SECONDS = 60;
-
 function assert(condition, message) {
   if (!condition) throw new TypeError(message);
 }
@@ -80,7 +78,7 @@ export function createDiiMasNodeServiceChannel({
   replayLedger,
   diiSigningKeyProvider,
   authorizeOperation,
-  freshness = { maxAgeSeconds: MAX_AGE_SECONDS, maxFutureSkewSeconds: 5 },
+  freshness,
   now = Date.now,
 }) {
   assert(typeof expectedAuthority === 'string' && expectedAuthority.length > 0 && expectedAuthority.trim() === expectedAuthority, 'The exact DII service authority is required.');
@@ -90,7 +88,7 @@ export function createDiiMasNodeServiceChannel({
     'A durable replay ledger backed by the approved identity authority is required.');
   assert(typeof diiSigningKeyProvider === 'function', 'An active DII Ed25519 signing-key provider is required.');
   assert(typeof authorizeOperation === 'function', 'A tenant/client operation authorization resolver is required.');
-  assert(Number.isSafeInteger(freshness.maxAgeSeconds) && freshness.maxAgeSeconds > 0 &&
+  assert(freshness && Number.isSafeInteger(freshness.maxAgeSeconds) && freshness.maxAgeSeconds > 0 &&
     Number.isSafeInteger(freshness.maxFutureSkewSeconds) && freshness.maxFutureSkewSeconds >= 0,
   'An explicit freshness policy is required.');
 
