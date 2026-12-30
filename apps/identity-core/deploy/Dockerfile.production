@@ -1,4 +1,24 @@
 # Dedicated immutable production image for the database-free delegated DII profile.
+# MAS source is public and pinned to an immutable commit; update deliberately.
+ARG MAS_SOURCE_COMMIT=78654f4ef6b866a3e0241044d64d46e9e748bdbe
+
+FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f AS mas-runtime
+
+ARG MAS_SOURCE_COMMIT
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git python3 make g++ \
+    && rm -rf /var/lib/apt/lists/* \
+    && git clone --filter=blob:none --no-checkout https://github.com/Iamgetty/Metadusk-Authentication-System.git /mas \
+    && git -C /mas fetch --depth=1 origin "${MAS_SOURCE_COMMIT}" \
+    && git -C /mas checkout --detach FETCH_HEAD \
+    && test "$(git -C /mas rev-parse HEAD)" = "${MAS_SOURCE_COMMIT}" \
+    && npm install --omit=dev --no-audit --no-fund \
+      --workspace=@metadusk/mas-authentication \
+      --workspace=@metadusk/mas-credentials \
+      --workspace=@metadusk/mas-auth-state \
+      --include-workspace-root=false \
+    && npm cache clean --force
+
 FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4bae44f11e850597b48f
 
 ENV NODE_ENV=production \
@@ -15,11 +35,24 @@ WORKDIR /app
 # installing application dependencies; the immutable base digest alone can age.
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends libstdc++6 \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
+
+# Bundle only the MAS workspaces required by DII authentication. The source
+# revision and native argon2 build are resolved in the pinned build stage.
+COPY --from=mas-runtime /mas/packages/authentication /app/mas-runtime/packages/authentication
+COPY --from=mas-runtime /mas/packages/credentials /app/mas-runtime/packages/credentials
+COPY --from=mas-runtime /mas/packages/auth-state /app/mas-runtime/packages/auth-state
+COPY --from=mas-runtime /mas/node_modules /app/mas-runtime/node_modules
+RUN mkdir -p /app/node_modules/@metadusk \
+    && ln -s /app/mas-runtime/packages/authentication /app/node_modules/@metadusk/mas-authentication \
+    && ln -s /app/mas-runtime/packages/credentials /app/node_modules/@metadusk/mas-credentials \
+    && ln -s /app/mas-runtime/packages/auth-state /app/node_modules/@metadusk/mas-auth-state \
+    && node --input-type=module -e "await import('@metadusk/mas-authentication/dii-compatible-runtime-bootstrap')"
 
 COPY src ./src
 COPY scripts ./scripts
