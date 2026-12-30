@@ -211,42 +211,6 @@ test('first-party durable Metadusk staging preflight delegates to the durable co
 
 
 
-function validFirstPartyProductionEnvironment(overrides = {}) {
-  return {
-    NODE_ENV:'production', IDENTITY_RUNTIME_PROFILE:'first-party-production',
-    IDENTITY_PRODUCTION_RELEASE_APPROVED:'true', IDENTITY_PRODUCTION_RELEASE_ID:'dii-first-party-prod-2026-12',
-    IDENTITY_AUTHORITY:'metadusk', IDENTITY_PERSISTENCE:'postgres', IDENTITY_DATABASE_OWNER:'customer',
-    IDENTITY_CUSTOMER_DATABASE_URL:'postgresql://dii_runtime:synthetic@db.customer.internal:5432/dii_identity',
-    IDENTITY_POSTGRES_SSL_CA_FILE:'/run/secrets/customer-postgres-ca.pem',
-    IDENTITY_POSTGRES_SSL_SERVERNAME:'db.customer.internal',
-    IDENTITY_AUTO_MIGRATE:'false', IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK:'true',
-    IDENTITY_SELF_HOSTED_NETWORK_MODE:'container', HOST:'0.0.0.0', PORT:'8788',
-    IDENTITY_ISSUER:'https://identity.metadusk.example', IDENTITY_TOKEN_AUDIENCES:'metadusk-platform',
-    IDENTITY_KMS_TENANT_ID:'metadusk-first-party', IDENTITY_RATE_LIMIT_TENANT_ID:'metadusk-first-party',
-    IDENTITY_KMS_KEY_NAMESPACE:'dii-production', AWS_REGION:'eu-north-1',
-    IDENTITY_KMS_ACTIVE_KEY_ID:'arn:aws:kms:eu-north-1:000000000000:key/00000000-0000-0000-0000-000000000001',
-    IDENTITY_KMS_NEXT_KEY_ID:'arn:aws:kms:eu-north-1:000000000000:key/00000000-0000-0000-0000-000000000002',
-    IDENTITY_KMS_VERIFY_KEY_IDS:'arn:aws:kms:eu-north-1:000000000000:key/00000000-0000-0000-0000-000000000001,arn:aws:kms:eu-north-1:000000000000:key/00000000-0000-0000-0000-000000000002',
-    IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN:'arn:aws:iam::000000000000:role/MetaduskDIIFirstPartyProductionKmsRole',
-    AWS_EC2_METADATA_DISABLED:'true',
-    IDENTITY_SIGNING_KEY_PROVIDER_MODULE:'builtin:aws-kms',
-    IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE:'builtin:postgres',
-    IDENTITY_RATE_LIMIT_HMAC_KEY:Buffer.alloc(32,12).toString('base64url'),
-    IDENTITY_MFA_ENCRYPTION_KEY:Buffer.alloc(32,7).toString('base64url'),
-    IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE:'builtin:cloudflare-relay',
-    IDENTITY_EMAIL_RELAY_URL:'https://email-relay.metadusk.example/send',
-    IDENTITY_AWS_WORKLOAD_ISSUER:'https://identity-aws-oidc.metadusk.example/aws-email-oidc',
-    IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL:'http://dii-db-egress:8443/oidc/sign',
-    IDENTITY_AWS_WORKLOAD_KMS_KEY_ID:'00000000-0000-0000-0000-000000000003',
-    IDENTITY_AWS_WORKLOAD_KMS_KID:'aws-email-aaaaaaaaaaaaaaaaaaaaaaaa',
-    IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON:JSON.stringify({keys:[{kty:'EC',crv:'P-384',x:'A'.repeat(64),y:'A'.repeat(64),use:'sig',alg:'ES384',kid:'aws-email-aaaaaaaaaaaaaaaaaaaaaaaa'}]}),
-    IDENTITY_AWS_WORKLOAD_ACCESS_AUD:Buffer.alloc(32,9).toString('hex'),
-    IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://identity-aws-oidc-token.metadusk.example/aws-email-oidc/token',
-    IDENTITY_AWS_WORKLOAD_ACCESS_KEYS_URL:'http://dii-email-egress:8080/access/certs',
-    AWS_USE_DUALSTACK_ENDPOINT:'true',
-    ...overrides,
-  };
-}
 function validFirstPartyStandaloneEnvironment(overrides = {}) {
  return {
   NODE_ENV:'production', IDENTITY_RUNTIME_PROFILE:'first-party-standalone',
@@ -639,43 +603,6 @@ test('delegated production rejects non-TLS remote Redis and malformed customer d
     IDENTITY_CUSTOMER_METADATA_DATABASE_URL: 'https://not-postgres.example/db',
   }), '24.0.0');
   assert.ok(postgres.errors.some(error => error.includes('IDENTITY_CUSTOMER_METADATA_DATABASE_URL')));
-});
-
-function validStandaloneProductionEnvironment(overrides = {}) {
-  return {
-    NODE_ENV: 'production',
-    IDENTITY_RUNTIME_PROFILE: 'standalone',
-    IDENTITY_PRODUCTION_RELEASE_APPROVED: 'true',
-    IDENTITY_PRODUCTION_RELEASE_ID: 'dii-standalone-prod-01',
-    IDENTITY_AUTHORITY: 'customer',
-    IDENTITY_PERSISTENCE: 'memory',
-    IDENTITY_AUTO_MIGRATE: 'false',
-    IDENTITY_STANDALONE_NON_DURABLE_ACKNOWLEDGE: 'true',
-    IDENTITY_STANDALONE_SINGLE_INSTANCE: 'true',
-    IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: 'true',
-    IDENTITY_SELF_HOSTED_NETWORK_MODE: 'container',
-    HOST: '0.0.0.0',
-    PORT: '8788',
-    IDENTITY_ISSUER: 'https://identity.customer.example',
-    IDENTITY_TOKEN_AUDIENCES: 'customer-api',
-    IDENTITY_SIGNING_KEY_PROVIDER_MODULE: 'builtin:cloudflare-remote',
-    IDENTITY_SIGNER_URL: 'https://metadusk-dii-signer.metadusk.workers.dev',
-    IDENTITY_SIGNER_SHARED_SECRET: 'synthetic-secret-'.padEnd(40, 'x'),
-    IDENTITY_SIGNING_PUBLIC_KEYS_JSON: JSON.stringify({ activeKid: 'key-01', keys: [{ kid: 'key-01', publicJwk: { kty: 'OKP', crv: 'Ed25519', x: 'A'.repeat(43) } }] }),
-    ...overrides,
-  };
-}
-
-test('legacy process-memory standalone production profile is retired', () => {
-  const result = validate(validStandaloneProductionEnvironment(), '24.0.0');
-  assert.equal(result.ok, false);
-  assert.ok(result.errors.some(error => error.includes('legacy runtime profile is retired')));
-});
-
-test('legacy process-memory standalone profile remains retired regardless of signing configuration', () => {
-  const result = validate(validStandaloneProductionEnvironment({ IDENTITY_SIGNING_KEY_PROVIDER_MODULE: '' }), '24.0.0');
-  assert.equal(result.ok, false);
-  assert.ok(result.errors.some(error => error.includes('not qualified for full identity parity')));
 });
 
 test('legacy first-party PostgreSQL and process-memory production profiles fail preflight', () => {

@@ -1160,3 +1160,5 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - Follow-up hardening on the same cleanup branch: self-hosted preflight now rejects the retired PostgreSQL first-party and process-memory standalone profiles directly (not only through the main entrypoint); the image publisher comments and production Dockerfile now describe the shared image correctly and explicitly state that delegated Compose does not deploy first-party standalone.
 
 - Removed the retired `first-party-postgres-integration` CI lane: it exercised the legacy DII-local PostgreSQL account-security profile, which is no longer an approved production runtime because MAS owns credentials and authentication sessions. Customer-owned database adapters remain separately scoped and are not removed by this change.
+
+- Final preflight cleanup removes the unused legacy PostgreSQL and memory-production validators and their obsolete fixtures; the regression suite now checks the single retirement rule for both aliases.
