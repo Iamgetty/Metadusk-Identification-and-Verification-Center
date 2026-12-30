@@ -298,7 +298,7 @@ test('first-party standalone accepts only the explicit built-in MAS package runt
  const invalid=validate(validFirstPartyStandaloneEnvironment({
   IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE:'builtin:unknown',
  }));
- assert.ok(invalid.errors.some(e=>e.includes('IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE')));
+ assert.ok(invalid.errors.some(e=>e.includes('unsupported built-in runtime')));
 });
 
 test('first-party standalone preflight requires trusted MAS authentication and trust modules',()=>{
