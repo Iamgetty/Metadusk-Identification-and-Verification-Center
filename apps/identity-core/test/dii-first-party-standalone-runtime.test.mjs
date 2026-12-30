@@ -87,3 +87,28 @@ test('first-party standalone runtime rejects database ownership and missing MAS 
     ...deps, registrationRuntime: null,
   }), /qualified MAS registration listener is required/);
 });
+
+test('partial first-party startup closes every acquired dependency even when one close fails', async () => {
+  const { closeDiiFirstPartyStartupDependencies } = await import('../src/dii-first-party-standalone-runtime.mjs');
+  const closed = [];
+  const results = await closeDiiFirstPartyStartupDependencies({
+    registrationRuntime: { async close() { closed.push('registration'); throw new Error('close failed'); } },
+    authorizationRuntime: { async close() { closed.push('authorization'); } },
+    masAuthenticationService: { async close() { closed.push('mas-authentication'); } },
+  });
+  assert.deepEqual(closed.sort(), ['authorization', 'mas-authentication', 'registration']);
+  assert.equal(results.filter(result => result.status === 'rejected').length, 1);
+});
+
+test('first-party startup uses aggregate graceful shutdown after runtime composition succeeds', async () => {
+  const { closeDiiFirstPartyStartupDependencies } = await import('../src/dii-first-party-standalone-runtime.mjs');
+  let shutdowns = 0;
+  const closed = [];
+  await closeDiiFirstPartyStartupDependencies({
+    runtime: { async shutdown() { shutdowns += 1; } },
+    registrationRuntime: { async close() { closed.push('registration'); } },
+    authorizationRuntime: { async close() { closed.push('authorization'); } },
+  });
+  assert.equal(shutdowns, 1);
+  assert.deepEqual(closed, []);
+});
