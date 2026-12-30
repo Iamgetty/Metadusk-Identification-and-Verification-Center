@@ -533,6 +533,8 @@ function validateFirstPartyStandaloneEnvironment(env, nodeVersion, trustedOwnerU
   const masAuthenticationModule = env.IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE;
   if (masAuthenticationModule === 'builtin:mas-package') {
     // Resolved by Node from the image's installed private MAS package.
+  } else if (typeof masAuthenticationModule === 'string' && masAuthenticationModule.startsWith('builtin:')) {
+    errors.push('IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE selects an unsupported built-in runtime.');
   } else {
     validateTrustedModulePath(
       errors, 'IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE',
