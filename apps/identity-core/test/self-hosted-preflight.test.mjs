@@ -290,6 +290,17 @@ test('first-party standalone preflight requires the dedicated DII edge and prote
  assert.ok(r.errors.some(e=>e.includes('dedicated DII edge origin')));
  assert.ok(r.errors.some(e=>e.includes('protected State Authority token file')));
 });
+test('first-party standalone accepts only the explicit built-in MAS package runtime',()=>{
+ const valid=validate(validFirstPartyStandaloneEnvironment({
+  IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE:'builtin:mas-package',
+ }));
+ assert.deepEqual(valid,{ok:true,errors:[]});
+ const invalid=validate(validFirstPartyStandaloneEnvironment({
+  IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE:'builtin:unknown',
+ }));
+ assert.ok(invalid.errors.some(e=>e.includes('IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE')));
+});
+
 test('first-party standalone preflight requires trusted MAS authentication and trust modules',()=>{
  const r=validate(validFirstPartyStandaloneEnvironment({
   IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE:'',
