@@ -9,7 +9,7 @@ ROOT="${DII_RELEASE_DIR:-/opt/metadusk-dii/release/apps/identity-core}"
 CONFIG_DIR="/etc/metadusk-dii"
 IMAGE_ENV="$CONFIG_DIR/image.env"
 IDENTITY_ENV="$CONFIG_DIR/identity.env"
-COMPOSE="$ROOT/deploy/docker-compose.production.yml"
+COMPOSE="$ROOT/deploy/docker-compose.first-party-production.yml"
 REGION="${AWS_REGION:-eu-north-1}"
 APPROVAL="${DII_PRODUCTION_DEPLOY_APPROVED:-false}"
 MODE="${1:---check}"
@@ -40,6 +40,9 @@ REGEX='^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/metadusk/dii-production@
 grep -qx 'IDENTITY_PRODUCTION_RELEASE_APPROVED=true' "$IDENTITY_ENV" || die "identity.env must explicitly approve the release"
 RELEASE_ID="$(sed -n 's/^IDENTITY_PRODUCTION_RELEASE_ID=//p' "$IDENTITY_ENV" | head -n1)"
 [[ "$RELEASE_ID" =~ ^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$ ]] || die "identity.env has no valid production release ID"
+# Compose interpolation for the canonical first-party standalone profile.
+export DII_RELEASE_ID="$RELEASE_ID"
+export DII_MAS_BIND_ADDRESS="$BIND_ADDRESS"
 
 command -v docker >/dev/null || die "docker is unavailable"
 docker compose version >/dev/null 2>&1 || die "Docker Compose v2 is required"
