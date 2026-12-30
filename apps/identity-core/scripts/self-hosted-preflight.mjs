@@ -530,8 +530,16 @@ function validateFirstPartyStandaloneEnvironment(env, nodeVersion, trustedOwnerU
     errors.push('First-party standalone requires the built-in DII State Authority MAS registration runtime.');
   }
   if (env.IDENTITY_MAS_AUTHORIZATION_ENABLED !== 'true') errors.push('First-party standalone requires the DII MAS authorization listener.');
+  const masAuthenticationModule = env.IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE;
+  if (masAuthenticationModule === 'builtin:mas-package') {
+    // Resolved by Node from the image's installed private MAS package.
+  } else {
+    validateTrustedModulePath(
+      errors, 'IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE',
+      masAuthenticationModule, trustedOwnerUid,
+    );
+  }
   for (const [name, value] of [
-    ['IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE', env.IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE],
     ['IDENTITY_MAS_REGISTRATION_TRUST_MODULE', env.IDENTITY_MAS_REGISTRATION_TRUST_MODULE],
     ['IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE', env.IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE],
   ]) {
