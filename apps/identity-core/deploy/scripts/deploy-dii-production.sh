@@ -102,9 +102,10 @@ echo "Verifying the SPDX SBOM attestation for the exact image digest."
 gh attestation verify "$IMAGE_URI" --repo Iamgetty/Metadusk-Identification-and-Verification-Center --signer-workflow "$WORKFLOW" --predicate-type https://spdx.dev/Document/v2.3 || die "image SBOM attestation verification failed"
 docker pull "$IMAGE"
 
-# Both static preflight and live provider qualification MUST run against the candidate digest.
+# First-party standalone has its own State Authority and MAS trust modules.
+# The delegated customer-provider qualifier is intentionally not used here.
+# Startup preflight and the container readiness check validate this profile.
 docker compose --env-file "$CANDIDATE" -f "$COMPOSE" run --rm --no-deps --entrypoint node identity scripts/self-hosted-preflight.mjs
-docker compose --env-file "$CANDIDATE" -f "$COMPOSE" run --rm --no-deps --entrypoint node identity scripts/qualify-production-providers.mjs
 
 mv "$CANDIDATE" "$IMAGE_ENV"
 COMMITTED=true
