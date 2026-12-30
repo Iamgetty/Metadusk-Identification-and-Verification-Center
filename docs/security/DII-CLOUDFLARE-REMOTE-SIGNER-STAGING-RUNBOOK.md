@@ -43,9 +43,11 @@ The dedicated Worker requires the already provisioned DII_KMS_SIGNER_AUTHORIZATI
 
 - DII_STATE_AUTHORITY_SHARED_SECRET
 - MDI_SIGNER_SHARED_SECRET
+- DII_ISOLATED_SIGNER_SHARED_SECRET
 - DII_QUALIFICATION_SHARED_SECRET
+- DII_ISOLATED_QUALIFICATION_SHARED_SECRET
 
-Secret names may be checked in Cloudflare settings, but secret values must never be read, printed, copied into GitHub, or placed in command arguments. The existing DII_KMS_SIGNER_AUTHORIZATION secret binding was observed; its value was not accessed.
+Read-only Cloudflare inventory (2026-12-30) confirmed the above secret names plus `DII_KMS_SIGNER_AUTHORIZATION`, `DII_NATIVE_SIGNER_AUTHORIZATION`, `MDI_SIGNING_KEYS_JSON`, and `IDENTITY_SIGNING_PUBLIC_KEYS_JSON`. State Authority's `DII_SIGNER_SHARED_SECRET` is sent as `x-mdi-signer-authorization`; the signer accepts it only when the value matches one of its inbound signer secret bindings. Secret-value equality has not been verified. Secret values must never be read, printed, copied into GitHub, or placed in command arguments. Preserve legacy bindings until the KMS cutover has been independently verified and separately approved for retirement.
 
 The DII backend must separately use:
 - the dedicated metadusk-dii-signer HTTPS origin as IDENTITY_SIGNER_URL;

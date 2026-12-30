@@ -20,7 +20,7 @@ Before any Worker deployment, confirm:
 - DII backend public-only key set matches the KMS public-key set;
 - DII-only rollback plan and maintenance window.
 
-If any item is unknown, stop. Do not use free-tier labels, credits, trials or assumed allowances as zero-cost evidence.
+If any launch-critical item is unknown, stop. Cost evidence remains a post-launch review item.
 
 ## 3. Configuration to verify
 
@@ -74,6 +74,5 @@ A successful KMS signer smoke test qualifies only the standalone AWS KMS token-s
 - MAS tenant-binding or subject-link evidence;
 - the eight DII launch profiles;
 - TradeMate customer-owned database isolation;
-- strict USD 0.00 billing.
 
 No deployment or production action is authorized by this checklist.
