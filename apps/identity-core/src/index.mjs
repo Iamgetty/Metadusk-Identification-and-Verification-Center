@@ -36,7 +36,7 @@ import { requireFirstPartyMasAuthority } from './first-party-mas-authority-prefl
 import { resolveCredentialAuthorityBoundary } from './credential-authority-boundary.mjs';
 import { DiiMasSubjectResolutionService } from './dii-mas-subject-resolution-service.mjs';
 import { createDiiFirstPartyStateAuthorityRuntime } from './dii-first-party-state-authority-runtime.mjs';
-import { createDiiFirstPartyStandaloneRuntime } from './dii-first-party-standalone-runtime.mjs';
+import { createDiiFirstPartyStandaloneRuntime, closeDiiFirstPartyStartupDependencies } from './dii-first-party-standalone-runtime.mjs';
 
 async function loadCustomerIdentityServices(metadataStore = null) {
   const modulePath = process.env.IDENTITY_CUSTOMER_PROVIDER_MODULE;
@@ -369,21 +369,35 @@ async function main() {
   }
 
   if (firstPartyStandalone) {
-    const stateAuthorityRuntime = createDiiFirstPartyStateAuthorityRuntime();
-    const masAuthenticationService = await loadDiiMasAuthenticationService(stateAuthorityRuntime);
-    const diiMasRegistrationRuntime = await loadDiiMasRegistrationRuntime(null);
-    const diiMasAuthorizationRuntime = await loadDiiMasAuthorizationRuntime(null, stateAuthorityRuntime);
-    const runtime = createDiiFirstPartyStandaloneRuntime({
-      env: process.env,
-      stateAuthorityRuntime,
-      masAuthenticationService,
-      registrationRuntime: diiMasRegistrationRuntime,
-      authorizationRuntime: diiMasAuthorizationRuntime,
-    });
-    if (await runtime.readinessCheck() !== true) {
-      throw Object.assign(new Error('First-party DII State Authority or MAS dependency readiness failed.'), {
-        code: 'DII_FIRST_PARTY_DEPENDENCY_UNAVAILABLE',
+    let masAuthenticationService = null;
+    let diiMasRegistrationRuntime = null;
+    let diiMasAuthorizationRuntime = null;
+    let runtime = null;
+    try {
+      const stateAuthorityRuntime = createDiiFirstPartyStateAuthorityRuntime();
+      masAuthenticationService = await loadDiiMasAuthenticationService(stateAuthorityRuntime);
+      diiMasRegistrationRuntime = await loadDiiMasRegistrationRuntime(null);
+      diiMasAuthorizationRuntime = await loadDiiMasAuthorizationRuntime(null, stateAuthorityRuntime);
+      runtime = createDiiFirstPartyStandaloneRuntime({
+        env: process.env,
+        stateAuthorityRuntime,
+        masAuthenticationService,
+        registrationRuntime: diiMasRegistrationRuntime,
+        authorizationRuntime: diiMasAuthorizationRuntime,
       });
+      if (await runtime.readinessCheck() !== true) {
+        throw Object.assign(new Error('First-party DII State Authority or MAS dependency readiness failed.'), {
+          code: 'DII_FIRST_PARTY_DEPENDENCY_UNAVAILABLE',
+        });
+      }
+    } catch (error) {
+      await closeDiiFirstPartyStartupDependencies({
+        runtime,
+        registrationRuntime: diiMasRegistrationRuntime,
+        authorizationRuntime: diiMasAuthorizationRuntime,
+        masAuthenticationService,
+      });
+      throw error;
     }
     runtime.server.listen(runtime.port, runtime.host, () =>
       process.stdout.write('Metadusk DII first-party State Authority runtime listening on ' + runtime.host + ':' + runtime.port + '\n'));
