@@ -154,10 +154,10 @@ export default {
     } catch {
       return json({ error: 'invalid_path' }, 400);
     }
-    if (decodedPath.includes('\\\\') || decodedPath.includes('\\0')) {
+    if (decodedPath.includes('\\') || decodedPath.includes('\0')) {
       return json({ error: 'invalid_path' }, 400);
     }
-    const normalizedPath = decodedPath.replace(/\\/+?/g, '/').replace(/\\/+$/g, '').toLowerCase();
+    const normalizedPath = decodedPath.replace(/\/+/g, '/').replace(/\/+$/g, '').toLowerCase();
     if (normalizedPath === '/v1/mas' || normalizedPath.startsWith('/v1/mas/')) {
       return json({ error: 'not_found' }, 404);
     }
