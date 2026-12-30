@@ -1,6 +1,6 @@
 # DII canonical launch and audit path
 
-**Status:** Updated through PR #626 (`fb27377776de43408e0df1f9393328c1cddb13db`) on 2026-12-30. PR #618 KMS signer source checks passed 30/30; PR #619 audit documentation checks passed 12/12; PR #620 signer-auth inventory and post-launch cost-gate correction merged; PR #621 added a read-only live Cloudflare Worker version snapshot; PR #623 reserves the normalized `/v1/mas` namespace; PR #626 adds bounded repeated decoding and rejects nested encoded aliases at the public edge. These are source/CI and configuration-inventory evidence only; no production image or Worker was deployed. This file is the single entry point for an auditor tracing DII from public ingress to durable state and the independent MAS integration. It supersedes earlier first-party PostgreSQL and process-memory standalone deployment instructions.
+**Status:** Updated through PR #628 (`d411787c3699f07b040fec4ec3eced96a220074f`) on 2026-12-30. PR #628 adds and qualifies the canonical first-party standalone production Compose manifest and makes the protected publisher validate that manifest. Main-branch Verification Platform CI run #52758233417 completed successfully. This is source/CI evidence only: no production image has been published from this SHA, no Worker has been deployed from the latest source, and no production host rollout has occurred. This file is the single entry point for an auditor tracing DII from public ingress to durable state and the independent MAS integration. It supersedes earlier first-party PostgreSQL and process-memory standalone deployment instructions.
 
 ## 1. Product and authority boundaries
 
@@ -75,7 +75,7 @@ These are private service listeners, not browser/public API routes. The current 
 | Runtime preflight | [`apps/identity-core/scripts/self-hosted-preflight.mjs`](../../apps/identity-core/scripts/self-hosted-preflight.mjs) |
 | State Authority host config bootstrap | [`apps/identity-core/scripts/load-dii-state-authority-ssm-config.mjs`](../../apps/identity-core/scripts/load-dii-state-authority-ssm-config.mjs) |
 
-The first-party runtime starts the DII API on 8788 and the MAS registration/authorization listeners on 8790/8791 only after provider composition and readiness checks succeed. The exact listener bind addresses and trust modules must come from approved operator configuration; do not invent them.
+The first-party production Compose manifest is `apps/identity-core/deploy/docker-compose.first-party-production.yml` (merged in PR #628). It selects `IDENTITY_RUNTIME_PROFILE=first-party-standalone` and `IDENTITY_PERSISTENCE=state-authority`, mounts the protected State Authority token file and trusted provider directory read-only, and binds API/MAS host ports to private host addresses. The publisher's qualification job validates this exact manifest. This does not provision the host config, trust modules, peer certificates, firewall permissions, or running containers. The first-party runtime starts the DII API on 8788 and the MAS registration/authorization listeners on 8790/8791 only after provider composition and readiness checks succeed. The exact listener bind addresses and trust modules must come from approved operator configuration; do not invent them.
 
 ## 4. What is connected versus what is not
 
@@ -106,12 +106,12 @@ The diagrams returned by Cloudflare are configuration inventory, not observed re
 
 ## 5. Launch sequence
 
-1. Finalize the production MAS authentication/token-verification module and the versioned MAS–DII registration/authorization contract.
-2. Establish the private MAS-to-DII channel with real client certificate/CA custody, peer identity mapping, DII server trust and Ed25519 signature verification. The current Workers.dev public hostname cannot provide this mTLS path.
-3. Add one first-party standalone host manifest/service unit that selects only the approved profile, consumes the protected State Authority config/token files, binds the API privately, and starts listeners only when trusted MAS providers are configured. Keep it fail-closed.
-4. Build and publish an immutable image from the exact reviewed `main` SHA through the protected GitHub publisher workflow; verify provenance, SBOM and scan evidence.
-5. Run preflight, State Authority durability/witness qualification, MAS registration/authorization tests and the full lifecycle/revocation smoke against the exact image and real providers.
-6. Separately authorize production image deployment, Worker deployment, VPC binding/route changes and custom-domain traffic cutover. Keep MTS and TradeMate unchanged.
+1. **Source and CI qualification — complete:** PR #628 merged the first-party standalone Compose manifest; main CI run #52758233417 passed.
+2. **Publish immutable image — pending operator dispatch:** the protected publisher workflow qualifies source, builds/pushes the image to `metadusk/dii-production`, enforces the ECR critical/high scan gate, and records SBOM and build-provenance attestations. It does **not** deploy the image to EC2 or deploy Cloudflare Workers. It requires `workflow_dispatch` on `main`, a release ID, the exact `PUBLISH-DII-PRODUCTION-IMAGE` input, and the `dii-production-release` GitHub environment approval. Available GitHub integration actions do not expose workflow dispatch; do not bypass this gate with a manual build or push.
+3. **Host installation — pending:** install the published immutable digest using the merged first-party Compose manifest, but only after approved host configuration and operator trust-provider files exist. The canonical host directory `/etc/metadusk-dii` and production `identity.env` were absent in the last read-only host inspection; recheck before installation.
+4. **MAS private trust — pending:** establish the private MAS-to-DII channel with real client certificate/CA custody, peer identity mapping, DII server trust and Ed25519 signature verification. The current Workers.dev public hostname cannot provide this mTLS path. Do not expose ports 8790/8791 or fabricate trust identities.
+5. **End-to-end qualification — pending:** run preflight, State Authority durability/witness qualification, MAS registration/authorization tests and the full lifecycle/revocation smoke against the exact published image and real providers.
+6. **Separate deployment approvals:** deploy the image to EC2 and deploy Cloudflare Workers only under the applicable production authorization, then verify the live Worker versions, bindings, health and traffic. Custom-domain traffic cutover remains a separate future change. Keep MTS and TradeMate unchanged.
 
 ## 6. Explicitly out of scope for this cleanup
 
