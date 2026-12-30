@@ -1,6 +1,6 @@
 # DII canonical launch and audit path
 
-**Status:** Source-path correction, 2026-12-30. This file is the single entry point for an auditor tracing DII from public ingress to durable state and the independent MAS integration. It supersedes earlier first-party PostgreSQL and process-memory standalone deployment instructions.
+**Status:** Merged to `main` in PR #616 at `dec74dbae6b10a46472cd281c200a93988cf4982` (2026-12-30). Exact-head Verification Platform run `52728258307`: 18 checks passed; production image publisher skipped as expected for a pull request. This is source/CI evidence only; no production image or Worker was deployed by the cleanup. This file is the single entry point for an auditor tracing DII from public ingress to durable state and the independent MAS integration. It supersedes earlier first-party PostgreSQL and process-memory standalone deployment instructions.
 
 ## 1. Product and authority boundaries
 
