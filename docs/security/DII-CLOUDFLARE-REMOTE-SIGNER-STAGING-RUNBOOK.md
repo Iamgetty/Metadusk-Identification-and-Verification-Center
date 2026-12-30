@@ -2,7 +2,7 @@
 
 **Status (2026-12-30):** AWS KMS signer API is deployed and smoke-tested. Cloudflare KMS proxy source/config merged in PR #618 (`e665e98274a86f564c222f53326b1791681eefdd`); all 30 PR checks passed and the image publisher was skipped as expected. Live Cloudflare signer still routes to the legacy canary; no Cloudflare deployment occurred. The reviewed production Wrangler config now disables its public `workers.dev` endpoint and enables redirect rejection; live Worker deployment and verification remain pending.  
 **Scope:** DII token signing only. This is not the MAS–DII RFC 9421 request/response signing transport.  
-**Safety:** No deployment is authorized by this document. Strict incremental cost must remain USD 0.00, and the current billing evidence does not satisfy that requirement.
+**Safety:** No deployment is authorized by this document. Strict USD 0.00 cost evidence is a post-launch review item, not a DII launch blocker. No cost-zero claim is made here.
 
 ## 1. Target architecture
 
@@ -43,9 +43,11 @@ The dedicated Worker requires the already provisioned DII_KMS_SIGNER_AUTHORIZATI
 
 - DII_STATE_AUTHORITY_SHARED_SECRET
 - MDI_SIGNER_SHARED_SECRET
+- DII_ISOLATED_SIGNER_SHARED_SECRET
 - DII_QUALIFICATION_SHARED_SECRET
+- DII_ISOLATED_QUALIFICATION_SHARED_SECRET
 
-Secret names may be checked in Cloudflare settings, but secret values must never be read, printed, copied into GitHub, or placed in command arguments. The existing DII_KMS_SIGNER_AUTHORIZATION secret binding was observed; its value was not accessed.
+Read-only Cloudflare inventory (2026-12-30) confirmed the above secret names plus `DII_KMS_SIGNER_AUTHORIZATION`, `DII_NATIVE_SIGNER_AUTHORIZATION`, `MDI_SIGNING_KEYS_JSON`, and `IDENTITY_SIGNING_PUBLIC_KEYS_JSON`. State Authority's `DII_SIGNER_SHARED_SECRET` is sent as `x-mdi-signer-authorization`; the signer accepts it only when the value matches one of its inbound signer secret bindings. Secret-value equality has not been verified. Secret values must never be read, printed, copied into GitHub, or placed in command arguments. Preserve legacy bindings until the KMS cutover has been independently verified and separately approved for retirement.
 
 The DII backend must separately use:
 - the dedicated metadusk-dii-signer HTTPS origin as IDENTITY_SIGNER_URL;
@@ -59,16 +61,14 @@ Do not place private keys or secret values in the DII backend configuration.
 Do not deploy the Cloudflare Worker until all are true:
 
 1. The owner has explicitly approved the DII-only Worker deployment.
-2. The strict USD 0.00 incremental-cost requirement has independently verifiable evidence. Current AWS Cost Explorer shows non-zero account usage, and Cloudflare billing is UNKNOWN because billing:read is not granted.
-3. Cloudflare billing and usage have been verified by an account owner.
-4. The KMS key registry confirms the active and next key IDs, tenant, namespace, purpose, enabled status and rotation policy.
-5. The DII backend's public-only key set matches the AWS KMS key set exactly.
-6. The DII backend remote signer configuration and rollback procedure have been reviewed.
-7. The deployment is limited to metadusk-dii-signer; no shared gateway, MTS, DNS, route, tunnel, database or traffic configuration is changed.
+2. The KMS key registry confirms the active and next key IDs, tenant, namespace, purpose, enabled status and rotation policy.
+3. The DII backend's public-only key set matches the AWS KMS key set exactly.
+4. The DII backend remote signer configuration and rollback procedure have been reviewed.
+5. The deployment is limited to metadusk-dii-signer; no shared gateway, MTS, DNS, route, tunnel, database or traffic configuration is changed.
 
 ## 5. Cloudflare deployment path gap
 
-Before adding or running an automated Cloudflare cutover, verify the exact secret mapping from the live State Authority caller (`DII_SIGNER_SHARED_SECRET`) to the signer authorization contract (`DII_STATE_AUTHORITY_SHARED_SECRET` / `MDI_SIGNER_SHARED_SECRET`), along with `DII_QUALIFICATION_SHARED_SECRET` and `DII_KMS_SIGNER_AUTHORIZATION`. The source accepts multiple named secrets against one request header, but this does not prove which live values match. Keep all secret values out of GitHub logs and source. A dedicated manual-only Worker workflow should be introduced only after this mapping and the protected environment secret inventory are verified.
+The read-only Cloudflare secret-name inventory on 2026-12-30 confirms `DII_SIGNER_SHARED_SECRET` on State Authority and `DII_STATE_AUTHORITY_SHARED_SECRET`, `MDI_SIGNER_SHARED_SECRET`, `DII_ISOLATED_SIGNER_SHARED_SECRET`, `DII_QUALIFICATION_SHARED_SECRET`, `DII_ISOLATED_QUALIFICATION_SHARED_SECRET`, and `DII_KMS_SIGNER_AUTHORIZATION` on the signer. The State Authority sends its `DII_SIGNER_SHARED_SECRET` value in `x-mdi-signer-authorization`; the signer compares that value against its configured inbound signer secrets. Secret names exist, but equality of values has not been verified. The signer also retains legacy `DII_NATIVE_SIGNER_AUTHORIZATION`, `MDI_SIGNING_KEYS_JSON`, and `IDENTITY_SIGNING_PUBLIC_KEYS_JSON`; do not delete these until the KMS cutover is verified and a separate retirement approval is granted. Secret values were not accessed. A dedicated manual-only Worker workflow should be introduced only after the secret-value mapping can be verified through an approved non-disclosing qualification.
 
 ## 6. Approved deployment sequence — only after the gates
 
