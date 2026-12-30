@@ -1,7 +1,8 @@
 name = "metadusk-dii-signer"
 main = "./cloudflare/dii-signing-worker.mjs"
 compatibility_date = "2026-12-18"
-workers_dev = true
+compatibility_flags = ["fetch_redirect_error"]
+workers_dev = false
 
 # The dedicated edge Worker proxies to the independently managed AWS KMS
 # signing API. DII_KMS_SIGNER_AUTHORIZATION must be installed as a Worker
