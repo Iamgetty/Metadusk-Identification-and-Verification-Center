@@ -197,8 +197,7 @@ async function loadDiiMasSubjectTrustProvider() {
   }
   if (!provider.evidenceVerifier ||
       typeof provider.evidenceVerifier.verifyMasSubjectLink !== 'function' ||
-      typeof provider.evidenceVerifier.healthCheck !== 'function' ||
-      typeof provider.healthCheck !== 'function') {
+      typeof provider.evidenceVerifier.healthCheck !== 'function' ||      typeof provider.healthCheck !== 'function') {
     throw new Error('MAS subject trust provider must expose subject-link verification and health checks.');
   }
   return provider;
@@ -242,7 +241,9 @@ async function loadDiiMasRegistrationRuntime(persistence) {
   const factory = loaded.createDiiMasRegistrationRuntimeProvider ?? loaded.default;
   if (typeof factory !== 'function') throw new Error('MAS registration runtime module must export createDiiMasRegistrationRuntimeProvider().');
   const provider = await factory({ env: process.env });
-  if (!provider || typeof provider.healthCheck !== 'function') {
+  let server;
+  try {
+    if (!provider || typeof provider.healthCheck !== 'function') {
     throw new Error('MAS registration runtime provider must expose healthCheck().');
   }
   if (!provider.tlsOptions || !provider.registrationService || !provider.resolvePeerCertificate ||
@@ -271,7 +272,7 @@ async function loadDiiMasRegistrationRuntime(persistence) {
     diiSigningKeyProvider: provider.diiSigningKeyProvider,
     freshness: provider.freshness,
   });
-  const server = createDiiMasRegistrationHttpServer({ adapter: runtime.adapter, tlsOptions: provider.tlsOptions });
+    server = createDiiMasRegistrationHttpServer({ adapter: runtime.adapter, tlsOptions: provider.tlsOptions });
   const port = Number(process.env.IDENTITY_MAS_REGISTRATION_PORT);
   const host = process.env.IDENTITY_MAS_REGISTRATION_HOST;
   if (!Number.isInteger(port) || port < 1 || port > 65535 || typeof host !== 'string' || isIP(host) === 0) {
@@ -288,10 +289,21 @@ async function loadDiiMasRegistrationRuntime(persistence) {
       } catch { return false; }
     },
     close: async () => {
-      if (server.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-      if (typeof provider.close === 'function') await provider.close();
-    },
-  };
+        try {
+          if (server.listening) await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+        } finally {
+          if (typeof provider.close === 'function') await provider.close();
+        }
+      },
+    };
+  } catch (error) {
+    try {
+      if (server?.listening) await new Promise(resolve => server.close(() => resolve()));
+    } finally {
+      if (typeof provider?.close === 'function') await provider.close();
+    }
+    throw error;
+  }
 }
 
 async function loadDiiMasAuthorizationRuntime(persistence, stateAuthorityRuntime = null) {
@@ -397,8 +409,7 @@ async function main() {
         authorizationRuntime: diiMasAuthorizationRuntime,
         masAuthenticationService,
       });
-      throw error;
-    }
+      throw error;    }
     runtime.server.listen(runtime.port, runtime.host, () =>
       process.stdout.write('Metadusk DII first-party State Authority runtime listening on ' + runtime.host + ':' + runtime.port + '\n'));
     runtime.registrationRuntime.server.listen(runtime.registrationRuntime.port, runtime.registrationRuntime.host, () =>
@@ -597,8 +608,7 @@ async function main() {
   const signingKeys = await loadSigningKeyStore({ ephemeralPreview });
   const awsWorkloadOidc = process.env.IDENTITY_AWS_WORKLOAD_ISSUER
     ? createAwsWorkloadOidc({ env: process.env }) : null;
-  const accountSecurityRateLimiter = await loadAccountSecurityRateLimiter(pool, { ephemeralPreview, standaloneProduction });
-  if (delegatedProduction && (
+  const accountSecurityRateLimiter = await loadAccountSecurityRateLimiter(pool, { ephemeralPreview, standaloneProduction });  if (delegatedProduction && (
       !customerServices?.identityService ||
       !customerMetadata?.applicationRegistry ||
       !customerMetadata?.organisationRegistry ||
@@ -754,5 +764,3 @@ async function main() {
 }
 
 main().catch(error => { process.stderr.write('Metadusk Identity startup failed (' + safeStartupErrorCode(error) + ').\n'); process.exitCode = 1; });
-
-
