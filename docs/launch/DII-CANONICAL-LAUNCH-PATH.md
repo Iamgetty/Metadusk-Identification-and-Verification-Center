@@ -89,6 +89,21 @@ The first-party runtime starts the DII API on 8788 and the MAS registration/auth
 
 The old PostgreSQL first-party deployment helper/Compose files were removed because they selected the wrong runtime profile. The generic production Compose file is not a substitute: it is not the first-party standalone deployment manifest. There is currently no approved first-party production host manifest in this repository; create and qualify one only after the real MAS private transport contract and trusted provider configuration are available.
 
+## 4A. Live Cloudflare deployment snapshot (read-only, 2026-12-30)
+
+The following is deployed-version evidence from Cloudflare's Workers API, not source intent:
+
+| Worker | Live version | Deployment date | Live connection / status |
+|---|---|---|---|
+| `metadusk-dii-edge` | `29d0d217-c5c2-43a7-868c-c3640b004e01` | 2026-12-26 | Public Workers.dev endpoint enabled; DII_BACKEND VPC service and DII_STATE_AUTHORITY binding present. |
+| `metadusk-dii-state-authority` | `cbbe542e-21c0-4694-9992-ebf89666c8d2` | 2026-12-26 | Workers.dev disabled; incoming edge binding, tenant Durable Object, outgoing signer binding present. |
+| `metadusk-dii-signer` | `9f95c515-9b01-47e0-b00a-a27a209e65ea` | 2026-12-26 | Workers.dev still enabled; incoming State Authority binding; outgoing `DII_NATIVE_SIGNER` binding to canary still active. |
+| `metadusk-dii-signer-canary` | `496c7098-f967-4a78-88d0-108c0ae595a2` | 2026-12-21 | Still receives the signer's native-signer service binding; not unused and must not be deleted yet. |
+
+**Important deployment/source distinction:** PR #615's public MAS route rejection is merged in source but is not represented by the currently deployed edge version above. PR #618's KMS-only signer and private Worker config are merged in source but are not represented by the currently deployed signer version above. Do not claim either production correction is live until the exact Worker is deployed and its new version/bindings are re-read. The signer cutover is still blocked on a verified non-disclosing secret-value match, KMS public-key set verification, explicit Worker deployment authorization and post-deploy signing qualification.
+
+The diagrams returned by Cloudflare are configuration inventory, not observed request traffic or proof of successful end-to-end calls. The live snapshot is bounded to the discovered Worker relationships; it does not establish backend listener health, current container revision, or MAS private-channel readiness.
+
 ## 5. Launch sequence
 
 1. Finalize the production MAS authentication/token-verification module and the versioned MAS–DII registration/authorization contract.
