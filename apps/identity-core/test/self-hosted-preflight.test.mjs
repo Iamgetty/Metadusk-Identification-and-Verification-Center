@@ -666,13 +666,13 @@ function validStandaloneProductionEnvironment(overrides = {}) {
   };
 }
 
-test('standalone production preflight remains blocked until full identity parity is qualified', () => {
+test('legacy process-memory standalone production profile is retired', () => {
   const result = validate(validStandaloneProductionEnvironment(), '24.0.0');
   assert.equal(result.ok, false);
-  assert.ok(result.errors.some(error => error.includes('not qualified for full identity parity')));
+  assert.ok(result.errors.some(error => error.includes('legacy runtime profile is retired')));
 });
 
-test('standalone production remains blocked even when optional signing is absent', () => {
+test('legacy process-memory standalone profile remains retired regardless of signing configuration', () => {
   const result = validate(validStandaloneProductionEnvironment({ IDENTITY_SIGNING_KEY_PROVIDER_MODULE: '' }), '24.0.0');
   assert.equal(result.ok, false);
   assert.ok(result.errors.some(error => error.includes('not qualified for full identity parity')));
