@@ -403,6 +403,7 @@ function validateFirstPartyStandaloneEnvironment(env, nodeVersion, trustedOwnerU
 }
 
 export function validateSelfHostedEnvironment(env = process.env, nodeVersion = process.versions.node, trustedOwnerUid = 0) {
+  // Only the delegated provider and first-party State Authority profiles may pass production preflight.
   if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-standalone') return validateFirstPartyStandaloneEnvironment(env, nodeVersion, trustedOwnerUid);
   if (env.IDENTITY_RUNTIME_PROFILE === 'delegated-production') {
     return validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUid);
