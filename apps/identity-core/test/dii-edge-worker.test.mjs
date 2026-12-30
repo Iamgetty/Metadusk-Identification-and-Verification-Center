@@ -189,3 +189,30 @@ test('State Authority backend failures return a generic 503 without exposing exc
   assert.doesNotMatch(body, /private token|private host/);
   assert.match(body, /dii_state_authority_unavailable/);
 });
+
+
+test('public DII edge never proxies private MAS mTLS endpoints to the ordinary API origin', async () => {
+  const paths = [
+    '/v1/mas/identities',
+    '/v1/mas/subjects/resolve',
+    '/v1/mas/authorization/decision',
+  ];
+  for (const path of paths) {
+    for (const method of ['GET', 'POST']) {
+      let backendCalled = false;
+      const response = await worker.fetch(new Request('https://dii.example' + path, {
+        method,
+        headers: { 'content-type': 'application/json' },
+        ...(method === 'POST' ? { body: '{}' } : {}),
+      }), {
+        DII_BACKEND: { fetch: async () => {
+          backendCalled = true;
+          return Response.json({ incorrectlyProxied: true });
+        } },
+      });
+      assert.equal(response.status, 404, method + ' ' + path);
+      assert.deepEqual(await response.json(), { error: 'not_found' });
+      assert.equal(backendCalled, false, method + ' ' + path);
+    }
+  }
+});

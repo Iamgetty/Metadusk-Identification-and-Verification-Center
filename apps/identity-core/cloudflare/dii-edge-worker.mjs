@@ -143,6 +143,19 @@ export default {
       }, ready ? 200 : 503);
     }
 
+
+    // MAS service endpoints require direct, certificate-authenticated private
+    // listeners. This public Worker terminates client TLS and cannot preserve
+    // the original peer certificate for the Node mTLS listener. Never proxy
+    // these paths to the ordinary DII API origin.
+    if ([
+      '/v1/mas/identities',
+      '/v1/mas/subjects/resolve',
+      '/v1/mas/authorization/decision',
+    ].includes(url.pathname)) {
+      return json({ error: 'not_found' }, 404);
+    }
+
     const backend = binding(env, 'DII_BACKEND');
     if (!backend) {
       return json({
