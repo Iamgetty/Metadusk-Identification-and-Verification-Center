@@ -1156,3 +1156,5 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - Disabled legacy `first-party-production` (PostgreSQL/local credential composition) and process-memory `standalone` as production runtime profiles. The only supported first-party production selector is `first-party-standalone`; delegated production remains a separate supported profile.
 - Removed the superseded PostgreSQL first-party installer, Compose overlays, env template, installation guides and tests that enforced that obsolete deployment path. Extracted the reusable State Authority witness probe into a purpose-named module and retained its security regression tests.
 - No production or infrastructure changes. CI and review are pending; no deployment or launch readiness is claimed.
+
+- Follow-up hardening on the same cleanup branch: self-hosted preflight now rejects the retired PostgreSQL first-party and process-memory standalone profiles directly (not only through the main entrypoint); the image publisher comments and production Dockerfile now describe the shared image correctly and explicitly state that delegated Compose does not deploy first-party standalone.

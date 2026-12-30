@@ -1,4 +1,4 @@
-# Dedicated immutable production image for the database-free delegated DII profile.
+# Shared immutable production image for DII production profiles; protected runtime configuration selects the profile and trusted providers.
 # MAS source is public and pinned to an immutable commit; update deliberately.
 ARG MAS_SOURCE_COMMIT=78654f4ef6b866a3e0241044d64d46e9e748bdbe
 

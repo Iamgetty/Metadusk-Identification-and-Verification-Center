@@ -678,60 +678,13 @@ test('standalone production remains blocked even when optional signing is absent
   assert.ok(result.errors.some(error => error.includes('not qualified for full identity parity')));
 });
 
-test('standalone production requires explicit non-durable acknowledgement and single-instance guard', () => {
-  const result = validate(validStandaloneProductionEnvironment({
-    IDENTITY_STANDALONE_NON_DURABLE_ACKNOWLEDGE: 'false',
-    IDENTITY_STANDALONE_SINGLE_INSTANCE: 'false',
-  }), '24.0.0');
-  assert.ok(result.errors.some(error => error.includes('NON_DURABLE_ACKNOWLEDGE')));
-  assert.ok(result.errors.some(error => error.includes('SINGLE_INSTANCE')));
-});
-
-test('standalone production rejects customer service dependencies, databases and process-local signing', () => {
-  const cases = [
-    { DATABASE_URL: 'postgresql://forbidden.invalid/db' },
-    { IDENTITY_CUSTOMER_PROVIDER_MODULE: 'builtin:oidc' },
-    { IDENTITY_CUSTOMER_METADATA_STORE_MODULE: 'builtin:postgres' },
-    { IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE: 'builtin:redis' },
-    { IDENTITY_SIGNING_KEY_PROVIDER_MODULE: 'builtin:local' },
-    { IDENTITY_PERSISTENCE: 'postgres' },
-  ];
-  for (const overrides of cases) {
-    const result = validate(validStandaloneProductionEnvironment(overrides), '24.0.0');
-    assert.equal(result.ok, false, JSON.stringify(overrides));
+test('legacy first-party PostgreSQL and process-memory production profiles fail preflight', () => {
+  for (const profile of ['first-party-production', 'standalone']) {
+    const result = validateSelfHostedEnvironment({
+      NODE_ENV: 'production',
+      IDENTITY_RUNTIME_PROFILE: profile,
+    }, '24.0.0');
+    assert.equal(result.ok, false, profile);
+    assert.match(result.errors.join(' '), /legacy runtime profile is retired/);
   }
-});
-
-
-test('first-party production accepts separately configured HTTPS workload OIDC and token origins',()=>{
- const result=validate(validFirstPartyProductionEnvironment({
-  IDENTITY_AWS_WORKLOAD_ISSUER:'https://first-party-issuer.metadusk.example/aws-email-oidc',
-  IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://first-party-token.metadusk.example/aws-email-oidc/token',
- }));
- assert.deepEqual(result,{ok:true,errors:[]});
-});
-test('first-party production rejects placeholder and non-HTTPS workload OIDC endpoints',()=>{
- const issuer=validate(validFirstPartyProductionEnvironment({IDENTITY_AWS_WORKLOAD_ISSUER:'https://replace-with-issuer/aws-email-oidc'}));
- assert.ok(issuer.errors.some(e=>e.includes('non-placeholder first-party HTTPS OIDC issuer')));
- const token=validate(validFirstPartyProductionEnvironment({IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'http://token.metadusk.example/aws-email-oidc/token'}));
- assert.ok(token.errors.some(e=>e.includes('non-placeholder first-party HTTPS token endpoint')));
-});
-
-test('first-party production rejects TradeMate customer OIDC issuer and token endpoint domains',()=>{
- const tradeMateIssuer=validate(validFirstPartyProductionEnvironment({
-  IDENTITY_AWS_WORKLOAD_ISSUER:'https://dii-aws-oidc-prod.trademate.cfd/aws-email-oidc',
- }));
- assert.ok(tradeMateIssuer.errors.some(e=>e.includes('first-party HTTPS OIDC issuer')&&e.includes('TradeMate customer issuer')));
- const nestedTradeMateIssuer=validate(validFirstPartyProductionEnvironment({
-  IDENTITY_AWS_WORKLOAD_ISSUER:'https://identity.customer.trademate.cfd/aws-email-oidc',
- }));
- assert.ok(nestedTradeMateIssuer.errors.some(e=>e.includes('first-party HTTPS OIDC issuer')));
- const tradeMateToken=validate(validFirstPartyProductionEnvironment({
-  IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://dii-aws-oidc-token.trademate.cfd/aws-email-oidc/token',
- }));
- assert.ok(tradeMateToken.errors.some(e=>e.includes('first-party HTTPS token endpoint')&&e.includes('TradeMate customer endpoint')));
- const nestedTradeMateToken=validate(validFirstPartyProductionEnvironment({
-  IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT:'https://identity-token.customer.trademate.cfd/aws-email-oidc/token',
- }));
- assert.ok(nestedTradeMateToken.errors.some(e=>e.includes('first-party HTTPS token endpoint')));
 });

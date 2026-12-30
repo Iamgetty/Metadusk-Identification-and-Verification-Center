@@ -569,12 +569,11 @@ function validateFirstPartyStandaloneEnvironment(env, nodeVersion, trustedOwnerU
 
 export function validateSelfHostedEnvironment(env = process.env, nodeVersion = process.versions.node, trustedOwnerUid = 0) {
   if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-standalone') return validateFirstPartyStandaloneEnvironment(env, nodeVersion, trustedOwnerUid);
-  if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-production') return validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerUid);
   if (env.IDENTITY_RUNTIME_PROFILE === 'delegated-production') {
     return validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUid);
   }
-  if (env.IDENTITY_RUNTIME_PROFILE === 'standalone') {
-    return validateStandaloneProductionEnvironment(env, nodeVersion);
+  if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-production' || env.IDENTITY_RUNTIME_PROFILE === 'standalone') {
+    return Object.freeze({ ok: false, errors: Object.freeze(['This legacy runtime profile is retired; use first-party-standalone or a qualified delegated-production profile.']) });
   }
   if (env.IDENTITY_AUTHORITY === 'metadusk') {
     return validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid);
