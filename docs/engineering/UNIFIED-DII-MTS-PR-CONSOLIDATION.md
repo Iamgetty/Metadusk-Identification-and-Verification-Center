@@ -1146,3 +1146,13 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 
 
 - PR #529 is open against `main`; latest head at this update: `f3a6908be56e7a16393e240b9bb6b15b4ecd1ce8`. Initial image-publisher test run `52017128582` exposed an overbroad test assertion that treated a harmless Cloudflare comment as a routing mutation. The assertion was narrowed to actual mutation markers; follow-up hardening also added runtime/egress OIDC-role and key-allowlist parity checks. The latest exact-head workflow set has started; no passing result is claimed yet.
+
+
+## 2026-12-30 — canonical DII launch path and legacy deployment cleanup
+
+- Repository baseline: `main` at `2b0ecb8b840aae8b19f04369902c185ad3bdfcc7` (after PR #615). Work is isolated on `cleanup/dii-canonical-audit-path`.
+- Replaced the stale canonical launch document that still described the pre-PR #600 source/runtime mismatch with a single audit-oriented connection graph: public DII API -> dedicated DII edge -> DII-only VPC origin -> API; DII API -> dedicated State Authority route -> signer and independent AWS witness; separate private MAS registration/authorization listeners.
+- Explicitly recorded the current Workers.dev limitation: public edge is not the MAS mTLS channel; tracked edge rejects public MAS routes, and the source merge does not claim the live Worker is deployed.
+- Disabled legacy `first-party-production` (PostgreSQL/local credential composition) and process-memory `standalone` as production runtime profiles. The only supported first-party production selector is `first-party-standalone`; delegated production remains a separate supported profile.
+- Removed the superseded PostgreSQL first-party installer, Compose overlays, env template, installation guides and tests that enforced that obsolete deployment path. Extracted the reusable State Authority witness probe into a purpose-named module and retained its security regression tests.
+- No production or infrastructure changes. CI and review are pending; no deployment or launch readiness is claimed.

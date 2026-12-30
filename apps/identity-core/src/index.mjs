@@ -371,8 +371,8 @@ async function main() {
   const firstPartyStandalone = process.env.IDENTITY_RUNTIME_PROFILE === 'first-party-standalone';
   const standaloneProduction = process.env.IDENTITY_RUNTIME_PROFILE === 'standalone';
   if (process.env.NODE_ENV === 'production') {
-    if (!delegatedProduction && !firstPartyProduction && !firstPartyStandalone && !standaloneProduction) {
-      throw new Error('Production startup requires an explicit supported runtime profile.');
+    if (!delegatedProduction && !firstPartyStandalone) {
+      throw new Error('Production startup supports only delegated-production or first-party-standalone; legacy PostgreSQL first-party-production and process-memory standalone profiles are disabled.');
     }
     const preflight = validateSelfHostedEnvironment(process.env, process.versions.node, process.getuid?.() ?? 0);
     if (!preflight.ok) throw Object.assign(new Error('Production runtime preflight failed.'), { code: 'PRODUCTION_PREFLIGHT_FAILED' });
