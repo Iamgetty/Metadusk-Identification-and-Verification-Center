@@ -144,15 +144,21 @@ export default {
     }
 
 
-    // MAS service endpoints require direct, certificate-authenticated private
-    // listeners. This public Worker terminates client TLS and cannot preserve
-    // the original peer certificate for the Node mTLS listener. Never proxy
-    // these paths to the ordinary DII API origin.
-    if ([
-      '/v1/mas/identities',
-      '/v1/mas/subjects/resolve',
-      '/v1/mas/authorization/decision',
-    ].includes(url.pathname)) {
+    // Reserve the entire MAS namespace for direct, certificate-authenticated
+    // private listeners. Normalize encoded path characters, repeated slashes,
+    // trailing slashes and case before the deny decision so aliases cannot
+    // reach the ordinary DII API origin through this public TLS-terminating edge.
+    let decodedPath;
+    try {
+      decodedPath = decodeURIComponent(url.pathname);
+    } catch {
+      return json({ error: 'invalid_path' }, 400);
+    }
+    if (decodedPath.includes('\\') || decodedPath.includes('\0')) {
+      return json({ error: 'invalid_path' }, 400);
+    }
+    const normalizedPath = decodedPath.replace(/\/+/g, '/').replace(/\/+$/g, '').toLowerCase();
+    if (normalizedPath === '/v1/mas' || normalizedPath.startsWith('/v1/mas/')) {
       return json({ error: 'not_found' }, 404);
     }
 
