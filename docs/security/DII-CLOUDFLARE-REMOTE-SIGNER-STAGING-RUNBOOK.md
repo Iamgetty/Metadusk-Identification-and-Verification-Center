@@ -1,6 +1,6 @@
 # DII Cloudflare signer — AWS KMS-backed deployment runbook
 
-**Status (2026-12-30):** KMS proxy source merged; AWS KMS signer endpoint deployed and smoke-tested; live Cloudflare signer still routes to the legacy canary. The reviewed production Wrangler config now disables its public `workers.dev` endpoint and enables redirect rejection; live Worker deployment and verification remain pending.  
+**Status (2026-12-30):** AWS KMS signer API is deployed and smoke-tested. Cloudflare KMS proxy source/config merged in PR #618 (`e665e98274a86f564c222f53326b1791681eefdd`); all 30 PR checks passed and the image publisher was skipped as expected. Live Cloudflare signer still routes to the legacy canary; no Cloudflare deployment occurred. The reviewed production Wrangler config now disables its public `workers.dev` endpoint and enables redirect rejection; live Worker deployment and verification remain pending.  
 **Scope:** DII token signing only. This is not the MAS–DII RFC 9421 request/response signing transport.  
 **Safety:** No deployment is authorized by this document. Strict incremental cost must remain USD 0.00, and the current billing evidence does not satisfy that requirement.
 
@@ -25,8 +25,10 @@ This path is for DII JWT/token signing. The separate MAS–DII HTTP message-sign
 - The AWS signer workflow completed endpoint verification, KMS health, key discovery, synthetic signing and independent Ed25519 signature verification successfully.
 - The AWS KMS signer health endpoint is metadata-only; the separate /sign operation performs the KMS signing request.
 - DII PR #372 merged the Cloudflare KMS proxy source, signature verification and Wrangler configuration.
-- DII PR #373 removed automatic push-to-main deployment. AWS signer deployments are manual-dispatch only and require confirm_production_deploy=true plus the protected dii-production-release environment.
-- The deployed metadusk-dii-signer Worker has not been updated. Its current live settings still show DII_NATIVE_SIGNER bound to metadusk-dii-signer-canary, no DII_KMS_SIGNER_URL variable, and legacy MDI_SIGNING_KEYS_JSON material. Do not mistake merged source for deployed configuration.
+- DII PR #373 made `.github/workflows/dii-kms-signer-deploy.yml` manual-only for the AWS KMS API. It does not deploy the Cloudflare Worker.
+- PR #618 merged the Cloudflare KMS proxy source/config. The reviewed source removes the legacy `DII_NATIVE_SIGNER` service binding, disables `workers.dev`, and uses only the AWS KMS API.
+- Cloudflare live inventory still shows the deployed `metadusk-dii-signer` calling `metadusk-dii-signer-canary` and `workers.dev` enabled. The KMS URL config is not live yet. Do not mistake merged source for deployed configuration.
+- No dedicated GitHub Actions deployment workflow currently exists for the existing production Cloudflare signer. Do not use the AWS API deployment workflow as if it performed this Worker cutover.
 - The deployed canary Worker remains present. Do not delete it or rotate its secrets as part of this runbook.
 
 ## 3. Required configuration
@@ -64,7 +66,11 @@ Do not deploy the Cloudflare Worker until all are true:
 6. The DII backend remote signer configuration and rollback procedure have been reviewed.
 7. The deployment is limited to metadusk-dii-signer; no shared gateway, MTS, DNS, route, tunnel, database or traffic configuration is changed.
 
-## 5. Approved deployment sequence — only after the gates
+## 5. Cloudflare deployment path gap
+
+Before adding or running an automated Cloudflare cutover, verify the exact secret mapping from the live State Authority caller (`DII_SIGNER_SHARED_SECRET`) to the signer authorization contract (`DII_STATE_AUTHORITY_SHARED_SECRET` / `MDI_SIGNER_SHARED_SECRET`), along with `DII_QUALIFICATION_SHARED_SECRET` and `DII_KMS_SIGNER_AUTHORIZATION`. The source accepts multiple named secrets against one request header, but this does not prove which live values match. Keep all secret values out of GitHub logs and source. A dedicated manual-only Worker workflow should be introduced only after this mapping and the protected environment secret inventory are verified.
+
+## 6. Approved deployment sequence — only after the gates
 
 1. Re-check the AWS signer API health and key discovery using the existing read-only/qualification procedures. The health endpoint is metadata-only; the synthetic /sign qualification operation may incur a KMS request charge.
 2. Verify DII_KMS_SIGNER_AUTHORIZATION exists by binding name only.
@@ -78,7 +84,7 @@ Do not deploy the Cloudflare Worker until all are true:
 9. Run a synthetic DII token issuance and normal verification round trip. Confirm tampered signatures are rejected and no private key is present in the Worker or DII backend.
 10. Record only timestamps, revision IDs, key IDs, HTTP statuses and redacted test results.
 
-## 6. Failure and rollback
+## 7. Failure and rollback
 
 - Missing KMS configuration, invalid provider identity, unknown key IDs, bad signatures, upstream errors or timeouts must fail closed.
 - There is no automatic fallback to the old Worker-held JWK signer.
@@ -86,7 +92,7 @@ Do not deploy the Cloudflare Worker until all are true:
 - If the KMS path fails, stop DII token issuance and restore the previously approved DII runtime configuration only through an explicit rollback approval. Do not change MTS or the shared metadusk-identity gateway.
 - Key rotation, revocation, secret replacement and Worker rollback each require separate owner approval.
 
-## 7. Explicitly out of scope
+## 8. Explicitly out of scope
 
 This runbook does not qualify:
 - MAS-to-DII RFC 9421 request/response signatures or mTLS;
