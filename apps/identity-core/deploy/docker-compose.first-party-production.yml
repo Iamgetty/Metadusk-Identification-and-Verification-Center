@@ -1,0 +1,64 @@
+services:
+  identity:
+    image: ${DII_IMAGE:?Set DII_IMAGE to an immutable, approved ECR image digest}
+    container_name: metadusk-dii-production
+    env_file:
+      - /etc/metadusk-dii/identity.env
+    environment:
+      NODE_ENV: production
+      IDENTITY_RUNTIME_PROFILE: first-party-standalone
+      IDENTITY_PRODUCTION_RELEASE_APPROVED: "true"
+      IDENTITY_PRODUCTION_RELEASE_ID: ${DII_RELEASE_ID:?Set DII_RELEASE_ID to the approved release identifier}
+      IDENTITY_AUTHORITY: metadusk
+      IDENTITY_PERSISTENCE: state-authority
+      IDENTITY_AUTO_MIGRATE: "false"
+      IDENTITY_DII_STATE_AUTHORITY_URL: https://metadusk-dii-edge.metadusk.workers.dev
+      IDENTITY_DII_STATE_AUTHORITY_TOKEN_FILE: /run/metadusk-dii/secrets/state-authority-token
+      IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE: builtin:mas-package
+      IDENTITY_MAS_REGISTRATION_ENABLED: "true"
+      IDENTITY_MAS_REGISTRATION_RUNTIME_MODULE: builtin:dii-state-authority
+      IDENTITY_MAS_REGISTRATION_HOST: ${DII_MAS_BIND_ADDRESS:?Set DII_MAS_BIND_ADDRESS to the private DII host IPv4}
+      IDENTITY_MAS_REGISTRATION_PORT: "8790"
+      IDENTITY_MAS_AUTHORIZATION_ENABLED: "true"
+      IDENTITY_MAS_AUTHORIZATION_HOST: ${DII_MAS_BIND_ADDRESS:?Set DII_MAS_BIND_ADDRESS to the private DII host IPv4}
+      IDENTITY_MAS_AUTHORIZATION_PORT: "8791"
+      IDENTITY_SELF_HOSTED_NETWORK_MODE: container
+      IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK: "true"
+      HOST: 0.0.0.0
+      PORT: "8788"
+    # Only the DII API is reachable from the Cloudflare VPC origin. The MAS
+    # listeners bind to the private ENI separately and must remain denied by the
+    # security group until the approved MAS private path and peer CIDRs are set.
+    ports:
+      - "${DII_BIND_ADDRESS:?Set DII_BIND_ADDRESS to the DII host private IPv4}:8788:8788"
+      - "${DII_MAS_BIND_ADDRESS:?Set DII_MAS_BIND_ADDRESS to the private DII host IPv4}:8790:8790"
+      - "${DII_MAS_BIND_ADDRESS:?Set DII_MAS_BIND_ADDRESS to the private DII host IPv4}:8791:8791"
+    volumes:
+      - /etc/metadusk-dii/providers:/etc/metadusk-dii/providers:ro
+      - /run/metadusk-dii/secrets:/run/metadusk-dii/secrets:ro
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 768m
+    memswap_limit: 768m
+    cpus: 1.5
+    ulimits:
+      nofile:
+        soft: 4096
+        hard: 4096
+      core: 0
+    init: true
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "node", "scripts/verify-self-hosted-health.mjs"]
+      interval: 20s
+      timeout: 6s
+      start_period: 30s
+      retries: 3
+    logging:
+      driver: none
