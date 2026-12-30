@@ -65,6 +65,7 @@ test('dedicated MAS listener refuses to start without explicit mTLS certificate 
     resolveMasPublicKey: async () => ({ active: true, serviceIdentity: 'mas', publicKey: { asymmetricKeyType: 'ed25519' } }),
     authorizeOperation: async () => true,
     diiSigningKeyProvider: async () => ({ active: true, keyId: 'dii-v1', privateKey: { asymmetricKeyType: 'ed25519' } }),
+    freshness: { maxAgeSeconds: 60, maxFutureSkewSeconds: 5 },
   });
   assert.throws(() => createDiiMasRegistrationHttpServer({ adapter: runtime.adapter }), /server key, certificate and client CA/);
 });
@@ -83,4 +84,16 @@ test('DII runtime composes the optional durable MAS subject-resolution authority
   });
   assert.equal(runtime.adapter.subjectResolutionService, subjectResolutionService);
   assert.equal(typeof runtime.adapter.resolveSubject, 'function');
+});
+
+
+test('DII registration runtime refuses to compose without explicit signature freshness', () => {
+  assert.throws(() => createDiiMasRegistrationHttpRuntime({
+    registrationService: { async registerIdentity() {}, async consumeServiceNonce() { return true; } },
+    expectedAuthority: 'dii.example.test',
+    resolvePeerCertificate: async () => ({ active: true, serviceIdentity: 'mas' }),
+    resolveMasPublicKey: async () => null,
+    authorizeOperation: async () => true,
+    diiSigningKeyProvider: async () => null,
+  }), /explicit freshness policy/);
 });
