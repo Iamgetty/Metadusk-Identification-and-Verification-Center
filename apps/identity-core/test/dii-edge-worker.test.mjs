@@ -191,11 +191,16 @@ test('State Authority backend failures return a generic 503 without exposing exc
 });
 
 
-test('public DII edge never proxies private MAS mTLS endpoints to the ordinary API origin', async () => {
+test('public DII edge never proxies the private MAS namespace or normalized aliases', async () => {
   const paths = [
+    '/v1/mas',
     '/v1/mas/identities',
+    '/v1/mas/identities/',
     '/v1/mas/subjects/resolve',
     '/v1/mas/authorization/decision',
+    '/v1//mas/identities',
+    '/V1/MAS/identities',
+    '/%76%31/mas/identities',
   ];
   for (const path of paths) {
     for (const method of ['GET', 'POST']) {
