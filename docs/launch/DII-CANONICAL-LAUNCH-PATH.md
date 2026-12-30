@@ -1,6 +1,6 @@
 # DII canonical launch and audit path
 
-**Status:** Updated through PR #621 (`a4a42fe99b2205601263ae36b7cd353c5edc2c6c`) on 2026-12-30. PR #618 KMS signer source checks passed 30/30; PR #619 audit documentation checks passed 12/12; PR #620 signer-auth inventory and post-launch cost-gate correction merged; PR #621 added a read-only live Cloudflare Worker version snapshot. These are source/CI and configuration-inventory evidence only; no production image or Worker was deployed. This file is the single entry point for an auditor tracing DII from public ingress to durable state and the independent MAS integration. It supersedes earlier first-party PostgreSQL and process-memory standalone deployment instructions.
+**Status:** Updated through PR #623 (`384c9d9a26b7dedb1fd13d8e6680089edde86902`) on 2026-12-30. PR #618 KMS signer source checks passed 30/30; PR #619 audit documentation checks passed 12/12; PR #620 signer-auth inventory and post-launch cost-gate correction merged; PR #621 added a read-only live Cloudflare Worker version snapshot; PR #623 reserves the normalized `/v1/mas` namespace at the public edge. These are source/CI and configuration-inventory evidence only; no production image or Worker was deployed. This file is the single entry point for an auditor tracing DII from public ingress to durable state and the independent MAS integration. It supersedes earlier first-party PostgreSQL and process-memory standalone deployment instructions.
 
 ## 1. Product and authority boundaries
 
@@ -54,7 +54,7 @@ MAS service
   -> DII authorization policy / State Authority
 ```
 
-These are private service listeners, not browser/public API routes. The current Workers.dev public edge is **not** a MAS mTLS transport. PR #615 hardened the tracked Worker source to reject public MAS registration/subject-resolution/authorization paths before proxying. That source change is merged, but the production Worker has not thereby been deployed. A real MAS-to-DII private authenticated route, peer certificate trust, MAS peer identity mapping and approved signing-key verification remain required. Never forward unverified client-certificate headers or expose ports 8790/8791 publicly.
+These are private service listeners, not browser/public API routes. The current Workers.dev public edge is **not** a MAS mTLS transport. PR #615 first blocked the three exact MAS endpoints; PR #623 hardened the tracked Worker source further by rejecting the entire normalized `/v1/mas` namespace (including encoded and slash-normalized variants) before proxying. Both changes are merged in source, but the production Worker has not thereby been deployed. A real MAS-to-DII private authenticated route, peer certificate trust, MAS peer identity mapping and approved signing-key verification remain required. Never forward unverified client-certificate headers or expose ports 8790/8791 publicly.
 
 ## 3. Code and release source of truth
 
@@ -100,7 +100,7 @@ The following is deployed-version evidence from Cloudflare's Workers API, not so
 | `metadusk-dii-signer` | `9f95c515-9b01-47e0-b00a-a27a209e65ea` | 2026-12-26 | Workers.dev still enabled; incoming State Authority binding; outgoing `DII_NATIVE_SIGNER` binding to canary still active. |
 | `metadusk-dii-signer-canary` | `496c7098-f967-4a78-88d0-108c0ae595a2` | 2026-12-21 | Still receives the signer's native-signer service binding; not unused and must not be deleted yet. |
 
-**Important deployment/source distinction:** PR #615's public MAS route rejection is merged in source but is not represented by the currently deployed edge version above. PR #618's KMS-only signer and private Worker config are merged in source but are not represented by the currently deployed signer version above. Do not claim either production correction is live until the exact Worker is deployed and its new version/bindings are re-read. The signer cutover is still blocked on a verified non-disclosing secret-value match, KMS public-key set verification, explicit Worker deployment authorization and post-deploy signing qualification.
+**Important deployment/source distinction:** PR #623's normalized public `/v1/mas` namespace rejection is merged in source but is not represented by the currently deployed edge version above. PR #618's KMS-only signer and private Worker config are merged in source but are not represented by the currently deployed signer version above. Do not claim either production correction is live until the exact Worker is deployed and its new version/bindings are re-read. The signer cutover is still blocked on a verified non-disclosing secret-value match, KMS public-key set verification, explicit Worker deployment authorization and post-deploy signing qualification.
 
 The diagrams returned by Cloudflare are configuration inventory, not observed request traffic or proof of successful end-to-end calls. The live snapshot is bounded to the discovered Worker relationships; it does not establish backend listener health, current container revision, or MAS private-channel readiness.
 
