@@ -1,6 +1,6 @@
 # DII Cloudflare signer — AWS KMS-backed deployment runbook
 
-**Status:** KMS proxy source merged; AWS KMS signer endpoint deployed and smoke-tested; Cloudflare Worker deployment is still pending.  
+**Status (2026-12-30):** KMS proxy source merged; AWS KMS signer endpoint deployed and smoke-tested; live Cloudflare signer still routes to the legacy canary. The reviewed production Wrangler config now disables its public `workers.dev` endpoint and enables redirect rejection; live Worker deployment and verification remain pending.  
 **Scope:** DII token signing only. This is not the MAS–DII RFC 9421 request/response signing transport.  
 **Safety:** No deployment is authorized by this document. Strict incremental cost must remain USD 0.00, and the current billing evidence does not satisfy that requirement.
 

@@ -32,9 +32,11 @@ DII API
   -> metadusk-dii-edge service binding
   -> metadusk-dii-state-authority Worker
   -> Durable Object tenant boundary
-  -> metadusk-dii-signer Worker
-  -> independent AWS audit-witness service
+       |-> metadusk-dii-signer Worker -> AWS KMS signing API (Ed25519)
+       |-> independent AWS audit-witness API (checkpoint advance / health)
 ```
+
+The signer and audit witness are separate outbound dependencies: the signer supplies cryptographic signatures, while the State Authority Worker calls the independent witness API directly for checkpoint advancement and health. Do not model the witness as downstream of the signer.
 
 The Node client must load its State Authority token from the protected `IDENTITY_DII_STATE_AUTHORITY_TOKEN_FILE`; production must not use an environment-injected token. The endpoint and token loader are implemented in [`dii-state-authority-credentials.mjs`](../../apps/identity-core/src/dii-state-authority-credentials.mjs) and [`load-dii-state-authority-ssm-config.mjs`](../../apps/identity-core/scripts/load-dii-state-authority-ssm-config.mjs).
 
@@ -78,6 +80,8 @@ The first-party runtime starts the DII API on 8788 and the MAS registration/auth
 ## 4. What is connected versus what is not
 
 **Source-controlled:** the first-party State Authority runtime composition, protected State Authority token-file loader, dedicated edge/State Authority/signer Worker sources, MAS registration and authorization runtime seams, fail-closed preflight, production image build, and public-edge route rejection.
+
+**Signer deployment drift (read-only Cloudflare inventory, 2026-12-30):** the live `metadusk-dii-signer` still has the legacy `DII_NATIVE_SIGNER` service binding to `metadusk-dii-signer-canary`; its live version predates the reviewed KMS-proxy configuration and does not yet establish the KMS-backed signing path. The canary remains deployed but is not approved as a fallback. The reviewed Wrangler source now disables the signer's public `workers.dev` endpoint, enables redirect rejection compatibility, and uses only the AWS KMS API. This is a source correction only; do not delete the canary or change the live Worker until a separately authorized deployment and post-deploy verification.
 
 **Previously observed deployed wiring (read-only inventory):** dedicated DII edge, State Authority and signer Workers; DII edge service bindings; State Authority Durable Object namespace and signer/witness bindings; existing DII host and SSM parameter family. These observations do not prove end-to-end readiness and must be rechecked before release.
 
