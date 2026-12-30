@@ -242,42 +242,6 @@ jobs:
             sed -E 's/(token|secret|password|authorization)[^ ]*/[REDACTED]/Ig' /tmp/metadusk-identity-staging.log
           fi
 
-  first-party-postgres-integration:
-    name: First-party PostgreSQL account security integration
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_DB: metadusk_identity_test
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U postgres -d metadusk_identity_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      IDENTITY_ACCOUNT_SECURITY_TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/metadusk_identity_test
-    steps:
-      - name: Check out reviewed candidate
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Set up Node.js 24
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: apps/identity-core/package-lock.json
-      - name: Install locked identity core dependencies
-        working-directory: apps/identity-core
-        run: npm ci --no-audit --no-fund
-      - name: Run unit and real PostgreSQL integration tests
-        working-directory: apps/identity-core
-        run: npm test
-
   delegated-production-image:
     name: Build and inspect database-free DII production image
     runs-on: ubuntu-latest

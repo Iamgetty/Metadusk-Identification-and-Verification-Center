@@ -249,68 +249,6 @@ function validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUi
 }
 
 
-function validateStandaloneProductionEnvironment(env, nodeVersion) {
-  const errors = ['Standalone production is not qualified for full identity parity; production preflight is blocked until the shared capability-conformance suite passes for this mode.'];
-  const major = Number(String(nodeVersion).split('.')[0]);
-  if (!Number.isInteger(major) || major < 24) errors.push('Node.js 24 or later is required.');
-  if (env.NODE_ENV !== 'production') errors.push('Set NODE_ENV=production for standalone production.');
-  if (env.IDENTITY_RUNTIME_PROFILE !== 'standalone') errors.push('IDENTITY_RUNTIME_PROFILE must be standalone.');
-  if (env.IDENTITY_PRODUCTION_RELEASE_APPROVED !== 'true') errors.push('Production requires IDENTITY_PRODUCTION_RELEASE_APPROVED=true.');
-  const releaseId = env.IDENTITY_PRODUCTION_RELEASE_ID ?? '';
-  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(releaseId) || /^(?:replace|inject|placeholder|todo)(?:[-_:]|$)/i.test(releaseId)) {
-    errors.push('Production requires a valid, non-placeholder IDENTITY_PRODUCTION_RELEASE_ID.');
-  }
-  if (env.IDENTITY_AUTHORITY !== 'customer') errors.push('Standalone production requires IDENTITY_AUTHORITY=customer.');
-  if (env.IDENTITY_PERSISTENCE !== 'memory' || env.IDENTITY_AUTO_MIGRATE !== 'false') errors.push('Standalone production requires memory-only persistence and disabled migrations.');
-  if (env.IDENTITY_STANDALONE_NON_DURABLE_ACKNOWLEDGE !== 'true') errors.push('Set IDENTITY_STANDALONE_NON_DURABLE_ACKNOWLEDGE=true to acknowledge that all local records are lost on restart.');
-  if (env.IDENTITY_STANDALONE_SINGLE_INSTANCE !== 'true') errors.push('IDENTITY_STANDALONE_SINGLE_INSTANCE must be true; shared state is not supported.');
-  if (env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK !== 'true') errors.push('Set IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true.');
-  if (env.IDENTITY_CUSTOMER_PROVIDER_MODULE || env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE ||
-      env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE || env.IDENTITY_CUSTOMER_TENANT_ID ||
-      env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE) {
-    errors.push('Standalone production cannot configure customer identity, metadata, tenant or external rate-limiter providers.');
-  }
-  for (const name of ['DATABASE_URL','IDENTITY_DATABASE_URL','IDENTITY_CUSTOMER_DATABASE_URL',
-    'IDENTITY_CUSTOMER_METADATA_DATABASE_URL','IDENTITY_RATE_LIMIT_POSTGRES_URL','IDENTITY_RATE_LIMIT_REDIS_URL']) {
-    if (typeof env[name] === 'string' && env[name].trim()) errors.push(name + ' must not be configured in standalone production.');
-  }
-  if (env.IDENTITY_STAGING_DURABLE === 'true' || env.IDENTITY_STAGING_EPHEMERAL_PREVIEW === 'true') errors.push('Staging profiles cannot be enabled in standalone production.');
-  const port = Number(env.PORT ?? 8788);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) errors.push('PORT must be an integer between 1 and 65535.');
-  const networkMode = env.IDENTITY_SELF_HOSTED_NETWORK_MODE ?? 'container';
-  if (!['systemd','container'].includes(networkMode)) errors.push('IDENTITY_SELF_HOSTED_NETWORK_MODE must be systemd or container.');
-  const allowedHosts = networkMode === 'container' ? ['0.0.0.0','::'] : ['127.0.0.1','::1'];
-  if (!allowedHosts.includes(env.HOST ?? (networkMode === 'container' ? '0.0.0.0' : '127.0.0.1'))) {
-    errors.push(networkMode === 'container' ? 'Container profile HOST must bind to 0.0.0.0 or ::.' : 'Systemd profile HOST must be loopback (127.0.0.1 or ::1).');
-  }
-  try {
-    const issuer = new URL(env.IDENTITY_ISSUER ?? '');
-    if (issuer.protocol !== 'https:' || issuer.username || issuer.password || issuer.search || issuer.hash) errors.push('IDENTITY_ISSUER must be a canonical HTTPS URL.');
-  } catch { errors.push('IDENTITY_ISSUER must be a valid HTTPS URL.'); }
-  const audiences = String(env.IDENTITY_TOKEN_AUDIENCES ?? '').split(',').map(value => value.trim()).filter(Boolean);
-  if (!audiences.length || audiences.some(value => /^(replace|inject|placeholder|todo)/i.test(value))) errors.push('IDENTITY_TOKEN_AUDIENCES must contain real audience values.');
-  // Standalone does not expose OAuth/OIDC/federation token issuance, so a
-  // signing provider is not a universal dependency. If explicitly configured,
-  // validate the managed signer; local ephemeral keys are never exposed.
-  const signerModule = env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE;
-  if (signerModule && signerModule !== 'builtin:cloudflare-remote') {
-    errors.push('Standalone supports only the optional managed Cloudflare signing adapter.');
-  }
-  if (signerModule === 'builtin:cloudflare-remote') {
-    validateTrustedModulePath(errors, 'IDENTITY_SIGNING_KEY_PROVIDER_MODULE', signerModule, 0, ['builtin:cloudflare-remote']);
-    try {
-      const signerUrl = new URL(env.IDENTITY_SIGNER_URL ?? '');
-      if (signerUrl.protocol !== 'https:' || signerUrl.username || signerUrl.password || signerUrl.search || signerUrl.hash || signerUrl.pathname !== '/') errors.push('IDENTITY_SIGNER_URL must be an HTTPS Worker origin.');
-    } catch { errors.push('IDENTITY_SIGNER_URL must be a valid HTTPS Worker origin.'); }
-    if (typeof env.IDENTITY_SIGNER_SHARED_SECRET !== 'string' || env.IDENTITY_SIGNER_SHARED_SECRET.length < 32 || /[\r\n]/.test(env.IDENTITY_SIGNER_SHARED_SECRET)) errors.push('IDENTITY_SIGNER_SHARED_SECRET must contain at least 32 protected characters.');
-    try {
-      const keys = JSON.parse(env.IDENTITY_SIGNING_PUBLIC_KEYS_JSON ?? '');
-      if (!keys || typeof keys.activeKid !== 'string' || !Array.isArray(keys.keys) || keys.keys.length < 1 || keys.keys.length > 12) errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain an active key and 1 to 12 public keys.');
-    } catch { errors.push('IDENTITY_SIGNING_PUBLIC_KEYS_JSON must contain valid public-only JSON.'); }
-  }
-  return Object.freeze({ ok: errors.length === 0, errors: Object.freeze(errors) });
-}
-
 function validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid) {
   const errors = [];
   const major = Number(String(nodeVersion).split('.')[0]);
@@ -382,109 +320,6 @@ function validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid) {
   return Object.freeze({ ok: errors.length === 0, errors: Object.freeze(errors) });
 }
 
-
-function validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerUid) {
-  const errors = [];
-  const major = Number(String(nodeVersion).split('.')[0]);
-  if (!Number.isInteger(major) || major < 24) errors.push('Node.js 24 or later is required.');
-  if (env.NODE_ENV !== 'production') errors.push('Set NODE_ENV=production for first-party production.');
-  if (env.IDENTITY_RUNTIME_PROFILE !== 'first-party-production') errors.push('IDENTITY_RUNTIME_PROFILE must be first-party-production.');
-  if (env.IDENTITY_PRODUCTION_RELEASE_APPROVED !== 'true') errors.push('Production requires IDENTITY_PRODUCTION_RELEASE_APPROVED=true.');
-  const releaseId = env.IDENTITY_PRODUCTION_RELEASE_ID ?? '';
-  if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(releaseId) || /^(?:replace|inject|placeholder|todo)(?:[-_:]|$)/i.test(releaseId)) errors.push('Production requires a valid, non-placeholder IDENTITY_PRODUCTION_RELEASE_ID.');
-  if (env.IDENTITY_AUTHORITY !== 'metadusk') errors.push('First-party production requires IDENTITY_AUTHORITY=metadusk.');
-  if (env.IDENTITY_PERSISTENCE !== 'postgres') errors.push('First-party production requires durable PostgreSQL persistence.');
-  if (env.IDENTITY_DATABASE_OWNER !== 'customer') errors.push('First-party production requires IDENTITY_DATABASE_OWNER=customer.');
-  if (env.IDENTITY_AUTO_MIGRATE !== 'false') errors.push('Customer-owned production migrations require IDENTITY_AUTO_MIGRATE=false.');
-  if (env.IDENTITY_STAGING_DURABLE === 'true' || env.IDENTITY_STAGING_EPHEMERAL_PREVIEW === 'true') errors.push('Staging runtime profiles cannot be enabled in first-party production.');
-  if (typeof env.IDENTITY_CUSTOMER_DATABASE_URL !== 'string' || !env.IDENTITY_CUSTOMER_DATABASE_URL.trim()) errors.push('IDENTITY_CUSTOMER_DATABASE_URL is required for first-party production.');
-  if (typeof env.IDENTITY_POSTGRES_SSL_CA_FILE !== 'string' || !isAbsolute(env.IDENTITY_POSTGRES_SSL_CA_FILE)) errors.push('IDENTITY_POSTGRES_SSL_CA_FILE must be an absolute path to the customer-approved PostgreSQL CA PEM file.');
-  if (typeof env.IDENTITY_POSTGRES_SSL_SERVERNAME !== 'string' || env.IDENTITY_POSTGRES_SSL_SERVERNAME.length > 253 || !/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/.test(env.IDENTITY_POSTGRES_SSL_SERVERNAME) || env.IDENTITY_POSTGRES_SSL_SERVERNAME.includes('..')) errors.push('IDENTITY_POSTGRES_SSL_SERVERNAME must be the exact PostgreSQL certificate DNS SAN hostname.');
-  else {
-    try {
-      const url = new URL(env.IDENTITY_CUSTOMER_DATABASE_URL);
-      if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname || !url.pathname || url.pathname === '/' || !url.username || !url.password ||
-          ['localhost','127.0.0.1','[::1]'].includes(url.hostname) || /replace|inject|placeholder|todo/i.test(url.hostname + url.username + url.password) || url.hostname.includes('.example.')) errors.push('IDENTITY_CUSTOMER_DATABASE_URL must be a remote PostgreSQL URL with protected credentials.');
-      for (const option of ['sslmode','sslrootcert','sslcert','sslkey','sslpassword']) {
-        if (url.searchParams.has(option)) errors.push('IDENTITY_CUSTOMER_DATABASE_URL must not contain ' + option + '; configure certificate verification through DII PostgreSQL TLS settings.');
-      }
-    } catch { errors.push('IDENTITY_CUSTOMER_DATABASE_URL must be a valid PostgreSQL URL.'); }
-  }
-  for (const name of ['DATABASE_URL','IDENTITY_DATABASE_URL']) if (typeof env[name] === 'string' && env[name].trim()) errors.push(name + ' must not be set; use IDENTITY_CUSTOMER_DATABASE_URL.');
-  if (env.IDENTITY_SIGNING_KEY_PROVIDER_MODULE !== 'builtin:aws-kms') errors.push('First-party production requires the managed AWS KMS Ed25519 signer (builtin:aws-kms).');
-  if (env.IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE !== 'builtin:postgres') errors.push('First-party production requires the DII PostgreSQL distributed account-security rate limiter.');
-  if (env.IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE !== 'builtin:cloudflare-relay') errors.push('First-party production requires the health-checked Cloudflare email relay.');
-  if (env.IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK !== 'true') errors.push('Set IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK=true for every production dependency.');
-  if (!env.IDENTITY_KMS_TENANT_ID || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(env.IDENTITY_KMS_TENANT_ID)) errors.push('A valid IDENTITY_KMS_TENANT_ID is required.');
-  if (env.IDENTITY_RATE_LIMIT_TENANT_ID !== env.IDENTITY_KMS_TENANT_ID) errors.push('IDENTITY_RATE_LIMIT_TENANT_ID must match IDENTITY_KMS_TENANT_ID.');
-  if (!env.IDENTITY_KMS_KEY_NAMESPACE || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(env.IDENTITY_KMS_KEY_NAMESPACE)) errors.push('A valid IDENTITY_KMS_KEY_NAMESPACE is required.');
-  for (const name of ['AWS_REGION','IDENTITY_KMS_ACTIVE_KEY_ID','IDENTITY_KMS_NEXT_KEY_ID','IDENTITY_KMS_VERIFY_KEY_IDS']) if (typeof env[name] !== 'string' || !env[name].trim()) errors.push(name + ' is required for the managed AWS KMS signer.');
-  // Never let first-party production fall back to the broader EC2 instance profile for KMS signing.
-  if (typeof env.IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN !== 'string' || !/^arn:aws:iam::[0-9]{12}:role\/[A-Za-z0-9+=,.@_/-]{1,512}$/.test(env.IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN)) errors.push('IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN must identify the dedicated DII production KMS workload role.');
-  if (env.AWS_EC2_METADATA_DISABLED !== 'true') errors.push('AWS_EC2_METADATA_DISABLED=true is required; first-party production must use explicit DII workload web identity rather than EC2 role fallback.');
-  const kmsVerifyKeyIds = String(env.IDENTITY_KMS_VERIFY_KEY_IDS ?? '').split(',').map(v => v.trim()).filter(Boolean);
-  if (typeof env.IDENTITY_KMS_ACTIVE_KEY_ID === 'string' && !kmsVerifyKeyIds.includes(env.IDENTITY_KMS_ACTIVE_KEY_ID)) errors.push('IDENTITY_KMS_VERIFY_KEY_IDS must include IDENTITY_KMS_ACTIVE_KEY_ID.');
-  if (typeof env.IDENTITY_KMS_NEXT_KEY_ID === 'string' && env.IDENTITY_KMS_NEXT_KEY_ID === env.IDENTITY_KMS_ACTIVE_KEY_ID) errors.push('IDENTITY_KMS_NEXT_KEY_ID must differ from IDENTITY_KMS_ACTIVE_KEY_ID.');
-  if (typeof env.IDENTITY_KMS_NEXT_KEY_ID === 'string' && !kmsVerifyKeyIds.includes(env.IDENTITY_KMS_NEXT_KEY_ID)) errors.push('IDENTITY_KMS_VERIFY_KEY_IDS must include IDENTITY_KMS_NEXT_KEY_ID for rotation overlap.');
-  const hmac = env.IDENTITY_RATE_LIMIT_HMAC_KEY;
-  const decodedHmac = typeof hmac === 'string' ? Buffer.from(hmac, 'base64url') : Buffer.alloc(0);
-  if (decodedHmac.length !== 32 || decodedHmac.toString('base64url') !== hmac) errors.push('IDENTITY_RATE_LIMIT_HMAC_KEY must be a canonical 32-byte base64url key.');
-  try {
-    loadMfaEncryptionKey(env).fill(0);
-  } catch { errors.push('A protected canonical 32-byte MFA encryption key or owner-only key file is required.'); }
-  if (env.IDENTITY_EMAIL_RELAY_URL !== 'http://dii-email-egress:8080/send') {
-    try {
-      const relay = new URL(env.IDENTITY_EMAIL_RELAY_URL ?? '');
-      if (relay.protocol !== 'https:' || !relay.hostname || relay.pathname !== '/send' || relay.username || relay.password || relay.search || relay.hash) errors.push('IDENTITY_EMAIL_RELAY_URL must be HTTPS or the fixed internal DII email egress endpoint.');
-    } catch { errors.push('IDENTITY_EMAIL_RELAY_URL must be a valid HTTPS Cloudflare relay endpoint.'); }
-  }
-  for (const name of ['IDENTITY_AWS_WORKLOAD_ISSUER','IDENTITY_AWS_WORKLOAD_ACCESS_AUD','IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT','IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL','IDENTITY_AWS_WORKLOAD_KMS_KEY_ID','IDENTITY_AWS_WORKLOAD_KMS_KID','IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON','IDENTITY_AWS_WORKLOAD_ACCESS_KEYS_URL']) {
-    if (typeof env[name] !== 'string' || !env[name].trim()) errors.push(name + ' is required for workload-identity signing.');
-  }
-  if (typeof env.IDENTITY_AWS_WORKLOAD_ACCESS_AUD === 'string' && !/^[A-Za-z0-9_-]{32,128}$/.test(env.IDENTITY_AWS_WORKLOAD_ACCESS_AUD)) errors.push('IDENTITY_AWS_WORKLOAD_ACCESS_AUD must be a 32 to 128 character base64url audience.');
-  if (env.IDENTITY_AWS_WORKLOAD_KMS_SIGNER_URL !== 'http://dii-db-egress:8443/oidc/sign' ||
-      env.IDENTITY_AWS_WORKLOAD_ACCESS_KEYS_URL !== 'http://dii-email-egress:8080/access/certs') {
-    errors.push('AWS workload signing and Access key URLs must use the dedicated DII internal egress proxies.');
-  }
-  if (!/^[0-9a-f-]{36}$/i.test(env.IDENTITY_AWS_WORKLOAD_KMS_KEY_ID ?? '') ||
-      !/^aws-email-[0-9a-f]{24}$/.test(env.IDENTITY_AWS_WORKLOAD_KMS_KID ?? '')) {
-    errors.push('DII workload OIDC KMS key identifiers are invalid.');
-  }
-  try {
-    const jwks = JSON.parse(env.IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON ?? '');
-    const key = jwks?.keys?.[0];
-    if (!Array.isArray(jwks?.keys) || jwks.keys.length !== 1 || !key ||
-        Object.keys(key).some(name => !['kty','crv','x','y','use','alg','kid'].includes(name)) ||
-        key.kty !== 'EC' || key.crv !== 'P-384' || key.alg !== 'ES384' || key.use !== 'sig' ||
-        key.kid !== env.IDENTITY_AWS_WORKLOAD_KMS_KID ||
-        typeof key.x !== 'string' || !/^[A-Za-z0-9_-]{64}$/.test(key.x) ||
-        typeof key.y !== 'string' || !/^[A-Za-z0-9_-]{64}$/.test(key.y)) {
-      errors.push('IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON must contain the matching public-only ES384 workload key.');
-    }
-  } catch { errors.push('IDENTITY_AWS_WORKLOAD_PUBLIC_JWK_JSON must contain valid public-only JWKS JSON.'); }
-  let workloadIssuer = null;
-  if (env.IDENTITY_AWS_WORKLOAD_ISSUER) {
-    try { workloadIssuer = new URL(env.IDENTITY_AWS_WORKLOAD_ISSUER); if (workloadIssuer.protocol !== 'https:' || !workloadIssuer.hostname || /^(replace|inject|placeholder|todo)(?:[-.]|$)/i.test(workloadIssuer.hostname) || workloadIssuer.hostname === 'trademate.cfd' || workloadIssuer.hostname.endsWith('.trademate.cfd') || workloadIssuer.username || workloadIssuer.password || workloadIssuer.pathname !== '/aws-email-oidc' || workloadIssuer.search || workloadIssuer.hash) errors.push('IDENTITY_AWS_WORKLOAD_ISSUER must use a configured, non-placeholder first-party HTTPS OIDC issuer, not a TradeMate customer issuer.'); }
-    catch { errors.push('IDENTITY_AWS_WORKLOAD_ISSUER must be a valid HTTPS URL.'); }
-  }
-  if (env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT) {
-    try { const u = new URL(env.IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT); if (u.protocol !== 'https:' || !u.hostname || /^(replace|inject|placeholder|todo)(?:[-.]|$)/i.test(u.hostname) || u.hostname === 'trademate.cfd' || u.hostname.endsWith('.trademate.cfd') || u.username || u.password || u.pathname !== '/aws-email-oidc/token' || u.search || u.hash) errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must use a configured, non-placeholder first-party HTTPS token endpoint, not a TradeMate customer endpoint.'); }
-    catch { errors.push('IDENTITY_AWS_WORKLOAD_TOKEN_ENDPOINT must be a valid HTTPS URL.'); }
-  }
-  if (env.AWS_REGION !== 'eu-north-1' || env.AWS_USE_DUALSTACK_ENDPOINT !== 'true') errors.push('DII production workload signing must use eu-north-1 dual-stack AWS endpoints.');
-  if (env.IDENTITY_CUSTOMER_PROVIDER_MODULE || env.IDENTITY_CUSTOMER_DATABASE_AUTH_MODULE || env.IDENTITY_CUSTOMER_METADATA_STORE_MODULE || env.IDENTITY_CUSTOMER_TENANT_ID) errors.push('First-party production cannot load delegated customer identity or metadata authority adapters.');
-  for (const name of ['IDENTITY_SIGNING_KEY_PROVIDER_MODULE','IDENTITY_ACCOUNT_SECURITY_RATE_LIMITER_MODULE','IDENTITY_EMAIL_DELIVERY_PROVIDER_MODULE']) validateTrustedModulePath(errors,name,env[name],trustedOwnerUid);
-  const port = Number(env.PORT ?? 8788);
-  if (!Number.isInteger(port) || port < 1 || port > 65535) errors.push('PORT must be an integer between 1 and 65535.');
-  const networkMode = env.IDENTITY_SELF_HOSTED_NETWORK_MODE ?? 'container';
-  if (!['systemd','container'].includes(networkMode)) errors.push('IDENTITY_SELF_HOSTED_NETWORK_MODE must be systemd or container.');
-  const hosts = networkMode === 'container' ? ['0.0.0.0','::'] : ['127.0.0.1','::1'];
-  if (!hosts.includes(env.HOST ?? (networkMode === 'container' ? '0.0.0.0' : '127.0.0.1')) ) errors.push('HOST is incompatible with the selected production network mode.');
-  try { const issuer = new URL(env.IDENTITY_ISSUER ?? ''); if (issuer.protocol !== 'https:' || issuer.username || issuer.password || issuer.search || issuer.hash) errors.push('IDENTITY_ISSUER must be a canonical HTTPS URL.'); }
-  catch { errors.push('IDENTITY_ISSUER must be a valid HTTPS URL.'); }
-  if (!String(env.IDENTITY_TOKEN_AUDIENCES ?? '').split(',').map(v=>v.trim()).filter(Boolean).length) errors.push('IDENTITY_TOKEN_AUDIENCES must contain at least one configured audience.');
-  return Object.freeze({ok:errors.length===0,errors:Object.freeze(errors)});
-}
 
 function validateFirstPartyStandaloneEnvironment(env, nodeVersion, trustedOwnerUid) {
   const errors = [];
@@ -568,13 +403,13 @@ function validateFirstPartyStandaloneEnvironment(env, nodeVersion, trustedOwnerU
 }
 
 export function validateSelfHostedEnvironment(env = process.env, nodeVersion = process.versions.node, trustedOwnerUid = 0) {
+  // Only the delegated provider and first-party State Authority profiles may pass production preflight.
   if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-standalone') return validateFirstPartyStandaloneEnvironment(env, nodeVersion, trustedOwnerUid);
-  if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-production') return validateFirstPartyProductionEnvironment(env, nodeVersion, trustedOwnerUid);
   if (env.IDENTITY_RUNTIME_PROFILE === 'delegated-production') {
     return validateDelegatedProductionEnvironment(env, nodeVersion, trustedOwnerUid);
   }
-  if (env.IDENTITY_RUNTIME_PROFILE === 'standalone') {
-    return validateStandaloneProductionEnvironment(env, nodeVersion);
+  if (env.IDENTITY_RUNTIME_PROFILE === 'first-party-production' || env.IDENTITY_RUNTIME_PROFILE === 'standalone') {
+    return Object.freeze({ ok: false, errors: Object.freeze(['This legacy runtime profile is retired; use first-party-standalone or a qualified delegated-production profile.']) });
   }
   if (env.IDENTITY_AUTHORITY === 'metadusk') {
     return validateMetaduskStagingEnvironment(env, nodeVersion, trustedOwnerUid);

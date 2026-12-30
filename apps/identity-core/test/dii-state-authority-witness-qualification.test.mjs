@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { qualifyAuditWitness } from '../scripts/qualify-first-party-production.mjs';
+import { qualifyAuditWitness } from '../src/dii-state-authority-witness-qualification.mjs';
 
 const token = 'audit-witness-test-token-' + 'x'.repeat(32);
 const tenantId = 'dii.production.qualification';

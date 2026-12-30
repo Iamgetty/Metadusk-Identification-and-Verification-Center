@@ -57,10 +57,10 @@ jobs:
           sudo install -d -m 0750 /etc/metadusk-dii
           sudo install -m 0600 /dev/null /etc/metadusk-dii/identity.env
 
-          # This Compose file is the delegated production deployment path.
-          # The canonical first-party standalone runtime is intentionally not
-          # represented by the obsolete PostgreSQL Compose overlays. Its
-          # runtime contract is exercised by the DII test suite and preflight.
+          # This Compose file validates only the delegated production deployment.
+          # First-party standalone has no production host manifest yet; its source
+          # composition is tested and preflighted, but must not be deployed through
+          # this delegated profile.
           sudo env DII_IMAGE="$DII_IMAGE" DII_BIND_ADDRESS="$DII_BIND_ADDRESS" docker compose \
             -f deploy/docker-compose.production.yml config --quiet
 
