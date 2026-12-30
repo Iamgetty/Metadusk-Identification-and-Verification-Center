@@ -148,18 +148,31 @@ export default {
     // private listeners. Normalize encoded path characters, repeated slashes,
     // trailing slashes and case before the deny decision so aliases cannot
     // reach the ordinary DII API origin through this public TLS-terminating edge.
-    let decodedPath;
-    try {
-      decodedPath = decodeURIComponent(url.pathname);
-    } catch {
-      return json({ error: 'invalid_path' }, 400);
-    }
-    if (decodedPath.includes('\\') || decodedPath.includes('\0')) {
-      return json({ error: 'invalid_path' }, 400);
-    }
-    const normalizedPath = decodedPath.replace(/\/+/g, '/').replace(/\/+$/g, '').toLowerCase();
-    if (normalizedPath === '/v1/mas' || normalizedPath.startsWith('/v1/mas/')) {
-      return json({ error: 'not_found' }, 404);
+    let candidatePath = url.pathname;
+    for (let depth = 0; depth < 8; depth += 1) {
+      // Reject encoded separators/control bytes at every decoding layer. This
+      // prevents a later origin/router decode from changing the path boundary.
+      if (/%(?:2f|5c|00)/i.test(candidatePath)) {
+        return json({ error: 'invalid_path' }, 400);
+      }
+      let decodedPath;
+      try {
+        decodedPath = decodeURIComponent(candidatePath);
+      } catch {
+        return json({ error: 'invalid_path' }, 400);
+      }
+      if (decodedPath.includes('\\') || decodedPath.includes('\0')) {
+        return json({ error: 'invalid_path' }, 400);
+      }
+      const normalizedPath = decodedPath.replace(/\/+/g, '/').replace(/\/+$/g, '').toLowerCase();
+      if (normalizedPath === '/v1/mas' || normalizedPath.startsWith('/v1/mas/')) {
+        return json({ error: 'not_found' }, 404);
+      }
+      if (decodedPath === candidatePath) break;
+      candidatePath = decodedPath;
+      if (depth === 7 && /%[0-9a-f]{2}/i.test(candidatePath)) {
+        return json({ error: 'invalid_path' }, 400);
+      }
     }
 
     const backend = binding(env, 'DII_BACKEND');

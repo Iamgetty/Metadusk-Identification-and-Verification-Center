@@ -154,7 +154,7 @@ test('encoded path separators and NUL are rejected before backend routing', asyn
     DII_BACKEND: { fetch: async () => { called = true; return new Response('unexpected'); } },
     DII_STATE_AUTHORITY: { fetch: async () => { called = true; return new Response('unexpected'); } },
   };
-  for (const path of ['/v1%2Fidentities', '/internal%5Cdii-state-authority/op', '/v1/%00admin']) {
+  for (const path of ['/v1%2Fidentities', '/internal%5Cdii-state-authority/op', '/v1/%00admin', '/v1%252Fmas/identities']) {
     const response = await worker.fetch(new Request('https://dii.example' + path), env);
     assert.equal(response.status, 400, path);
     assert.deepEqual(await response.json(), { error: 'invalid_path' });
@@ -201,6 +201,8 @@ test('public DII edge never proxies the private MAS namespace or normalized alia
     '/v1//mas/identities',
     '/V1/MAS/identities',
     '/%76%31/mas/identities',
+    '/%2576%2531/mas/identities',
+    '/v%2531/mas/identities',
   ];
   for (const path of paths) {
     for (const method of ['GET', 'POST']) {
