@@ -47,27 +47,22 @@ jobs:
         working-directory: apps/identity-core
         run: npm test
 
-      - name: Validate production Compose configuration
+      - name: Validate delegated production Compose configuration
         working-directory: apps/identity-core
         env:
           DII_IMAGE: 661406600284.dkr.ecr.eu-north-1.amazonaws.com/metadusk/dii-production@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
           DII_BIND_ADDRESS: 10.80.1.64
         run: |
+          set -euo pipefail
           sudo install -d -m 0750 /etc/metadusk-dii
           sudo install -m 0600 /dev/null /etc/metadusk-dii/identity.env
-          sudo install -m 0600 /dev/null /etc/metadusk-dii/first-party.env
-          sudo install -m 0600 /dev/null /etc/metadusk-dii/first-party-egress.env
 
-          # Validate the delegated production runtime independently. This is
-          # the production Compose file used by deploy-dii-production.sh.
+          # This Compose file is the delegated production deployment path.
+          # The canonical first-party standalone runtime is intentionally not
+          # represented by the obsolete PostgreSQL Compose overlays. Its
+          # runtime contract is exercised by the DII test suite and preflight.
           sudo env DII_IMAGE="$DII_IMAGE" DII_BIND_ADDRESS="$DII_BIND_ADDRESS" docker compose \
             -f deploy/docker-compose.production.yml config --quiet
-
-          # Also validate the separate first-party profile. It must never be
-          # silently substituted for delegated mode or inherit TradeMate state.
-          sudo env DII_IMAGE="$DII_IMAGE" DII_BIND_ADDRESS="$DII_BIND_ADDRESS" docker compose \
-            -f deploy/docker-compose.first-party-egress-production.yml \
-            -f deploy/docker-compose.first-party-production.yml config --quiet
 
       - name: Build and inspect production image
         working-directory: apps/identity-core
