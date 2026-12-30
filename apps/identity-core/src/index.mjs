@@ -371,6 +371,7 @@ async function main() {
   const firstPartyStandalone = process.env.IDENTITY_RUNTIME_PROFILE === 'first-party-standalone';
   const standaloneProduction = process.env.IDENTITY_RUNTIME_PROFILE === 'standalone';
   if (process.env.NODE_ENV === 'production') {
+    // Production is allow-listed: legacy PostgreSQL first-party and process-memory standalone aliases are retired.
     if (!delegatedProduction && !firstPartyStandalone) {
       throw new Error('Production startup supports only delegated-production or first-party-standalone; legacy PostgreSQL first-party-production and process-memory standalone profiles are disabled.');
     }
