@@ -1162,3 +1162,5 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - Removed the retired `first-party-postgres-integration` CI lane: it exercised the legacy DII-local PostgreSQL account-security profile, which is no longer an approved production runtime because MAS owns credentials and authentication sessions. Customer-owned database adapters remain separately scoped and are not removed by this change.
 
 - Final preflight cleanup removes the unused legacy PostgreSQL and memory-production validators and their obsolete fixtures; the regression suite now checks the single retirement rule for both aliases.
+
+- Removed the remaining PostgreSQL-first-party preflight test cases. First-party preflight regression coverage now targets the supported State Authority profile, while the retired PostgreSQL path is tested only as a rejected legacy selector.
