@@ -6,7 +6,8 @@ FROM node:24-bookworm-slim@sha256:f3690d9da7fcdea20facb2f14f08cbd0f6e442164d8b4b
 
 ARG MAS_SOURCE_COMMIT
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends git python3 make g++ \
+    && apt-get install -y --no-install-recommends ca-certificates git python3 make g++ \
+    && update-ca-certificates \
     && rm -rf /var/lib/apt/lists/* \
     && git clone --filter=blob:none --no-checkout https://github.com/Iamgetty/Metadusk-Authentication-System.git /mas \
     && git -C /mas fetch --depth=1 origin "${MAS_SOURCE_COMMIT}" \
