@@ -211,9 +211,13 @@ async function loadDiiMasAuthenticationService(stateAuthorityRuntime) {
       code: 'DII_MAS_SESSION_VALIDATION_REQUIRED',
     });
   }
-  const loaded = await loadTrustedOperatorModule(
-    modulePath, 'IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE',
-  );
+  // The canonical image may bundle the private MAS workspace package.
+  // Keep operator modules as an explicit override; never fall back to local auth.
+  const loaded = modulePath === 'builtin:mas-package'
+    ? await import('@metadusk/mas-authentication/dii-compatible-runtime-bootstrap')
+    : await loadTrustedOperatorModule(
+      modulePath, 'IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE',
+    );
   const factory = loaded.createDiiMasAuthenticationService ?? loaded.default;
   if (typeof factory !== 'function') {
     throw new Error('MAS authentication runtime module must export createDiiMasAuthenticationService().');
