@@ -197,7 +197,8 @@ async function loadDiiMasSubjectTrustProvider() {
   }
   if (!provider.evidenceVerifier ||
       typeof provider.evidenceVerifier.verifyMasSubjectLink !== 'function' ||
-      typeof provider.evidenceVerifier.healthCheck !== 'function' ||      typeof provider.healthCheck !== 'function') {
+      typeof provider.evidenceVerifier.healthCheck !== 'function' ||
+      typeof provider.healthCheck !== 'function') {
     throw new Error('MAS subject trust provider must expose subject-link verification and health checks.');
   }
   return provider;
@@ -409,7 +410,8 @@ async function main() {
         authorizationRuntime: diiMasAuthorizationRuntime,
         masAuthenticationService,
       });
-      throw error;    }
+      throw error;
+    }
     runtime.server.listen(runtime.port, runtime.host, () =>
       process.stdout.write('Metadusk DII first-party State Authority runtime listening on ' + runtime.host + ':' + runtime.port + '\n'));
     runtime.registrationRuntime.server.listen(runtime.registrationRuntime.port, runtime.registrationRuntime.host, () =>
@@ -608,7 +610,8 @@ async function main() {
   const signingKeys = await loadSigningKeyStore({ ephemeralPreview });
   const awsWorkloadOidc = process.env.IDENTITY_AWS_WORKLOAD_ISSUER
     ? createAwsWorkloadOidc({ env: process.env }) : null;
-  const accountSecurityRateLimiter = await loadAccountSecurityRateLimiter(pool, { ephemeralPreview, standaloneProduction });  if (delegatedProduction && (
+  const accountSecurityRateLimiter = await loadAccountSecurityRateLimiter(pool, { ephemeralPreview, standaloneProduction });
+  if (delegatedProduction && (
       !customerServices?.identityService ||
       !customerMetadata?.applicationRegistry ||
       !customerMetadata?.organisationRegistry ||
@@ -764,3 +767,5 @@ async function main() {
 }
 
 main().catch(error => { process.stderr.write('Metadusk Identity startup failed (' + safeStartupErrorCode(error) + ').\n'); process.exitCode = 1; });
+
+
