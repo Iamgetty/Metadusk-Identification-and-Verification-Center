@@ -53,6 +53,7 @@ jobs:
           DII_IMAGE: 661406600284.dkr.ecr.eu-north-1.amazonaws.com/metadusk/dii-production@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
           DII_BIND_ADDRESS: 10.80.1.64
           DII_MAS_BIND_ADDRESS: 10.80.1.64
+          DII_RELEASE_ID: qualification-release-20261230
         run: |
           set -euo pipefail
           sudo install -d -m 0750 /etc/metadusk-dii
