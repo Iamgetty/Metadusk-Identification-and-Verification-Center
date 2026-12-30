@@ -115,3 +115,30 @@ export function createDiiFirstPartyStandaloneRuntime({
 }
 
 export default createDiiFirstPartyStandaloneRuntime;
+
+
+/**
+ * Release dependencies acquired during first-party startup when a later
+ * provider, readiness check, or runtime composition fails. Once the aggregate
+ * runtime exists, its graceful shutdown owns the same dependencies.
+ */
+export async function closeDiiFirstPartyStartupDependencies({
+  runtime,
+  registrationRuntime,
+  authorizationRuntime,
+  masAuthenticationService,
+} = {}) {
+  if (runtime && typeof runtime.shutdown === 'function') {
+    return Promise.allSettled([runtime.shutdown()]);
+  }
+  const dependencies = [
+    [registrationRuntime, registrationRuntime?.close],
+    [authorizationRuntime, authorizationRuntime?.close],
+    [masAuthenticationService, masAuthenticationService?.close],
+  ];
+  return Promise.allSettled(
+    dependencies
+      .filter(([, close]) => typeof close === 'function')
+      .map(([owner, close]) => Promise.resolve().then(() => close.call(owner))),
+  );
+}
