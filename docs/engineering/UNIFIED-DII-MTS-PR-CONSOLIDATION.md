@@ -1164,3 +1164,5 @@ No production endpoint, runtime import, deployment, AWS/Cloudflare resource, IAM
 - Final preflight cleanup removes the unused legacy PostgreSQL and memory-production validators and their obsolete fixtures; the regression suite now checks the single retirement rule for both aliases.
 
 - Removed the remaining PostgreSQL-first-party preflight test cases. First-party preflight regression coverage now targets the supported State Authority profile, while the retired PostgreSQL path is tested only as a rejected legacy selector.
+
+- PR #616 was squash-merged to `main` at `dec74dbae6b10a46472cd281c200a93988cf4982` from reviewed head `cfce2f09bb43d8f421e4db103ea9540e65559510`. Exact-head Verification Platform run `52728258307` completed successfully: all 18 executable checks passed; the image publisher job was skipped as expected for a pull request. Additional DII publisher, provider/VPC, signer, production-provider-config and staging-runtime checks also completed successfully. No image was published and no production deployment or infrastructure change occurred.
