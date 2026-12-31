@@ -52,6 +52,7 @@ export function createDiiMasAuthorizationDecisionService({
       let decisionPolicyVersion = null;
       for (const permission of request.requestedScopes) {
         const result = await authorizationService.decide({
+          tenantId: request.tenantId,
           identityId: context.identityId,
           serviceIdentityId: context.serviceIdentityId,
           organisationId: context.organisationId,
