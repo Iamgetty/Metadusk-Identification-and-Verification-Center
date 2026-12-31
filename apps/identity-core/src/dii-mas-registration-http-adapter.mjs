@@ -1,11 +1,13 @@
 /** HTTP adapter for MAS -> DII. Cryptographic verification is an injected, independently reviewed port. */
 export class DiiMasRegistrationHttpAdapter {
-  constructor({ registrationService, subjectResolutionService, serviceChannel }) {
+  constructor({ registrationService, subjectResolutionService, subjectReferenceStatusService, serviceChannel }) {
     if (!registrationService || typeof registrationService.registerIdentity !== 'function') throw new TypeError('A DII MAS registration service is required.');
     if (!serviceChannel || typeof serviceChannel.authenticateTransport !== 'function' || typeof serviceChannel.verifySignedRequest !== 'function' || typeof serviceChannel.signResponse !== 'function') throw new TypeError('A complete authenticated MAS service-channel adapter is required.');
     if (subjectResolutionService !== undefined && typeof subjectResolutionService?.resolveSubject !== 'function') throw new TypeError('A DII MAS subject-resolution service is required when configured.');
+    if (subjectReferenceStatusService !== undefined && typeof subjectReferenceStatusService?.resolveSubjectReference !== 'function') throw new TypeError('A DII MAS subject-reference status service is required when configured.');
     this.registrationService = registrationService;
     this.subjectResolutionService = subjectResolutionService ?? null;
+    this.subjectReferenceStatusService = subjectReferenceStatusService ?? null;
     this.serviceChannel = serviceChannel;
   }
   async authenticateTransport(requestContext) {
@@ -39,5 +41,9 @@ export class DiiMasRegistrationHttpAdapter {
   async resolveSubject({ trustedCaller, request } = {}) {
     if (!this.subjectResolutionService) throw Object.assign(new Error('DII MAS subject resolution is not configured.'), { code: 'DII_SUBJECT_RESOLUTION_UNAVAILABLE' });
     return this.subjectResolutionService.resolveSubject({ trustedCaller, request });
+  }
+  async resolveSubjectReference({ trustedCaller, request } = {}) {
+    if (!this.subjectReferenceStatusService) throw Object.assign(new Error('DII MAS subject-reference status is not configured.'), { code: 'DII_SUBJECT_REFERENCE_STATUS_UNAVAILABLE' });
+    return this.subjectReferenceStatusService.resolveSubjectReference({ trustedCaller, request });
   }
 }

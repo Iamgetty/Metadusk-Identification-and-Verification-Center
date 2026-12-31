@@ -4,7 +4,7 @@
 
 ## Endpoint
 
-`POST /v1/mas/subjects/resolve` is served on the dedicated internal DII MAS HTTPS listener. It is not exposed through the public identity API.
+`POST /v1/mas/subjects/resolve` and `POST /v1/mas/subjects/status` are served on the dedicated internal DII MAS HTTPS listener. Neither is exposed through the public identity API.
 
 The request requires all of the existing MAS service-channel controls:
 - a trusted MAS client certificate over mTLS;
@@ -41,6 +41,14 @@ The DII PostgreSQL implementation resolves only the exact tenant, client, config
 
 A revoked, expired, substituted or unavailable tenant-binding evidence record makes resolution fail closed. The implementation uses the existing DII identity database and existing MAS evidence verifier; it creates no MAS shadow credentials or additional state store. The subject-resolution repository is supplied from the selected DII persistence authority. The PostgreSQL adapter uses the existing DII subject-link, tenant-binding and client-resource tables and re-verifies the MAS tenant-binding evidence on each resolution. The built-in DII State Authority adapter resolves the durable principal index stored alongside its original registration record and uses the same Durable Object for replay protection. Other non-PostgreSQL profiles must supply an equivalent qualified durable subject-resolution service.
 
+## Subject-reference status for session and refresh validation
+
+The same dedicated listener also exposes `POST /v1/mas/subjects/status`. This is a separate operation from principal resolution: MAS already holds a DII-issued immutable `subjectRef` in its session/refresh state and needs DII to re-check whether that reference remains active before issuing or rotating credentials.
+
+The status request is exact-shape and contains only `contractVersion`, `tenantId`, `subjectRef` and `clientId`. The service channel authorizes operation `dii.identity.resolve_subject_reference` for the exact tenant/client/subject tuple and consumes its nonce under the separate replay scope `dii.mas.subject-reference-status`. The service resolves the reference directly against the DII State Authority; it does not consult MAS password, session or credential storage.
+
+The response is signed by DII and request-bound. An active response includes only the original `tenantId`, `clientId`, `subjectRef` and `status`; inactive responses echo only `tenantId`, `clientId` and status. This binds the result to the requesting MAS client. DII's internal `identityId` and `serviceIdentityId` are never returned. Disabled, missing and ambiguous results contain no subject reference. Cross-tenant, substituted-reference, unknown-key, revoked-certificate, replay and State Authority failures fail closed.
+
 ## Response
 
 Every resolution result is signed by DII and bound to the original request:
@@ -56,6 +64,6 @@ Inactive, missing and ambiguous results never disclose `subjectRef`. Authenticat
 
 ## Runtime and validation
 
-The existing dedicated MAS mTLS listener exposes the route only when a subject-resolution service is explicitly configured and healthy. The Node service channel gives subject-resolution requests a distinct durable replay namespace. Registration continues to use its existing route and replay scope.
+The existing dedicated MAS mTLS listener exposes both routes only when their State Authority-backed services are explicitly configured and healthy. The Node service channel gives subject-resolution requests a distinct durable replay namespace. Registration continues to use its existing route and replay scope.
 
 CI tests exercise principal and client scoping, active/inactive/ambiguous results, independent tenant-evidence revocation, signed mTLS requests, request-bound DII responses, replay protection and key rotation. All end-to-end certificates and Ed25519 keys are ephemeral test fixtures. No production route, key, secret, certificate, database migration, infrastructure or deployment is changed.

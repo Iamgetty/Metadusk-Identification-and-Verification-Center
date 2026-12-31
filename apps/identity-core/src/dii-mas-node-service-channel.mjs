@@ -140,7 +140,9 @@ export function createDiiMasNodeServiceChannel({
     }) === true, 'MAS HTTP Message Signature verification failed.');
     assert(await replayLedger.consume({
       scope: requestContext.requestTarget === '/v1/mas/subjects/resolve'
-        ? 'dii.mas.subject-resolution' : 'dii.mas.registration',
+        ? 'dii.mas.subject-resolution'
+        : requestContext.requestTarget === '/v1/mas/subjects/status'
+          ? 'dii.mas.subject-reference-status' : 'dii.mas.registration',
       keyId: meta.keyid,
       nonce: meta.nonce,
       expiresAt: meta.expires,
@@ -149,17 +151,24 @@ export function createDiiMasNodeServiceChannel({
     return Object.freeze({
       serviceIdentity: 'mas',
       async assertOperationAllowed(operation, scope) {
-        assert(['dii.identity.register', 'dii.identity.resolve'].includes(operation),
+        assert(['dii.identity.register', 'dii.identity.resolve', 'dii.identity.resolve_subject_reference'].includes(operation),
           'MAS is not authorized for this DII operation.');
         assert(scope && typeof scope === 'object' && !Array.isArray(scope),
           'A validated tenant and client scope is required.');
         assert(typeof scope.tenantId === 'string' && scope.tenantId.length > 0 &&
-          typeof scope.clientId === 'string' && scope.clientId.length > 0 &&
-          ['person', 'organisation', 'service'].includes(scope.principalType),
-        'The tenant, client and principal-type scope is invalid.');
+          typeof scope.clientId === 'string' && scope.clientId.length > 0,
+        'The tenant and client scope is invalid.');
+        if (operation === 'dii.identity.register' || operation === 'dii.identity.resolve') {
+          assert(['person', 'organisation', 'service'].includes(scope.principalType),
+            'The tenant, client and principal-type scope is invalid.');
+        }
         if (operation === 'dii.identity.resolve') {
           assert(typeof scope.principalRef === 'string' && scope.principalRef.length > 0,
             'Subject resolution requires the exact DII principal reference.');
+        }
+        if (operation === 'dii.identity.resolve_subject_reference') {
+          assert(typeof scope.subjectRef === 'string' && scope.subjectRef.length >= 16 && scope.subjectRef.length <= 256,
+            'Subject-reference status requires the exact immutable DII subject reference.');
         }
         assert(await authorizeOperation(Object.freeze({ serviceIdentity: 'mas', operation, ...scope })) === true,
           'MAS is not authorized for this tenant, client and principal.');

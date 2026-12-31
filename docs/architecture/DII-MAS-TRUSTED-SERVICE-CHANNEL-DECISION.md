@@ -1,7 +1,7 @@
 # DII–MAS Trusted Service Channel — Decision Record
 
 **Status:** Owner-approved for implementation; independent security review is mandatory before production use. The approved channel profile is layered mTLS plus RFC 9421 HTTP Message Signatures using Ed25519 (`ed25519`) as the sole initial HTTP signature algorithm. PKI/key custody, service identities and operational timing parameters remain explicit implementation gates.  
-**Scope:** MAS-to-DII and DII-to-MAS server-to-server calls, beginning with credential-free identity registration and later subject-resolution/authorization decisions.  
+**Scope:** MAS-to-DII and DII-to-MAS server-to-server calls, beginning with credential-free identity registration, subject resolution, subject-reference status checks and authorization decisions.  
 **Contract baseline:** MAS-owned DII–MAS logical message schema v0.1, pinned in DII at commit `65d1f29e0977c015678fc084b00aff0edf603261`.  
 **Out of scope:** Public customer authentication, token issuer/JWKS profile, MAS persistence selection, DII storage-mode selection, deployment topology, cloud resource provisioning, and any MTS/TradeMate change.
 
@@ -146,6 +146,13 @@ The following fields describe what a future standard signature profile must bind
 A future response signature must bind at least the response status, response-body digest, contract version, request identifier, request digest, responding service identity, audience and response freshness.
 
 Canonicalization must be specified against a published standard and tested with cross-language test vectors. Do not sign a re-serialized JSON object if the receiver verifies a different byte representation. Reject ambiguous duplicate headers and unsupported encodings.
+
+### Subject-reference status
+- The dedicated registration/subject-resolution listener also supports the narrowly scoped `dii.identity.resolve_subject_reference` operation for session and refresh validation.
+- Its authorization scope is the exact tenant, MAS client and DII-issued subject reference; it does not authorize arbitrary identity lookup.
+- It uses a distinct durable replay namespace, `dii.mas.subject-reference-status`, and the existing DII State Authority. No new state store is introduced.
+- The operator-supplied MAS registration trust provider must explicitly authorize this operation. If its operation policy has not been updated and independently checked, the endpoint remains unavailable; no permissive default is allowed.
+- DII returns only active/inactive status and, for an active result, the same subject reference. Internal identity IDs and service-identity IDs are never returned.
 
 ## 6. Replay, retry and idempotency semantics
 

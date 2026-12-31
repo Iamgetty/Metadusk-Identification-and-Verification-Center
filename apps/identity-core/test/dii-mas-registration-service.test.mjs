@@ -133,14 +133,14 @@ test('DII consumes registration and subject-resolution nonces through the same d
       async consumeServiceNonce(command) { consumed.push(command); return true; },
     },
   });
-  for (const scope of ['dii.mas.registration', 'dii.mas.subject-resolution']) {
+  for (const scope of ['dii.mas.registration', 'dii.mas.subject-resolution', 'dii.mas.subject-reference-status']) {
     assert.equal(await service.consumeServiceNonce({
       scope, keyId: 'mas-key-v1', nonce: 'nonce-value-1234567890123456',
       expiresAt: 1890000000, correlationId: 'correlation-value-123456789012',
     }), true);
   }
   assert.deepEqual(consumed.map(command => command.scope), [
-    'dii.mas.registration', 'dii.mas.subject-resolution',
+    'dii.mas.registration', 'dii.mas.subject-resolution', 'dii.mas.subject-reference-status',
   ]);
   await assert.rejects(service.consumeServiceNonce({
     scope: 'dii.mas.unapproved', keyId: 'mas-key-v1',

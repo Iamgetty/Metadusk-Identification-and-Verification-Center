@@ -2,6 +2,7 @@ import { loadDiiStateAuthorityToken, assertDedicatedDiiStateAuthorityEndpoint } 
 import { loadTrustedOperatorModule } from './trusted-operator-module.mjs';
 import { DiiMasRegistrationService } from './dii-mas-registration-service.mjs';
 import { DiiMasSubjectResolutionService } from './dii-mas-subject-resolution-service.mjs';
+import { DiiMasSubjectReferenceStatusService } from './dii-mas-subject-reference-status-service.mjs';
 import { createDiiMasStateAuthorityRepository } from './dii-mas-state-authority-repository.mjs';
 import { createDiiIdentityStateAuthorityClient } from './dii-identity-state-authority-client.mjs';
 
@@ -55,6 +56,18 @@ export async function createDiiMasRegistrationRuntimeProvider({ env = process.en
   });
   const registrationService = new DiiMasRegistrationService({ registrationRepository: repository });
   const subjectResolutionService = new DiiMasSubjectResolutionService({ subjectRepository: repository });
+  const stateAuthorityHealthTenantId = required(env, 'IDENTITY_DII_STATE_AUTHORITY_TENANT_ID', 256);
+  const subjectReferenceRegistry = Object.freeze({
+    resolve: input => identityStateAuthority.resolveSubjectReference(input),
+    async healthCheck() {
+      const result = await identityStateAuthority.healthCheck(stateAuthorityHealthTenantId);
+      return result?.status === 'ready' && result.guarantees?.durableState === true &&
+        result.guarantees?.strictTenantIsolation === true;
+    },
+  });
+  const subjectReferenceStatusService = new DiiMasSubjectReferenceStatusService({
+    subjectReferenceRegistry,
+  });
   return Object.freeze({
     tlsOptions: trust.tlsOptions,
     expectedAuthority: trust.expectedAuthority,
@@ -68,6 +81,8 @@ export async function createDiiMasRegistrationRuntimeProvider({ env = process.en
     }),
     registrationService,
     subjectResolutionService,
+    subjectReferenceStatusService,
+    subjectReferenceRegistry,
     // Internal DII-owned identity/lifecycle state adapter. This does not expose
     // user authentication routes or replace the atomic MAS registration path.
     identityStateAuthority,
@@ -75,7 +90,7 @@ export async function createDiiMasRegistrationRuntimeProvider({ env = process.en
       try {
         if (typeof trust.healthCheck !== 'function' || await trust.healthCheck() !== true) return false;
         const authority = await repository.healthCheck();
-        return authority?.status === 'ready';
+        return authority?.status === 'ready' && await subjectReferenceStatusService.healthCheck() === true;
       } catch {
         return false;
       }
