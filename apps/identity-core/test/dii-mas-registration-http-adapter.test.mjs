@@ -23,3 +23,15 @@ test('adapter passes the exact raw buffer to the injected signature verifier',as
  assert.equal(await a.verifySignedRequest({requestContext:{requestTarget:'/v1/mas/identities'},rawBody}),caller);
  assert.equal(received,rawBody);
 });
+
+test('adapter delegates subject-reference status only to the configured DII State Authority service',async()=>{
+ const calls=[];
+ const a=new DiiMasRegistrationHttpAdapter({
+  serviceChannel:channel,
+  registrationService:{async registerIdentity(){throw Error('must not run')}},
+  subjectReferenceStatusService:{async resolveSubjectReference(input){calls.push(input);return{status:'active'}}},
+ });
+ const result=await a.resolveSubjectReference({trustedCaller:caller,request:{tenantId:'tenant-a',subjectRef:'subject-a'}});
+ assert.deepEqual(result,{status:'active'});
+ assert.deepEqual(calls,[{trustedCaller:caller,request:{tenantId:'tenant-a',subjectRef:'subject-a'}}]);
+});
