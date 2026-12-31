@@ -67,11 +67,11 @@ export function createDiiMasAuthorizationDecisionRuntime({
 
     if (typeof subject.identityId === 'string') {
       const membership = await organisationRegistry.membership(
-        clientResource.organisationId, subject.identityId,
+        clientResource.organisationId, subject.identityId, request.tenantId,
       );
       if (!membership || membership.status !== 'active') return null;
     } else {
-      const service = await serviceIdentityRegistry.find(subject.serviceIdentityId);
+      const service = await serviceIdentityRegistry.find(subject.serviceIdentityId, request.tenantId);
       if (!service || service.status !== 'active' ||
           service.organisationId !== clientResource.organisationId) return null;
     }
@@ -168,16 +168,55 @@ export function createDiiMasAuthorizationDecisionRuntimeFromStateAuthority({
   createDecisionWindow,
   now,
 } = {}) {
-  if (!stateAuthorityRuntime || typeof stateAuthorityRuntime !== 'object') {
-    throw new TypeError('A qualified DII first-party State Authority runtime is required.');
+  if (!stateAuthorityRuntime || typeof stateAuthorityRuntime !== 'object' ||
+      typeof stateAuthorityRuntime.forTenant !== 'function' ||
+      typeof stateAuthorityRuntime.healthCheck !== 'function') {
+    throw new TypeError('A multi-tenant DII first-party State Authority runtime is required.');
   }
+  const forTenant = tenantId => stateAuthorityRuntime.forTenant(tenantId);
+  const healthCheck = () => stateAuthorityRuntime.healthCheck();
+  const tenantScopedSubjectReferences = Object.freeze({
+    resolve: request => forTenant(request.tenantId).subjectReferenceRegistry.resolve(request),
+    healthCheck,
+  });
+  const tenantScopedClientResources = resolveClientResourceContext ?? Object.freeze({
+    resolve: request => forTenant(request.tenantId).clientResourceContextRegistry.resolve(request),
+    healthCheck,
+  });
+  const tenantScopedOrganisations = Object.freeze({
+    find: (organisationId, tenantId) => forTenant(tenantId).organisationRegistry.find(organisationId),
+    membership: (organisationId, identityId, tenantId) =>
+      forTenant(tenantId).organisationRegistry.membership(organisationId, identityId),
+    healthCheck,
+  });
+  const tenantScopedServiceIdentities = Object.freeze({
+    find: (serviceIdentityId, tenantId) =>
+      forTenant(tenantId).serviceIdentityRegistry.find(serviceIdentityId),
+    healthCheck,
+  });
+  const tenantScopedPolicies = Object.freeze({
+    find: (organisationId, tenantId) =>
+      forTenant(tenantId).authorizationPolicyRegistry.find(organisationId),
+    healthCheck,
+  });
+  const tenantScopedReplay = requestReplayRegistry ?? Object.freeze({
+    async consume(input) {
+      if (!(input?.rawBody instanceof Uint8Array)) throw new TypeError('Verified MAS request bytes are required for tenant-scoped replay protection.');
+      let request;
+      try { request = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(input.rawBody)); }
+      catch { throw new TypeError('Verified MAS request body is invalid.'); }
+      if (!request || typeof request.tenantId !== 'string') throw new TypeError('Verified MAS tenant scope is required.');
+      return forTenant(request.tenantId).requestReplayRegistry.consume(input);
+    },
+    healthCheck,
+  });
   return createDiiMasAuthorizationDecisionRuntime({
-    resolveSubjectReference: stateAuthorityRuntime.subjectReferenceRegistry,
-    resolveClientResourceContext: resolveClientResourceContext ?? stateAuthorityRuntime.clientResourceContextRegistry,
-    organisationRegistry: stateAuthorityRuntime.organisationRegistry,
-    serviceIdentityRegistry: stateAuthorityRuntime.serviceIdentityRegistry,
-    authorizationPolicyRegistry: stateAuthorityRuntime.authorizationPolicyRegistry,
-    requestReplayRegistry: requestReplayRegistry ?? stateAuthorityRuntime.requestReplayRegistry,
+    resolveSubjectReference: tenantScopedSubjectReferences,
+    resolveClientResourceContext: tenantScopedClientResources,
+    organisationRegistry: tenantScopedOrganisations,
+    serviceIdentityRegistry: tenantScopedServiceIdentities,
+    authorizationPolicyRegistry: tenantScopedPolicies,
+    requestReplayRegistry: tenantScopedReplay,
     createDecisionWindow,
     ...(now ? { now } : {}),
   });
