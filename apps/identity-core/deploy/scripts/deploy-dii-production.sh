@@ -34,7 +34,7 @@ mapfile -t bind_lines < <(grep -E '^DII_BIND_ADDRESS=' "$IMAGE_ENV" || true)
 [[ ${#bind_lines[@]} -eq 1 ]] || die "image.env must contain exactly one DII_BIND_ADDRESS entry"
 BIND_ADDRESS="${bind_lines[0]#DII_BIND_ADDRESS=}"
 [[ "$BIND_ADDRESS" == "10.80.1.64" ]] || die "DII_BIND_ADDRESS must match the dedicated DII private ENI"
-REGEX='^[0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com/metadusk/dii-production@sha256:[a-f0-9]{64}$'
+REGEX='^([0-9]{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\.com|[0-9]{12}\.dkr-ecr\.[a-z0-9-]+\.on\.aws)/metadusk/dii-production@sha256:[a-f0-9]{64}$'
 [[ "$IMAGE" =~ $REGEX ]] || die "DII_IMAGE must be an immutable digest in the dedicated DII ECR repository"
 
 grep -qx 'IDENTITY_PRODUCTION_RELEASE_APPROVED=true' "$IDENTITY_ENV" || die "identity.env must explicitly approve the release"
@@ -93,6 +93,7 @@ rollback() {
 trap rollback EXIT
 
 command -v gh >/dev/null || die "GitHub CLI is required to verify release attestations"
+export AWS_USE_DUALSTACK_ENDPOINT=true
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "${IMAGE%%/*}"
 IMAGE_URI="oci://$IMAGE"
 WORKFLOW="Iamgetty/Metadusk-Identification-and-Verification-Center/.github/workflows/dii-production-image-publisher.yml"
