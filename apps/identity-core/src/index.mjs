@@ -266,6 +266,7 @@ async function loadDiiMasRegistrationRuntime(persistence) {
     const runtime = createDiiMasRegistrationHttpRuntime({
       registrationService: provider.registrationService,
       subjectResolutionService,
+      subjectReferenceStatusService: provider.subjectReferenceStatusService,
       expectedAuthority: provider.expectedAuthority,
       resolvePeerCertificate: provider.resolvePeerCertificate,
       resolveMasPublicKey: provider.resolveMasPublicKey,
