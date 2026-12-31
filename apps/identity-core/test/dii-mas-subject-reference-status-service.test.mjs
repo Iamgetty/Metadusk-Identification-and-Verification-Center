@@ -29,7 +29,7 @@ test('subject-reference status authorizes the exact tenant, client and immutable
   });
   const result = await service.resolveSubjectReference({ trustedCaller: trusted(calls), request });
   assert.deepEqual(result, {
-    contractVersion: '0.1', tenantId: 'tenant-a', status: 'active', subjectRef: request.subjectRef,
+    contractVersion: '0.1', tenantId: 'tenant-a', clientId: request.clientId, status: 'active', subjectRef: request.subjectRef,
   });
   assert.equal(calls[0].operation, 'dii.identity.resolve_subject_reference');
   assert.deepEqual(calls[0].scope, {
@@ -47,7 +47,7 @@ test('inactive, missing and ambiguous subjects return privacy-safe signed outcom
       },
     });
     const result = await service.resolveSubjectReference({ trustedCaller: trusted(), request });
-    assert.deepEqual(result, { contractVersion: '0.1', tenantId: request.tenantId, status });
+    assert.deepEqual(result, { contractVersion: '0.1', tenantId: request.tenantId, clientId: request.clientId, status });
     assert.equal(Object.hasOwn(result, 'subjectRef'), false);
   }
 });
