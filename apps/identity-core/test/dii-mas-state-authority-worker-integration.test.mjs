@@ -348,6 +348,19 @@ test('Node repository adapter executes the real DII State Authority Worker and D
     assert.equal(witnessState.get('dii.mas.service')?.treeSize, 2,
       'subject-resolution replay must not append a second audit event');
 
+    const subjectReferenceStatusNonce = {
+      ...nonceCommand,
+      scope: 'dii.mas.subject-reference-status',
+      nonce: 'nonce-subject-reference-status-abcdef',
+      correlationId: 'correlation-subject-reference-status-001',
+    };
+    assert.equal(await repository.consumeServiceNonce(subjectReferenceStatusNonce), true);
+    assert.equal(witnessState.get('dii.mas.service')?.treeSize, 3,
+      'subject-reference status nonce must use the same durable replay and audit authority');
+    assert.equal(await repository.consumeServiceNonce(subjectReferenceStatusNonce), false);
+    assert.equal(witnessState.get('dii.mas.service')?.treeSize, 3,
+      'subject-reference status replay must not append a second audit event');
+
     const diiTenant = 'tenant-dii-state-e2e';
     const diiIdentityId = 'identity-dii-e2e-0001';
     async function callDiiState(operation, input) {
