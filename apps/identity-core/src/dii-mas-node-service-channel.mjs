@@ -38,14 +38,25 @@ function makeRequestLike(context, rawBody) {
     body: rawBody,
   };
 }
-function makeSigningKey({ keyId, privateKey }) {
+function makeSigningKey({ keyId, privateKey, sign }) {
   assert(typeof keyId === 'string' && keyId.length > 0, 'DII service signing key ID is required.');
-  assert(privateKey?.asymmetricKeyType === 'ed25519', 'DII service signing key must be Ed25519.');
+  assert(!(privateKey && typeof sign === 'function'),
+    'Provide either a KMS signer or a local Ed25519 private key, not both.');
+  assert((privateKey?.asymmetricKeyType === 'ed25519') || typeof sign === 'function',
+    'DII service signing key must be Ed25519 or a KMS-backed Ed25519 signer.');
   return {
     keyId,
     algorithm: { name: 'Ed25519' },
     signatureAlgorithm: 'ed25519',
-    signer: async ({ signingString }) => cryptoSign(null, Buffer.from(signingString, 'utf8'), privateKey),
+    signer: async ({ signingString }) => {
+      const input = Buffer.from(signingString, 'utf8');
+      const signature = privateKey
+        ? cryptoSign(null, input, privateKey)
+        : await sign(new Uint8Array(input));
+      assert(signature instanceof Uint8Array && signature.length === 64,
+        'DII service signer must return an exact 64-byte Ed25519 signature.');
+      return Buffer.from(signature);
+    },
   };
 }
 function signatureMetadata(parsed, now, freshness) {
