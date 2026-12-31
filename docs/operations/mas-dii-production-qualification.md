@@ -10,6 +10,14 @@ Status: implementation is present behind an explicit runtime-provider switch. Th
 - The MAS registration listener is a dedicated internal HTTPS listener; do not put client-certificate enforcement on DII's public identity listener.
 - Do not expose private keys, certificate PEM, database credentials, or provider secrets in GitHub Actions logs, repository variables, PR comments, or this document.
 
+## First-party multi-tenant State Authority requirement
+
+First-party production must use the multi-tenant State Authority runtime. Its registry factory is tenant-bound per call: the verified MAS request tenant selects a fresh registry scope through `stateAuthorityRuntime.forTenant(tenantId)`. Do not reuse the default `IDENTITY_DII_STATE_AUTHORITY_TENANT_ID` registry instances for all customer requests.
+
+The MAS mTLS certificate authenticates the global MAS workload identity. The DII transport context is authority-scoped. The customer tenant is bound only after RFC 9421 signature and freshness verification, then every subject, client/resource, organisation, service-identity, policy and replay operation is resolved through the same tenant ID. State Authority remains the source of truth for whether that tenant/client/resource/subject tuple exists and is active.
+
+This does not add a database or alter the Durable Object State Authority boundary. The configured State Authority tenant remains the health-check/administrative scope; customer tenant operations are dynamically scoped through `forTenant`.
+
 ## Required DII provider module contract
 
 Set `IDENTITY_MAS_REGISTRATION_ENABLED=true` and `IDENTITY_MAS_REGISTRATION_RUNTIME_MODULE` to a trusted, immutable module path available to the DII runtime. The module exports `createDiiMasRegistrationRuntimeProvider({ env })` and returns:
