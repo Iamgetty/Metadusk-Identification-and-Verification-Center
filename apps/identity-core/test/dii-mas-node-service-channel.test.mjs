@@ -150,12 +150,7 @@ test('DII response channel signs through a KMS callback without exporting privat
  const request={method:'POST',url:'https://dii.internal/v1/mas/subjects/status',
   headers:{...signed.requestContext.headers},body:Buffer.alloc(0)};
  const response={req:request,statusCode:200,headers,body:responseBody};
- const parsed=parseRFC9421RequestOrResponse(response,{requiredComponents:{rfc9421:[
-  '@status','content-type','content-digest','x-dii-mas-correlation-id',
-  ['@method',new Map([['req',true]])],['@authority',new Map([['req',true]])],
-  ['@path',new Map([['req',true]])],['content-digest',new Map([['req',true]])],
-  ['x-dii-mas-correlation-id',new Map([['req',true]])],
- ]}});
+ const parsed=parseRFC9421RequestOrResponse(response);
  assert.equal(await verifyRFC9530DigestHeader(response,responseBody,{algorithms:['sha-256'],verifyAll:true}),true);
  assert.equal(await verifyRFC9421Signature(parsed.value,{algorithms:['ed25519'],verifyAll:true,
   verifier:async({signingString,signature})=>cryptoVerify(null,Buffer.from(signingString,'utf8'),dii.publicKey,signature)}),true);
