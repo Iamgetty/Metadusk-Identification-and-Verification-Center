@@ -55,7 +55,7 @@ test('first-party DII providers share one dedicated tenant-scoped authority clie
   const tenantB = runtime.forTenant('tenant-b');
   assert.equal(tenantA.tenantId, 'tenant-a');
   assert.equal(tenantB.tenantId, 'tenant-b');
-  assert.equal(tenantA.authority, undefined);
+  assert.equal(tenantA.subjectReferenceRegistry.authority, runtime.authority);
   assert.equal(tenantA.subjectReferenceRegistry.tenantId, 'tenant-a');
   assert.equal(tenantB.subjectReferenceRegistry.tenantId, 'tenant-b');
   assert.notEqual(tenantA.subjectReferenceRegistry, tenantB.subjectReferenceRegistry);
