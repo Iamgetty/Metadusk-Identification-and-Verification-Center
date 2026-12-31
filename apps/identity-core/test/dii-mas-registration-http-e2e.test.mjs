@@ -189,7 +189,7 @@ test('DII MAS registration runs end-to-end over mTLS with signed bytes, replay r
       keyId:'mas-k1',privateKey:masKey1.privateKey,
       nonce:'masstatusabcdefghijklmnopqrstuvwx',correlationId:'masstatuscorrelationabcdefgh'});
     const statusResponse=await sendSigned({port,cert:certificates['mas-client.crt'],key:certificates['mas-client.key'],ca:certificates['ca.crt'],request:statusRequest});
-    assert.equal(statusResponse.statusCode,200);
+    assert.equal(statusResponse.statusCode,200,statusResponse.body.toString('utf8'));
     assert.deepEqual((await verifyDiiResponse(statusResponse,diiKeyring)).subjectReference,{
       contractVersion:'0.1',tenantId:'tenant-e2e',clientId:'client-e2e',status:'active',subjectRef:'subject-e2e-0001',
     });
