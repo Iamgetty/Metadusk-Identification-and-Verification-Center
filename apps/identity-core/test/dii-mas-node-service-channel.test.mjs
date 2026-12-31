@@ -107,3 +107,20 @@ test('DII service channel authorizes subject resolution on its own replay scope'
  });
  assert.equal(replay[0].scope,'dii.mas.subject-resolution');
 });
+
+test('DII service channel authorizes subject-reference status on a separate replay scope',async()=>{
+ const {mas,channel,replay,operationAuthorizations}=fixture();
+ const body=Buffer.from(JSON.stringify({
+  contractVersion:'0.1',tenantId:'tenant-a',subjectRef:'dii-subject-reference-00000001',clientId:'mdi_app_a',
+ }));
+ const signed=await signedRequest(mas,body,'/v1/mas/subjects/status');
+ const caller=await channel.verifySignedRequest({requestContext:signed.requestContext,rawBody:body});
+ await caller.assertOperationAllowed('dii.identity.resolve_subject_reference',{
+  tenantId:'tenant-a',subjectRef:'dii-subject-reference-00000001',clientId:'mdi_app_a',
+ });
+ assert.deepEqual(operationAuthorizations[0],{
+  serviceIdentity:'mas',operation:'dii.identity.resolve_subject_reference',tenantId:'tenant-a',
+  subjectRef:'dii-subject-reference-00000001',clientId:'mdi_app_a',
+ });
+ assert.equal(replay[0].scope,'dii.mas.subject-reference-status');
+});
