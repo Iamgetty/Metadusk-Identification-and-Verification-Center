@@ -66,3 +66,12 @@ regexes = [
   '''^\s+idempotencyKey: 'policy-invalid-key-0001',$''',
   '''^\s+idempotencyKey: 'policy-revoked-subject-0001',$''',
 ]
+
+[[allowlists]]
+description = "Exact public AWS KMS key-spec enum misclassified as a generic API key in the original provider commit; scoped to one commit, file, rule and source line."
+condition = "AND"
+commits = ["701a2f31db92629a7c41eef55296a883c89acb3f"]
+paths = ['''^apps/identity-core/deploy/providers/mas-dii-production-trust-provider\.mjs$''']
+ruleids = ["generic-api-key"]
+regexTarget = "line"
+regexes = ['''ECC_NIST_EDWARDS25519''']
