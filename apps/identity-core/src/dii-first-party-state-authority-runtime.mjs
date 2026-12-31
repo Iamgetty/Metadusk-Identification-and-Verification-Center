@@ -40,41 +40,60 @@ export function createDiiFirstPartyStateAuthorityRuntime({
   const authority = createDiiIdentityStateAuthorityClient({
     endpoint, serviceToken, fetchImpl, timeoutMs,
   });
-  const identityRepository = new DiiStateAuthorityIdentityRepository({ authority, tenantId });
-  const organisationRegistry = new DiiStateAuthorityOrganisationRegistry({ authority, tenantId });
-  const applicationRegistry = new DiiStateAuthorityApplicationRegistry({ authority, tenantId });
-  const serviceIdentityRegistry = new DiiStateAuthorityServiceIdentityRegistry({ authority, tenantId });
-  const authorizationPolicyRegistry = new DiiStateAuthorityAuthorizationPolicyRegistry({ authority, tenantId });
-  const subjectReferenceRegistry = new DiiStateAuthoritySubjectReferenceRegistry({ authority, tenantId });
-  const clientResourceContextRegistry = new DiiStateAuthorityClientResourceContextRegistry({ authority, tenantId, authorityId });
-  const requestReplayRegistry = new DiiStateAuthorityAuthorizationRequestReplayRegistry({ authority, tenantId });
+  const createTenantScope = scopedTenantId => {
+    if (typeof scopedTenantId !== 'string' ||
+        !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(scopedTenantId)) {
+      throw new TypeError('A canonical DII State Authority tenant ID is required.');
+    }
+    const identityRepository = new DiiStateAuthorityIdentityRepository({ authority, tenantId: scopedTenantId });
+    const organisationRegistry = new DiiStateAuthorityOrganisationRegistry({ authority, tenantId: scopedTenantId });
+    const applicationRegistry = new DiiStateAuthorityApplicationRegistry({ authority, tenantId: scopedTenantId });
+    const serviceIdentityRegistry = new DiiStateAuthorityServiceIdentityRegistry({ authority, tenantId: scopedTenantId });
+    const authorizationPolicyRegistry = new DiiStateAuthorityAuthorizationPolicyRegistry({ authority, tenantId: scopedTenantId });
+    const subjectReferenceRegistry = new DiiStateAuthoritySubjectReferenceRegistry({ authority, tenantId: scopedTenantId });
+    const clientResourceContextRegistry = new DiiStateAuthorityClientResourceContextRegistry({
+      authority, tenantId: scopedTenantId, authorityId,
+    });
+    const requestReplayRegistry = new DiiStateAuthorityAuthorizationRequestReplayRegistry({
+      authority, tenantId: scopedTenantId,
+    });
+    return Object.freeze({
+      tenantId: scopedTenantId,
+      identityRepository,
+      organisationRegistry,
+      applicationRegistry,
+      serviceIdentityRegistry,
+      authorizationPolicyRegistry,
+      subjectReferenceRegistry,
+      clientResourceContextRegistry,
+      requestReplayRegistry,
+      async healthCheck() {
+        const [identity, organisation, application, serviceIdentity, authorizationPolicy, subjectReference, clientResourceContext, requestReplay] = await Promise.all([
+          identityRepository.healthCheck(),
+          organisationRegistry.healthCheck(),
+          applicationRegistry.healthCheck(),
+          serviceIdentityRegistry.healthCheck(),
+          authorizationPolicyRegistry.healthCheck(),
+          subjectReferenceRegistry.healthCheck(),
+          clientResourceContextRegistry.healthCheck(),
+          requestReplayRegistry.healthCheck(),
+        ]);
+        return identity === true && organisation === true && application === true &&
+          serviceIdentity === true && authorizationPolicy === true && subjectReference === true &&
+          clientResourceContext === true && requestReplay === true;
+      },
+    });
+  };
+  const defaultTenant = createTenantScope(tenantId);
   return Object.freeze({
     authority,
-    tenantId,
-    identityRepository,
-    organisationRegistry,
-    applicationRegistry,
-    serviceIdentityRegistry,
-    authorizationPolicyRegistry,
-    subjectReferenceRegistry,
-    clientResourceContextRegistry,
-    requestReplayRegistry,
+    ...defaultTenant,
     authorityId,
-    async healthCheck() {
-      const [identity, organisation, application, serviceIdentity, authorizationPolicy, subjectReference, clientResourceContext, requestReplay] = await Promise.all([
-        identityRepository.healthCheck(),
-        organisationRegistry.healthCheck(),
-        applicationRegistry.healthCheck(),
-        serviceIdentityRegistry.healthCheck(),
-        authorizationPolicyRegistry.healthCheck(),
-        subjectReferenceRegistry.healthCheck(),
-        clientResourceContextRegistry.healthCheck(),
-        requestReplayRegistry.healthCheck(),
-      ]);
-      return identity === true && organisation === true && application === true &&
-        serviceIdentity === true && authorizationPolicy === true && subjectReference === true &&
-        clientResourceContext === true && requestReplay === true;
-    },
+    // Registry instances are tenant-bound. Resolve the signed MAS request's
+    // tenant first, then create a fresh scoped adapter over the same durable
+    // State Authority client; never reuse another tenant's registry instance.
+    forTenant: createTenantScope,
+    healthCheck: defaultTenant.healthCheck,
   });
 }
 
