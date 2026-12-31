@@ -272,6 +272,16 @@ test('State Authority authorization runtime resolves each request through isolat
   assert.equal(resultA.policyVersion, '12');
   assert.equal(resultB.decision, 'allow');
   assert.equal(resultB.policyVersion, '12');
+  const crossTenantRequest = {
+    ...tenantBRequest,
+    subjectRef: 'subject-opaque-tenant-a',
+    clientId: 'client-tenant-a',
+    audience: 'audience-tenant-a',
+    resource: 'resource-tenant-a',
+  };
+  const crossTenantResult = await runtime.service.decide(crossTenantRequest);
+  assert.equal(crossTenantResult.decision, 'deny');
+  assert.deepEqual(crossTenantResult.grantedScopes, []);
   assert.ok(tenantCalls.some(call => call[0] === 'membership' && call[1] === 'tenant-a'));
   assert.ok(tenantCalls.some(call => call[0] === 'membership' && call[1] === 'tenant-b'));
   const verified = { verified: true, keyId: 'mas-key', correlationId: 'corr-b', signatureCreated: 1, signatureExpires: 2 };
