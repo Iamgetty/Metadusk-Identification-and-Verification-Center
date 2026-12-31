@@ -205,35 +205,80 @@ test('durable authorization-policy provider is required to be healthy and suppli
 });
 
 
-test('State Authority authorization runtime uses durable subject, organisation, service and policy providers', async () => {
+test('State Authority authorization runtime resolves each request through isolated tenant registries', async () => {
   const { createDiiMasAuthorizationDecisionRuntimeFromStateAuthority } =
     await import('../src/dii-mas-authorization-decision-runtime.mjs');
+  const tenantCalls = [];
   const stateAuthorityRuntime = {
-    subjectReferenceRegistry: { healthCheck: async () => true, resolve: async () => activeSubject },
-    organisationRegistry: {
-      healthCheck: async () => true, find: async id => ({ id, status: 'active' }),
-      membership: async () => ({ status: 'active', role: 'member' }),
-    },
-    serviceIdentityRegistry: { healthCheck: async () => true, find: async () => null },
-    authorizationPolicyRegistry: {
-      healthCheck: async () => true,
-      find: async () => ({ status: 'found', policy: { version: 12, rules: [
-        { subjectType: 'identity', subjectId: activeSubject.identityId,
-          permission: 'identity:read', effect: 'allow' },
-      ] } }),
+    async healthCheck() { return true; },
+    forTenant(tenantId) {
+      tenantCalls.push(['scope', tenantId]);
+      const subject = {
+        status: 'active', tenantId, subjectRef: 'subject-opaque-' + tenantId,
+        identityId: 'identity-' + tenantId, serviceIdentityId: null,
+      };
+      const client = {
+        status: 'active', tenantId, clientId: 'client-' + tenantId,
+        audience: 'audience-' + tenantId, resource: 'resource-' + tenantId,
+        organisationId: 'org-' + tenantId,
+      };
+      return {
+        subjectReferenceRegistry: {
+          async resolve(input) { tenantCalls.push(['subject', tenantId, input.tenantId]); return subject; },
+        },
+        clientResourceContextRegistry: {
+          async resolve(input) { tenantCalls.push(['client', tenantId, input.tenantId]); return client; },
+        },
+        organisationRegistry: {
+          async find(id) { tenantCalls.push(['organisation', tenantId, id]); return { id, status: 'active' }; },
+          async membership(org, identity) { tenantCalls.push(['membership', tenantId, org, identity]); return { status: 'active', role: 'member' }; },
+        },
+        serviceIdentityRegistry: {
+          async find(id) { tenantCalls.push(['service', tenantId, id]); return null; },
+        },
+        authorizationPolicyRegistry: {
+          async find(id) {
+            tenantCalls.push(['policy', tenantId, id]);
+            return { status: 'found', policy: { version: 12, rules: [
+              { subjectType: 'identity', subjectId: 'identity-' + tenantId,
+                permission: 'identity:read', effect: 'allow' },
+            ] } };
+          },
+        },
+        requestReplayRegistry: {
+          async consume(input) { tenantCalls.push(['replay', tenantId, input.keyId]); return true; },
+        },
+      };
     },
   };
   const runtime = createDiiMasAuthorizationDecisionRuntimeFromStateAuthority({
     stateAuthorityRuntime,
-    resolveClientResourceContext: { healthCheck: async () => true, resolve: async () => activeClient },
-    requestReplayRegistry: { healthCheck: async () => true, consume: async () => true },
     createDecisionWindow: ({ now }) => ({
       evaluatedAt: now.toISOString(), expiresAt: new Date(now.getTime() + 30000).toISOString(),
     }),
     now: () => new Date('2026-12-20T12:00:00.000Z'),
   });
-  const result = await runtime.service.decide(request);
-  assert.equal(result.decision, 'allow');
-  assert.equal(result.policyVersion, '12');
+  const tenantARequest = {
+    ...request, subjectRef: 'subject-opaque-tenant-a', clientId: 'client-tenant-a',
+    audience: 'audience-tenant-a', resource: 'resource-tenant-a',
+  };
+  const tenantBRequest = {
+    ...request, tenantId: 'tenant-b', subjectRef: 'subject-opaque-tenant-b',
+    clientId: 'client-tenant-b', audience: 'audience-tenant-b', resource: 'resource-tenant-b',
+  };
+  const resultA = await runtime.service.decide(tenantARequest);
+  const resultB = await runtime.service.decide(tenantBRequest);
+  assert.equal(resultA.decision, 'allow');
+  assert.equal(resultA.policyVersion, '12');
+  assert.equal(resultB.decision, 'allow');
+  assert.equal(resultB.policyVersion, '12');
+  assert.ok(tenantCalls.some(call => call[0] === 'membership' && call[1] === 'tenant-a'));
+  assert.ok(tenantCalls.some(call => call[0] === 'membership' && call[1] === 'tenant-b'));
+  const verified = { verified: true, keyId: 'mas-key', correlationId: 'corr-b', signatureCreated: 1, signatureExpires: 2 };
+  assert.equal(await runtime.consumeVerifiedRequest({
+    verified,
+    rawBody: new TextEncoder().encode(JSON.stringify(tenantBRequest)),
+  }), true);
+  assert.ok(tenantCalls.some(call => call[0] === 'replay' && call[1] === 'tenant-b'));
   assert.equal(await runtime.healthCheck(), true);
 });
