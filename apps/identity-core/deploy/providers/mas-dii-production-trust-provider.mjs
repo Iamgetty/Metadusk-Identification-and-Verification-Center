@@ -227,7 +227,7 @@ export async function createDiiMasAuthorizationTrustProvider({ env = process.env
       if (!transport?.peerIdentity || transport.peerIdentity.serviceIdentity !== 'mas' ||
           requestContext?.authority !== shared.expectedAuthorityAuthorization) return null;
       return Object.freeze({
-        keyId: RESPONSE_KEY_ID,
+        keyId: RESPONSE_SIGNING_KEY_ID,
         signer: shared.sign,
         created: Math.floor(now().getTime() / 1000),
         expiresAfter: shared.policy.responseValiditySeconds,
