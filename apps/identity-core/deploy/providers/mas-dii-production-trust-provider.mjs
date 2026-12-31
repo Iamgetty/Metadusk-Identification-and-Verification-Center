@@ -127,7 +127,7 @@ async function createShared({ env, kmsClient }) {
       const current = await kms.send({ operation: 'DescribeKey', input: { KeyId: RESPONSE_KMS_KEY_ID } });
       return current?.KeyMetadata?.Enabled === true &&
         current.KeyMetadata.KeyState === 'Enabled' &&
-        current.KeyMetadata.KeySpec === 'ECC_NIST_EDWARDS25519';
+        current.KeyMetadata.KeySpec === 'ECC_NIST_EDWARDS25519'; // gitleaks:allow — public AWS KMS key-spec enum, not a credential.
     } catch { return false; }
   }
   return Object.freeze({
