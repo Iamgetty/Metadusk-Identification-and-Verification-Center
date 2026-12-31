@@ -12,7 +12,7 @@ export class AuthorizationService {
     this.policies = authorizationPolicyRegistry;
   }
 
-  async decide({ identityId, serviceIdentityId, organisationId, permission }) {
+  async decide({ tenantId, identityId, serviceIdentityId, organisationId, permission }) {
     if (!isPermission(permission)) {
       return { allowed: false, reason: 'unknown_permission', permission, policyVersion: this.policies ? '0' : '1' };
     }
