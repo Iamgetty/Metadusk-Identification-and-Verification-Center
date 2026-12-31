@@ -80,6 +80,7 @@ export class DiiMasSubjectReferenceStatusService {
       return Object.freeze({
         contractVersion: '0.1',
         tenantId: request.tenantId,
+        clientId: request.clientId,
         status: 'active',
         subjectRef: request.subjectRef,
       });
@@ -90,6 +91,7 @@ export class DiiMasSubjectReferenceStatusService {
     return Object.freeze({
       contractVersion: '0.1',
       tenantId: request.tenantId,
+      clientId: request.clientId,
       status: result.status,
     });
   }
