@@ -55,6 +55,7 @@ test('maps a tenant-bound active subject to the DII policy and returns a contrac
   assert.equal(result.policyVersion, 'policy-7');
   assert.equal(validateDiiMasMessage(result).valid, true);
   assert.equal(calls.filter(([kind]) => kind === 'decide').length, 2);
+  assert.deepEqual(calls.filter(([kind]) => kind === 'decide').map(([, input]) => input.tenantId), ['tenant-a', 'tenant-a']);
 });
 
 test('denies without granting scopes when one requested permission is denied', async () => {

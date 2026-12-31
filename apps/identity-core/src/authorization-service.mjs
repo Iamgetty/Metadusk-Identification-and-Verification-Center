@@ -12,7 +12,7 @@ export class AuthorizationService {
     this.policies = authorizationPolicyRegistry;
   }
 
-  async decide({ identityId, serviceIdentityId, organisationId, permission }) {
+  async decide({ tenantId, identityId, serviceIdentityId, organisationId, permission }) {
     if (!isPermission(permission)) {
       return { allowed: false, reason: 'unknown_permission', permission, policyVersion: this.policies ? '0' : '1' };
     }
@@ -21,7 +21,7 @@ export class AuthorizationService {
         policyVersion: this.policies ? '0' : '1' };
     }
 
-    const organisation = await this.orgs.find(organisationId);
+    const organisation = await this.orgs.find(organisationId, tenantId);
     if (!organisation || organisation.status !== 'active') {
       return { allowed: false, reason: 'organisation_inactive', permission, organisationId,
         policyVersion: this.policies ? '0' : '1' };
@@ -32,7 +32,7 @@ export class AuthorizationService {
     let role = null;
     let serviceScopes = null;
     if (serviceIdentityId) {
-      const service = await this.services.find(serviceIdentityId);
+      const service = await this.services.find(serviceIdentityId, tenantId);
       if (!service || service.status !== 'active' || service.organisationId !== organisationId) {
         return { allowed: false, reason: 'service_scope_missing', permission, organisationId,
           subjectType: 'service', policyVersion: this.policies ? '0' : '1' };
@@ -41,7 +41,7 @@ export class AuthorizationService {
       subjectId = serviceIdentityId;
       serviceScopes = Array.isArray(service.scopes) ? service.scopes : null;
     } else {
-      const membership = await this.orgs.membership(organisationId, identityId);
+      const membership = await this.orgs.membership(organisationId, identityId, tenantId);
       if (!membership || membership.status !== 'active') {
         return { allowed: false, reason: 'role_permission_missing', permission, organisationId,
           subjectType: 'identity', role: membership?.role ?? null, policyVersion: this.policies ? '0' : '1' };
@@ -54,7 +54,7 @@ export class AuthorizationService {
     if (this.policies) {
       let result;
       try {
-        result = await this.policies.find(organisationId);
+        result = await this.policies.find(organisationId, tenantId);
       } catch {
         return { allowed: false, reason: 'authorization_policy_unavailable', permission,
           organisationId, subjectType, policyVersion: '0' };

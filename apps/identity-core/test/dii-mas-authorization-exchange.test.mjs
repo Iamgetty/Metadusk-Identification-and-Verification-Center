@@ -115,6 +115,24 @@ test('consumes a verified correlation before parsing malformed JSON, preventing 
 });
 
 
+test('binds a multi-tenant request tenant only after signature verification under the production authority context', async () => {
+  const f = fixture();
+  f.input.tenantContext = { authorityId: 'metadusk-production-authority', environment: 'production' };
+  const result = await processMasAuthorizationExchange(f.input);
+  assert.equal(result.decision.decision, 'allow');
+  assert.deepEqual(f.calls.map(call => call.action), ['verify', 'consume', 'decide', 'sign']);
+});
+
+test('rejects an unbound global transport context without a trusted production authority', async () => {
+  const f = fixture();
+  f.input.tenantContext = { authorityId: 'metadusk-production-authority' };
+  await assert.rejects(
+    processMasAuthorizationExchange(f.input),
+    error => error.code === 'DII_MAS_TENANT_CONTEXT_MISMATCH',
+  );
+  assert.deepEqual(f.calls.map(call => call.action), ['verify', 'consume']);
+});
+
 test('rejects a signed body tenant that differs from authenticated transport tenant before authorization', async () => {
   const f = fixture();
   f.input.tenantContext = { tenantId: 'tenant-b' };

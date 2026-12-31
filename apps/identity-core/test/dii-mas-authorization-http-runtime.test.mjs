@@ -16,14 +16,25 @@ function persistenceFixture() {
 
 function stateAuthorityFixture() {
   const ready = async () => true;
+  const forTenant = tenantId => ({
+    tenantId,
+    subjectReferenceRegistry: { tenantId, healthCheck: ready, resolve: async () => null },
+    clientResourceContextRegistry: { tenantId, healthCheck: ready, resolve: async () => null },
+    requestReplayRegistry: { tenantId, healthCheck: ready, consume: async () => true },
+    organisationRegistry: {
+      tenantId, healthCheck: ready, find: async () => null, membership: async () => null,
+    },
+    serviceIdentityRegistry: { tenantId, healthCheck: ready, find: async () => null },
+    authorizationPolicyRegistry: {
+      tenantId, healthCheck: ready, find: async () => ({ status: 'not_found' }),
+    },
+  });
+  const defaultTenant = forTenant('tenant-test');
   return {
+    ...defaultTenant,
+    authorityId: 'metadusk-production-authority',
+    forTenant,
     healthCheck: ready,
-    subjectReferenceRegistry: { healthCheck: ready, resolve: async () => null },
-    clientResourceContextRegistry: { healthCheck: ready, resolve: async () => null },
-    requestReplayRegistry: { healthCheck: ready, consume: async () => true },
-    organisationRegistry: { healthCheck: ready, find: async () => null, membership: async () => null },
-    serviceIdentityRegistry: { healthCheck: ready, find: async () => null },
-    authorizationPolicyRegistry: { healthCheck: ready, find: async () => ({ status: 'not_found' }) },
   };
 }
 
