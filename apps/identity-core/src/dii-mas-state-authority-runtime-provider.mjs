@@ -61,7 +61,8 @@ export async function createDiiMasRegistrationRuntimeProvider({ env = process.en
     resolve: input => identityStateAuthority.resolveSubjectReference(input),
     async healthCheck() {
       const result = await identityStateAuthority.healthCheck(stateAuthorityHealthTenantId);
-      return result?.status === 'ready';
+      return result?.status === 'ready' && result.guarantees?.durableState === true &&
+        result.guarantees?.strictTenantIsolation === true;
     },
   });
   const subjectReferenceStatusService = new DiiMasSubjectReferenceStatusService({
