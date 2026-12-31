@@ -51,6 +51,16 @@ test('first-party DII providers share one dedicated tenant-scoped authority clie
   assert.equal(runtime.subjectReferenceRegistry.tenantId, env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID);
   assert.equal(runtime.clientResourceContextRegistry.authorityId, env.IDENTITY_MAS_AUTHORITY_ID);
   assert.equal(runtime.requestReplayRegistry.tenantId, env.IDENTITY_DII_STATE_AUTHORITY_TENANT_ID);
+  const tenantA = runtime.forTenant('tenant-a');
+  const tenantB = runtime.forTenant('tenant-b');
+  assert.equal(tenantA.tenantId, 'tenant-a');
+  assert.equal(tenantB.tenantId, 'tenant-b');
+  assert.equal(tenantA.authority, undefined);
+  assert.equal(tenantA.subjectReferenceRegistry.tenantId, 'tenant-a');
+  assert.equal(tenantB.subjectReferenceRegistry.tenantId, 'tenant-b');
+  assert.notEqual(tenantA.subjectReferenceRegistry, tenantB.subjectReferenceRegistry);
+  assert.equal(tenantA.clientResourceContextRegistry.authorityId, env.IDENTITY_MAS_AUTHORITY_ID);
+  assert.throws(() => runtime.forTenant('../tenant-a'), /canonical DII State Authority tenant ID/);
   assert.equal(await runtime.healthCheck(), true);
   assert.equal(requests.length, 8);
   assert.ok(requests.every(url => url.startsWith('https://dii-edge.example/internal/dii-state-authority/')));
