@@ -13,6 +13,7 @@ import { createDiiMasNodeServiceChannel } from './dii-mas-node-service-channel.m
 export function createDiiMasRegistrationHttpRuntime({
   registrationService,
   subjectResolutionService,
+  subjectReferenceStatusService,
   expectedAuthority,
   resolvePeerCertificate,
   resolveMasPublicKey,
@@ -35,7 +36,7 @@ export function createDiiMasRegistrationHttpRuntime({
     ...(freshness ? { freshness } : {}),
     ...(now ? { now } : {}),
   });
-  const adapter = new DiiMasRegistrationHttpAdapter({ registrationService, subjectResolutionService, serviceChannel });
+  const adapter = new DiiMasRegistrationHttpAdapter({ registrationService, subjectResolutionService, subjectReferenceStatusService, serviceChannel });
   return Object.freeze({ adapter, serviceChannel });
 }
 
@@ -86,8 +87,11 @@ export function createDiiMasRegistrationHttpServer({
   }
   const handler = async (req, res) => {
     const route = req.method === 'POST' && req.url === '/v1/mas/identities' ? 'registration'
-      : req.method === 'POST' && req.url === '/v1/mas/subjects/resolve' ? 'subject-resolution' : null;
-    if (!route || (route === 'subject-resolution' && !adapter.subjectResolutionService)) {
+      : req.method === 'POST' && req.url === '/v1/mas/subjects/resolve' ? 'subject-resolution'
+        : req.method === 'POST' && req.url === '/v1/mas/subjects/status' ? 'subject-reference-status' : null;
+    if (!route ||
+        (route === 'subject-resolution' && !adapter.subjectResolutionService) ||
+        (route === 'subject-reference-status' && !adapter.subjectReferenceStatusService)) {
       res.writeHead(404, { 'cache-control': 'no-store' });
       return res.end();
     }
@@ -125,7 +129,9 @@ export function createDiiMasRegistrationHttpServer({
       }
       const result = route === 'registration'
         ? await adapter.registerIdentity({ trustedCaller, request })
-        : await adapter.resolveSubject({ trustedCaller, request });
+        : route === 'subject-resolution'
+          ? await adapter.resolveSubject({ trustedCaller, request })
+          : await adapter.resolveSubjectReference({ trustedCaller, request });
       const status = route === 'registration'
         ? result.status === 'created' ? 201
           : result.status === 'already_processed' ? 200
@@ -137,7 +143,8 @@ export function createDiiMasRegistrationHttpServer({
               : result.status === 'ambiguous' ? 409 : null;
       if (status === null) throw new Error('DII MAS service result is invalid.');
       const body = Buffer.from(JSON.stringify(route === 'registration'
-        ? { registration: result } : { resolution: result }), 'utf8');
+        ? { registration: result }
+        : route === 'subject-resolution' ? { resolution: result } : { subjectReference: result }), 'utf8');
       const signedHeaders = await adapter.signResponse({ requestContext, status, body });
       res.writeHead(status, {
         ...signedHeaders,
