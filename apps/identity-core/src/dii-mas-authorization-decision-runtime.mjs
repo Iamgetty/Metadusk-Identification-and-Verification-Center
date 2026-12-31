@@ -163,8 +163,6 @@ export function createDiiMasAuthorizationDecisionRuntimeFromPostgresPersistence(
  */
 export function createDiiMasAuthorizationDecisionRuntimeFromStateAuthority({
   stateAuthorityRuntime,
-  resolveClientResourceContext,
-  requestReplayRegistry,
   createDecisionWindow,
   now,
 } = {}) {
@@ -179,7 +177,7 @@ export function createDiiMasAuthorizationDecisionRuntimeFromStateAuthority({
     resolve: request => forTenant(request.tenantId).subjectReferenceRegistry.resolve(request),
     healthCheck,
   });
-  const tenantScopedClientResources = resolveClientResourceContext ?? Object.freeze({
+  const tenantScopedClientResources = Object.freeze({
     resolve: request => forTenant(request.tenantId).clientResourceContextRegistry.resolve(request),
     healthCheck,
   });
@@ -199,7 +197,7 @@ export function createDiiMasAuthorizationDecisionRuntimeFromStateAuthority({
       forTenant(tenantId).authorizationPolicyRegistry.find(organisationId),
     healthCheck,
   });
-  const tenantScopedReplay = requestReplayRegistry ?? Object.freeze({
+  const tenantScopedReplay = Object.freeze({
     async consume(input) {
       if (!(input?.rawBody instanceof Uint8Array)) throw new TypeError('Verified MAS request bytes are required for tenant-scoped replay protection.');
       let request;
