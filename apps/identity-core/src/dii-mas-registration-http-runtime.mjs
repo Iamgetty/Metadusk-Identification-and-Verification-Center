@@ -158,7 +158,9 @@ export function createDiiMasRegistrationHttpServer({
           : error?.code === 'DII_SERVICE_AUTH_REQUIRED' ? 401
             : ['INVALID_DII_REGISTRATION_REQUEST', 'INVALID_DII_SUBJECT_REFERENCE_STATUS_REQUEST'].includes(error?.code) ? 400 : 503;
         res.writeHead(status, { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' });
-        res.end(JSON.stringify({ error: { code: status >= 500 ? 'registration_unavailable' : route === 'subject-reference-status' ? 'subject_reference_status_rejected' : 'registration_rejected' } }));
+        res.end(JSON.stringify({ error: { code: route === 'subject-reference-status'
+          ? status >= 500 ? 'subject_reference_status_unavailable' : 'subject_reference_status_rejected'
+          : status >= 500 ? 'registration_unavailable' : 'registration_rejected' } }));
       } else {
         res.destroy();
       }
