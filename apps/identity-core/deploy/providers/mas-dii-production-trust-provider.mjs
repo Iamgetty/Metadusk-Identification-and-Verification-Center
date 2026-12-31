@@ -1,9 +1,8 @@
 import { readFile } from 'node:fs/promises';
-import { createHash, createPublicKey, verify as verifyEd25519, X509Certificate } from 'node:crypto';
+import { createPrivateKey, createPublicKey, verify as verifyEd25519, X509Certificate } from 'node:crypto';
 import { createKmsRestClient } from '../../src/aws-kms-signing-provider.mjs';
 
 const MAS_IDENTITY = 'spiffe://metadusk/mas/production';
-const DII_IDENTITY = 'spiffe://metadusk/dii/production';
 const RESPONSE_KEY_ID = '08ba7bb6-7279-44b0-83d3-2c90d479c9ca';
 const MAS_REQUEST_KEY_ID = 'mas-dii-request-ed25519-v1';
 const KMS_REGION = 'eu-north-1';
@@ -28,11 +27,6 @@ function normalizeFingerprint(value) {
 function fingerprint(value) {
   return normalizeFingerprint(value);
 }
-function assertPeer(peer, expectedFingerprint) {
-  return peer?.active === true &&
-    peer.serviceIdentity === 'mas' &&
-    fingerprint(peer.fingerprint256 ?? '') === expectedFingerprint;
-}
 function loadFreshness(env) {
   const maxAgeSeconds = positiveInteger(env, 'DII_MAS_REQUEST_MAX_AGE_SECONDS');
   const maxFutureSkewSeconds = positiveInteger(env, 'DII_MAS_REQUEST_FUTURE_SKEW_SECONDS', true);
@@ -51,6 +45,11 @@ async function loadTls(env) {
     readFile(required(env, 'DII_MAS_TLS_CLIENT_CA_FILE'), 'utf8'),
   ]);
   const certificate = new X509Certificate(cert);
+  const privatePublicKey = createPublicKey(createPrivateKey(key));
+  if (privatePublicKey.export({ type: 'spki', format: 'der' }).compare(
+      certificate.publicKey.export({ type: 'spki', format: 'der' })) !== 0) {
+    throw new Error('DII mTLS private key does not match its server certificate.');
+  }
   if (!certificate.subjectAltName?.includes('IP Address:10.80.1.64') ||
       !certificate.subjectAltName?.includes('URI:spiffe://metadusk/dii/production') ||
       Date.parse(certificate.validTo) <= Date.now()) {
@@ -225,7 +224,7 @@ export async function createDiiMasAuthorizationTrustProvider({ env = process.env
     },
     resolveResponseSigning: async ({ requestContext, transport }) => {
       if (!transport?.peerIdentity || transport.peerIdentity.serviceIdentity !== 'mas' ||
-          requestContext?.authority !== shared.expectedAuthorityAuthorization) return null;
+          requestContext?.headers?.host !== shared.expectedAuthorityAuthorization) return null;
       return Object.freeze({
         keyId: RESPONSE_KEY_ID,
         signer: shared.sign,
