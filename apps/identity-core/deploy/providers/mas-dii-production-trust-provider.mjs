@@ -3,7 +3,8 @@ import { createPrivateKey, createPublicKey, verify as verifyEd25519, X509Certifi
 import { createKmsRestClient } from '../../src/aws-kms-signing-provider.mjs';
 
 const MAS_IDENTITY = 'spiffe://metadusk/mas/production';
-const RESPONSE_KEY_ID = '08ba7bb6-7279-44b0-83d3-2c90d479c9ca';
+const RESPONSE_KMS_KEY_ID = '08ba7bb6-7279-44b0-83d3-2c90d479c9ca';
+const RESPONSE_SIGNING_KEY_ID = 'dii-mas-response-ed25519-v1';
 const MAS_REQUEST_KEY_ID = 'mas-dii-request-ed25519-v1';
 const KMS_REGION = 'eu-north-1';
 
@@ -73,13 +74,13 @@ async function createShared({ env, kmsClient }) {
   const tls = await loadTls(env);
   const policy = loadFreshness(env);
   const kms = kmsClient ?? createKmsRestClient({ region: KMS_REGION, env });
-  const keyMetadata = await kms.send({ operation: 'DescribeKey', input: { KeyId: RESPONSE_KEY_ID } });
+  const keyMetadata = await kms.send({ operation: 'DescribeKey', input: { KeyId: RESPONSE_KMS_KEY_ID } });
   const metadata = keyMetadata?.KeyMetadata;
   if (metadata?.Enabled !== true || metadata?.KeyState !== 'Enabled' ||
       metadata?.KeySpec !== 'ECC_NIST_EDWARDS25519' || metadata?.KeyUsage !== 'SIGN_VERIFY') {
     throw new Error('Dedicated DII MAS response-signing KMS key is not enabled Ed25519.');
   }
-  const publicResult = await kms.send({ operation: 'GetPublicKey', input: { KeyId: RESPONSE_KEY_ID } });
+  const publicResult = await kms.send({ operation: 'GetPublicKey', input: { KeyId: RESPONSE_KMS_KEY_ID } });
   if (publicResult?.KeySpec !== 'ECC_NIST_EDWARDS25519' ||
       typeof publicResult.PublicKey !== 'string') {
     throw new Error('Dedicated DII MAS response-signing public key is unavailable.');
@@ -97,7 +98,7 @@ async function createShared({ env, kmsClient }) {
     const message = Buffer.from(bytes);
     const result = await kms.send({
       operation: 'Sign',
-      input: { KeyId: RESPONSE_KEY_ID, Message: message, MessageType: 'RAW', SigningAlgorithm: 'ED25519_SHA_512' },
+      input: { KeyId: RESPONSE_KMS_KEY_ID, Message: message, MessageType: 'RAW', SigningAlgorithm: 'ED25519_SHA_512' },
     });
     const signature = typeof result?.Signature === 'string'
       ? Buffer.from(result.Signature, 'base64')
@@ -123,7 +124,7 @@ async function createShared({ env, kmsClient }) {
   async function healthCheck() {
     try {
       if (Date.parse(tls.certificate.validTo) <= Date.now()) return false;
-      const current = await kms.send({ operation: 'DescribeKey', input: { KeyId: RESPONSE_KEY_ID } });
+      const current = await kms.send({ operation: 'DescribeKey', input: { KeyId: RESPONSE_KMS_KEY_ID } });
       return current?.KeyMetadata?.Enabled === true &&
         current.KeyMetadata.KeyState === 'Enabled' &&
         current.KeyMetadata.KeySpec === 'ECC_NIST_EDWARDS25519';
@@ -164,7 +165,7 @@ export async function createDiiMasRegistrationTrustProvider({ env = process.env,
       return false;
     },
     diiSigningKeyProvider: async () => Object.freeze({
-      active: true, keyId: RESPONSE_KEY_ID, sign: shared.sign,
+      active: true, keyId: RESPONSE_SIGNING_KEY_ID, sign: shared.sign,
     }),
     freshness: Object.freeze({
       maxAgeSeconds: shared.policy.maxAgeSeconds,
