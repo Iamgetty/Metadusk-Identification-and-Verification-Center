@@ -13,7 +13,7 @@ test('DII deployment requires an immutable image digest and exact source commit'
   assert.match(script, /\^\[a-f0-9\]\{40\}\$/);
   assert.match(script, /metadusk\/dii-production@sha256:/);
   assert.match(script, /DII_IMAGE must be an immutable digest/);
-  assert.ok(script.includes('dkr-ecr\\.on\\.aws'));
+  assert.match(script, /dkr-ecr\\.on\\.aws/);
   assert.match(script, /AWS_USE_DUALSTACK_ENDPOINT=true/);
 });
 
