@@ -84,9 +84,21 @@ export async function processMasAuthorizationExchange({
     reject('MAS authorization request must be a JSON object.', 'DII_MAS_BODY_INVALID');
   }
 
-  if (typeof tenantContext?.tenantId !== 'string' || tenantContext.tenantId.length < 1 ||
-      authorizationRequest.tenantId !== tenantContext.tenantId) {
-    reject('The signed authorization request tenant must match the authenticated transport tenant.', 'DII_MAS_TENANT_CONTEXT_MISMATCH');
+  const requestTenantId = authorizationRequest.tenantId;
+  if (typeof requestTenantId !== 'string' ||
+      !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(requestTenantId)) {
+    reject('The signed authorization request must contain a canonical tenant ID.', 'DII_MAS_TENANT_CONTEXT_MISMATCH');
+  }
+  // A single MAS workload certificate serves multiple tenants. The transport
+  // context is therefore authority-scoped; the tenant is bound only after the
+  // exact request body has passed Ed25519 signature and freshness verification.
+  if (typeof tenantContext?.tenantId === 'string') {
+    if (requestTenantId !== tenantContext.tenantId) {
+      reject('The signed authorization request tenant must match the pinned transport tenant.', 'DII_MAS_TENANT_CONTEXT_MISMATCH');
+    }
+  } else if (typeof tenantContext?.authorityId !== 'string' ||
+      tenantContext.authorityId.length === 0 || tenantContext.environment !== 'production') {
+    reject('A trusted production authority context is required for multi-tenant MAS requests.', 'DII_MAS_TENANT_CONTEXT_MISMATCH');
   }
 
   const decision = await runtime.service.decide(authorizationRequest);
