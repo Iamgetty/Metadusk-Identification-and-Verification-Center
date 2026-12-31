@@ -131,9 +131,9 @@ export function createDiiMasAuthorizationDecisionRuntime({
 }
 
 /**
- * First-party composition: connect the two PostgreSQL MAS registries and the
- * existing PostgreSQL identity/organisation authorities without process-local
- * fallbacks. The persistence factory must receive an explicit MAS authority ID.
+ * Delegated customer-database installation path only.
+ * First-party standalone production must use the database-free State Authority
+ * composition below; this adapter is not used by the Metadusk first-party runtime.
  */
 export function createDiiMasAuthorizationDecisionRuntimeFromPostgresPersistence({
   persistence,
