@@ -19,7 +19,7 @@ Set `IDENTITY_MAS_REGISTRATION_ENABLED=true` and `IDENTITY_MAS_REGISTRATION_RUNT
 - `registrationService.consumeServiceNonce({ scope, keyId, nonce, expiresAt, correlationId })`: atomic, durable, replay-safe nonce consumption in the same existing identity-authority boundary. Return true exactly once; false on replay/expired/invalid nonce. Do not implement this using process memory.
 - `resolvePeerCertificate`: map the verified direct TLS peer certificate fingerprint/SAN to the active MAS workload identity; reject unknown, expired, revoked, or wrong-environment certificates.
 - `resolveMasPublicKey`: resolve only active MAS Ed25519 HTTP-message-signing public keys and bind key IDs to the MAS service identity and environment.
-- `diiSigningKeyProvider`: return the active DII Ed25519 signing key from approved custody, with key ID and active status.
+- `diiSigningKeyProvider`: return `{ active: true, keyId, sign(bytes) }` for the active DII Ed25519 response key. Production signing must be KMS-backed; the private key must remain inside KMS and must never be returned to the Node process. The listener accepts a signer callback and enforces an exact 64-byte Ed25519 signature.
 - `expectedAuthority`: exact authority (DNS name and port) used by MAS.
 - `freshness`: explicit, bounded signature age and future clock skew.
 - `healthCheck()`: fail closed if any trust root, identity mapping, signing key, durable authority operation, or certificate status source is unavailable.
