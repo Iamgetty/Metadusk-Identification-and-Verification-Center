@@ -14,6 +14,7 @@ import {
 } from '@misskey-dev/node-http-message-signatures';
 import { DiiMasRegistrationService } from '../src/dii-mas-registration-service.mjs';
 import { DiiMasSubjectResolutionService } from '../src/dii-mas-subject-resolution-service.mjs';
+import { DiiMasSubjectReferenceStatusService } from '../src/dii-mas-subject-reference-status-service.mjs';
 import { createDiiMasRegistrationHttpRuntime, createDiiMasRegistrationHttpServer } from '../src/dii-mas-registration-http-runtime.mjs';
 
 const REQUEST_COMPONENTS=['@method','@authority','@path','content-type','content-digest','x-dii-mas-correlation-id'];
@@ -128,8 +129,19 @@ test('DII MAS registration runs end-to-end over mTLS with signed bytes, replay r
         },
       },
     });
+    const subjectReferenceStatusService=new DiiMasSubjectReferenceStatusService({
+      subjectReferenceRegistry:{
+        async resolve(input){
+          assert.equal(input.tenantId,'tenant-e2e');
+          return input.subjectRef==='disabled-subject'
+            ? {status:'disabled'}
+            : {status:'active',tenantId:input.tenantId,subjectRef:input.subjectRef};
+        },
+        async healthCheck(){return true;},
+      },
+    });
     const runtime=createDiiMasRegistrationHttpRuntime({
-      registrationService,subjectResolutionService,expectedAuthority:'dii.internal',
+      registrationService,subjectResolutionService,subjectReferenceStatusService,expectedAuthority:'dii.internal',
       resolvePeerCertificate:async({fingerprint256})=>({
         active:clientCertificateActive && fingerprint256===clientCertificate.fingerprint256,
         serviceIdentity:'mas',
@@ -169,6 +181,30 @@ test('DII MAS registration runs end-to-end over mTLS with signed bytes, replay r
     assert.equal(resolveResponse.statusCode,200);
     const resolution=(await verifyDiiResponse(resolveResponse,diiKeyring)).resolution;
     assert.deepEqual(resolution,{contractVersion:'0.1',tenantId:'tenant-e2e',status:'active',subjectRef:'subject-e2e-001'});
+
+    const statusBody=Buffer.from(JSON.stringify({
+      contractVersion:'0.1',tenantId:'tenant-e2e',subjectRef:'subject-e2e-001',clientId:'client-e2e',
+    }));
+    const statusRequest=await signRequest({path:'/v1/mas/subjects/status',body:statusBody,
+      keyId:'mas-k1',privateKey:masKey1.privateKey,
+      nonce:'masstatusabcdefghijklmnopqrstuvwx',correlationId:'masstatuscorrelationabcdefgh'});
+    const statusResponse=await sendSigned({port,cert:certificates['mas-client.crt'],key:certificates['mas-client.key'],ca:certificates['ca.crt'],request:statusRequest});
+    assert.equal(statusResponse.statusCode,200);
+    assert.deepEqual((await verifyDiiResponse(statusResponse,diiKeyring)).subjectReference,{
+      contractVersion:'0.1',tenantId:'tenant-e2e',status:'active',subjectRef:'subject-e2e-001',
+    });
+
+    const disabledStatusBody=Buffer.from(JSON.stringify({
+      contractVersion:'0.1',tenantId:'tenant-e2e',subjectRef:'disabled-subject',clientId:'client-e2e',
+    }));
+    const disabledStatusRequest=await signRequest({path:'/v1/mas/subjects/status',body:disabledStatusBody,
+      keyId:'mas-k1',privateKey:masKey1.privateKey,
+      nonce:'masstatus2abcdefghijklmnopqrstuvw',correlationId:'masstatus2correlationabcdefg'});
+    const disabledStatusResponse=await sendSigned({port,cert:certificates['mas-client.crt'],key:certificates['mas-client.key'],ca:certificates['ca.crt'],request:disabledStatusRequest});
+    assert.equal(disabledStatusResponse.statusCode,403);
+    const disabledStatus=(await verifyDiiResponse(disabledStatusResponse,diiKeyring)).subjectReference;
+    assert.deepEqual(disabledStatus,{contractVersion:'0.1',tenantId:'tenant-e2e',status:'disabled'});
+    assert.equal(Object.hasOwn(disabledStatus,'subjectRef'),false);
 
     for (const [index,principalRef,status,httpStatus] of [
       [1,'disabled-principal','disabled',403],
