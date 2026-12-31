@@ -1,61 +1,57 @@
 # MAS–DII production authorization trust profile
 
-**Status: proposal only — not approved, provisioned, or production-qualified.**
+**Status: trust CA and workload certificates issued offline on 2026-12-31; not installed in either runtime and not production-qualified.** This profile records the actual certificate issuance and the remaining activation sequence. It does not claim a live mTLS connection or deployed MAS/DII authentication runtime.
 
-This document records a provider-neutral qualification target for the optional MAS→DII authorization listener. It does not assert that certificates, keys, AWS resources, Cloudflare routes, private network paths, or billing arrangements exist. Cost verification and billing reconciliation are post-launch review activities, not activation gates. No paid service, trial, credit, free-tier allowance, or fallback is assumed; actual billing remains subject to independent post-launch evidence.
+The root private key is encrypted and retained outside AWS, Cloudflare, GitHub, and application runtimes. Only the root certificate is a trust anchor. The workload private keys must be delivered independently into their owning runtime's protected secret boundary; never commit them or place them in container images.
 
-## Protocol requirements — pending joint approval
+## Issued private trust hierarchy
 
-The following are proposed qualification parameters, not production settings:
+- Root: `Metadusk MAS-DII Offline Root CA 2026`; RSA-3072; SHA-256 fingerprint `E8:C4:97:F4:D1:5F:85:E8:13:C6:96:62:85:29:53:3C:61:8E:EA:0A:C6:3C:80:C1:FA:5C:9E:1D:32:D1:DC:56`; validity 2026-12-31 through 2036-12-28.
+- DII server leaf: identity `spiffe://metadusk/dii/production`; IP SAN `10.80.1.64`; serverAuth EKU; SHA-256 fingerprint `43:0A:4F:7E:0C:7C:F8:C0:33:F5:C7:A7:18:EB:BA:81:F7:50:E4:B5:E9:3F:3A:EF:87:62:F5:C5:80:A3:3C:C7`; expires 2028-02-01.
+- MAS client leaf: identity `spiffe://metadusk/mas/production`; clientAuth EKU; SHA-256 fingerprint `D1:24:D9:EA:22:98:AD:B0:5B:B2:92:A6:B6:8A:FE:EC:AD:FA:C3:7B:EB:52:D2:54:D1:98:79:66:35:FC:D7:43`; expires 2028-02-01.
 
-- HTTP message signatures: RFC 9421, Ed25519 only.
+Both leaf chains passed OpenSSL verification against the issued root with their respective TLS purposes. The root private key is encrypted with AES-256-CBC and is not included in the service secret payloads. The encrypted offline root archive and its separately delivered passphrase are held by the operator; keep them in separate secure locations. The root must remain offline.
+
+## Runtime custody and installation
+
+- DII runtime receives only its server leaf certificate/private key, root CA certificate, and the approved MAS client trust identity.
+- MAS runtime receives only its client leaf certificate/private key, root CA certificate, and expected DII server identity.
+- Never copy the root private key to either service, AWS Secrets Manager, SSM, GitHub, Cloudflare, or an application host.
+- Never place private keys in source control, CI artifacts, container layers, logs, or general-purpose deployment bundles.
+- Restrict secret reads to the exact DII and MAS production runtime roles respectively. The DII and MAS runtime roles must not read each other's private key.
+- Rotate leaf certificates before expiry. Rotation requires overlapping trust, live mTLS verification, and revocation of the old leaf only after successful cutover. Root rotation is a separate offline ceremony.
+- Revocation must be enforced by the trust provider using an explicit active-certificate/fingerprint allowlist and denylist; TLS chain validation alone is not the complete workload authorization decision.
+
+**Installation status:** certificate issuance is complete. Runtime secret installation, role-scoped secret access, provider-module configuration, and live handshake are not yet verified. Do not enable either listener until these steps are complete.
+
+## Protocol and authorization requirements
+
+- HTTP message signatures: RFC 9421, Ed25519.
 - Content digest: RFC 9530 SHA-256 over exact raw request/response bytes.
-- Signature creation and expiry: mandatory; bounded age and lifetime must be jointly approved from measured clock behavior.
-- Clock tolerance and decision validity: explicit, independently approved values; no silent defaults.
-- Request body ceiling: explicit and enforced before parsing.
-- Replay: durable PostgreSQL marker; no process-memory fallback.
-- Transport: TLS 1.2 minimum and mutual certificate authentication; no forwarded-header identity.
-
-Do not activate the listener until the MAS and DII owners approve the same versioned trust profile and its freshness/replay semantics.
-
-## Certificate and workload identity requirements
-
-- A dedicated private service CA for MAS–DII authorization; do not reuse staging or general identity-signing material.
-- MAS and DII workload identities must be independently verifiable and bound to exact peer identities.
-- Certificates must use exact service URI SANs and appropriate client/server EKUs.
-- Private keys must remain in their owning service's approved custody boundary.
-- Certificate issuance, installation, trust registration, rotation, and revocation procedures must be documented and tested before activation.
-
-No certificate, CA, key, SAN, private-key destination, or workload identity is assumed to exist.
-
-## Request and response signing
-
-MAS owns its Ed25519 request-signing private key. DII receives only an independently verified public key associated with the exact MAS peer and approved tenant/authority.
-
-DII response signing requires a separately approved signer provider. The implementation must support a provider-neutral trust interface; it must not assume AWS KMS, SSM, a paid signing service, or an already-provisioned key. Provider security, custody, and availability must be qualified before activation. Billing and cost evidence are recorded in the post-launch review, not used as activation gates. No signer is provisioned or selected by this document.
+- Request signature freshness and authorization-decision validity must use the approved explicit policies; no permissive defaults.
+- Request replay and all DII first-party identity, organisation, client/resource, subject-link, policy, and replay state must use the DII State Authority durable tenant-scoped composition. DII remains database-free; do not add PostgreSQL or process-local fallback.
+- MAS owns its authentication credentials, MFA, sessions, refresh tokens, and access-token signing keys. DII receives only the service credentials and public verification material required for the private MAS–DII channel.
+- TLS 1.2 minimum, genuine mutual certificate authentication, exact SPIFFE peer identity checks, no forwarded-header identity.
 
 ## Listener and network requirements
 
-- Dedicated HTTPS listener, with port and private bind address explicitly configured.
-- Private reachability only from the independently verified MAS workload identity/network boundary.
-- No public listener, wildcard ingress, public hostname, browser-facing route, or forwarded-header peer identity.
-- Any network path must be separately reviewed for security before creation.
-- The feature remains disabled unless the operator explicitly enables it after all security and trust gates pass.
+- Dedicated DII internal HTTPS listeners on 8790–8791, bound only to the DII private address.
+- Private reachability only from the MAS production security group and approved workload identity.
+- No public listener, public hostname, browser-facing route, wildcard ingress, or forwarded client-certificate header.
+- Keep the MAS and DII VPCs isolated from MTS. Do not alter MTS networking.
 
-No AWS security group, VPC, instance, tunnel, Cloudflare route, DNS record, ingress rule, or deployment is created or approved here.
+## Remaining activation sequence
 
-## Outstanding activation requirements
+1. Install each leaf key/certificate bundle into its owning production secret boundary, with role-scoped read permissions. The private keys are not committed to this repository.
+2. Install the root CA certificate as the trust anchor and configure exact peer identity/fingerprint allowlists.
+3. Implement and install the DII registration and authorization trust-provider modules using the already-approved MAS request public key and DII KMS response signer.
+4. Deploy the MAS authentication runtime into the dedicated MAS VPC and configure its DII mTLS client identity.
+5. Configure and deploy the already-published immutable DII image; do not rebuild or republish it for this trust setup.
+6. Verify live TLS handshakes in both directions, RFC 9421 request/response signatures, RFC 9530 digests, tenant binding, durable replay rejection, expiry, denial, revocation, and rotation behavior.
+7. Only then enable the private listeners and verify the public DII discovery/health endpoints and MAS authentication flows.
 
-1. MAS production workload identity and DII production runtime locations must be independently established.
-2. MAS request-signing public key and peer identity must be verified against the approved tenant/authority.
-3. DII server certificate, client CA bundle, and protected key-loading path must be independently provisioned and tested.
-4. A response signer must be selected only after provider security, custody, and availability qualification.
-5. Durable PostgreSQL replay and all subject/client/tenant authority registries must pass live health and integration checks.
-6. Tenant binding and subject-link evidence verifiers must use real, independently verifiable trust sources with health/freshness checks.
-7. End-to-end mTLS, signature, digest, replay, expiry, denial, key rotation, revocation, concurrency, and outage tests must pass.
-
-Until every security and trust requirement is met and separately approved, keep `IDENTITY_MAS_AUTHORIZATION_ENABLED` unset. CI success alone is not production qualification.
+The DII public browser edge must not proxy client-certificate headers as proof of peer identity. The MAS-to-DII service calls must use the private network and genuine TLS client certificates.
 
 ## Post-launch review
 
-After launch, independently reconcile AWS and Cloudflare billing, verify actual usage and charges, and document cost optimizations. This review does not block launch.
+AWS/Cloudflare billing reconciliation and independent operational/security assessments remain post-launch review activities, not activation gates.
