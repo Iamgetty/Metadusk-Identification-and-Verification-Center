@@ -47,7 +47,7 @@ The same dedicated listener also exposes `POST /v1/mas/subjects/status`. This is
 
 The status request is exact-shape and contains only `contractVersion`, `tenantId`, `subjectRef` and `clientId`. The service channel authorizes operation `dii.identity.resolve_subject_reference` for the exact tenant/client/subject tuple and consumes its nonce under the separate replay scope `dii.mas.subject-reference-status`. The service resolves the reference directly against the DII State Authority; it does not consult MAS password, session or credential storage.
 
-The response is signed by DII and request-bound. An active response includes only the original `tenantId`, `subjectRef` and `status`; DII's internal `identityId` and `serviceIdentityId` are never returned. Disabled, missing and ambiguous results contain no subject reference. Cross-tenant, substituted-reference, unknown-key, revoked-certificate, replay and State Authority failures fail closed.
+The response is signed by DII and request-bound. An active response includes only the original `tenantId`, `clientId`, `subjectRef` and `status`; inactive responses echo only `tenantId`, `clientId` and status. This binds the result to the requesting MAS client. DII's internal `identityId` and `serviceIdentityId` are never returned. Disabled, missing and ambiguous results contain no subject reference. Cross-tenant, substituted-reference, unknown-key, revoked-certificate, replay and State Authority failures fail closed.
 
 ## Response
 
