@@ -34,6 +34,7 @@ test('built-in runtime composes the existing authority repository and keeps degr
     const provider = await createDiiMasRegistrationRuntimeProvider({
       env: {
         IDENTITY_DII_STATE_AUTHORITY_URL: 'https://authority.example',
+        IDENTITY_DII_STATE_AUTHORITY_TENANT_ID: 'tenant-provider-test',
         IDENTITY_DII_STATE_AUTHORITY_TOKEN: 't'.repeat(48),
         IDENTITY_MAS_REGISTRATION_TRUST_MODULE: trust.path,
       },
@@ -56,6 +57,7 @@ test('built-in runtime rejects missing authority configuration and untrusted tru
   await assert.rejects(() => createDiiMasRegistrationRuntimeProvider({
     env: {
       IDENTITY_DII_STATE_AUTHORITY_URL: 'https://authority.example',
+        IDENTITY_DII_STATE_AUTHORITY_TENANT_ID: 'tenant-provider-test',
       IDENTITY_DII_STATE_AUTHORITY_TOKEN: 't'.repeat(48),
       IDENTITY_MAS_REGISTRATION_TRUST_MODULE: 'relative/trust.mjs',
     },
@@ -70,6 +72,7 @@ test('built-in runtime exposes DII identity-state operations separately from MAS
     const provider = await createDiiMasRegistrationRuntimeProvider({
       env: {
         IDENTITY_DII_STATE_AUTHORITY_URL: 'https://authority.example',
+        IDENTITY_DII_STATE_AUTHORITY_TENANT_ID: 'tenant-provider-test',
         IDENTITY_DII_STATE_AUTHORITY_TOKEN: 't'.repeat(48),
         IDENTITY_MAS_REGISTRATION_TRUST_MODULE: trust.path,
       },
@@ -108,6 +111,7 @@ test('built-in runtime refuses an operator trust provider without an explicit fr
     await assert.rejects(() => createDiiMasRegistrationRuntimeProvider({
       env: {
         IDENTITY_DII_STATE_AUTHORITY_URL: 'https://authority.example',
+        IDENTITY_DII_STATE_AUTHORITY_TENANT_ID: 'tenant-provider-test',
         IDENTITY_DII_STATE_AUTHORITY_TOKEN: 't'.repeat(48),
         IDENTITY_MAS_REGISTRATION_TRUST_MODULE: trust.path,
       },
