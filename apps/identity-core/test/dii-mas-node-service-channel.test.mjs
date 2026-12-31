@@ -7,7 +7,7 @@ import { createDiiMasNodeServiceChannel } from '../src/dii-mas-node-service-chan
 const requestComponents=['@method','@authority','@path','content-type','content-digest','x-dii-mas-correlation-id'];
 function digest(body){return 'sha-256=:'+createHash('sha256').update(body).digest('base64')+':'}
 function rawHeaders(headers){return Object.entries(headers).flatMap(([k,v])=>[k,v])}
-function fixture(){
+function fixture({diiSigningKeyProvider}={}){
  const mas=generateKeyPairSync('ed25519'),dii=generateKeyPairSync('ed25519');
  const replay=[];
  const operationAuthorizations=[];
@@ -16,7 +16,7 @@ function fixture(){
   resolvePeerCertificate:async value=>({active:value.fingerprint256==='MAS-CERT',serviceIdentity:'mas'}),
   resolveMasPublicKey:async ({keyId})=>keyId==='mas-key'?{active:true,serviceIdentity:'mas',publicKey:mas.publicKey}:null,
   replayLedger:{async consume(entry){replay.push(entry);return true}},
-  diiSigningKeyProvider:async()=>({active:true,keyId:'dii-key',privateKey:dii.privateKey}),
+  diiSigningKeyProvider:diiSigningKeyProvider??(async()=>({active:true,keyId:'dii-key',privateKey:dii.privateKey})),
   authorizeOperation:async command=>{operationAuthorizations.push(command);return true},
   freshness:{maxAgeSeconds:60,maxFutureSkewSeconds:5},
  });
@@ -123,4 +123,42 @@ test('DII service channel authorizes subject-reference status on a separate repl
   subjectRef:'dii-subject-reference-00000001',clientId:'mdi_app_a',
  });
  assert.equal(replay[0].scope,'dii.mas.subject-reference-status');
+});
+
+test('DII response channel signs through a KMS callback without exporting private-key bytes',async()=>{
+ const mas=generateKeyPairSync('ed25519'),dii=generateKeyPairSync('ed25519');
+ const signerInputs=[];
+ const channel=createDiiMasNodeServiceChannel({
+  expectedAuthority:'dii.internal',
+  resolvePeerCertificate:async value=>({active:value.fingerprint256==='MAS-CERT',serviceIdentity:'mas'}),
+  resolveMasPublicKey:async ({keyId})=>keyId==='mas-key'?{active:true,serviceIdentity:'mas',publicKey:mas.publicKey}:null,
+  replayLedger:{async consume(){return true}},
+  diiSigningKeyProvider:async()=>({
+   active:true,keyId:'dii-kms-response-key',
+   async sign(bytes){signerInputs.push(Buffer.from(bytes));return cryptoSign(null,Buffer.from(bytes),dii.privateKey);}
+  }),
+  authorizeOperation:async()=>true,
+  freshness:{maxAgeSeconds:60,maxFutureSkewSeconds:5},
+ });
+ const body=Buffer.from(JSON.stringify({contractVersion:'0.1',tenantId:'tenant-a'}));
+ const signed=await signedRequest(mas,body,'/v1/mas/subjects/status');
+ const responseBody=Buffer.from(JSON.stringify({subjectReference:{
+  contractVersion:'0.1',tenantId:'tenant-a',clientId:'client-a',status:'active',
+  subjectRef:'dii-subject-reference-00000001',
+ }}));
+ const headers=await channel.signResponse({requestContext:signed.requestContext,status:200,body:responseBody});
+ const request={method:'POST',url:'https://dii.internal/v1/mas/subjects/status',
+  headers:{...signed.requestContext.headers},body:Buffer.alloc(0)};
+ const response={req:request,statusCode:200,headers,body:responseBody};
+ const parsed=parseRFC9421RequestOrResponse(response,{requiredComponents:{rfc9421:[
+  '@status','content-type','content-digest','x-dii-mas-correlation-id',
+  ['@method',new Map([['req',true]])],['@authority',new Map([['req',true]])],
+  ['@path',new Map([['req',true]])],['content-digest',new Map([['req',true]])],
+  ['x-dii-mas-correlation-id',new Map([['req',true]])],
+ ]}});
+ assert.equal(await verifyRFC9530DigestHeader(response,responseBody,{algorithms:['sha-256'],verifyAll:true}),true);
+ assert.equal(await verifyRFC9421Signature(parsed.value,{algorithms:['ed25519'],verifyAll:true,
+  verifier:async({signingString,signature})=>cryptoVerify(null,Buffer.from(signingString,'utf8'),dii.publicKey,signature)}),true);
+ assert.equal(signerInputs.length,1);
+ assert.equal(signerInputs[0] instanceof Buffer,true);
 });
