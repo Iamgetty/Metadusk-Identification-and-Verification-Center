@@ -224,7 +224,7 @@ export async function createDiiMasAuthorizationTrustProvider({ env = process.env
     },
     resolveResponseSigning: async ({ requestContext, transport }) => {
       if (!transport?.peerIdentity || transport.peerIdentity.serviceIdentity !== 'mas' ||
-          requestContext?.headers?.host !== shared.expectedAuthorityAuthorization) return null;
+          requestContext?.authority !== shared.expectedAuthorityAuthorization) return null;
       return Object.freeze({
         keyId: RESPONSE_KEY_ID,
         signer: shared.sign,
