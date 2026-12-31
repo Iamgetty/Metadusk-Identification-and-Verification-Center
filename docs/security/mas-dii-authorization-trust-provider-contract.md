@@ -13,6 +13,16 @@ through `loadTrustedOperatorModule`, which requires an absolute regular file,
 no symbolic-link traversal, and root/runtime ownership with no group/world
 write permission on the file or its parent directory.
 
+## Multi-tenant transport binding
+
+The MAS workload certificate identifies the global production MAS service, not one customer tenant. Therefore `authenticateTransport(requestContext)` must return an authority-scoped context such as `{ authorityId, environment: 'production' }`; it must not infer a customer `tenantId` from an unverified header, URL, or JSON body.
+
+The DII exchange verifies the exact RFC 9421 request signature and freshness first. Only after verification does it bind the signed body `tenantId`. The first-party State Authority runtime then resolves every registry through `stateAuthorityRuntime.forTenant(tenantId)`. Subject references, client/resource contexts, organisation memberships, service identities, authorization policies and replay records must all be read or consumed through that same tenant scope.
+
+Do not reuse one tenant-bound registry instance for requests from another tenant. Do not derive tenant scope from forwarded headers. The signed tenant is accepted only after the MAS peer identity, request target, key binding, signature and freshness have all passed; the State Authority remains authoritative for the tenant/client/resource/subject records.
+
+The legacy tenant-pinned transport context remains supported for a dedicated single-tenant installation. First-party production must use the authority-scoped multi-tenant path.
+
 ## Required provider contract
 
 The returned provider must expose all of the following:
