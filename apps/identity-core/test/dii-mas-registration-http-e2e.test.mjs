@@ -191,7 +191,7 @@ test('DII MAS registration runs end-to-end over mTLS with signed bytes, replay r
     const statusResponse=await sendSigned({port,cert:certificates['mas-client.crt'],key:certificates['mas-client.key'],ca:certificates['ca.crt'],request:statusRequest});
     assert.equal(statusResponse.statusCode,200);
     assert.deepEqual((await verifyDiiResponse(statusResponse,diiKeyring)).subjectReference,{
-      contractVersion:'0.1',tenantId:'tenant-e2e',status:'active',subjectRef:'subject-e2e-0001',
+      contractVersion:'0.1',tenantId:'tenant-e2e',clientId:'client-e2e',status:'active',subjectRef:'subject-e2e-0001',
     });
 
     const disabledStatusBody=Buffer.from(JSON.stringify({
@@ -203,7 +203,7 @@ test('DII MAS registration runs end-to-end over mTLS with signed bytes, replay r
     const disabledStatusResponse=await sendSigned({port,cert:certificates['mas-client.crt'],key:certificates['mas-client.key'],ca:certificates['ca.crt'],request:disabledStatusRequest});
     assert.equal(disabledStatusResponse.statusCode,403);
     const disabledStatus=(await verifyDiiResponse(disabledStatusResponse,diiKeyring)).subjectReference;
-    assert.deepEqual(disabledStatus,{contractVersion:'0.1',tenantId:'tenant-e2e',status:'disabled'});
+    assert.deepEqual(disabledStatus,{contractVersion:'0.1',tenantId:'tenant-e2e',clientId:'client-e2e',status:'disabled'});
     assert.equal(Object.hasOwn(disabledStatus,'subjectRef'),false);
 
     for (const [index,principalRef,status,httpStatus] of [
