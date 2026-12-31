@@ -47,7 +47,20 @@ Required:
 - `IDENTITY_MAS_REGISTRATION_HOST=<private listener bind IP>`
 - `IDENTITY_MAS_REGISTRATION_PORT=<private listener port>`
 
-The module itself obtains certificate/key material and trust roots from the approved secret manager / HSM / KMS integration. No generic PEM environment variables are prescribed because the approved custody system and its API have not yet been selected.
+The repository now contains an operator trust-provider implementation at `apps/identity-core/deploy/providers/mas-dii-production-trust-provider.mjs`. Install it as a root-owned, non-writable operator module at `/etc/metadusk-dii/providers/mas-dii-production-trust-provider.mjs`; point both trust-module variables to that absolute path. It reads the DII server private key, server certificate and MAS client CA from explicit file paths, pins the approved MAS client certificate fingerprint and SPIFFE identity, resolves the approved MAS Ed25519 request key, and signs RFC 9421 response bytes directly with the dedicated DII MAS response-signing KMS key. It never loads private key bytes into the application from KMS.
+
+Required provider configuration (all values must be supplied explicitly; there are no TTL or clock-skew defaults):
+- `DII_MAS_TLS_PRIVATE_KEY_FILE`, `DII_MAS_TLS_CERTIFICATE_FILE`, `DII_MAS_TLS_CLIENT_CA_FILE`
+- `DII_MAS_CLIENT_CERT_SHA256`
+- `DII_MAS_REGISTRATION_AUTHORITY` and `DII_MAS_AUTHORIZATION_AUTHORITY` (exact private host:port values)
+- `IDENTITY_MAS_REQUEST_KEY_ID=mas-dii-request-ed25519-v1`
+- `IDENTITY_MAS_REQUEST_KEY_ALGORITHM=ED25519_SHA_512`
+- `IDENTITY_MAS_REQUEST_PUBLIC_KEY_PEM` (public key only)
+- `DII_MAS_REQUEST_MAX_AGE_SECONDS`, `DII_MAS_REQUEST_FUTURE_SKEW_SECONDS`
+- `DII_MAS_RESPONSE_SIGNATURE_VALIDITY_SECONDS`, `DII_MAS_DECISION_VALIDITY_SECONDS`
+- `AWS_REGION=eu-north-1`
+
+The provider uses the existing DII runtime role's narrowly scoped `kms:Sign`, `kms:GetPublicKey`, and `kms:DescribeKey` permissions for the dedicated `metadusk-dii-mas-auth-response-active` key. It does not use the DII identity-token signer or the MAS access-token signer. Certificate/key files must be installed through the approved operator custody path; this PR does not install files, modify AWS/Cloudflare resources, change runtime secrets, or deploy either listener.
 
 The DII State Authority token is loaded separately by `npm run configure:dii-state-authority`. This uses the existing SSM parameters in `eu-north-1`, validates the dedicated DII edge origin, writes the SecureString to an owner-only 0400 file and emits only the URL and token-file path in the environment file. The runtime rejects plaintext token environment variables in production. The loader is source-only until the SSM URL parameter is approved and changed from the shared Identity Worker to the dedicated DII edge; it never mutates Parameter Store. The dedicated DII systemd unit must run the loader as its service user and load `/run/metadusk-dii/state-authority.env` before starting Node. This PR does not alter or reuse the shared `metadusk-identity.service`.
 
