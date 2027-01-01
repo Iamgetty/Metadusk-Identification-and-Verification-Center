@@ -49,19 +49,19 @@
       "includedCapabilities": [
         "database_free_installation",
         "built_in_runtime_components",
-        "single_instance_volatile_identity_and_session_state",
+        "dedicated_dii_state_authority_durable_state_plane",
         "installation_and_preflight_tooling"
       ],
       "excludedCapabilities": [
-        "durable_identity_and_session_persistence",
-        "oauth_oidc_token_issuance",
-        "jwks_publication",
-        "federation",
-        "cross_instance_session_and_revocation_guarantees"
+        "production_activation_until_runtime_qualification",
+        "oauth_oidc_token_issuance_until_runtime_qualification",
+        "jwks_publication_until_runtime_qualification",
+        "federation_until_runtime_qualification",
+        "cross_instance_session_and_revocation_guarantees_until_runtime_qualification"
       ],
       "commercialNotes": [
-        "Disclose that process restart or replacement loses volatile state.",
-        "Do not describe this plan as production-durable identity storage.",
+        "Use the dedicated DII State Authority as the explicit durable state plane; fail closed when it is unavailable.",
+        "Do not claim production activation or unqualified protocol capabilities before their runtime gates pass.",
         "Do not meter volatile local storage as Metadusk-managed storage."
       ]
     },
