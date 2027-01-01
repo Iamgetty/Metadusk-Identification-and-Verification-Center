@@ -24,6 +24,17 @@ export function listInstallationChoices(catalog = loadPlanCatalog()) {
   })));
 }
 
+export function formatInstallationChoices(choices) {
+  return choices.map(choice => [
+    choice.name + ' (' + choice.planId + ')',
+    '  Hosting: ' + choice.hostingLocation,
+    '  Availability: ' + choice.availability,
+    '  Catalogue selectable: ' + (choice.catalogueSelectable
+      ? 'Yes — production release approval still required'
+      : 'No — installation mode not released'),
+  ].join('\\n')).join('\\n\\n') + '\\n';
+}
+
 export function buildInstallationPlan({ planId, hostingLocation } = {}, catalog = loadPlanCatalog()) {
   if (typeof planId !== 'string' || !planId.trim()) {
     throw new Error('Select one of the four DII installation modes.');
@@ -90,10 +101,10 @@ function readOption(argv, name) {
 
 function printUsage() {
   process.stdout.write(
-    'DII Installation Manager — read-only plan builder\n\n' +
-    '  node scripts/installation-manager.mjs --list [--json]\n' +
-    '  node scripts/installation-manager.mjs --plan <plan-id> --hosting <metadusk_hosted|customer_hosted> [--json]\n\n' +
-    'This command creates a non-secret plan only. It does not configure, deploy or activate DII.\n'
+    'DII Installation Manager — read-only plan builder\\n\\n' +
+    '  node scripts/installation-manager.mjs --list [--json]\\n' +
+    '  node scripts/installation-manager.mjs --plan <plan-id> --hosting <metadusk_hosted|customer_hosted> [--json]\\n\\n' +
+    'This command creates a non-secret plan only. It does not configure, deploy or activate DII.\\n'
   );
 }
 
@@ -101,13 +112,7 @@ function main(argv) {
   const json = argv.includes('--json');
   if (argv.includes('--list')) {
     const choices = listInstallationChoices();
-    process.stdout.write(json ? JSON.stringify(choices, null, 2) + '\n' :
-      choices.map(choice => [
-        choice.name + ' (' + choice.planId + ')',
-        '  Hosting: ' + choice.hostingLocation,
-        '  Availability: ' + choice.availability,
-        '  Release approved: ' + (choice.releaseApprovedForInstallation ? 'No — approval required' : 'No — unavailable'),
-      ].join('\n')).join('\n\n') + '\n');
+    process.stdout.write(json ? JSON.stringify(choices, null, 2) + '\\n' : formatInstallationChoices(choices));
     return;
   }
   if (argv.includes('--plan')) {
@@ -115,7 +120,7 @@ function main(argv) {
       planId: readOption(argv, '--plan'),
       hostingLocation: readOption(argv, '--hosting'),
     });
-    process.stdout.write(JSON.stringify(plan, null, 2) + '\n');
+    process.stdout.write(JSON.stringify(plan, null, 2) + '\\n');
     return;
   }
   printUsage();
@@ -126,7 +131,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   try {
     main(process.argv.slice(2));
   } catch (error) {
-    process.stderr.write('DII installation planning failed: ' + error.message + '\n');
+    process.stderr.write('DII installation planning failed: ' + error.message + '\\n');
     process.exitCode = 1;
   }
 }
