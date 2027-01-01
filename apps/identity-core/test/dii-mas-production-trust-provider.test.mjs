@@ -41,3 +41,14 @@ test('first-party production Compose mounts the trust module at its import-safe 
   assert.match(compose, /\/etc\/metadusk-dii\/providers:\/app\/deploy\/providers:ro/);
   assert.match(compose, /\/etc\/metadusk-dii\/mtls:\/run\/metadusk-dii\/mtls:ro/);
 });
+
+test('first-party production Compose pins the approved DII tenant, MAS authority and certificate identity', async () => {
+  const compose = await readFile(resolve(import.meta.dirname, '../deploy/docker-compose.first-party-production.yml'), 'utf8');
+  assert.match(compose, /IDENTITY_DII_STATE_AUTHORITY_TENANT_ID:\s*metadusk-first-party/);
+  assert.match(compose, /IDENTITY_MAS_AUTHORITY_ID:\s*metadusk-mas/);
+  assert.match(compose, /AWS_REGION:\s*eu-north-1/);
+  assert.match(compose, /DII_MAS_TLS_PRIVATE_KEY_FILE:\s*\/run\/metadusk-dii\/mtls\/dii-server-key\.pem/);
+  assert.match(compose, /DII_MAS_CLIENT_CERT_SHA256:\s*AF9C77FF61C83288CAD269BBD5D413AC0823BA4CF132C15C0991FD33480DDF70/);
+  assert.match(compose, /IDENTITY_MAS_REQUEST_KEY_ID:\s*mas-dii-request-ed25519-v1/);
+  assert.match(compose, /IDENTITY_MAS_REQUEST_KEY_ALGORITHM:\s*ED25519_SHA_512/);
+});
