@@ -52,3 +52,9 @@ test('first-party production Compose pins the approved DII tenant, MAS authority
   assert.match(compose, /IDENTITY_MAS_REQUEST_KEY_ID:\s*mas-dii-request-ed25519-v1/);
   assert.match(compose, /IDENTITY_MAS_REQUEST_KEY_ALGORITHM:\s*ED25519_SHA_512/);
 });
+
+test('first-party production Compose pins the exact private MAS listener authorities from the MAS production contract', async () => {
+  const compose = await readFile(resolve(import.meta.dirname, '../deploy/docker-compose.first-party-production.yml'), 'utf8');
+  assert.match(compose, /DII_MAS_REGISTRATION_AUTHORITY:\s*"10\\.80\\.1\\.64:8790"/);
+  assert.match(compose, /DII_MAS_AUTHORIZATION_AUTHORITY:\s*"10\\.80\\.1\\.64:8791"/);
+});
