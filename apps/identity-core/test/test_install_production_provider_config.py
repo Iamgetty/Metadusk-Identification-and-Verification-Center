@@ -18,7 +18,7 @@ def valid_bundle():
         "IDENTITY_SELF_HOSTED_NETWORK_MODE": "container",
         "IDENTITY_SELF_HOSTED_REQUIRE_HEALTHCHECK": "true",
         "IDENTITY_AUTHORITY": "customer",
-        "IDENTITY_ISSUER": "https://metadusk-identity.metadusk.workers.dev",
+        "IDENTITY_ISSUER": "https://metadusk-dii-edge.metadusk.workers.dev",
         "IDENTITY_TOKEN_AUDIENCES": "customer-api",
         "IDENTITY_PERSISTENCE": "memory",
         "IDENTITY_AUTO_MIGRATE": "false",
@@ -42,7 +42,7 @@ def valid_bundle():
         "IDENTITY_OIDC_ISSUER": "https://idp.customer-domain.com",
         "IDENTITY_OIDC_CLIENT_ID": "dii-customer-client",
         "IDENTITY_OIDC_CLIENT_SECRET": "c" * 48,
-        "IDENTITY_OIDC_REDIRECT_URI": "https://metadusk-identity.metadusk.workers.dev/auth/oidc/callback",
+        "IDENTITY_OIDC_REDIRECT_URI": "https://metadusk-dii-edge.metadusk.workers.dev/auth/oidc/callback",
         "IDENTITY_OIDC_SESSION_ENCRYPTION_KEY": base64.urlsafe_b64encode(b"k" * 32).decode().rstrip("="),
         "IDENTITY_OIDC_SCOPES": "openid profile email",
     }
@@ -100,13 +100,13 @@ class ProviderConfigInstallerTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             MODULE.validate(bundle)
 
-    def test_rejects_wrong_public_gateway_and_signer_hostnames(self):
+    def test_rejects_wrong_public_edge_and_signer_hostnames(self):
         bundle = valid_bundle()
-        bundle["IDENTITY_ISSUER"] = "https://another-host.example.org"
+        bundle["IDENTITY_ISSUER"] = "https://metadusk-identity.metadusk.workers.dev"
         with self.assertRaises(ValueError):
             MODULE.validate(bundle)
         bundle = valid_bundle()
-        bundle["IDENTITY_SIGNER_URL"] = "https://metadusk-identity.metadusk.workers.dev"
+        bundle["IDENTITY_SIGNER_URL"] = "https://metadusk-dii-edge.metadusk.workers.dev"
         with self.assertRaises(ValueError):
             MODULE.validate(bundle)
 
