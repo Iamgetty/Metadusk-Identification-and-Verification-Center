@@ -12,17 +12,23 @@ const SELECTABLE_STATUSES = new Set(['available_subject_to_release_approval']);
 
 export function listInstallationChoices(catalog = loadPlanCatalog()) {
   const plans = listInstallationPlans(catalog);
-  return plans.flatMap(plan => DII_HOSTING_LOCATIONS.map(hostingLocation => ({
-    id: plan.id + '@' + hostingLocation,
-    planId: plan.id,
-    name: plan.name,
-    installationMode: plan.installationMode,
-    hostingLocation,
-    availability: plan.availability,
-    selectableForPlanning: true,
-    productionInstallAllowed: false,
-    catalogueSelectable: SELECTABLE_STATUSES.has(plan.availability),
-  })));
+  return plans.flatMap(plan => DII_HOSTING_LOCATIONS.map(hostingLocation => {
+    const catalogueSelectable = SELECTABLE_STATUSES.has(plan.availability);
+    const qualificationBlockers = [...(plan.excludedCapabilities ?? [])];
+    return {
+      id: plan.id + '@' + hostingLocation,
+      planId: plan.id,
+      name: plan.name,
+      installationMode: plan.installationMode,
+      hostingLocation,
+      availability: plan.availability,
+      selectableForPlanning: true,
+      productionInstallAllowed: false,
+      catalogueSelectable,
+      qualificationRequired: catalogueSelectable && qualificationBlockers.length > 0,
+      qualificationBlockers,
+    };
+  }));
 }
 
 export function formatInstallationChoices(choices) {
@@ -31,8 +37,13 @@ export function formatInstallationChoices(choices) {
     '  Hosting: ' + choice.hostingLocation,
     '  Availability: ' + choice.availability,
     '  Catalogue selectable: ' + (choice.catalogueSelectable
-      ? 'Yes — production release approval still required'
+      ? choice.qualificationRequired
+        ? 'Yes — qualification required before production release approval'
+        : 'Yes — production release approval still required'
       : 'No — installation mode not released'),
+    ...(choice.qualificationBlockers.length
+      ? ['  Qualification blockers: ' + choice.qualificationBlockers.join(', ')]
+      : []),
   ].join('\n')).join('\n\n') + '\n';
 }
 
