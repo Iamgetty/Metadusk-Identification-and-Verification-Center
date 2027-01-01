@@ -4,13 +4,18 @@ import { createDiiMasLifecycleOutboxDispatcher } from '../src/dii-mas-lifecycle-
 
 const tenantId = 'tenant-dii-lifecycle-test';
 const event = Object.freeze({
-  eventId: 'evt_dii_lifecycle_0001',
+  eventId: 'dii_evt_0123456789abcdef01234567',
   tenantId,
+  identityId: 'dii_prn_abcdefghijklmnop',
   principalRef: 'dii_prn_abcdefghijklmnop',
   subjectRef: 'dii_sub_abcdefghijklmnop',
   clientId: 'mas-client-test',
+  principalType: 'person',
+  eventType: 'identity.status.changed',
   status: 'suspended',
   statusVersion: 2,
+  reasonCode: 'risk.review',
+  createdAt: 1_800_000_000,
   leaseToken: 'lease-token-test',
 });
 
@@ -35,7 +40,7 @@ function harness({ events = [event], deliver, complete } = {}) {
     async applyIdentityLifecycleEvent(input) {
       calls.push(['deliver', input]);
       return deliver ? deliver(input) : {
-        accepted: true, eventId: input.eventId, statusVersion: input.statusVersion,
+        acknowledged: true, eventId: input.eventId, outcome: 'applied', revokedSessions: 2, revokedRefreshTokenFamilies: 1,
       };
     },
   };
@@ -56,14 +61,18 @@ test('delivers an exact tenant-bound lifecycle event and acknowledges only after
   const acknowledgementIndex = calls.findIndex(call => call[0] === 'complete');
   assert.ok(deliveryIndex >= 0 && acknowledgementIndex > deliveryIndex);
   assert.deepEqual(calls[deliveryIndex][1], {
-    contractVersion: '0.1',
     eventId: event.eventId,
     tenantId,
+    identityId: event.identityId,
     principalRef: event.principalRef,
-    subjectRef: event.subjectRef,
     clientId: event.clientId,
-    status: event.status,
-    statusVersion: event.statusVersion,
+    principalType: 'person',
+    subjectRef: event.subjectRef,
+    eventType: 'identity.status.changed',
+    status: 'suspended',
+    statusVersion: 2,
+    reasonCode: 'risk.review',
+    createdAt: 1_800_000_000,
   });
   assert.deepEqual(calls[acknowledgementIndex][1], {
     tenantId, eventId: event.eventId,
@@ -82,15 +91,28 @@ test('does not acknowledge when MAS delivery fails so the durable lease can expi
   assert.equal(calls.some(call => call[0] === 'complete'), false);
 });
 
-test('does not acknowledge an MAS response for a different event or status version', async () => {
-  const { dispatcher, calls } = harness({
-    deliver: async input => ({
-      accepted: true, eventId: input.eventId, statusVersion: input.statusVersion + 1,
-    }),
-  });
-  const result = await dispatcher.dispatchOnce({ tenantId });
-  assert.equal(result.deferred, 1);
-  assert.equal(calls.some(call => call[0] === 'complete'), false);
+test('accepts MAS applied, duplicate and stale outcomes as durable acknowledgements', async () => {
+  for (const outcome of ['applied', 'duplicate', 'stale']) {
+    const { dispatcher, calls } = harness({
+      deliver: async input => ({ acknowledged: true, eventId: input.eventId, outcome }),
+    });
+    const result = await dispatcher.dispatchOnce({ tenantId });
+    assert.equal(result.delivered, 1);
+    assert.equal(calls.some(call => call[0] === 'complete'), true);
+  }
+});
+
+test('does not acknowledge a MAS response for another event or unsupported outcome', async () => {
+  for (const acknowledgement of [
+    { acknowledged: true, eventId: 'dii_evt_999999999999999999999999', outcome: 'applied' },
+    { acknowledged: true, eventId: event.eventId, outcome: 'pending' },
+    { acknowledged: false, eventId: event.eventId, outcome: 'applied' },
+  ]) {
+    const { dispatcher, calls } = harness({ deliver: async () => acknowledgement });
+    const result = await dispatcher.dispatchOnce({ tenantId });
+    assert.equal(result.deferred, 1);
+    assert.equal(calls.some(call => call[0] === 'complete'), false);
+  }
 });
 
 test('retains the event for retry when State Authority acknowledgement is ambiguous', async () => {
@@ -107,6 +129,11 @@ test('rejects cross-tenant, malformed and unsupported lifecycle events before de
     { ...event, status: 'unknown' },
     { ...event, statusVersion: 0 },
     { ...event, subjectRef: '' },
+    { ...event, identityId: 'dii_prn_zyxwvutsrqponmlk' },
+    { ...event, principalType: 'service' },
+    { ...event, eventType: 'identity.created' },
+    { ...event, reasonCode: 'INVALID REASON' },
+    { ...event, createdAt: 0 },
   ]) {
     const { dispatcher, calls } = harness({ events: [invalid] });
     await assert.rejects(() => dispatcher.dispatchOnce({ tenantId }));
