@@ -11,7 +11,7 @@ export const DII_HOSTING_LOCATIONS = Object.freeze([
 const SELECTABLE_STATUSES = new Set(['available_subject_to_release_approval']);
 
 export function listInstallationChoices(catalog = loadPlanCatalog()) {
-  const plans = listInstallationPlans(catalog);
+  const plans = catalog.plans;
   return plans.flatMap(plan => DII_HOSTING_LOCATIONS.map(hostingLocation => {
     const catalogueSelectable = SELECTABLE_STATUSES.has(plan.availability);
     const qualificationBlockers = [...(plan.excludedCapabilities ?? [])];
