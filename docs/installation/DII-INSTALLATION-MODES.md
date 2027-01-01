@@ -8,7 +8,7 @@ Installation is modelled on independent dimensions so customers can choose the r
 - **Hosting location:** Metadusk-hosted or customer-hosted DII. Customer-Hosted DII is a deployment location/topology, not a replacement for Delegated Customer Identity and not a fifth storage mode.
 - **Identity authority:** DII remains the identity provider. Delegated Customer Identity is a supported delegated tenant/administration arrangement; it must not make a third-party identity provider a mandatory prerequisite. Optional federation can be added only when a customer explicitly requests it.
 
-The DII Installation Manager orchestrates existing DII configuration generation, preflight, provider qualification, deployment manifests and health checks. It does not introduce another identity provider, duplicate identity runtime, or change the existing backend architecture.
+The DII Installation Manager orchestrates existing DII configuration generation, preflight, provider qualification, deployment manifests and health checks. It does not introduce another identity provider, duplicate identity runtime, or change the existing backend architecture. Its first read-only plan-builder command is `npm run installation:plan -- --list --json`; it models each of the four modes with both hosting locations and does not yet execute installation or activation.
 
 ## DII's native IAM and identity-provider role
 
