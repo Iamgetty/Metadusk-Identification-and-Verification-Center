@@ -94,7 +94,14 @@ export async function createDiiMasLifecycleTrustProvider({ env = process.env, km
     throw new Error('DII MAS lifecycle client certificate is not currently valid.');
   }
 
-  const kms = kmsClient ?? createKmsRestClient({ region: REGION, env });
+  // Lifecycle signing uses the dedicated first-party OIDC role, not the generic
+  // DII/TradeMate signer role or the EC2 instance profile.
+  const lifecycleKmsRoleArn = required(env, 'DII_MAS_LIFECYCLE_KMS_WEB_IDENTITY_ROLE_ARN', 512);
+  if (!/^arn:aws:iam::[0-9]{12}:role\/[A-Za-z0-9+=,.@_/-]{1,512}$/.test(lifecycleKmsRoleArn)) {
+    throw new Error('DII lifecycle KMS web-identity role ARN is invalid.');
+  }
+  const kmsEnv = { ...env, IDENTITY_KMS_WEB_IDENTITY_ROLE_ARN: lifecycleKmsRoleArn };
+  const kms = kmsClient ?? createKmsRestClient({ region: REGION, env: kmsEnv });
   try {
     const metadata = await kms.send({ operation: 'DescribeKey', input: { KeyId: kmsKeyId } });
     const keyMetadata = metadata?.KeyMetadata;

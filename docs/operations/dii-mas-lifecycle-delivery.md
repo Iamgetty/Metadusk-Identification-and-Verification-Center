@@ -11,6 +11,7 @@ It does not create a local queue, database, timer, retry store, certificate, or 
 - `DII_MAS_LIFECYCLE_ENDPOINT`: exact HTTPS URL ending in `/v1/internal/dii/identity-lifecycle`.
 - `DII_MAS_LIFECYCLE_AUTHORITY`: exact hostname in that URL.
 - `DII_MAS_LIFECYCLE_REQUEST_KMS_KEY_ID`: a dedicated enabled Ed25519 KMS SIGN_VERIFY key. It must not be the existing DII response-signing key.
+- `DII_MAS_LIFECYCLE_KMS_WEB_IDENTITY_ROLE_ARN`: the dedicated first-party DII OIDC role allowed to sign with only this lifecycle request key; do not use the generic TradeMate signer role or EC2 instance profile.
 - `DII_MAS_LIFECYCLE_REQUEST_KEY_ID`: key identifier used in RFC 9421 and configured identically in MAS.
 - `DII_MAS_LIFECYCLE_CLIENT_CERTIFICATE_FILE` and `DII_MAS_LIFECYCLE_CLIENT_PRIVATE_KEY_FILE`: dedicated DII client certificate and owner-only private-key file. The certificate must carry `URI:spiffe://metadusk/dii/production`.
 - `DII_MAS_LIFECYCLE_CLIENT_CERT_SHA256`: SHA-256 fingerprint of that exact client certificate.
