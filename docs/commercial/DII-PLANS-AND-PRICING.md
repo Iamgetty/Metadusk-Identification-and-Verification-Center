@@ -121,6 +121,8 @@ Only plans whose catalogue availability is explicitly approved for selection can
 
 The selector's output is not a billing entitlement or proof of a paid subscription. A future installer must verify a server-issued entitlement separately before provisioning a commercial deployment.
 
+The DII Installation Manager's read-only plan builder is exposed as `npm run installation:plan -- --list --json` and `npm run installation:plan -- --plan dii_delegated_customer --hosting customer_hosted`. It models all four installation modes across Metadusk-hosted and customer-hosted locations. It returns only a non-secret plan; it does not collect credentials, generate runtime configuration, execute preflight, deploy services or activate production.
+
 ## Entitlement enforcement boundary
 
 The future server-side entitlement trust and verification contract is documented in [DII entitlement verification](./DII-ENTITLEMENT-VERIFICATION-CONTRACT.md). DII currently has no commercial entitlement issuer or trusted commercial signing key, so plan selection is not proof of payment and cannot unlock paid capabilities. Do not accept client-supplied plan IDs or environment variables as entitlements. Runtime enforcement remains disabled until the commercial authority, key custody/rotation, tenant mapping, revocation and usage-counter authority are approved.
