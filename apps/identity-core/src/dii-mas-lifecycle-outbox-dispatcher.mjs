@@ -2,7 +2,7 @@ const LIFECYCLE_STATUSES = new Set(['active', 'suspended', 'deleted']);
 
 function requiredText(value, name, max = 256) {
   if (typeof value !== 'string' || value.length < 1 || value.length > max ||
-      value.trim() !== value || /[\\u0000-\\u001f\\u007f]/.test(value)) {
+      value.trim() !== value || /[\u0000-\u001f\u007f]/.test(value)) {
     throw new TypeError(name + ' is invalid.');
   }
 }
