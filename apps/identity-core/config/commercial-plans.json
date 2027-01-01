@@ -141,19 +141,19 @@
         "billable_identity_operations": null
       },
       "includedCapabilities": [
-        "customer_retained_identity_authority",
-        "customer_identity_provider_integration",
-        "dii_delegated_identity_and_policy_integration",
-        "customer_controlled_identity_data_and_credentials"
+        "dii_identity_provider_authority",
+        "dii_tenant_scoped_identity_lifecycle",
+        "delegated_customer_tenant_administration",
+        "delegated_organization_and_application_management",
+        "mas_authentication_integration",
+        "no_external_identity_provider_required"
       ],
-      "excludedCapabilities": [
-        "metadusk_first_party_identity_custody",
-        "dii_owned_customer_credentials_or_authentication_sessions"
-      ],
+      "excludedCapabilities": [],
       "commercialNotes": [
-        "Customer retains identity authority and operates its identity provider and identity data.",
-        "DII provides delegated infrastructure and integration; it does not become the customer's credential or session vault.",
-        "Enable only after the selected customer provider adapter and integration profile pass qualification."
+        "DII remains the identity provider and identity authority for the customer tenant.",
+        "The customer receives delegated administration over its tenant, organizations and applications without supplying another identity provider.",
+        "Customer-owned applications and directories may integrate with DII through supported APIs and SDKs, but those integrations are optional.",
+        "Enable only after DII delegated-administration, tenant-isolation and customer onboarding qualification pass."
       ]
     }
   ],
