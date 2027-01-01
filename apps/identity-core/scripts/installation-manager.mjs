@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { loadPlanCatalog, listInstallationPlans } from './installation-plan-selector.mjs';
+import { loadPlanCatalog } from './installation-plan-selector.mjs';
 import { resolveIdentityProviderSelection } from './identity-provider-selection.mjs';
 
 export const DII_HOSTING_LOCATIONS = Object.freeze([
@@ -11,18 +11,24 @@ export const DII_HOSTING_LOCATIONS = Object.freeze([
 const SELECTABLE_STATUSES = new Set(['available_subject_to_release_approval']);
 
 export function listInstallationChoices(catalog = loadPlanCatalog()) {
-  const plans = listInstallationPlans(catalog);
-  return plans.flatMap(plan => DII_HOSTING_LOCATIONS.map(hostingLocation => ({
-    id: plan.id + '@' + hostingLocation,
-    planId: plan.id,
-    name: plan.name,
-    installationMode: plan.installationMode,
-    hostingLocation,
-    availability: plan.availability,
-    selectableForPlanning: true,
-    productionInstallAllowed: false,
-    catalogueSelectable: SELECTABLE_STATUSES.has(plan.availability),
-  })));
+  const plans = catalog.plans;
+  return plans.flatMap(plan => DII_HOSTING_LOCATIONS.map(hostingLocation => {
+    const catalogueSelectable = SELECTABLE_STATUSES.has(plan.availability);
+    const qualificationBlockers = catalogueSelectable ? [...(plan.excludedCapabilities ?? [])] : [];
+    return {
+      id: plan.id + '@' + hostingLocation,
+      planId: plan.id,
+      name: plan.name,
+      installationMode: plan.installationMode,
+      hostingLocation,
+      availability: plan.availability,
+      selectableForPlanning: true,
+      productionInstallAllowed: false,
+      catalogueSelectable,
+      qualificationRequired: catalogueSelectable && qualificationBlockers.length > 0,
+      qualificationBlockers,
+    };
+  }));
 }
 
 export function formatInstallationChoices(choices) {
@@ -31,8 +37,13 @@ export function formatInstallationChoices(choices) {
     '  Hosting: ' + choice.hostingLocation,
     '  Availability: ' + choice.availability,
     '  Catalogue selectable: ' + (choice.catalogueSelectable
-      ? 'Yes — production release approval still required'
+      ? choice.qualificationRequired
+        ? 'Yes — qualification required before production release approval'
+        : 'Yes — production release approval still required'
       : 'No — installation mode not released'),
+    ...(choice.qualificationBlockers.length
+      ? ['  Qualification blockers: ' + choice.qualificationBlockers.join(', ')]
+      : []),
   ].join('\n')).join('\n\n') + '\n';
 }
 
