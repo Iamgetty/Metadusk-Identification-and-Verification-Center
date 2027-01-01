@@ -1,6 +1,8 @@
 name: Verify DII production mTLS host (read-only)
 
 on:
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -12,7 +14,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  validate-workflow:
+    name: Validate workflow syntax and safety gates
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Parse workflow YAML
+        run: ruby -e 'require "yaml"; YAML.load_file(ARGV.fetch(0), aliases: true); puts "Workflow YAML parsed successfully."' .github/workflows/verify-dii-production-mtls.yml
+      - name: Assert manual-only production execution and fixed verifier
+        shell: bash
+        run: |
+          set -euo pipefail
+          grep -q '^  workflow_dispatch:' .github/workflows/verify-dii-production-mtls.yml
+          grep -q 'MetaduskDIIProductionMTLSReadOnlyVerify' .github/workflows/verify-dii-production-mtls.yml
+          grep -q 'DII_PRODUCTION_AWS_ROLE_ARN' .github/workflows/verify-dii-production-mtls.yml
+          ! grep -Eq 'GetSecretValue|PutParameter|DeleteParameter|docker (restart|compose up)|lifecycle:dispatch' .github/workflows/verify-dii-production-mtls.yml
+          echo 'Read-only workflow guardrails passed.'
+
   verify:
+    if: github.event_name == 'workflow_dispatch'
     name: Run fixed read-only SSM verification
     runs-on: ubuntu-latest
     timeout-minutes: 10
