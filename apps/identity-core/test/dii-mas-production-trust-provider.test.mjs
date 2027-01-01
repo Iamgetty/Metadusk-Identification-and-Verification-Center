@@ -58,3 +58,11 @@ test('first-party production Compose pins the exact private MAS listener authori
   assert.match(compose, /DII_MAS_REGISTRATION_AUTHORITY:\s*"10\.80\.1\.64:8790"/);
   assert.match(compose, /DII_MAS_AUTHORIZATION_AUTHORITY:\s*"10\.80\.1\.64:8791"/);
 });
+
+test('DII freshness limits stay within the MAS production contract and response signatures expire within request freshness', async () => {
+  const source = await readFile(resolve(import.meta.dirname, '../deploy/providers/mas-dii-production-trust-provider.mjs'), 'utf8');
+  assert.match(source, /maxAgeSeconds > 60/);
+  assert.match(source, /maxFutureSkewSeconds > 5/);
+  assert.match(source, /responseValiditySeconds > maxAgeSeconds/);
+  assert.match(source, /decisionValiditySeconds > 300/);
+});
