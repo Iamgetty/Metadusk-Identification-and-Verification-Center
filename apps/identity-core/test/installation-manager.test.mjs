@@ -1,0 +1,65 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { loadPlanCatalog } from '../scripts/installation-plan-selector.mjs';
+import { buildInstallationPlan, listInstallationChoices } from '../scripts/installation-manager.mjs';
+
+const catalog = loadPlanCatalog();
+
+test('Installation Manager preserves all four modes across both hosting locations', () => {
+  const choices = listInstallationChoices(catalog);
+  assert.equal(choices.length, 8);
+  assert.deepEqual([...new Set(choices.map(choice => choice.installationMode))], [
+    'standalone', 'customer_database', 'metadusk_mis', 'delegated_customer',
+  ]);
+  assert.deepEqual([...new Set(choices.map(choice => choice.hostingLocation))], [
+    'metadusk_hosted', 'customer_hosted',
+  ]);
+});
+
+test('delegated customer identity and customer-hosted DII can be selected together', () => {
+  const plan = buildInstallationPlan({
+    planId: 'dii_delegated_customer',
+    hostingLocation: 'customer_hosted',
+  }, catalog);
+  assert.equal(plan.installationMode, 'delegated_customer');
+  assert.equal(plan.hostingLocation, 'customer_hosted');
+  assert.equal(plan.identityProvider, 'DII');
+  assert.equal(plan.externalIdentityProviderRequired, false);
+  assert.equal(plan.status, 'unavailable');
+});
+
+test('DII does not ask for database details outside the customer database mode', () => {
+  const plan = buildInstallationPlan({
+    planId: 'dii_standalone',
+    hostingLocation: 'metadusk_hosted',
+  }, catalog);
+  assert.ok(!plan.requiredCustomerInputs.includes('customer_owned_postgresql_connection'));
+  assert.ok(plan.requiredCustomerInputs.includes('organization_name'));
+});
+
+test('customer database inputs are requested only for the customer database mode', () => {
+  const plan = buildInstallationPlan({
+    planId: 'dii_customer_database',
+    hostingLocation: 'customer_hosted',
+  }, catalog);
+  assert.ok(plan.requiredCustomerInputs.includes('customer_owned_postgresql_connection'));
+  assert.ok(plan.requiredCustomerInputs.includes('customer_infrastructure_target'));
+});
+
+test('plan generation never collects secrets, generates config or activates deployment', () => {
+  const plan = buildInstallationPlan({
+    planId: 'dii_standalone',
+    hostingLocation: 'customer_hosted',
+  }, catalog);
+  assert.equal(plan.execution.secretsCollected, false);
+  assert.equal(plan.execution.configurationGenerated, false);
+  assert.equal(plan.execution.deploymentStarted, false);
+  assert.equal(plan.execution.activationAllowed, false);
+  assert.equal(plan.billing.checkoutEnabled, false);
+});
+
+test('invalid plan IDs and hosting locations fail closed', () => {
+  assert.throws(() => buildInstallationPlan({ planId: '', hostingLocation: 'customer_hosted' }, catalog), /Select one of the four/);
+  assert.throws(() => buildInstallationPlan({ planId: 'dii_standalone', hostingLocation: 'unknown' }, catalog), /Choose metadusk_hosted or customer_hosted/);
+  assert.throws(() => buildInstallationPlan({ planId: 'unknown', hostingLocation: 'customer_hosted' }, catalog), /Unknown DII installation mode/);
+});
