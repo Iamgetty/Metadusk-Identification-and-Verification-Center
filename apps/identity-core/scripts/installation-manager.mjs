@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
 import { loadPlanCatalog, listInstallationPlans } from './installation-plan-selector.mjs';
+import { resolveIdentityProviderSelection } from './identity-provider-selection.mjs';
 
 export const DII_HOSTING_LOCATIONS = Object.freeze([
   'metadusk_hosted',
@@ -35,7 +36,7 @@ export function formatInstallationChoices(choices) {
   ].join('\n')).join('\n\n') + '\n';
 }
 
-export function buildInstallationPlan({ planId, hostingLocation } = {}, catalog = loadPlanCatalog()) {
+export function buildInstallationPlan({ planId, hostingLocation, identityProvider = 'dii', externalProviderModule = '' } = {}, catalog = loadPlanCatalog()) {
   if (typeof planId !== 'string' || !planId.trim()) {
     throw new Error('Select one of the four DII installation modes.');
   }
@@ -46,6 +47,7 @@ export function buildInstallationPlan({ planId, hostingLocation } = {}, catalog 
   const plan = catalog.plans.find(item => item.id === planId);
   if (!plan) throw new Error('Unknown DII installation mode: ' + planId);
 
+  const providerSelection = resolveIdentityProviderSelection({ identityProvider, externalProviderModule });
   const selectable = SELECTABLE_STATUSES.has(plan.availability);
   const blockingReasons = selectable
     ? ['production_release_approval_required']
@@ -62,8 +64,10 @@ export function buildInstallationPlan({ planId, hostingLocation } = {}, catalog 
   return Object.freeze({
     schemaVersion: 1,
     product: 'DII',
-    identityProvider: 'DII',
-    externalIdentityProviderRequired: false,
+    identityProvider: providerSelection.identityProvider,
+    identityAuthority: providerSelection.authority,
+    externalIdentityProviderRequired: providerSelection.externalIdentityProviderRequired,
+    externalProviderModuleRequired: providerSelection.externalProviderModuleRequired,
     planId: plan.id,
     planName: plan.name,
     installationMode: plan.installationMode,
@@ -103,7 +107,7 @@ function printUsage() {
   process.stdout.write(
     'DII Installation Manager — read-only plan builder\n\n' +
     '  node scripts/installation-manager.mjs --list [--json]\n' +
-    '  node scripts/installation-manager.mjs --plan <plan-id> --hosting <metadusk_hosted|customer_hosted> [--json]\n\n' +
+    '  node scripts/installation-manager.mjs --plan <plan-id> --hosting <metadusk_hosted|customer_hosted> [--identity-provider <dii|external_oidc>] [--external-provider-module <absolute-path>] [--json]\n\n' +
     'This command creates a non-secret plan only. It does not configure, deploy or activate DII.\n'
   );
 }
@@ -119,6 +123,8 @@ function main(argv) {
     const plan = buildInstallationPlan({
       planId: readOption(argv, '--plan'),
       hostingLocation: readOption(argv, '--hosting'),
+      identityProvider: argv.includes('--identity-provider') ? readOption(argv, '--identity-provider') : 'dii',
+      externalProviderModule: argv.includes('--external-provider-module') ? readOption(argv, '--external-provider-module') : '',
     });
     process.stdout.write(JSON.stringify(plan, null, 2) + '\n');
     return;
