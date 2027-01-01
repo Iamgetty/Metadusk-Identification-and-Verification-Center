@@ -9,6 +9,8 @@ export function resolveIdentityProviderSelection({ identityProvider = 'dii', ext
     return Object.freeze({
       identityProvider: 'dii',
       authority: 'dii',
+      authenticationAuthority: 'mas',
+      federationProvider: 'none',
       externalIdentityProviderRequired: false,
       externalProviderModuleRequired: false,
       requiredInputs: Object.freeze([]),
@@ -19,7 +21,9 @@ export function resolveIdentityProviderSelection({ identityProvider = 'dii', ext
   }
   return Object.freeze({
     identityProvider: 'external_oidc',
-    authority: 'external',
+    authority: 'dii',
+    authenticationAuthority: 'mas',
+    federationProvider: 'external_oidc',
     externalIdentityProviderRequired: true,
     externalProviderModuleRequired: true,
     requiredInputs: Object.freeze(['external_oidc_provider_module']),
