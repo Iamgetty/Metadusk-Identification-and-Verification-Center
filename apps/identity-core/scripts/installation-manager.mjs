@@ -24,6 +24,17 @@ export function listInstallationChoices(catalog = loadPlanCatalog()) {
   })));
 }
 
+export function formatInstallationChoices(choices) {
+  return choices.map(choice => [
+    choice.name + ' (' + choice.planId + ')',
+    '  Hosting: ' + choice.hostingLocation,
+    '  Availability: ' + choice.availability,
+    '  Catalogue selectable: ' + (choice.catalogueSelectable
+      ? 'Yes — production release approval still required'
+      : 'No — installation mode not released'),
+  ].join('\n')).join('\n\n') + '\n';
+}
+
 export function buildInstallationPlan({ planId, hostingLocation } = {}, catalog = loadPlanCatalog()) {
   if (typeof planId !== 'string' || !planId.trim()) {
     throw new Error('Select one of the four DII installation modes.');
@@ -101,13 +112,7 @@ function main(argv) {
   const json = argv.includes('--json');
   if (argv.includes('--list')) {
     const choices = listInstallationChoices();
-    process.stdout.write(json ? JSON.stringify(choices, null, 2) + '\n' :
-      choices.map(choice => [
-        choice.name + ' (' + choice.planId + ')',
-        '  Hosting: ' + choice.hostingLocation,
-        '  Availability: ' + choice.availability,
-        '  Release approved: ' + (choice.releaseApprovedForInstallation ? 'No — approval required' : 'No — unavailable'),
-      ].join('\n')).join('\n\n') + '\n');
+    process.stdout.write(json ? JSON.stringify(choices, null, 2) + '\n' : formatInstallationChoices(choices));
     return;
   }
   if (argv.includes('--plan')) {

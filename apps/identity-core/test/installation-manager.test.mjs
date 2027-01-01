@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPlanCatalog } from '../scripts/installation-plan-selector.mjs';
-import { buildInstallationPlan, listInstallationChoices } from '../scripts/installation-manager.mjs';
+import { buildInstallationPlan, formatInstallationChoices, listInstallationChoices } from '../scripts/installation-manager.mjs';
 
 const catalog = loadPlanCatalog();
 
@@ -14,6 +14,14 @@ test('Installation Manager preserves all four modes across both hosting location
   assert.deepEqual([...new Set(choices.map(choice => choice.hostingLocation))], [
     'metadusk_hosted', 'customer_hosted',
   ]);
+});
+
+test('human-readable choice list distinguishes catalogue availability from release approval', () => {
+  const choices = listInstallationChoices(catalog);
+  const output = formatInstallationChoices(choices);
+  assert.match(output, /DII Standalone[\s\S]*Catalogue selectable: Yes — production release approval still required/);
+  assert.match(output, /DII Customer Database[\s\S]*Catalogue selectable: No — installation mode not released/);
+  assert.doesNotMatch(output, /Release approved:/);
 });
 
 test('delegated customer identity and customer-hosted DII can be selected together', () => {
