@@ -100,6 +100,7 @@ export function createDiiMasLifecycleHttpProvider({
   tlsOptions,
   signingKeyProvider,
   requestImpl = httpsRequest,
+  validateClientCertificate = validateCertificate,
   clock = Date.now,
   requestTimeoutMs = 5000,
   signatureLifetimeSeconds = 60,
@@ -108,7 +109,8 @@ export function createDiiMasLifecycleHttpProvider({
   requiredText(endpoint, 'endpoint', 2048);
   requiredText(expectedAuthority, 'expectedAuthority', 255);
   requiredText(expectedKeyId, 'expectedKeyId', 128);
-  assert(typeof requestImpl === 'function' && typeof clock === 'function',
+  assert(typeof requestImpl === 'function' && typeof validateClientCertificate === 'function' &&
+    typeof clock === 'function',
     'DII lifecycle HTTP request and clock providers are required.');
   assert(typeof signingKeyProvider === 'function', 'A distinct DII lifecycle Ed25519 signing-key provider is required.');
   assert(Number.isSafeInteger(requestTimeoutMs) && requestTimeoutMs >= 100 &&
@@ -123,7 +125,7 @@ export function createDiiMasLifecycleHttpProvider({
     target.pathname === LIFECYCLE_PATH && !target.search && !target.hash &&
     !target.username && !target.password,
   'DII lifecycle endpoint must be the exact HTTPS MAS authority and route.');
-  const certificate = validateCertificate(tlsOptions, expectedClientFingerprintSha256);
+  const certificate = validateClientCertificate(tlsOptions, expectedClientFingerprintSha256);
   const clientFingerprint = normalizeFingerprint(certificate.fingerprint256);
 
   async function activeSigner() {
