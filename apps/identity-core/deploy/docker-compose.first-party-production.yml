@@ -17,6 +17,16 @@ services:
       IDENTITY_DII_STATE_AUTHORITY_TENANT_ID: metadusk-first-party
       IDENTITY_MAS_AUTHORITY_ID: metadusk-mas
       AWS_REGION: eu-north-1
+      # Dedicated DII -> MAS lifecycle request trust. The client certificate and
+      # private key are provisioned separately; never reuse the DII server cert
+      # or the DII -> MAS response-signing key.
+      DII_MAS_LIFECYCLE_REQUEST_KMS_KEY_ID: 711e2a80-481d-4004-a6e6-9fc62af96b6f
+      DII_MAS_LIFECYCLE_REQUEST_KEY_ID: dii-mas-lifecycle-ed25519-v1
+      DII_MAS_LIFECYCLE_ENDPOINT: https://metadusk-mas.trademate.cfd/v1/internal/dii/identity-lifecycle
+      DII_MAS_LIFECYCLE_AUTHORITY: metadusk-mas.trademate.cfd
+      DII_MAS_LIFECYCLE_CLIENT_CERTIFICATE_FILE: /run/metadusk-dii/mtls/dii-mas-lifecycle-client-cert.pem
+      DII_MAS_LIFECYCLE_CLIENT_PRIVATE_KEY_FILE: /run/metadusk-dii/mtls/dii-mas-lifecycle-client-key.pem
+      DII_MAS_LIFECYCLE_CLIENT_CERT_SHA256: ${DII_MAS_LIFECYCLE_CLIENT_CERT_SHA256:?Set the verified DII lifecycle client certificate SHA-256 fingerprint}
       DII_MAS_TLS_PRIVATE_KEY_FILE: /run/metadusk-dii/mtls/dii-server-key.pem
       DII_MAS_TLS_CERTIFICATE_FILE: /run/metadusk-dii/mtls/dii-server-cert.pem
       DII_MAS_TLS_CLIENT_CA_FILE: /run/metadusk-dii/mtls/root-ca-cert.pem
