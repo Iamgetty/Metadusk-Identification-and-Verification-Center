@@ -40,7 +40,8 @@
     "backup:upload": "node scripts/upload-dii-state-authority-backup.mjs",
     "conformance:first-party-registration": "node scripts/run-first-party-registration-conformance.mjs",
     "conformance:first-party-proofing": "node scripts/run-first-party-proofing-conformance.mjs",
-    "installation:plan": "node scripts/installation-manager.mjs"
+    "installation:plan": "node scripts/installation-manager.mjs",
+    "lifecycle:dispatch": "node scripts/dispatch-dii-mas-lifecycle.mjs"
   },
   "optionalDependencies": {
     "pg": "8.23.1"
