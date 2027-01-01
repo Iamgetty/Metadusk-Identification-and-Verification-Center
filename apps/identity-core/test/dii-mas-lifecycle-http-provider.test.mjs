@@ -13,6 +13,9 @@ const authority = 'metadusk-mas-api-edge.metadusk.workers.dev';
 const endpoint = 'https://' + authority + '/v1/internal/dii/identity-lifecycle';
 const keyId = 'test-dii-lifecycle-key-v1';
 const fingerprint = 'A'.repeat(64);
+const keyPair = await webcrypto.subtle.generateKey(
+  { name: 'Ed25519' }, true, ['sign', 'verify'],
+);
 const event = Object.freeze({
   eventId: 'dii_evt_0123456789abcdef01234567',
   tenantId: 'tenant-a',
@@ -52,9 +55,7 @@ class FakeRequest extends EventEmitter {
 }
 
 function harness({ acknowledgement, certificateFingerprint = fingerprint } = {}) {
-  const { publicKey, privateKey } = await webcrypto.subtle.generateKey(
-    { name: 'Ed25519' }, true, ['sign', 'verify'],
-  );
+  const { publicKey, privateKey } = keyPair;
   const requests = [];
   const signingKeyProvider = async () => ({
     active: true,
