@@ -14,9 +14,22 @@ services:
       IDENTITY_AUTO_MIGRATE: "false"
       IDENTITY_DII_STATE_AUTHORITY_URL: https://metadusk-dii-edge.metadusk.workers.dev
       IDENTITY_DII_STATE_AUTHORITY_TOKEN_FILE: /run/metadusk-dii/secrets/state-authority-token
+      IDENTITY_DII_STATE_AUTHORITY_TENANT_ID: metadusk-first-party
+      IDENTITY_MAS_AUTHORITY_ID: metadusk-mas
+      AWS_REGION: eu-north-1
+      DII_MAS_TLS_PRIVATE_KEY_FILE: /run/metadusk-dii/mtls/dii-server-key.pem
+      DII_MAS_TLS_CERTIFICATE_FILE: /run/metadusk-dii/mtls/dii-server-cert.pem
+      DII_MAS_TLS_CLIENT_CA_FILE: /run/metadusk-dii/mtls/root-ca-cert.pem
+      DII_MAS_CLIENT_CERT_SHA256: AF9C77FF61C83288CAD269BBD5D413AC0823BA4CF132C15C0991FD33480DDF70
+      DII_MAS_REGISTRATION_AUTHORITY: "10.80.1.64:8790"
+      DII_MAS_AUTHORIZATION_AUTHORITY: "10.80.1.64:8791"
+      IDENTITY_MAS_REQUEST_KEY_ID: mas-dii-request-ed25519-v1
+      IDENTITY_MAS_REQUEST_KEY_ALGORITHM: ED25519_SHA_512
       IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE: builtin:mas-package
       IDENTITY_MAS_REGISTRATION_ENABLED: "true"
       IDENTITY_MAS_REGISTRATION_RUNTIME_MODULE: builtin:dii-state-authority
+      IDENTITY_MAS_REGISTRATION_TRUST_MODULE: /app/deploy/providers/mas-dii-production-trust-provider.mjs
+      IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE: /app/deploy/providers/mas-dii-production-trust-provider.mjs
       IDENTITY_MAS_REGISTRATION_HOST: 0.0.0.0
       IDENTITY_MAS_REGISTRATION_PORT: "8790"
       IDENTITY_MAS_AUTHORIZATION_ENABLED: "true"
@@ -34,7 +47,8 @@ services:
       - "${DII_MAS_BIND_ADDRESS:?Set DII_MAS_BIND_ADDRESS to the private DII host IPv4}:8790:8790"
       - "${DII_MAS_BIND_ADDRESS:?Set DII_MAS_BIND_ADDRESS to the private DII host IPv4}:8791:8791"
     volumes:
-      - /etc/metadusk-dii/providers:/etc/metadusk-dii/providers:ro
+      - /etc/metadusk-dii/providers:/app/deploy/providers:ro
+      - /etc/metadusk-dii/mtls:/run/metadusk-dii/mtls:ro
       - /run/metadusk-dii/secrets:/run/metadusk-dii/secrets:ro
     read_only: true
     tmpfs:
