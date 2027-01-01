@@ -49,8 +49,10 @@ export function buildInstallationPlan({ planId, hostingLocation, identityProvide
 
   const providerSelection = resolveIdentityProviderSelection({ identityProvider, externalProviderModule });
   const selectable = SELECTABLE_STATUSES.has(plan.availability);
+  const qualificationBlockers = (plan.excludedCapabilities ?? [])
+    .map(capability => 'capability_not_qualified:' + capability);
   const blockingReasons = selectable
-    ? ['production_release_approval_required']
+    ? [...qualificationBlockers, 'production_release_approval_required']
     : ['installation_mode_not_released:' + plan.availability];
 
   const requiredCustomerInputs = ['organization_name', 'administrator_contact'];
@@ -76,7 +78,7 @@ export function buildInstallationPlan({ planId, hostingLocation, identityProvide
     installationMode: plan.installationMode,
     hostingLocation,
     availability: plan.availability,
-    status: selectable ? 'approval_required' : 'unavailable',
+    status: !selectable ? 'unavailable' : qualificationBlockers.length ? 'qualification_required' : 'approval_required',
     requiredCustomerInputs: Object.freeze(requiredCustomerInputs),
     generatedByDii: Object.freeze(['tenant_id']),
     includedCapabilities: Object.freeze([...(plan.includedCapabilities ?? [])]),
@@ -95,7 +97,9 @@ export function buildInstallationPlan({ planId, hostingLocation, identityProvide
       productionReleaseApprovalRequired: true,
     }),
     blockingReasons: Object.freeze(blockingReasons),
-    nextStep: 'complete_profile_qualification_and_obtain_explicit_release_approval',
+    nextStep: qualificationBlockers.length
+      ? 'complete_profile_qualification_before_obtaining_explicit_release_approval'
+      : 'obtain_explicit_release_approval',
   });
 }
 
