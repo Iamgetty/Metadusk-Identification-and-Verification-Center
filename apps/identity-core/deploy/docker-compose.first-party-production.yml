@@ -21,7 +21,7 @@ services:
       # private key are provisioned separately; never reuse the DII server cert
       # or the DII -> MAS response-signing key.
       DII_MAS_LIFECYCLE_REQUEST_KMS_KEY_ID: 711e2a80-481d-4004-a6e6-9fc62af96b6f
-      DII_MAS_LIFECYCLE_KMS_WEB_IDENTITY_ROLE_ARN: arn:aws:iam::661406600284:role/MetaduskDIIProductionFirstPartyKmsSigningRole
+      DII_MAS_LIFECYCLE_KMS_WEB_IDENTITY_ROLE_ARN: arn:aws:iam::661406600284:role/MetaduskDIIMASLifecycleSigningRole
       DII_MAS_LIFECYCLE_REQUEST_KEY_ID: dii-mas-lifecycle-ed25519-v1
       DII_MAS_LIFECYCLE_ENDPOINT: https://metadusk-mas.trademate.cfd/v1/internal/dii/identity-lifecycle
       DII_MAS_LIFECYCLE_AUTHORITY: metadusk-mas.trademate.cfd
