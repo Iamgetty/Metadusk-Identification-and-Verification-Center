@@ -1,0 +1,88 @@
+name: DII Production mTLS Verification
+run-name: DII production mTLS read-only check
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".github/workflows/dii-production-mtls-verification.yml"
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: dii-production-mtls-readonly-verification
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate workflow definition
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+      - name: Validate YAML and fixed safety boundaries
+        shell: bash
+        run: |
+          set -euo pipefail
+          ruby -e 'require "yaml"; YAML.load_file(ARGV.fetch(0), aliases: true); puts "YAML parsed."' .github/workflows/dii-production-mtls-verification.yml
+          grep -q '^  workflow_dispatch:' .github/workflows/dii-production-mtls-verification.yml
+          grep -q 'MetaduskDIIProductionMTLSReadOnlyVerify' .github/workflows/dii-production-mtls-verification.yml
+          grep -q 'DII_PRODUCTION_AWS_ROLE_ARN' .github/workflows/dii-production-mtls-verification.yml
+          echo "Manual-only production verification and fixed target checks passed."
+
+  verify:
+    if: github.event_name == 'workflow_dispatch'
+    name: Run read-only DII host verification
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Require AWS role variable
+        shell: bash
+        env:
+          ROLE_ARN: ${{ vars.DII_PRODUCTION_AWS_ROLE_ARN }}
+        run: |
+          set -euo pipefail
+          test -n "${ROLE_ARN}" || { echo "::error::Missing DII_PRODUCTION_AWS_ROLE_ARN repository variable."; exit 1; }
+          echo "AWS role variable is configured."
+
+      - name: Obtain short-lived AWS credentials through GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.DII_PRODUCTION_AWS_ROLE_ARN }}
+          aws-region: eu-north-1
+          role-session-name: dii-mtls-readonly-verify
+
+      - name: Execute fixed read-only SSM document
+        shell: bash
+        run: |
+          set -euo pipefail
+          INSTANCE_ID="i-0ecdbd413082e2c08"
+          DOCUMENT_ARN="arn:aws:ssm:eu-north-1:661406600284:document/MetaduskDIIProductionMTLSReadOnlyVerify"
+          COMMAND_ID="$(aws ssm send-command \
+            --document-name "${DOCUMENT_ARN}" \
+            --instance-ids "${INSTANCE_ID}" \
+            --comment "Read-only DII production mTLS verification" \
+            --query 'Command.CommandId' --output text)"
+          test -n "${COMMAND_ID}" && test "${COMMAND_ID}" != "None"
+          echo "Submitted read-only SSM verification: ${COMMAND_ID}"
+          for attempt in $(seq 1 60); do
+            STATUS="$(aws ssm get-command-invocation --command-id "${COMMAND_ID}" --instance-id "${INSTANCE_ID}" --query Status --output text 2>/dev/null || true)"
+            case "${STATUS}" in
+              Success)
+                aws ssm get-command-invocation --command-id "${COMMAND_ID}" --instance-id "${INSTANCE_ID}" --query StandardOutputContent --output text
+                exit 0
+                ;;
+              Failed|Cancelled|TimedOut|Undeliverable|Terminated)
+                echo "::error::Read-only SSM verification ended with ${STATUS}."
+                aws ssm get-command-invocation --command-id "${COMMAND_ID}" --instance-id "${INSTANCE_ID}" --query '{stdout:StandardOutputContent,stderr:StandardErrorContent}' --output json
+                exit 1
+                ;;
+              *) sleep 10 ;;
+            esac
+          done
+          echo "::error::Timed out waiting for the read-only SSM verification."
+          exit 1
