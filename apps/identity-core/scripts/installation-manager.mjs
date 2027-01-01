@@ -19,7 +19,8 @@ export function listInstallationChoices(catalog = loadPlanCatalog()) {
     hostingLocation,
     availability: plan.availability,
     selectableForPlanning: true,
-    releaseApprovedForInstallation: SELECTABLE_STATUSES.has(plan.availability),
+    productionInstallAllowed: false,
+    catalogueSelectable: SELECTABLE_STATUSES.has(plan.availability),
   })));
 }
 
