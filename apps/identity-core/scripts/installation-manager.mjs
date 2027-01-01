@@ -1,0 +1,132 @@
+import { fileURLToPath } from 'node:url';
+import { resolve } from 'node:path';
+import { loadPlanCatalog, listInstallationPlans } from './installation-plan-selector.mjs';
+
+export const DII_HOSTING_LOCATIONS = Object.freeze([
+  'metadusk_hosted',
+  'customer_hosted',
+]);
+
+const SELECTABLE_STATUSES = new Set(['available_subject_to_release_approval']);
+
+export function listInstallationChoices(catalog = loadPlanCatalog()) {
+  const plans = listInstallationPlans(catalog);
+  return plans.flatMap(plan => DII_HOSTING_LOCATIONS.map(hostingLocation => ({
+    id: plan.id + '@' + hostingLocation,
+    planId: plan.id,
+    name: plan.name,
+    installationMode: plan.installationMode,
+    hostingLocation,
+    availability: plan.availability,
+    selectableForPlanning: true,
+    productionInstallAllowed: false,
+    catalogueSelectable: SELECTABLE_STATUSES.has(plan.availability),
+  })));
+}
+
+export function buildInstallationPlan({ planId, hostingLocation } = {}, catalog = loadPlanCatalog()) {
+  if (typeof planId !== 'string' || !planId.trim()) {
+    throw new Error('Select one of the four DII installation modes.');
+  }
+  if (!DII_HOSTING_LOCATIONS.includes(hostingLocation)) {
+    throw new Error('Choose metadusk_hosted or customer_hosted as the DII hosting location.');
+  }
+
+  const plan = catalog.plans.find(item => item.id === planId);
+  if (!plan) throw new Error('Unknown DII installation mode: ' + planId);
+
+  const selectable = SELECTABLE_STATUSES.has(plan.availability);
+  const blockingReasons = selectable
+    ? ['production_release_approval_required']
+    : ['installation_mode_not_released:' + plan.availability];
+
+  const requiredCustomerInputs = ['organization_name', 'administrator_contact'];
+  if (plan.installationMode === 'customer_database') {
+    requiredCustomerInputs.push('customer_owned_postgresql_connection');
+  }
+  if (hostingLocation === 'customer_hosted') {
+    requiredCustomerInputs.push('customer_infrastructure_target');
+  }
+
+  return Object.freeze({
+    schemaVersion: 1,
+    product: 'DII',
+    identityProvider: 'DII',
+    externalIdentityProviderRequired: false,
+    planId: plan.id,
+    planName: plan.name,
+    installationMode: plan.installationMode,
+    hostingLocation,
+    availability: plan.availability,
+    status: selectable ? 'approval_required' : 'unavailable',
+    requiredCustomerInputs: Object.freeze(requiredCustomerInputs),
+    includedCapabilities: Object.freeze([...(plan.includedCapabilities ?? [])]),
+    excludedCapabilities: Object.freeze([...(plan.excludedCapabilities ?? [])]),
+    billing: Object.freeze({
+      checkoutEnabled: false,
+      subscriptionPrice: null,
+      status: 'commercial_approval_required',
+    }),
+    execution: Object.freeze({
+      configurationGenerated: false,
+      secretsCollected: false,
+      preflightExecuted: false,
+      deploymentStarted: false,
+      activationAllowed: false,
+      productionReleaseApprovalRequired: true,
+    }),
+    blockingReasons: Object.freeze(blockingReasons),
+    nextStep: 'complete_profile_qualification_and_obtain_explicit_release_approval',
+  });
+}
+
+function readOption(argv, name) {
+  const index = argv.indexOf(name);
+  if (index < 0 || !argv[index + 1] || argv[index + 1].startsWith('--')) {
+    throw new Error('Missing value for ' + name + '.');
+  }
+  return argv[index + 1];
+}
+
+function printUsage() {
+  process.stdout.write(
+    'DII Installation Manager — read-only plan builder\n\n' +
+    '  node scripts/installation-manager.mjs --list [--json]\n' +
+    '  node scripts/installation-manager.mjs --plan <plan-id> --hosting <metadusk_hosted|customer_hosted> [--json]\n\n' +
+    'This command creates a non-secret plan only. It does not configure, deploy or activate DII.\n'
+  );
+}
+
+function main(argv) {
+  const json = argv.includes('--json');
+  if (argv.includes('--list')) {
+    const choices = listInstallationChoices();
+    process.stdout.write(json ? JSON.stringify(choices, null, 2) + '\n' :
+      choices.map(choice => [
+        choice.name + ' (' + choice.planId + ')',
+        '  Hosting: ' + choice.hostingLocation,
+        '  Availability: ' + choice.availability,
+        '  Release approved: ' + (choice.releaseApprovedForInstallation ? 'No — approval required' : 'No — unavailable'),
+      ].join('\n')).join('\n\n') + '\n');
+    return;
+  }
+  if (argv.includes('--plan')) {
+    const plan = buildInstallationPlan({
+      planId: readOption(argv, '--plan'),
+      hostingLocation: readOption(argv, '--hosting'),
+    });
+    process.stdout.write(JSON.stringify(plan, null, 2) + '\n');
+    return;
+  }
+  printUsage();
+  if (argv.length) process.exitCode = 2;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    main(process.argv.slice(2));
+  } catch (error) {
+    process.stderr.write('DII installation planning failed: ' + error.message + '\n');
+    process.exitCode = 1;
+  }
+}

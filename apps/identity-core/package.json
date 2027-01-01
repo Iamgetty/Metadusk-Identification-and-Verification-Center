@@ -39,7 +39,8 @@
     "backup:verify": "node scripts/verify-dii-state-authority-backup.mjs",
     "backup:upload": "node scripts/upload-dii-state-authority-backup.mjs",
     "conformance:first-party-registration": "node scripts/run-first-party-registration-conformance.mjs",
-    "conformance:first-party-proofing": "node scripts/run-first-party-proofing-conformance.mjs"
+    "conformance:first-party-proofing": "node scripts/run-first-party-proofing-conformance.mjs",
+    "installation:plan": "node scripts/installation-manager.mjs"
   },
   "optionalDependencies": {
     "pg": "8.23.1"
