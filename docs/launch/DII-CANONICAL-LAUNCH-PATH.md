@@ -8,6 +8,7 @@
 - **MAS** is an independent public product. MAS owns credentials, authenticators, MFA/recovery, authentication sessions, access/refresh-token issuance, signing keys and JWKS. DII must consume MAS-authenticated principals; DII must not recreate MAS credential/session ownership.
 - **DII is database-free.** The first-party standalone runtime uses the existing dedicated DII State Authority as its explicit durable state plane. It must fail closed; it has no PostgreSQL, process-memory, MIS or hidden-store fallback.
 - The four customer installation options are **Standalone**, **Customer Database**, **Metadusk MIS**, and **Delegated Customer Identity**. The first-party State Authority is an internal implementation of the Standalone first-party runtime, not a fifth customer option. MIS remains unavailable until implemented and qualified.
+- **Customer-Hosted DII** is a hosting-location choice, separate from the four installation modes; it does not replace Delegated Customer Identity. Both Metadusk-hosted and customer-hosted deployment must be orchestrated by the DII Installation Manager using existing DII components. See [DII Installation Manager](../installation/DII-INSTALLATION-MANAGER.md). DII remains the identity provider; an external IdP is not a prerequisite.
 
 ## 2. Canonical connection graph
 
