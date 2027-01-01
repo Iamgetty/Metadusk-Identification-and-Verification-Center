@@ -33,9 +33,9 @@ function loadFreshness(env) {
   const maxFutureSkewSeconds = positiveInteger(env, 'DII_MAS_REQUEST_FUTURE_SKEW_SECONDS', true);
   const responseValiditySeconds = positiveInteger(env, 'DII_MAS_RESPONSE_SIGNATURE_VALIDITY_SECONDS');
   const decisionValiditySeconds = positiveInteger(env, 'DII_MAS_DECISION_VALIDITY_SECONDS');
-  if (maxAgeSeconds > 300 || maxFutureSkewSeconds > 30 ||
-      responseValiditySeconds > 300 || decisionValiditySeconds > 300) {
-    throw new TypeError('MAS-DII freshness and decision windows exceed the hard safety bounds.');
+  if (maxAgeSeconds > 60 || maxFutureSkewSeconds > 5 ||
+      responseValiditySeconds > maxAgeSeconds || decisionValiditySeconds > 300) {
+    throw new TypeError('MAS-DII freshness and decision windows exceed the MAS production contract bounds.');
   }
   return Object.freeze({ maxAgeSeconds, maxFutureSkewSeconds, responseValiditySeconds, decisionValiditySeconds });
 }
