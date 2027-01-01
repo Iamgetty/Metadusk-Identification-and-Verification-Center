@@ -237,10 +237,6 @@ export async function createDiiMasAuthorizationTrustProvider({ env = process.env
       evaluatedAt: current.toISOString(),
       expiresAt: new Date(current.getTime() + shared.policy.decisionValiditySeconds * 1000).toISOString(),
     }),
-    createDecisionWindow: ({ now: current }) => ({
-      evaluatedAt: current.toISOString(),
-      expiresAt: new Date(current.getTime() + shared.policy.decisionValiditySeconds * 1000).toISOString(),
-    }),
     healthCheck: shared.healthCheck,
     close: shared.close,
   });
