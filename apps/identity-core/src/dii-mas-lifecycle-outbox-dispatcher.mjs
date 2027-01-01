@@ -1,4 +1,7 @@
 const LIFECYCLE_STATUSES = new Set(['active', 'suspended', 'deleted']);
+const MAS_ACK_OUTCOMES = new Set(['applied', 'duplicate', 'stale']);
+const OPAQUE_REFERENCE = /^[A-Za-z0-9][A-Za-z0-9._:-]{15,255}$/;
+const REASON_CODE = /^[a-z][a-z0-9._:-]{0,95}$/;
 
 function requiredText(value, name, max = 256) {
   if (typeof value !== 'string' || value.length < 1 || value.length > max ||
@@ -13,23 +16,38 @@ function validateEvent(event, tenantId) {
   }
   requiredText(event.eventId, 'eventId');
   requiredText(event.tenantId, 'tenantId', 128);
+  requiredText(event.identityId, 'identityId');
   requiredText(event.principalRef, 'principalRef');
   requiredText(event.subjectRef, 'subjectRef');
-  requiredText(event.clientId, 'clientId');
+  requiredText(event.clientId, 'clientId', 128);
+  requiredText(event.reasonCode, 'reasonCode', 96);
   requiredText(event.leaseToken, 'leaseToken', 512);
-  if (event.tenantId !== tenantId || !LIFECYCLE_STATUSES.has(event.status) ||
+  if (!OPAQUE_REFERENCE.test(event.eventId) ||
+      !OPAQUE_REFERENCE.test(event.identityId) ||
+      !OPAQUE_REFERENCE.test(event.principalRef) ||
+      !OPAQUE_REFERENCE.test(event.subjectRef) ||
+      event.identityId !== event.principalRef ||
+      event.principalType !== 'person' ||
+      event.eventType !== 'identity.status.changed' ||
+      !REASON_CODE.test(event.reasonCode) ||
+      !Number.isSafeInteger(event.createdAt) || event.createdAt < 1 ||
+      event.tenantId !== tenantId || !LIFECYCLE_STATUSES.has(event.status) ||
       !Number.isSafeInteger(event.statusVersion) || event.statusVersion < 1) {
-    throw new TypeError('DII lifecycle event scope or version is invalid.');
+    throw new TypeError('DII lifecycle event scope, shape or version is invalid.');
   }
   return Object.freeze({
-    contractVersion: '0.1',
     eventId: event.eventId,
     tenantId: event.tenantId,
+    identityId: event.identityId,
     principalRef: event.principalRef,
-    subjectRef: event.subjectRef,
     clientId: event.clientId,
+    principalType: event.principalType,
+    subjectRef: event.subjectRef,
+    eventType: event.eventType,
     status: event.status,
     statusVersion: event.statusVersion,
+    reasonCode: event.reasonCode,
+    createdAt: event.createdAt,
   });
 }
 
@@ -37,10 +55,9 @@ function validateEvent(event, tenantId) {
  * Delivers DII-owned identity lifecycle transitions to MAS, which remains the
  * owner of authentication sessions and token revocation.
  *
- * The State Authority outbox is the only retry/lease authority. The MAS port
- * must make applyIdentityLifecycleEvent idempotent by eventId and acknowledge
- * the exact event/version only after its session/token revocation is durable.
- * This dispatcher creates no local queue, timer, cache or persistence.
+ * The event shape and acknowledgement match MAS's durable
+ * createDiiLifecycleRevocationConsumer contract. The State Authority outbox
+ * remains the only retry/lease authority; no local queue or persistence exists.
  */
 export function createDiiMasLifecycleOutboxDispatcher({
   stateAuthority,
@@ -96,9 +113,9 @@ export function createDiiMasLifecycleOutboxDispatcher({
       const event = validateEvent(claimed, tenantId);
       try {
         const acknowledgement = await masLifecycleProvider.applyIdentityLifecycleEvent(event);
-        if (!acknowledgement || acknowledgement.accepted !== true ||
+        if (!acknowledgement || acknowledgement.acknowledged !== true ||
             acknowledgement.eventId !== event.eventId ||
-            acknowledgement.statusVersion !== event.statusVersion) {
+            !MAS_ACK_OUTCOMES.has(acknowledgement.outcome)) {
           throw new Error('MAS lifecycle acknowledgement did not match the delivered event.');
         }
         const completed = await stateAuthority.completeLifecycleOutbox({
