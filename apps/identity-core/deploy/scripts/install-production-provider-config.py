@@ -131,10 +131,10 @@ def validate(bundle):
     require_https("IDENTITY_SIGNER_URL", bundle["IDENTITY_SIGNER_URL"], True)
     issuer = urlparse(bundle["IDENTITY_ISSUER"])
     callback = urlparse(bundle["IDENTITY_OIDC_REDIRECT_URI"])
-    if issuer.netloc != "metadusk-identity.metadusk.workers.dev" or issuer.path not in ("", "/") or issuer.query:
-        raise ValueError("DII issuer must use the established shared gateway origin")
-    if callback.netloc != "metadusk-identity.metadusk.workers.dev" or callback.path != "/auth/oidc/callback":
-        raise ValueError("OIDC callback must use the established shared gateway callback path")
+    if issuer.netloc != "metadusk-dii-edge.metadusk.workers.dev" or issuer.path not in ("", "/") or issuer.query:
+        raise ValueError("DII issuer must use the dedicated DII edge origin")
+    if callback.netloc != "metadusk-dii-edge.metadusk.workers.dev" or callback.path != "/auth/oidc/callback":
+        raise ValueError("OIDC callback must use the dedicated DII edge callback path")
     if urlparse(bundle["IDENTITY_SIGNER_URL"]).netloc != "metadusk-dii-signer.metadusk.workers.dev":
         raise ValueError("DII signing must use the dedicated remote signer Worker")
     if "openid" not in bundle["IDENTITY_OIDC_SCOPES"].split():
