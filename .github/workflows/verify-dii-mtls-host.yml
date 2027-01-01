@@ -1,0 +1,141 @@
+name: Verify DII production mTLS client installation
+
+on:
+  workflow_dispatch:
+    inputs:
+      dii_uid:
+        description: Numeric UID of the DII identity process on the host
+        required: true
+        type: string
+      dii_gid:
+        description: Numeric GID of the DII identity process on the host
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: dii-production-mtls-host-verification
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Read-only host verification
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 10
+    env:
+      AWS_REGION: eu-north-1
+      INSTANCE_ID: i-0ecdbd413082e2c08
+      CERT_PATH: /etc/metadusk-dii/mtls/dii-mas-lifecycle-client-cert.pem
+      KEY_PATH: /etc/metadusk-dii/mtls/dii-mas-lifecycle-client-key.pem
+      EXPECTED_CERT_SHA256: 0acdd7ee8f359c71745eb54befd1241d48765a238979a14663bdf4cb02627341
+
+    steps:
+      - name: Configure AWS credentials through GitHub OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.DII_PRODUCTION_AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Verify files, certificate, key pair, ownership and container mount
+        shell: bash
+        env:
+          DII_UID: ${{ inputs.dii_uid }}
+          DII_GID: ${{ inputs.dii_gid }}
+        run: |
+          set -euo pipefail
+          set +x
+
+          if [[ -z "${{ vars.DII_PRODUCTION_AWS_ROLE_ARN }}" ]]; then
+            echo "::error::Repository variable DII_PRODUCTION_AWS_ROLE_ARN is not configured."
+            exit 1
+          fi
+
+          SCRIPT="$(cat <<'REMOTE'
+          set -euo pipefail
+          set +x
+          CERT='/etc/metadusk-dii/mtls/dii-mas-lifecycle-client-cert.pem'
+          KEY='/etc/metadusk-dii/mtls/dii-mas-lifecycle-client-key.pem'
+          EXPECTED_CERT_SHA256='0acdd7ee8f359c71745eb54befd1241d48765a238979a14663bdf4cb02627341'
+          EXPECTED_UID='__DII_UID__'
+          EXPECTED_GID='__DII_GID__'
+
+          test -s "$CERT" || { echo 'FAIL: public certificate missing'; exit 10; }
+          test -s "$KEY" || { echo 'FAIL: private key missing'; exit 11; }
+
+          CERT_FP="$(openssl x509 -in "$CERT" -noout -fingerprint -sha256 | sed 's/.*=//;s/://g' | tr '[:upper:]' '[:lower:]')"
+          test "$CERT_FP" = "$EXPECTED_CERT_SHA256" || { echo 'FAIL: certificate fingerprint mismatch'; exit 12; }
+
+          openssl x509 -in "$CERT" -noout -checkend 0 >/dev/null
+          openssl x509 -in "$CERT" -noout -ext subjectAltName | grep -Fq 'URI:spiffe://metadusk/dii/production'
+          openssl x509 -in "$CERT" -noout -ext extendedKeyUsage | grep -Fq 'TLS Web Client Authentication'
+
+          KEY_FP="$(openssl pkey -in "$KEY" -pubout -outform DER 2>/dev/null | sha256sum | awk '{print $1}')"
+          CERT_PUB_FP="$(openssl x509 -in "$CERT" -pubkey -noout | openssl pkey -pubin -outform DER 2>/dev/null | sha256sum | awk '{print $1}')"
+          test "$KEY_FP" = "$CERT_PUB_FP" || { echo 'FAIL: certificate/private-key mismatch'; exit 13; }
+
+          DIR_MODE="$(stat -c '%a' /etc/metadusk-dii/mtls)"
+          KEY_MODE="$(stat -c '%a' "$KEY")"
+          CERT_MODE="$(stat -c '%a' "$CERT")"
+          KEY_UID="$(stat -c '%u' "$KEY")"
+          KEY_GID="$(stat -c '%g' "$KEY")"
+          CERT_UID="$(stat -c '%u' "$CERT")"
+          CERT_GID="$(stat -c '%g' "$CERT")"
+
+          test "$DIR_MODE" = '700' || { echo 'FAIL: mTLS directory must be mode 700'; exit 14; }
+          test "$KEY_MODE" = '600' || { echo 'FAIL: private key must be mode 600'; exit 15; }
+          test "$CERT_MODE" = '600' || { echo 'FAIL: certificate must be mode 600'; exit 16; }
+          test "$KEY_UID" = "$EXPECTED_UID" && test "$KEY_GID" = "$EXPECTED_GID" || { echo 'FAIL: private-key owner does not match requested DII UID/GID'; exit 17; }
+          test "$CERT_UID" = "$EXPECTED_UID" && test "$CERT_GID" = "$EXPECTED_GID" || { echo 'FAIL: certificate owner does not match requested DII UID/GID'; exit 18; }
+
+          MOUNT_OK=0
+          for CONTAINER in metadusk-dii-identity-release-1fc46f5 metadusk-dii-identity-release-b0aab80; do
+            if docker inspect "$CONTAINER" >/dev/null 2>&1; then
+              if docker inspect --format '{{range .Mounts}}{{if and (eq .Source "/etc/metadusk-dii/mtls") (eq .Destination "/run/metadusk-dii/mtls") .RW}}{{printf "rw"}}{{else if and (eq .Source "/etc/metadusk-dii/mtls") (eq .Destination "/run/metadusk-dii/mtls")}}{{printf "ro"}}{{end}}{{end}}' "$CONTAINER" | grep -qx 'ro'; then
+                MOUNT_OK=1
+              fi
+            fi
+          done
+          test "$MOUNT_OK" -eq 1 || { echo 'FAIL: expected read-only mTLS mount not found on either DII identity container'; exit 19; }
+
+          echo 'PASS: Cloudflare certificate fingerprint, SAN, clientAuth EKU, validity, key-pair match, ownership, permissions and read-only container mount verified.'
+          stat -c 'owner=%u:%g mode=%a file=%n' "$CERT" "$KEY"
+          echo "certificate_sha256=$CERT_FP"
+          REMOTE
+          )"
+
+          SCRIPT="${SCRIPT//__DII_UID__/$DII_UID}"
+          SCRIPT="${SCRIPT//__DII_GID__/$DII_GID}"
+          PARAMS="$(jq -n --arg command "$SCRIPT" '{commands: [$command]}')"
+          COMMAND_ID="$(aws ssm send-command \
+            --region "$AWS_REGION" \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment 'Read-only DII mTLS installation verification' \
+            --parameters "$PARAMS" \
+            --query 'Command.CommandId' \
+            --output text)"
+
+          for attempt in $(seq 1 30); do
+            STATUS="$(aws ssm get-command-invocation \
+              --region "$AWS_REGION" \
+              --command-id "$COMMAND_ID" \
+              --instance-id "$INSTANCE_ID" \
+              --query 'Status' --output text 2>/dev/null || true)"
+            case "$STATUS" in
+              Success)
+                aws ssm get-command-invocation --region "$AWS_REGION" --command-id "$COMMAND_ID" --instance-id "$INSTANCE_ID" --query 'StandardOutputContent' --output text
+                exit 0
+                ;;
+              Failed|Cancelled|TimedOut|Cancelling)
+                aws ssm get-command-invocation --region "$AWS_REGION" --command-id "$COMMAND_ID" --instance-id "$INSTANCE_ID" --query '{Status:Status,Output:StandardOutputContent,Error:StandardErrorContent}' --output json
+                exit 1
+                ;;
+            esac
+            sleep 5
+          done
+          echo "::error::Timed out waiting for SSM verification command."
+          exit 1
