@@ -14,6 +14,15 @@ services:
       IDENTITY_AUTO_MIGRATE: "false"
       IDENTITY_DII_STATE_AUTHORITY_URL: https://metadusk-dii-edge.metadusk.workers.dev
       IDENTITY_DII_STATE_AUTHORITY_TOKEN_FILE: /run/metadusk-dii/secrets/state-authority-token
+      IDENTITY_DII_STATE_AUTHORITY_TENANT_ID: metadusk-first-party
+      IDENTITY_MAS_AUTHORITY_ID: metadusk-mas
+      AWS_REGION: eu-north-1
+      DII_MAS_TLS_PRIVATE_KEY_FILE: /run/metadusk-dii/mtls/dii-server-key.pem
+      DII_MAS_TLS_CERTIFICATE_FILE: /run/metadusk-dii/mtls/dii-server-cert.pem
+      DII_MAS_TLS_CLIENT_CA_FILE: /run/metadusk-dii/mtls/root-ca-cert.pem
+      DII_MAS_CLIENT_CERT_SHA256: AF9C77FF61C83288CAD269BBD5D413AC0823BA4CF132C15C0991FD33480DDF70
+      IDENTITY_MAS_REQUEST_KEY_ID: mas-dii-request-ed25519-v1
+      IDENTITY_MAS_REQUEST_KEY_ALGORITHM: ED25519_SHA_512
       IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE: builtin:mas-package
       IDENTITY_MAS_REGISTRATION_ENABLED: "true"
       IDENTITY_MAS_REGISTRATION_RUNTIME_MODULE: builtin:dii-state-authority
