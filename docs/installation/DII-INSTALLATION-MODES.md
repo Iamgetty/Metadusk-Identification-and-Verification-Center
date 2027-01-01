@@ -79,7 +79,7 @@ A deployment selecting this arrangement must declare it explicitly and fail clos
 - The four existing customer-facing installation modes remain Standalone, Customer Database, Metadusk MIS and Delegated Customer Identity. Hosting location (Metadusk-hosted or customer-hosted) is a separate deployment dimension and does not replace any mode.
 - A customer may change modes only through a reviewed migration/cutover plan; do not switch persistence providers by changing one environment variable against live data.
 - Standalone is intended to be full-capability and database-free; first-party standalone uses the explicitly selected DII State Authority for durable state. The current memory-backed implementation is not launch-qualified.
-- Customer Database and Metadusk MIS are customer persistence choices. Delegated Customer Identity retains customer identity authority and requires a qualified customer-provider integration.
+- Customer Database and Metadusk MIS are customer persistence choices. Delegated Customer Identity is a DII-native identity mode with delegated tenant/organization/application administration; it does not require a customer identity provider.
 - DII State Authority is internal to first-party standalone and is not a customer-selectable mode or fallback for other installations.
 - DII-bundled database adapters are optional. No database is provisioned or owned by Metadusk on behalf of a customer.
 - External OIDC, metadata HTTP and distributed rate-limiter integrations remain optional adapter choices; they are not prerequisites when the customer selects the bundled PostgreSQL adapters.
