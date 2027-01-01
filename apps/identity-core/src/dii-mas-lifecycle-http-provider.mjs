@@ -10,6 +10,9 @@ const REQUEST_COMPONENTS = Object.freeze([
   'x-mas-dii-correlation-id',
 ]);
 const ALLOWED_OUTCOMES = new Set(['applied', 'duplicate', 'stale']);
+const OPAQUE_REFERENCE = /^[A-Za-z0-9][A-Za-z0-9._:-]{15,255}$/;
+const TENANT_REFERENCE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const REASON_CODE = /^[a-z][a-z0-9._:-]{0,95}$/;
 
 function assert(condition, message) {
   if (!condition) throw new TypeError(message);
@@ -32,6 +35,14 @@ function lifecyclePayload(event) {
   assert(['active', 'suspended', 'deleted'].includes(payload.status), 'DII lifecycle status is invalid.');
   assert(payload.eventType === 'identity.status.changed' && payload.principalType === 'person',
     'DII lifecycle event type or principal type is invalid.');
+  assert(OPAQUE_REFERENCE.test(payload.eventId) &&
+    OPAQUE_REFERENCE.test(payload.identityId) &&
+    OPAQUE_REFERENCE.test(payload.principalRef) &&
+    OPAQUE_REFERENCE.test(payload.subjectRef) &&
+    TENANT_REFERENCE.test(payload.tenantId) &&
+    TENANT_REFERENCE.test(payload.clientId) &&
+    REASON_CODE.test(payload.reasonCode),
+  'DII lifecycle references or reason code are invalid.');
   assert(Number.isSafeInteger(payload.statusVersion) && payload.statusVersion > 0 &&
     Number.isSafeInteger(payload.createdAt) && payload.createdAt > 0,
   'DII lifecycle version and timestamp are invalid.');
