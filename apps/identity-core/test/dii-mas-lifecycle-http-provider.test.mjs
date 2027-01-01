@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
-import { generateKeyPairSync, sign as cryptoSign, verify as cryptoVerify } from 'node:crypto';
+import { webcrypto } from 'node:crypto';
 import {
   parseRFC9421RequestOrResponse,
   verifyRFC9421Signature,
@@ -52,13 +52,15 @@ class FakeRequest extends EventEmitter {
 }
 
 function harness({ acknowledgement, certificateFingerprint = fingerprint } = {}) {
-  const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+  const { publicKey, privateKey } = await webcrypto.subtle.generateKey(
+    { name: 'Ed25519' }, true, ['sign', 'verify'],
+  );
   const requests = [];
   const signingKeyProvider = async () => ({
     active: true,
     keyId,
     async sign(bytes) {
-      return cryptoSign(null, Buffer.from(bytes), privateKey);
+      return Buffer.from(await webcrypto.subtle.sign('Ed25519', privateKey, bytes));
     },
     async healthCheck() { return true; },
   });
@@ -140,7 +142,7 @@ test('sends exact DII lifecycle bytes over pinned mTLS with RFC 9421 Ed25519 and
     verifyAll: true,
     resolveKey: async () => h.publicKey,
     verifier: async ({ key, signature, signingString }) =>
-      cryptoVerify(null, Buffer.from(signingString), key, signature),
+      webcrypto.subtle.verify('Ed25519', key, signature, new TextEncoder().encode(signingString)),
   }), true);
 });
 
