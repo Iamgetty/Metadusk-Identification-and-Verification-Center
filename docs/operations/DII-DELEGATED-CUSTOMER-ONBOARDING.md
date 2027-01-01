@@ -101,8 +101,8 @@ The installer enforces these fixed profile values and endpoints; do not ask a cu
 - `PORT=8788`, `HOST=0.0.0.0`, network mode `container`, health check required
 - Customer provider module `builtin:oidc`
 - Signing provider `builtin:cloudflare-remote`
-- DII issuer: `https://metadusk-identity.metadusk.workers.dev`
-- OIDC callback: `https://metadusk-identity.metadusk.workers.dev/auth/oidc/callback`
+- DII issuer: `https://metadusk-dii-edge.metadusk.workers.dev`
+- OIDC callback: `https://metadusk-dii-edge.metadusk.workers.dev/auth/oidc/callback`
 - Remote signer origin: `https://metadusk-dii-signer.metadusk.workers.dev`
 
 All required values must be non-empty strings. Newlines, carriage returns, NUL bytes, placeholders, unsupported keys, malformed URLs, invalid key material, and tenant mismatches are rejected. The full validation logic in `apps/identity-core/deploy/scripts/install-production-provider-config.py` takes precedence over this summary.
