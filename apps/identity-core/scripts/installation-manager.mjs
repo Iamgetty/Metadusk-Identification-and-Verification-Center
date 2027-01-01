@@ -60,6 +60,7 @@ export function buildInstallationPlan({ planId, hostingLocation, identityProvide
   if (hostingLocation === 'customer_hosted') {
     requiredCustomerInputs.push('customer_infrastructure_target');
   }
+  requiredCustomerInputs.push(...providerSelection.requiredInputs);
 
   return Object.freeze({
     schemaVersion: 1,
