@@ -23,7 +23,7 @@ test('standalone selection returns a non-billable release-gated handoff', () => 
   assert.equal(result.billing.subscriptionPrice, null);
   assert.equal(result.runtime.releaseApprovalRequired, true);
   assert.equal(result.runtime.configurationGenerated, false);
-  assert.ok(result.runtime.capabilities.includes('dii_state_authority_durable_state_plane'));
+  assert.ok(result.runtime.capabilities.includes('dedicated_dii_state_authority_durable_state_plane'));
   assert.ok(result.runtime.exclusions.includes('production_activation_until_runtime_qualification'));
   assert.ok(result.runtime.exclusions.includes('oauth_oidc_token_issuance_until_runtime_qualification'));
   const standalone = catalog.plans.find(plan => plan.id === 'dii_standalone');
