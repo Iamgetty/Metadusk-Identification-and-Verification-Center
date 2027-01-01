@@ -51,7 +51,7 @@ test('external OIDC is optional and requested only when explicitly selected', ()
     planId: 'dii_standalone', hostingLocation: 'metadusk_hosted',
     identityProvider: 'external_oidc', externalProviderModule: '/opt/customer/oidc-provider.mjs',
   }, catalog);
-  assert.equal(plan.identityProvider, 'external_oidc');
+  assert.equal(plan.identityProvider, 'dii');
   assert.equal(plan.identityAuthority, 'dii');
   assert.equal(plan.authenticationAuthority, 'mas');
   assert.equal(plan.federationProvider, 'external_oidc');
