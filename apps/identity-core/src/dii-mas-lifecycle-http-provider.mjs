@@ -126,7 +126,13 @@ export function createDiiMasLifecycleHttpProvider({
     !target.username && !target.password,
   'DII lifecycle endpoint must be the exact HTTPS MAS authority and route.');
   const certificate = validateClientCertificate(tlsOptions, expectedClientFingerprintSha256);
-  const clientFingerprint = normalizeFingerprint(certificate.fingerprint256);
+  const clientFingerprint = normalizeFingerprint(certificate?.fingerprint256);
+  assert(/^[A-F0-9]{64}$/.test(clientFingerprint) &&
+    clientFingerprint === normalizeFingerprint(expectedClientFingerprintSha256),
+  'DII lifecycle client certificate fingerprint does not match the configured pin.');
+  assert(Number.isFinite(Date.parse(certificate.validTo)) &&
+    Date.parse(certificate.validTo) > clock(),
+  'DII lifecycle client certificate is expired.');
 
   async function activeSigner() {
     const material = await signingKeyProvider();
