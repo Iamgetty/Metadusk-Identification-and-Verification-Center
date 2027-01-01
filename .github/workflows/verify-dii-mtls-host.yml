@@ -22,6 +22,7 @@ concurrency:
 
 jobs:
   verify:
+    if: github.ref == 'refs/heads/main'
     name: Read-only host verification
     runs-on: ubuntu-latest
     environment: production
@@ -48,6 +49,8 @@ jobs:
         run: |
           set -euo pipefail
           set +x
+          [[ "$DII_UID" =~ ^[0-9]+$ ]] || { echo 'Invalid DII UID'; exit 1; }
+          [[ "$DII_GID" =~ ^[0-9]+$ ]] || { echo 'Invalid DII GID'; exit 1; }
 
           if [[ -z "${{ vars.DII_PRODUCTION_AWS_ROLE_ARN }}" ]]; then
             echo "::error::Repository variable DII_PRODUCTION_AWS_ROLE_ARN is not configured."
