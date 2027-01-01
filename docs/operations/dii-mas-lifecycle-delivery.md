@@ -16,7 +16,7 @@ It does not create a local queue, database, timer, retry store, certificate, or 
 - `DII_MAS_LIFECYCLE_CLIENT_CERT_SHA256`: SHA-256 fingerprint of that exact client certificate.
 - `IDENTITY_MAS_LIFECYCLE_WORKER_ID`, `IDENTITY_MAS_LIFECYCLE_LEASE_SECONDS` (10–300), and `IDENTITY_MAS_LIFECYCLE_BATCH_LIMIT` (1–25).
 
-The trust provider exports the KMS public key as `requestPublicKeyPem` and the client-certificate fingerprint. Store the public key as a normal SSM String at the MAS-configured lifecycle request public-key parameter path. Do not store the private key in SSM or in this repository.
+Run `npm run lifecycle:trust-info` to print the public request key PEM, request key ID, client-certificate fingerprint, authority, and endpoint. The command exports no private key or secret. Store the public key as a normal SSM String at the MAS-configured lifecycle request public-key parameter path. Do not store the private key in SSM or in this repository.
 
 ## Matching MAS / Cloudflare trust
 
