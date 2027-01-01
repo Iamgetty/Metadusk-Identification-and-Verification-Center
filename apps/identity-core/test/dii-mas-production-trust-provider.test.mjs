@@ -27,3 +27,17 @@ test('MAS-DII provider keeps the RFC 9421 key ID separate from the AWS KMS key I
   assert.match(source, /RESPONSE_KMS_KEY_ID = '08ba7bb6-7279-44b0-83d3-2c90d479c9ca'/);
   assert.doesNotMatch(source, /\bRESPONSE_KEY_ID\b/);
 });
+
+test('MAS authorization trust provider exposes the approved decision window policy', async () => {
+  const source = await readFile(resolve(import.meta.dirname, '../deploy/providers/mas-dii-production-trust-provider.mjs'), 'utf8');
+  assert.match(source, /createDecisionWindow:\s*\(\{\s*now:\s*current\s*\}\)\s*=>/);
+  assert.match(source, /shared\.policy\.decisionValiditySeconds/);
+});
+
+test('first-party production Compose mounts the trust module at its import-safe path and mounts mTLS material', async () => {
+  const compose = await readFile(resolve(import.meta.dirname, '../deploy/docker-compose.first-party-production.yml'), 'utf8');
+  assert.match(compose, /IDENTITY_MAS_REGISTRATION_TRUST_MODULE:\s*\/app\/deploy\/providers\/mas-dii-production-trust-provider\.mjs/);
+  assert.match(compose, /IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE:\s*\/app\/deploy\/providers\/mas-dii-production-trust-provider\.mjs/);
+  assert.match(compose, /\/etc\/metadusk-dii\/providers:\/app\/deploy\/providers:ro/);
+  assert.match(compose, /\/etc\/metadusk-dii\/mtls:\/run\/metadusk-dii\/mtls:ro/);
+});
