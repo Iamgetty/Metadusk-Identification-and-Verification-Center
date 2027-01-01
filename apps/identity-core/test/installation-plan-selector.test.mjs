@@ -34,12 +34,15 @@ test('MIS remains visible but cannot be selected or sold while under development
   assert.throws(() => resolveInstallationPlan('dii_metadusk_mis', catalog), /unavailable_mis_under_development/);
 });
 
-test('delegated customer installation remains visible but gated on provider qualification', () => {
+test('delegated customer installation remains a DII-native identity mode with delegated administration', () => {
   const plan = catalog.plans.find(item => item.id === 'dii_delegated_customer');
   assert.equal(plan.installationMode, 'delegated_customer');
   assert.equal(plan.availability, 'planned_for_commercial_release_after_qualification');
-  assert.ok(plan.includedCapabilities.includes('customer_retained_identity_authority'));
-  assert.ok(plan.excludedCapabilities.includes('dii_owned_customer_credentials_or_authentication_sessions'));
+  assert.ok(plan.includedCapabilities.includes('dii_identity_provider_authority'));
+  assert.ok(plan.includedCapabilities.includes('delegated_customer_tenant_administration'));
+  assert.ok(plan.includedCapabilities.includes('no_external_identity_provider_required'));
+  assert.deepEqual(plan.excludedCapabilities, []);
+  assert.ok(plan.commercialNotes.some(note => note.includes('without supplying another identity provider')));
   assert.throws(() => resolveInstallationPlan('dii_delegated_customer', catalog), /not available for installation/);
 });
 
