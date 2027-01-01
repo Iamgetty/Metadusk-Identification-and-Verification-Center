@@ -16,11 +16,11 @@ function required(env, name, maximum = 4096) {
   return value;
 }
 function fingerprint(value) { return String(value ?? '').replaceAll(':', '').toUpperCase(); }
-async function readPrivateFile(env, name) {
+async function readKeyFile(env, name) {
   const path = required(env, name, 4096);
   const metadata = await stat(path);
   if (!metadata.isFile() || (metadata.mode & 0o077) !== 0) {
-    throw new Error(name + ' must reference a regular file readable only by its owner.');
+    throw new Error(name + ' must reference a regular owner-only file.');
   }
   return readFile(path, 'utf8');
 }
@@ -67,8 +67,8 @@ export async function createDiiMasLifecycleTrustProvider({ env = process.env, km
   }
 
   const [certificatePem, privateKeyPem] = await Promise.all([
-    readPrivateFile(env, 'DII_MAS_LIFECYCLE_CLIENT_CERTIFICATE_FILE'),
-    readPrivateFile(env, 'DII_MAS_LIFECYCLE_CLIENT_PRIVATE_KEY_FILE'),
+    readFile(required(env, 'DII_MAS_LIFECYCLE_CLIENT_CERTIFICATE_FILE', 4096), 'utf8'),
+    readKeyFile(env, 'DII_MAS_LIFECYCLE_CLIENT_PRIVATE_KEY_FILE'),
   ]);
   const certificate = new X509Certificate(certificatePem);
   const privateKey = createPrivateKey(privateKeyPem);
