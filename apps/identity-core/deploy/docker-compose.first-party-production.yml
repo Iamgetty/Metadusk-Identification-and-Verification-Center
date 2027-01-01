@@ -17,6 +17,8 @@ services:
       IDENTITY_MAS_AUTHENTICATION_RUNTIME_MODULE: builtin:mas-package
       IDENTITY_MAS_REGISTRATION_ENABLED: "true"
       IDENTITY_MAS_REGISTRATION_RUNTIME_MODULE: builtin:dii-state-authority
+      IDENTITY_MAS_REGISTRATION_TRUST_MODULE: /app/deploy/providers/mas-dii-production-trust-provider.mjs
+      IDENTITY_MAS_AUTHORIZATION_TRUST_MODULE: /app/deploy/providers/mas-dii-production-trust-provider.mjs
       IDENTITY_MAS_REGISTRATION_HOST: 0.0.0.0
       IDENTITY_MAS_REGISTRATION_PORT: "8790"
       IDENTITY_MAS_AUTHORIZATION_ENABLED: "true"
@@ -34,7 +36,8 @@ services:
       - "${DII_MAS_BIND_ADDRESS:?Set DII_MAS_BIND_ADDRESS to the private DII host IPv4}:8790:8790"
       - "${DII_MAS_BIND_ADDRESS:?Set DII_MAS_BIND_ADDRESS to the private DII host IPv4}:8791:8791"
     volumes:
-      - /etc/metadusk-dii/providers:/etc/metadusk-dii/providers:ro
+      - /etc/metadusk-dii/providers:/app/deploy/providers:ro
+      - /etc/metadusk-dii/mtls:/run/metadusk-dii/mtls:ro
       - /run/metadusk-dii/secrets:/run/metadusk-dii/secrets:ro
     read_only: true
     tmpfs:
