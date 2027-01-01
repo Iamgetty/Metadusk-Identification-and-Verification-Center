@@ -19,8 +19,8 @@ test('Installation Manager preserves all four modes across both hosting location
 test('human-readable choice list distinguishes catalogue availability from release approval', () => {
   const choices = listInstallationChoices(catalog);
   const output = formatInstallationChoices(choices);
-  assert.match(output, /DII Standalone[\\s\\S]*Catalogue selectable: Yes — production release approval still required/);
-  assert.match(output, /DII Customer Database[\\s\\S]*Catalogue selectable: No — installation mode not released/);
+  assert.match(output, /DII Standalone[\s\S]*Catalogue selectable: Yes — production release approval still required/);
+  assert.match(output, /DII Customer Database[\s\S]*Catalogue selectable: No — installation mode not released/);
   assert.doesNotMatch(output, /Release approved:/);
 });
 
