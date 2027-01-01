@@ -1,6 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { resolve } from 'node:path';
-import { loadPlanCatalog, listInstallationPlans } from './installation-plan-selector.mjs';
+import { loadPlanCatalog } from './installation-plan-selector.mjs';
 import { resolveIdentityProviderSelection } from './identity-provider-selection.mjs';
 
 export const DII_HOSTING_LOCATIONS = Object.freeze([
@@ -14,7 +14,7 @@ export function listInstallationChoices(catalog = loadPlanCatalog()) {
   const plans = catalog.plans;
   return plans.flatMap(plan => DII_HOSTING_LOCATIONS.map(hostingLocation => {
     const catalogueSelectable = SELECTABLE_STATUSES.has(plan.availability);
-    const qualificationBlockers = [...(plan.excludedCapabilities ?? [])];
+    const qualificationBlockers = catalogueSelectable ? [...(plan.excludedCapabilities ?? [])] : [];
     return {
       id: plan.id + '@' + hostingLocation,
       planId: plan.id,
