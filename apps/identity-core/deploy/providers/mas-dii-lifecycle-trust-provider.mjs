@@ -25,7 +25,7 @@ async function readKeyFile(env, name) {
   return readFile(path, 'utf8');
 }
 function parsePublicKey(result) {
-  if (result?.KeySpec !== 'ECC_NIST_EDWARDS25519' ||
+  if (result?.KeySpec !== 'ECC_NIST_EDWARDS25519' || // gitleaks:allow — public AWS KMS key-spec enum, not a credential.
       result?.KeyUsage !== 'SIGN_VERIFY' || !result.PublicKey) {
     throw new Error('DII lifecycle request KMS public key is not an Ed25519 signing key.');
   }
