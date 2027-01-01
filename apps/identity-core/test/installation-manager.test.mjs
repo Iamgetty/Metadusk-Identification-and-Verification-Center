@@ -31,9 +31,31 @@ test('delegated customer identity and customer-hosted DII can be selected togeth
   }, catalog);
   assert.equal(plan.installationMode, 'delegated_customer');
   assert.equal(plan.hostingLocation, 'customer_hosted');
-  assert.equal(plan.identityProvider, 'DII');
+  assert.equal(plan.identityProvider, 'dii');
   assert.equal(plan.externalIdentityProviderRequired, false);
   assert.equal(plan.status, 'unavailable');
+});
+
+test('DII-native identity is the default and needs no external provider details', () => {
+  const plan = buildInstallationPlan({ planId: 'dii_standalone', hostingLocation: 'metadusk_hosted' }, catalog);
+  assert.equal(plan.identityProvider, 'dii');
+  assert.equal(plan.identityAuthority, 'dii');
+  assert.equal(plan.externalIdentityProviderRequired, false);
+  assert.ok(!plan.requiredCustomerInputs.includes('external_oidc_provider_module'));
+});
+
+test('external OIDC is optional and requested only when explicitly selected', () => {
+  const plan = buildInstallationPlan({
+    planId: 'dii_standalone', hostingLocation: 'metadusk_hosted',
+    identityProvider: 'external_oidc', externalProviderModule: '/opt/customer/oidc-provider.mjs',
+  }, catalog);
+  assert.equal(plan.identityProvider, 'external_oidc');
+  assert.equal(plan.identityAuthority, 'external');
+  assert.equal(plan.externalIdentityProviderRequired, true);
+  assert.ok(plan.requiredCustomerInputs.includes('external_oidc_provider_module'));
+  assert.throws(() => buildInstallationPlan({
+    planId: 'dii_standalone', hostingLocation: 'metadusk_hosted', identityProvider: 'external_oidc',
+  }, catalog), /required only when external_oidc is selected/);
 });
 
 test('DII does not ask for database details outside the customer database mode', () => {
