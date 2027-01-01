@@ -80,6 +80,15 @@ test('customer database inputs are requested only for the customer database mode
   assert.ok(plan.requiredCustomerInputs.includes('customer_infrastructure_target'));
 });
 
+test('DII generates tenant identifiers rather than requesting them from customers', () => {
+  const plan = buildInstallationPlan({
+    planId: 'dii_standalone',
+    hostingLocation: 'metadusk_hosted',
+  }, catalog);
+  assert.deepEqual(plan.generatedByDii, ['tenant_id']);
+  assert.ok(!plan.requiredCustomerInputs.includes('tenant_id'));
+});
+
 test('plan generation never collects secrets, generates config or activates deployment', () => {
   const plan = buildInstallationPlan({
     planId: 'dii_standalone',
