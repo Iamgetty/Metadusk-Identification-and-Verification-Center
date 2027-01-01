@@ -41,7 +41,8 @@
     "conformance:first-party-registration": "node scripts/run-first-party-registration-conformance.mjs",
     "conformance:first-party-proofing": "node scripts/run-first-party-proofing-conformance.mjs",
     "installation:plan": "node scripts/installation-manager.mjs",
-    "lifecycle:dispatch": "node scripts/dispatch-dii-mas-lifecycle.mjs"
+    "lifecycle:dispatch": "node scripts/dispatch-dii-mas-lifecycle.mjs",
+    "lifecycle:trust-info": "node scripts/export-dii-mas-lifecycle-trust.mjs"
   },
   "optionalDependencies": {
     "pg": "8.23.1"
