@@ -36,6 +36,26 @@ test('delegated customer identity and customer-hosted DII can be selected togeth
   assert.equal(plan.status, 'unavailable');
 });
 
+test('standalone plan reports qualification blockers before release approval', () => {
+  const plan = buildInstallationPlan({
+    planId: 'dii_standalone',
+    hostingLocation: 'metadusk_hosted',
+  }, catalog);
+  const standalone = catalog.plans.find(item => item.id === 'dii_standalone');
+  assert.equal(plan.status, 'qualification_required');
+  assert.deepEqual(
+    plan.blockingReasons,
+    [
+      ...standalone.excludedCapabilities.map(capability => 'capability_not_qualified:' + capability),
+      'production_release_approval_required',
+    ],
+  );
+  assert.equal(
+    plan.nextStep,
+    'complete_profile_qualification_before_obtaining_explicit_release_approval',
+  );
+});
+
 test('DII-native identity is the default and needs no external provider details', () => {
   const plan = buildInstallationPlan({ planId: 'dii_standalone', hostingLocation: 'metadusk_hosted' }, catalog);
   assert.equal(plan.identityProvider, 'dii');
