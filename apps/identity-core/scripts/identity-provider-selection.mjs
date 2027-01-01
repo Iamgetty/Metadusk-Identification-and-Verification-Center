@@ -9,6 +9,8 @@ export function resolveIdentityProviderSelection({ identityProvider = 'dii', ext
     return Object.freeze({
       identityProvider: 'dii',
       authority: 'dii',
+      authenticationAuthority: 'mas',
+      federationProvider: 'none',
       externalIdentityProviderRequired: false,
       externalProviderModuleRequired: false,
       requiredInputs: Object.freeze([]),
@@ -18,8 +20,10 @@ export function resolveIdentityProviderSelection({ identityProvider = 'dii', ext
     throw new Error('An external OIDC provider module is required only when external_oidc is selected.');
   }
   return Object.freeze({
-    identityProvider: 'external_oidc',
-    authority: 'external',
+    identityProvider: 'dii',
+    authority: 'dii',
+    authenticationAuthority: 'mas',
+    federationProvider: 'external_oidc',
     externalIdentityProviderRequired: true,
     externalProviderModuleRequired: true,
     requiredInputs: Object.freeze(['external_oidc_provider_module']),

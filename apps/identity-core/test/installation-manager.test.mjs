@@ -40,6 +40,8 @@ test('DII-native identity is the default and needs no external provider details'
   const plan = buildInstallationPlan({ planId: 'dii_standalone', hostingLocation: 'metadusk_hosted' }, catalog);
   assert.equal(plan.identityProvider, 'dii');
   assert.equal(plan.identityAuthority, 'dii');
+  assert.equal(plan.authenticationAuthority, 'mas');
+  assert.equal(plan.federationProvider, 'none');
   assert.equal(plan.externalIdentityProviderRequired, false);
   assert.ok(!plan.requiredCustomerInputs.includes('external_oidc_provider_module'));
 });
@@ -49,8 +51,10 @@ test('external OIDC is optional and requested only when explicitly selected', ()
     planId: 'dii_standalone', hostingLocation: 'metadusk_hosted',
     identityProvider: 'external_oidc', externalProviderModule: '/opt/customer/oidc-provider.mjs',
   }, catalog);
-  assert.equal(plan.identityProvider, 'external_oidc');
-  assert.equal(plan.identityAuthority, 'external');
+  assert.equal(plan.identityProvider, 'dii');
+  assert.equal(plan.identityAuthority, 'dii');
+  assert.equal(plan.authenticationAuthority, 'mas');
+  assert.equal(plan.federationProvider, 'external_oidc');
   assert.equal(plan.externalIdentityProviderRequired, true);
   assert.ok(plan.requiredCustomerInputs.includes('external_oidc_provider_module'));
   assert.throws(() => buildInstallationPlan({

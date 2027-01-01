@@ -6,19 +6,23 @@ test('DII is the default identity provider and requires no external provider con
   assert.deepEqual(resolveIdentityProviderSelection(), {
     identityProvider: 'dii',
     authority: 'dii',
+    authenticationAuthority: 'mas',
+    federationProvider: 'none',
     externalIdentityProviderRequired: false,
     externalProviderModuleRequired: false,
     requiredInputs: [],
   });
 });
 
-test('external OIDC is an explicit optional selection', () => {
+test('external OIDC is an explicit optional federation source, not an authority replacement', () => {
   assert.deepEqual(resolveIdentityProviderSelection({
     identityProvider: 'external_oidc',
     externalProviderModule: '/opt/customer/oidc-provider.mjs',
   }), {
-    identityProvider: 'external_oidc',
-    authority: 'external',
+    identityProvider: 'dii',
+    authority: 'dii',
+    authenticationAuthority: 'mas',
+    federationProvider: 'external_oidc',
     externalIdentityProviderRequired: true,
     externalProviderModuleRequired: true,
     requiredInputs: ['external_oidc_provider_module'],
