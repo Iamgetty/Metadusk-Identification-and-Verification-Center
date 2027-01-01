@@ -20,7 +20,7 @@ export function resolveIdentityProviderSelection({ identityProvider = 'dii', ext
     throw new Error('An external OIDC provider module is required only when external_oidc is selected.');
   }
   return Object.freeze({
-    identityProvider: 'external_oidc',
+    identityProvider: 'dii',
     authority: 'dii',
     authenticationAuthority: 'mas',
     federationProvider: 'external_oidc',
