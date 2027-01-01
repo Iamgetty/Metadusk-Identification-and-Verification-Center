@@ -41,6 +41,8 @@ Collect only information required for the selected mode:
 - customer database connection details only for Customer Database;
 - customer infrastructure/deployment target only for Customer-Hosted DII.
 
+DII generates the tenant identifier during the approved onboarding/provisioning step. The Installation Manager plan records this as a DII-generated value; it does not request or invent the identifier while building a read-only plan.
+
 Do not ask for external IdP credentials, database URLs, API tokens, signing keys, or cloud credentials unless the selected mode genuinely requires that specific integration. Never request secrets in ordinary form fields or place them in logs, URLs, command-line arguments, analytics, or generated source files.
 
 ### 3. Generate an installation plan
@@ -56,74 +58,6 @@ The plan must:
 - include a clear rollback and support reference.
 
 No new identity backend or universal database is introduced.
-
-### 4. Validate before installation
-
-Run the existing read-only validation path for the chosen profile:
-- schema and configuration validation;
-- tenant/issuer/domain consistency;
-- adapter and dependency health checks;
-- runtime/profile compatibility;
-- network and TLS checks where applicable;
-- image/manifest integrity and release qualification;
-- required backup/recovery readiness for the selected hosting arrangement.
-
-Return actionable errors in customer language. Do not expose stack traces, secret values, internal hostnames, private network details, or sensitive provider responses.
-
-### 5. Install and verify
-
-For customer-hosted DII, provide a guided deployment package/commands for the customer's own infrastructure. The customer controls its cloud account, infrastructure approvals, secrets, network and service activation.
-
-For Metadusk-hosted DII, use the existing approved Metadusk deployment path. Customer onboarding must not silently deploy Workers, change production infrastructure, create IAM permissions, rotate secrets, migrate data, or switch traffic.
-
-After installation, run readiness and smoke checks against the selected deployment. Show a clear result for each component and a final status: Ready, Action Required, or Not Available.
-
-### 6. Activate
-
-Activation is a distinct, explicit step by an authorized administrator. The manager must show the exact target and impact before asking for approval. Production activation, traffic changes, secret/IAM changes, migrations and infrastructure mutations remain subject to the existing approval boundaries.
-
-## Manager responsibilities and non-goals
-
-**The manager coordinates:**
-- installation mode and hosting-location selection;
-- organization/tenant onboarding;
-- configuration generation and validation;
-- existing adapter/provider qualification;
-- existing deployment manifests and scripts;
-- readiness/smoke checks;
-- installation status, actionable errors and audit-safe progress.
-
-**The manager does not:**
-- authenticate users independently of DII/MAS;
-- create a second identity provider or duplicate identity records;
-- require a third-party IdP;
-- introduce a new database or persistence fallback;
-- silently provision cloud infrastructure or mutate production;
-- bypass profile qualification, release gates or administrator approval;
-- make unsupported modes appear production-ready.
-
-## Implementation sequence
-
-1. **Foundation:** align installation-mode documentation and define the manager contract. Preserve all four modes and both hosting locations.
-2. **Plan builder:** wrap the existing plan catalogue and configuration generator in a single deterministic installation-plan interface. Keep secrets out of plan output.
-3. **Preflight orchestration:** invoke existing profile validation and qualification checks; normalize results into safe, actionable statuses.
-4. **Guided installation surface:** expose the plan, validation, customer instructions and progress in the existing DII customer/admin surface. Do not add a separate identity service.
-5. **Activation gate:** add explicit confirmation and call only the already-approved deployment path. Preserve existing production approval controls.
-6. **End-to-end qualification:** test all supported combinations, including delegated + customer-hosted and first-party + customer-hosted, without enabling any unqualified combination.
-
-## Acceptance criteria
-
-- All four existing installation modes remain present; none is renamed away or removed.
-- Metadusk-hosted and Customer-Hosted DII are independently selectable hosting locations.
-- Delegated Customer Identity and Customer-Hosted DII can both be selected; one does not replace the other.
-- DII is presented as the identity provider; an external IdP is not a required dependency.
-- Customers are not asked for database details unless they selected Customer Database.
-- Customers are not asked to configure MIS unless they selected that mode and MIS is qualified.
-- Unsupported combinations are explained and blocked safely rather than silently falling back.
-- The manager orchestrates existing DII components; no new identity backend, database, or runtime is introduced.
-- Secrets never appear in generated plans, logs, URLs, analytics or ordinary form state.
-- Validation is read-only until the customer explicitly approves a permitted installation/activation action.
-- Production changes retain the existing explicit approval gates.
 
 ## Existing implementation building blocks
 

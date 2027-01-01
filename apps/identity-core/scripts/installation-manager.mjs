@@ -78,6 +78,7 @@ export function buildInstallationPlan({ planId, hostingLocation, identityProvide
     availability: plan.availability,
     status: selectable ? 'approval_required' : 'unavailable',
     requiredCustomerInputs: Object.freeze(requiredCustomerInputs),
+    generatedByDii: Object.freeze(['tenant_id']),
     includedCapabilities: Object.freeze([...(plan.includedCapabilities ?? [])]),
     excludedCapabilities: Object.freeze([...(plan.excludedCapabilities ?? [])]),
     billing: Object.freeze({
