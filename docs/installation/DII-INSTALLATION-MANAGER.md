@@ -19,7 +19,7 @@ Keep all four existing customer-facing installation modes:
 
 Keep **Customer-Hosted DII** as a separate hosting-location choice, alongside **Metadusk-Hosted DII**. Customer-Hosted DII is not a replacement for Delegated Customer Identity and is not a fifth storage mode. The manager models installation mode and hosting location as separate dimensions, so both delegated customer arrangements and customer-hosted deployments remain supported.
 
-Optional federation with an external identity provider may be offered only when a customer explicitly requests it. It is never a default onboarding step or a prerequisite for DII.
+Optional federation with an external identity provider may be offered only when a customer explicitly requests it. DII remains the identity authority and MAS remains the authentication/session authority; an external OIDC connection is a federation source, not a replacement DII backend or a mandatory dependency.
 
 ## Customer journey
 
