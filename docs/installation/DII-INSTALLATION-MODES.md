@@ -1,14 +1,22 @@
 # DII customer installation modes
 
-DII is one product with four customer-facing installation modes. Customers select one mode during installation; they do not build separate DII support services. Three modes describe persistence choices (Standalone, Customer Database and Metadusk MIS). The fourth, Delegated Customer Identity, describes who retains identity authority and may be combined only with a supported customer-owned persistence arrangement. Identity authority and storage are separate dimensions.
+DII remains the identity provider and identity infrastructure customers install. The four existing customer-facing choices remain intact: **Standalone**, **Customer Database**, **Metadusk MIS**, and **Delegated Customer Identity**. Do not replace or remove Delegated Customer Identity when adding Customer-Hosted DII.
+
+Installation is modelled on independent dimensions so customers can choose the right arrangement without creating a new identity system:
+
+- **Installation mode:** one of the four existing choices above.
+- **Hosting location:** Metadusk-hosted or customer-hosted DII. Customer-Hosted DII is a deployment location/topology, not a replacement for Delegated Customer Identity and not a fifth storage mode.
+- **Identity authority:** DII remains the identity provider. Delegated Customer Identity is a supported delegated tenant/administration arrangement; it must not make a third-party identity provider a mandatory prerequisite. Optional federation can be added only when a customer explicitly requests it.
+
+The DII Installation Manager orchestrates existing DII configuration generation, preflight, provider qualification, deployment manifests and health checks. It does not introduce another identity provider, duplicate identity runtime, or change the existing backend architecture.
 
 ## DII's native IAM and identity-provider role
 
 DII is the identity and policy authority in first-party mode; MAS is the independent authentication product. DII owns identity records and lifecycle, proofing decisions, organisation relationships and authorization policy. MAS owns credentials/verifiers, authenticators, MFA/recovery, authentication sessions and revocation, token issuance/validation, signing keys and JWKS. DII consumes MAS-authenticated principals through the approved authenticated integration. An external IdP is not required for first-party DII.
 
-External systems such as Google, Microsoft Entra ID, Okta and Auth0 are optional federation connectors for customers who explicitly want social login, enterprise SSO or an external identity source. They are not required setup dependencies.
+External systems such as Google, Microsoft Entra ID, Okta and Auth0 are optional federation connectors only when a customer explicitly requests them. They are never prerequisites for installing or using DII.
 
-In delegated mode, the customer's existing identity authority remains authoritative. It may be the customer's own application/database adapter or an identity system the customer already operates. Do not assume or require an external SaaS IdP.
+Delegated Customer Identity remains available as a distinct customer arrangement. It must be provisioned through DII's own identity-provider capabilities and delegated tenant/administration controls; do not require customers to bring a separate identity provider. Customer-owned systems may integrate with DII through supported APIs and adapters without becoming a prerequisite identity authority.
 
 First-party DII does not own authentication-token issuance or JWKS; those are MAS responsibilities. The DII-to-MAS authentication, session and revocation integration must be implemented and qualified before first-party standalone is called launch-ready or production-qualified.
 
@@ -52,11 +60,11 @@ See [DII ↔ MIS persistence integration contract](../integration/DII-MIS-PERSIS
 Before enabling it, Metadusk must publish and qualify a versioned DII-to-MIS persistence contract covering tenant isolation, atomic single-use operations, session and token revocation, concurrency, expiry, deletion, backup/restore and failure semantics. MIS must pass the same adapter conformance suites as the customer database implementation. No MIS runtime dependency, secret, endpoint or deployment resource is required by DII today.
 
 
-## 4. Delegated Customer Identity — customer-retained identity authority
+## 4. Delegated Customer Identity — delegated customer tenancy and administration
 
-The customer retains authority over its identities, identity data, credentials and account lifecycle. DII integrates with the customer's existing identity provider or customer-operated identity adapter and supplies the agreed delegated identity infrastructure, policy integration and interoperability boundary. DII must not become the customer's credential vault, authentication-session store or identity authority in this mode.
+This option remains supported alongside Customer-Hosted DII. DII remains the identity provider; delegated means the customer receives delegated control over its tenant, organization, application and identity-administration scope through DII's supported controls. It does not mean the customer must supply another identity provider. Customer applications and directories may integrate with DII through supported APIs, SDKs and adapters, but those integrations are optional unless a specific deployment contract explicitly requires one.
 
-The customer identity-provider adapter and the selected persistence/integration profile must be qualified before this option becomes selectable for production. Delegated mode does not require MAS to take over customer credentials, and it does not imply a Metadusk-owned database. Preserve tenant and authority binding across every request; fail closed when the customer provider is unavailable or returns an untrusted subject. This mode is distinct from the first-party standalone State Authority profile.
+DII must enforce tenant and authority binding for every operation, keep privileged platform administration separate from customer-delegated administration, and fail closed on invalid scopes or untrusted tenant context. Authentication, credential and session responsibilities continue to follow the approved DII/MAS product boundary. This option is distinct from the hosting location: it can be used with Metadusk-hosted or customer-hosted DII when the chosen combination is qualified.
 
 ## Internal first-party persistence component: DII State Authority
 
@@ -68,7 +76,7 @@ A deployment selecting this arrangement must declare it explicitly and fail clos
 
 ## Selection and support boundary
 
-- The four customer-facing installation modes are Standalone, Customer Database, Metadusk MIS and Delegated Customer Identity. Storage selection and identity authority are separate dimensions.
+- The four existing customer-facing installation modes remain Standalone, Customer Database, Metadusk MIS and Delegated Customer Identity. Hosting location (Metadusk-hosted or customer-hosted) is a separate deployment dimension and does not replace any mode.
 - A customer may change modes only through a reviewed migration/cutover plan; do not switch persistence providers by changing one environment variable against live data.
 - Standalone is intended to be full-capability and database-free; first-party standalone uses the explicitly selected DII State Authority for durable state. The current memory-backed implementation is not launch-qualified.
 - Customer Database and Metadusk MIS are customer persistence choices. Delegated Customer Identity retains customer identity authority and requires a qualified customer-provider integration.
