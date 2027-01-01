@@ -67,6 +67,8 @@ export function buildInstallationPlan({ planId, hostingLocation, identityProvide
     product: 'DII',
     identityProvider: providerSelection.identityProvider,
     identityAuthority: providerSelection.authority,
+    authenticationAuthority: providerSelection.authenticationAuthority,
+    federationProvider: providerSelection.federationProvider,
     externalIdentityProviderRequired: providerSelection.externalIdentityProviderRequired,
     externalProviderModuleRequired: providerSelection.externalProviderModuleRequired,
     planId: plan.id,
