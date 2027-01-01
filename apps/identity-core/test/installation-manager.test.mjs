@@ -16,10 +16,16 @@ test('Installation Manager preserves all four modes across both hosting location
   ]);
 });
 
-test('human-readable choice list distinguishes catalogue availability from release approval', () => {
+test('human-readable choices distinguish qualification, approval and unavailable modes', () => {
   const choices = listInstallationChoices(catalog);
   const output = formatInstallationChoices(choices);
-  assert.match(output, /DII Standalone[\s\S]*Catalogue selectable: Yes — production release approval still required/);
+  const standalone = choices.find(choice => choice.planId === 'dii_standalone');
+  const customerDatabase = choices.find(choice => choice.planId === 'dii_customer_database');
+  assert.equal(standalone.qualificationRequired, true);
+  assert.deepEqual(standalone.qualificationBlockers, catalog.plans.find(plan => plan.id === 'dii_standalone').excludedCapabilities);
+  assert.match(output, /DII Standalone[\s\S]*Catalogue selectable: Yes — qualification required before production release approval/);
+  assert.match(output, /Qualification blockers: production_activation_until_runtime_qualification/);
+  assert.equal(customerDatabase.qualificationRequired, false);
   assert.match(output, /DII Customer Database[\s\S]*Catalogue selectable: No — installation mode not released/);
   assert.doesNotMatch(output, /Release approved:/);
 });
