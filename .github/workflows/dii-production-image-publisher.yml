@@ -47,6 +47,11 @@ jobs:
         working-directory: apps/identity-core
         run: npm test
 
+      - name: Validate deployment helper shell syntax
+        working-directory: apps/identity-core
+        shell: bash
+        run: bash -n deploy/scripts/deploy-dii-production.sh
+
       - name: Validate first-party standalone production Compose configuration
         working-directory: apps/identity-core
         env:
