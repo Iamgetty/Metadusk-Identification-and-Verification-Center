@@ -350,6 +350,13 @@ jobs:
           aws-region: ${{ env.AWS_REGION }}
           role-session-name: dii-evidence-export-${{ github.run_id }}
 
+      - name: Login to dedicated DII ECR repository for attestation retrieval
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws ecr get-login-password --region "$AWS_REGION" |
+            docker login --username AWS --password-stdin "$AWS_ACCOUNT_ID.dkr.ecr.$AWS_REGION.amazonaws.com"
+
       - name: Export existing signed attestations for offline verification
         shell: bash
         env:
