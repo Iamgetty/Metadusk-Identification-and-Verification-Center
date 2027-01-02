@@ -220,3 +220,73 @@ jobs:
             echo "- SBOM attestation: ${{ steps.sbom-attestation.outputs.attestation-url }}"
             echo "- Build provenance attestation: ${{ steps.provenance-attestation.outputs.attestation-url }}"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Export offline verification evidence to the dedicated DII bucket
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          image_uri="${{ steps.publish.outputs.image_uri }}"
+          image_digest="${{ steps.publish.outputs.image_digest }}"
+          digest_hex="${image_digest#sha256:}"
+          evidence_root="$RUNNER_TEMP/dii-release-evidence"
+          bucket="metadusk-dii-release-evidence-661406600284-eu-north-1"
+          evidence_key="releases/$RELEASE_ID/$digest_hex"
+          mkdir -p "$evidence_root/provenance" "$evidence_root/sbom"
+
+          (
+            cd "$evidence_root/provenance"
+            gh attestation download "oci://$image_uri" \
+              --repo "$GITHUB_REPOSITORY" \
+              --predicate-type https://slsa.dev/provenance/v1
+            mapfile -t bundles < <(find . -maxdepth 1 -type f -name '*.jsonl' -printf '%f\\n')
+            [[ ${#bundles[@]} -eq 1 ]] || { echo "Expected exactly one provenance bundle." >&2; exit 1; }
+            install -m 0644 "${bundles[0]}" "$evidence_root/provenance.jsonl"
+          )
+
+          (
+            cd "$evidence_root/sbom"
+            gh attestation download "oci://$image_uri" \
+              --repo "$GITHUB_REPOSITORY" \
+              --predicate-type https://spdx.dev/Document/v2.3
+            mapfile -t bundles < <(find . -maxdepth 1 -type f -name '*.jsonl' -printf '%f\\n')
+            [[ ${#bundles[@]} -eq 1 ]] || { echo "Expected exactly one SBOM bundle." >&2; exit 1; }
+            install -m 0644 "${bundles[0]}" "$evidence_root/sbom.jsonl"
+          )
+
+          gh attestation trusted-root > "$evidence_root/trusted_root.jsonl"
+          test -s "$evidence_root/provenance.jsonl"
+          test -s "$evidence_root/sbom.jsonl"
+          test -s "$evidence_root/trusted_root.jsonl"
+
+          provenance_sha256="$(sha256sum "$evidence_root/provenance.jsonl" | awk '{print $1}')"
+          sbom_sha256="$(sha256sum "$evidence_root/sbom.jsonl" | awk '{print $1}')"
+          trusted_root_sha256="$(sha256sum "$evidence_root/trusted_root.jsonl" | awk '{print $1}')"
+          jq -n \
+            --argjson schema_version 1 \
+            --arg image_uri "$image_uri" \
+            --arg image_digest "$image_digest" \
+            --arg source_commit "$GITHUB_SHA" \
+            --arg release_id "$RELEASE_ID" \
+            --arg repository "$GITHUB_REPOSITORY" \
+            --arg signer_workflow ".github/workflows/dii-production-image-publisher.yml" \
+            --arg provenance_sha256 "$provenance_sha256" \
+            --arg sbom_sha256 "$sbom_sha256" \
+            --arg trusted_root_sha256 "$trusted_root_sha256" \
+            '{schema_version:$schema_version,image_uri:$image_uri,image_digest:$image_digest,source_commit:$source_commit,release_id:$release_id,repository:$repository,signer_workflow:$signer_workflow,provenance_sha256:$provenance_sha256,sbom_sha256:$sbom_sha256,trusted_root_sha256:$trusted_root_sha256}' \
+            > "$evidence_root/manifest.json"
+
+          # Upload evidence first and the manifest last. The host refuses an
+          # incomplete evidence set because the manifest is its commit marker.
+          for file in provenance.jsonl sbom.jsonl trusted_root.jsonl; do
+            aws s3 cp "$evidence_root/$file" "s3://$bucket/$evidence_key/$file" --only-show-errors
+          done
+          aws s3 cp "$evidence_root/manifest.json" "s3://$bucket/$evidence_key/manifest.json" --only-show-errors
+          {
+            echo ""
+            echo "- Offline evidence bucket: s3://$bucket/$evidence_key/"
+            echo "- Provenance bundle SHA-256: $provenance_sha256"
+            echo "- SBOM bundle SHA-256: $sbom_sha256"
+            echo "- Sigstore trusted-root SHA-256: $trusted_root_sha256"
+          } >> "$GITHUB_STEP_SUMMARY"
