@@ -240,7 +240,7 @@ jobs:
             gh attestation download "oci://$image_uri" \
               --repo "$GITHUB_REPOSITORY" \
               --predicate-type https://slsa.dev/provenance/v1
-            mapfile -t bundles < <(find . -maxdepth 1 -type f -name '*.jsonl' -printf '%f\\n')
+            mapfile -t bundles < <(find . -maxdepth 1 -type f -name '*.jsonl' -printf '%f\n')
             [[ ${#bundles[@]} -eq 1 ]] || { echo "Expected exactly one provenance bundle." >&2; exit 1; }
             install -m 0644 "${bundles[0]}" "$evidence_root/provenance.jsonl"
           )
@@ -250,7 +250,7 @@ jobs:
             gh attestation download "oci://$image_uri" \
               --repo "$GITHUB_REPOSITORY" \
               --predicate-type https://spdx.dev/Document/v2.3
-            mapfile -t bundles < <(find . -maxdepth 1 -type f -name '*.jsonl' -printf '%f\\n')
+            mapfile -t bundles < <(find . -maxdepth 1 -type f -name '*.jsonl' -printf '%f\n')
             [[ ${#bundles[@]} -eq 1 ]] || { echo "Expected exactly one SBOM bundle." >&2; exit 1; }
             install -m 0644 "${bundles[0]}" "$evidence_root/sbom.jsonl"
           )
