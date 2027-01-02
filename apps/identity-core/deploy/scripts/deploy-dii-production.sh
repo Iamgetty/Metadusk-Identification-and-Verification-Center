@@ -93,14 +93,62 @@ rollback() {
 trap rollback EXIT
 
 command -v gh >/dev/null || die "GitHub CLI is required to verify release attestations"
+command -v python3 >/dev/null || die "Python 3 is required to validate release evidence"
 export AWS_USE_DUALSTACK_ENDPOINT=true
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "${IMAGE%%/*}"
 IMAGE_URI="oci://$IMAGE"
 WORKFLOW="Iamgetty/Metadusk-Identification-and-Verification-Center/.github/workflows/dii-production-image-publisher.yml"
-echo "Verifying signed SLSA provenance for the exact image digest and source commit."
-gh attestation verify "$IMAGE_URI" --repo Iamgetty/Metadusk-Identification-and-Verification-Center --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$SOURCE_COMMIT" || die "image provenance attestation verification failed"
-echo "Verifying the SPDX SBOM attestation for the exact image digest."
-gh attestation verify "$IMAGE_URI" --repo Iamgetty/Metadusk-Identification-and-Verification-Center --signer-workflow "$WORKFLOW" --predicate-type https://spdx.dev/Document/v2.3 || die "image SBOM attestation verification failed"
+EVIDENCE_BUCKET="metadusk-dii-release-evidence-661406600284-eu-north-1"
+IMAGE_DIGEST="${IMAGE##*@}"
+DIGEST_HEX="${IMAGE_DIGEST#sha256:}"
+EVIDENCE_KEY="releases/$RELEASE_ID/$DIGEST_HEX"
+EVIDENCE_DIR="$(mktemp -d /run/dii-attestation-evidence.XXXXXX)"
+chmod 0700 "$EVIDENCE_DIR"
+MANIFEST="$EVIDENCE_DIR/manifest.json"
+PROVENANCE_BUNDLE="$EVIDENCE_DIR/provenance.jsonl"
+SBOM_BUNDLE="$EVIDENCE_DIR/sbom.jsonl"
+TRUSTED_ROOT="$EVIDENCE_DIR/trusted_root.jsonl"
+
+echo "Retrieving the release evidence bundle from the dedicated DII evidence bucket."
+aws s3 cp "s3://$EVIDENCE_BUCKET/$EVIDENCE_KEY/manifest.json" "$MANIFEST" --only-show-errors || die "release evidence manifest is unavailable"
+aws s3 cp "s3://$EVIDENCE_BUCKET/$EVIDENCE_KEY/provenance.jsonl" "$PROVENANCE_BUNDLE" --only-show-errors || die "provenance bundle is unavailable"
+aws s3 cp "s3://$EVIDENCE_BUCKET/$EVIDENCE_KEY/sbom.jsonl" "$SBOM_BUNDLE" --only-show-errors || die "SBOM bundle is unavailable"
+aws s3 cp "s3://$EVIDENCE_BUCKET/$EVIDENCE_KEY/trusted_root.jsonl" "$TRUSTED_ROOT" --only-show-errors || die "Sigstore trusted root is unavailable"
+
+python3 - "$MANIFEST" "$PROVENANCE_BUNDLE" "$SBOM_BUNDLE" "$TRUSTED_ROOT" "$IMAGE" "$SOURCE_COMMIT" "$RELEASE_ID" <<'PY'
+import hashlib, json, pathlib, sys
+manifest_path, provenance_path, sbom_path, root_path, image, source_commit, release_id = sys.argv[1:]
+manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
+expected = {
+    "schema_version": 1,
+    "image_uri": image,
+    "image_digest": image.rsplit("@", 1)[1],
+    "source_commit": source_commit,
+    "release_id": release_id,
+    "repository": "Iamgetty/Metadusk-Identification-and-Verification-Center",
+    "signer_workflow": ".github/workflows/dii-production-image-publisher.yml",
+}
+for key, value in expected.items():
+    if manifest.get(key) != value:
+        raise SystemExit(f"release evidence manifest mismatch: {key}")
+for key, filename in (
+    ("provenance_sha256", provenance_path),
+    ("sbom_sha256", sbom_path),
+    ("trusted_root_sha256", root_path),
+):
+    digest = hashlib.sha256(pathlib.Path(filename).read_bytes()).hexdigest()
+    if manifest.get(key) != digest:
+        raise SystemExit(f"release evidence integrity check failed: {key}")
+    if pathlib.Path(filename).stat().st_size == 0:
+        raise SystemExit(f"release evidence file is empty: {key}")
+print("Release evidence manifest and SHA-256 integrity checks passed.")
+PY
+
+echo "Verifying signed SLSA provenance offline against the supplied Sigstore trust root."
+gh attestation verify "$IMAGE_URI" --repo Iamgetty/Metadusk-Identification-and-Verification-Center --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$SOURCE_COMMIT" --bundle "$PROVENANCE_BUNDLE" --custom-trusted-root "$TRUSTED_ROOT" || die "offline image provenance attestation verification failed"
+echo "Verifying the SPDX SBOM attestation offline for the exact image digest."
+gh attestation verify "$IMAGE_URI" --repo Iamgetty/Metadusk-Identification-and-Verification-Center --signer-workflow "$WORKFLOW" --predicate-type https://spdx.dev/Document/v2.3 --bundle "$SBOM_BUNDLE" --custom-trusted-root "$TRUSTED_ROOT" || die "offline image SBOM attestation verification failed"
+echo "Both cryptographic attestations verified offline."
 docker pull "$IMAGE"
 
 # First-party standalone has its own State Authority and MAS trust modules.
