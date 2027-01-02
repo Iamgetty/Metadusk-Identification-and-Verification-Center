@@ -18,6 +18,21 @@ on:
         options:
           - NO
           - PUBLISH-DII-PRODUCTION-IMAGE
+      evidence_export_approval:
+        description: "Explicitly authorize exporting attestations for an already-published DII image"
+        required: true
+        type: choice
+        options:
+          - NO
+          - EXPORT-DII-RELEASE-EVIDENCE
+      evidence_image_uri:
+        description: "Exact immutable DII ECR image URI including sha256 digest (evidence export only)"
+        required: false
+        type: string
+      evidence_source_commit:
+        description: "Exact 40-character source commit for the existing image (evidence export only)"
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -294,4 +309,110 @@ jobs:
             echo "- Provenance bundle SHA-256: $provenance_sha256"
             echo "- SBOM bundle SHA-256: $sbom_sha256"
             echo "- Sigstore trusted-root SHA-256: $trusted_root_sha256"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+
+  export_existing_evidence:
+    needs: qualify
+    if: >-
+      ${{ github.event_name == 'workflow_dispatch' &&
+          github.ref == 'refs/heads/main' &&
+          inputs.evidence_export_approval == 'EXPORT-DII-RELEASE-EVIDENCE' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: dii-production-release
+    permissions:
+      contents: read
+      id-token: write
+      attestations: read
+    env:
+      AWS_REGION: eu-north-1
+      AWS_ACCOUNT_ID: "661406600284"
+      RELEASE_ID: ${{ inputs.release_id }}
+      EVIDENCE_IMAGE_URI: ${{ inputs.evidence_image_uri }}
+      EVIDENCE_SOURCE_COMMIT: ${{ inputs.evidence_source_commit }}
+    steps:
+      - name: Validate existing release evidence request
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_ID" =~ ^[A-Za-z0-9][A-Za-z0-9._-]{7,127}$ ]] || { echo "Invalid release_id." >&2; exit 1; }
+          [[ "$EVIDENCE_IMAGE_URI" =~ ^661406600284\.dkr\.ecr\.eu-north-1\.amazonaws\.com/metadusk/dii-production@sha256:[a-f0-9]{64}$ ]] || {
+            echo "evidence_image_uri must be an immutable digest in the DII production ECR repository." >&2
+            exit 1
+          }
+          [[ "$EVIDENCE_SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ ]] || { echo "evidence_source_commit must be a full commit SHA." >&2; exit 1; }
+
+      - name: Configure AWS credentials using dedicated DII publisher role
+        uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::661406600284:role/MetaduskDIIProductionArtifactPublisher
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: dii-evidence-export-${{ github.run_id }}
+
+      - name: Export existing signed attestations for offline verification
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          image_uri="$EVIDENCE_IMAGE_URI"
+          image_digest="${image_uri##*@}"
+          digest_hex="${image_digest#sha256:}"
+          evidence_root="$RUNNER_TEMP/dii-existing-release-evidence"
+          bucket="metadusk-dii-release-evidence-661406600284-eu-north-1"
+          evidence_key="releases/$RELEASE_ID/$digest_hex"
+          mkdir -p "$evidence_root/provenance" "$evidence_root/sbom"
+
+          (
+            cd "$evidence_root/provenance"
+            gh attestation download "oci://$image_uri" \
+              --repo "$GITHUB_REPOSITORY" \
+              --predicate-type https://slsa.dev/provenance/v1
+            mapfile -t bundles < <(find . -maxdepth 1 -type f -name '*.jsonl' -printf '%f\n')
+            [[ ${#bundles[@]} -eq 1 ]] || { echo "Expected exactly one provenance bundle." >&2; exit 1; }
+            install -m 0644 "${bundles[0]}" "$evidence_root/provenance.jsonl"
+          )
+
+          (
+            cd "$evidence_root/sbom"
+            gh attestation download "oci://$image_uri" \
+              --repo "$GITHUB_REPOSITORY" \
+              --predicate-type https://spdx.dev/Document/v2.3
+            mapfile -t bundles < <(find . -maxdepth 1 -type f -name '*.jsonl' -printf '%f\n')
+            [[ ${#bundles[@]} -eq 1 ]] || { echo "Expected exactly one SBOM bundle." >&2; exit 1; }
+            install -m 0644 "${bundles[0]}" "$evidence_root/sbom.jsonl"
+          )
+
+          gh attestation trusted-root > "$evidence_root/trusted_root.jsonl"
+          test -s "$evidence_root/provenance.jsonl"
+          test -s "$evidence_root/sbom.jsonl"
+          test -s "$evidence_root/trusted_root.jsonl"
+          provenance_sha256="$(sha256sum "$evidence_root/provenance.jsonl" | awk '{print $1}')"
+          sbom_sha256="$(sha256sum "$evidence_root/sbom.jsonl" | awk '{print $1}')"
+          trusted_root_sha256="$(sha256sum "$evidence_root/trusted_root.jsonl" | awk '{print $1}')"
+          jq -n \
+            --argjson schema_version 1 \
+            --arg image_uri "$image_uri" \
+            --arg image_digest "$image_digest" \
+            --arg source_commit "$EVIDENCE_SOURCE_COMMIT" \
+            --arg release_id "$RELEASE_ID" \
+            --arg repository "$GITHUB_REPOSITORY" \
+            --arg signer_workflow ".github/workflows/dii-production-image-publisher.yml" \
+            --arg provenance_sha256 "$provenance_sha256" \
+            --arg sbom_sha256 "$sbom_sha256" \
+            --arg trusted_root_sha256 "$trusted_root_sha256" \
+            '{schema_version:$schema_version,image_uri:$image_uri,image_digest:$image_digest,source_commit:$source_commit,release_id:$release_id,repository:$repository,signer_workflow:$signer_workflow,provenance_sha256:$provenance_sha256,sbom_sha256:$sbom_sha256,trusted_root_sha256:$trusted_root_sha256}' \
+            > "$evidence_root/manifest.json"
+
+          for file in provenance.jsonl sbom.jsonl trusted_root.jsonl; do
+            aws s3 cp "$evidence_root/$file" "s3://$bucket/$evidence_key/$file" --only-show-errors
+          done
+          aws s3 cp "$evidence_root/manifest.json" "s3://$bucket/$evidence_key/manifest.json" --only-show-errors
+          {
+            echo "Offline evidence exported for $image_uri"
+            echo "Evidence location: s3://$bucket/$evidence_key/"
+            echo "Provenance SHA-256: $provenance_sha256"
+            echo "SBOM SHA-256: $sbom_sha256"
+            echo "Trusted-root SHA-256: $trusted_root_sha256"
           } >> "$GITHUB_STEP_SUMMARY"
