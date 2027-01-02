@@ -362,7 +362,7 @@ jobs:
           bash -n "$helper"
           helper_sha256="$(sha256sum "$helper" | awk '{print $1}')"
           helper_key="releases/helpers/$GITHUB_SHA"
-          printf '%s  deploy-dii-production.sh\\n' "$helper_sha256" > "$RUNNER_TEMP/deploy-dii-production.sh.sha256"
+          printf '%s  deploy-dii-production.sh\n' "$helper_sha256" > "$RUNNER_TEMP/deploy-dii-production.sh.sha256"
           bucket="metadusk-dii-release-evidence-661406600284-eu-north-1"
           aws s3 cp "$helper" "s3://$bucket/$helper_key/deploy-dii-production.sh" --only-show-errors
           aws s3 cp "$RUNNER_TEMP/deploy-dii-production.sh.sha256" "s3://$bucket/$helper_key/deploy-dii-production.sh.sha256" --only-show-errors
