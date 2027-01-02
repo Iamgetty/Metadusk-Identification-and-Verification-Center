@@ -122,7 +122,6 @@ manifest_path, provenance_path, sbom_path, root_path, image, source_commit, rele
 manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
 expected = {
     "schema_version": 1,
-    "image_uri": image,
     "image_digest": image.rsplit("@", 1)[1],
     "source_commit": source_commit,
     "release_id": release_id,
@@ -132,6 +131,16 @@ expected = {
 for key, value in expected.items():
     if manifest.get(key) != value:
         raise SystemExit(f"release evidence manifest mismatch: {key}")
+
+# The ECR dual-stack hostname is an alias for the standard registry hostname.
+# Compare the exact account, region, repository path, and digest after normalizing
+# only that documented hostname pair; never relax repository or digest matching.
+def canonical_ecr_uri(value):
+    return value.replace(".dkr-ecr.", ".dkr.ecr.").replace(".on.aws", ".amazonaws.com")
+
+if canonical_ecr_uri(manifest.get("image_uri", "")) != canonical_ecr_uri(image):
+    raise SystemExit("release evidence manifest mismatch: image_uri")
+
 for key, filename in (
     ("provenance_sha256", provenance_path),
     ("sbom_sha256", sbom_path),
