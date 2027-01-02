@@ -97,7 +97,6 @@ command -v gh >/dev/null || die "GitHub CLI is required to verify release attest
 command -v python3 >/dev/null || die "Python 3 is required to validate release evidence"
 export AWS_USE_DUALSTACK_ENDPOINT=true
 aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "${IMAGE%%/*}"
-IMAGE_URI="oci://$IMAGE"
 WORKFLOW="Iamgetty/Metadusk-Identification-and-Verification-Center/.github/workflows/dii-production-image-publisher.yml"
 EVIDENCE_BUCKET="metadusk-dii-release-evidence-661406600284-eu-north-1"
 IMAGE_DIGEST="${IMAGE##*@}"
@@ -109,6 +108,8 @@ MANIFEST="$EVIDENCE_DIR/manifest.json"
 PROVENANCE_BUNDLE="$EVIDENCE_DIR/provenance.jsonl"
 SBOM_BUNDLE="$EVIDENCE_DIR/sbom.jsonl"
 TRUSTED_ROOT="$EVIDENCE_DIR/trusted_root.jsonl"
+ECR_IMAGE_RESPONSE="$EVIDENCE_DIR/ecr-image.json"
+IMAGE_MANIFEST="$EVIDENCE_DIR/image-manifest.json"
 
 echo "Retrieving the release evidence bundle from the dedicated DII evidence bucket."
 aws s3 cp "s3://$EVIDENCE_BUCKET/$EVIDENCE_KEY/manifest.json" "$MANIFEST" --only-show-errors || die "release evidence manifest is unavailable"
@@ -116,9 +117,11 @@ aws s3 cp "s3://$EVIDENCE_BUCKET/$EVIDENCE_KEY/provenance.jsonl" "$PROVENANCE_BU
 aws s3 cp "s3://$EVIDENCE_BUCKET/$EVIDENCE_KEY/sbom.jsonl" "$SBOM_BUNDLE" --only-show-errors || die "SBOM bundle is unavailable"
 aws s3 cp "s3://$EVIDENCE_BUCKET/$EVIDENCE_KEY/trusted_root.jsonl" "$TRUSTED_ROOT" --only-show-errors || die "Sigstore trusted root is unavailable"
 
-python3 - "$MANIFEST" "$PROVENANCE_BUNDLE" "$SBOM_BUNDLE" "$TRUSTED_ROOT" "$IMAGE" "$SOURCE_COMMIT" "$RELEASE_ID" <<'PY'
+aws ecr batch-get-image --region "$REGION" --repository-name metadusk/dii-production --image-ids "imageDigest=$IMAGE_DIGEST" --output json > "$ECR_IMAGE_RESPONSE" || die "pinned image manifest is unavailable from ECR"
+
+python3 - "$MANIFEST" "$PROVENANCE_BUNDLE" "$SBOM_BUNDLE" "$TRUSTED_ROOT" "$ECR_IMAGE_RESPONSE" "$IMAGE_MANIFEST" "$IMAGE" "$SOURCE_COMMIT" "$RELEASE_ID" <<'PY'
 import hashlib, json, pathlib, sys
-manifest_path, provenance_path, sbom_path, root_path, image, source_commit, release_id = sys.argv[1:]
+manifest_path, provenance_path, sbom_path, root_path, ecr_response_path, image_manifest_path, image, source_commit, release_id = sys.argv[1:]
 manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
 expected = {
     "schema_version": 1,
@@ -151,11 +154,22 @@ for key, filename in (
         raise SystemExit(f"release evidence integrity check failed: {key}")
     if pathlib.Path(filename).stat().st_size == 0:
         raise SystemExit(f"release evidence file is empty: {key}")
-print("Release evidence manifest and SHA-256 integrity checks passed.")
+ecr_response = json.loads(pathlib.Path(ecr_response_path).read_text(encoding="utf-8"))
+ecr_images = ecr_response.get("images", [])
+if len(ecr_images) != 1:
+    raise SystemExit("ECR did not return exactly one pinned image manifest")
+ecr_image = ecr_images[0]
+if (ecr_image.get("imageId") or {}).get("imageDigest") != image.rsplit("@", 1)[1]:
+    raise SystemExit("ECR returned a different image digest")
+manifest_bytes = ecr_image.get("imageManifest", "").encode("utf-8")
+if hashlib.sha256(manifest_bytes).hexdigest() != image.rsplit("@", 1)[1].removeprefix("sha256:"):
+    raise SystemExit("ECR image manifest content does not match the pinned digest")
+pathlib.Path(image_manifest_path).write_bytes(manifest_bytes)
+print("Release evidence manifest, SHA-256 integrity, and ECR image digest checks passed.")
 PY
 
 echo "Verifying signed SLSA provenance offline against the supplied Sigstore trust root."
-gh attestation verify "$IMAGE_URI" --repo Iamgetty/Metadusk-Identification-and-Verification-Center --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$SOURCE_COMMIT" --bundle "$PROVENANCE_BUNDLE" --custom-trusted-root "$TRUSTED_ROOT" || die "offline image provenance attestation verification failed"
+gh attestation verify "$IMAGE_MANIFEST" --repo Iamgetty/Metadusk-Identification-and-Verification-Center --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$SOURCE_COMMIT" --bundle "$PROVENANCE_BUNDLE" --custom-trusted-root "$TRUSTED_ROOT" || die "offline image provenance attestation verification failed"
 echo "Verifying the SPDX SBOM attestation offline for the exact image digest."
 gh attestation verify "$IMAGE_URI" --repo Iamgetty/Metadusk-Identification-and-Verification-Center --signer-workflow "$WORKFLOW" --predicate-type https://spdx.dev/Document/v2.3 --bundle "$SBOM_BUNDLE" --custom-trusted-root "$TRUSTED_ROOT" || die "offline image SBOM attestation verification failed"
 echo "Both cryptographic attestations verified offline."
