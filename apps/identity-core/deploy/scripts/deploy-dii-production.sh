@@ -88,6 +88,7 @@ rollback() {
     rm -f "$BACKUP"
   fi
   rm -f "$CANDIDATE"
+  if [[ -n "${EVIDENCE_DIR:-}" ]]; then rm -rf "$EVIDENCE_DIR"; fi
   exit "$status"
 }
 trap rollback EXIT
@@ -171,5 +172,6 @@ done
 curl --fail --silent --show-error --max-time 5 "http://$BIND_ADDRESS:8788/health/ready" >/dev/null
 
 rm -f "$BACKUP"
+rm -rf "$EVIDENCE_DIR"
 trap - EXIT
 echo "DII release $RELEASE_ID is healthy on the dedicated host."
