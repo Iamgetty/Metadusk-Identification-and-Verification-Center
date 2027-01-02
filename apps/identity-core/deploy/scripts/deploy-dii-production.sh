@@ -171,7 +171,7 @@ PY
 echo "Verifying signed SLSA provenance offline against the supplied Sigstore trust root."
 gh attestation verify "$IMAGE_MANIFEST" --repo Iamgetty/Metadusk-Identification-and-Verification-Center --signer-workflow "$WORKFLOW" --source-ref refs/heads/main --source-digest "$SOURCE_COMMIT" --bundle "$PROVENANCE_BUNDLE" --custom-trusted-root "$TRUSTED_ROOT" || die "offline image provenance attestation verification failed"
 echo "Verifying the SPDX SBOM attestation offline for the exact image digest."
-gh attestation verify "$IMAGE_URI" --repo Iamgetty/Metadusk-Identification-and-Verification-Center --signer-workflow "$WORKFLOW" --predicate-type https://spdx.dev/Document/v2.3 --bundle "$SBOM_BUNDLE" --custom-trusted-root "$TRUSTED_ROOT" || die "offline image SBOM attestation verification failed"
+gh attestation verify "$IMAGE_MANIFEST" --repo Iamgetty/Metadusk-Identification-and-Verification-Center --signer-workflow "$WORKFLOW" --predicate-type https://spdx.dev/Document/v2.3 --bundle "$SBOM_BUNDLE" --custom-trusted-root "$TRUSTED_ROOT" || die "offline image SBOM attestation verification failed"
 echo "Both cryptographic attestations verified offline."
 docker pull "$IMAGE"
 
