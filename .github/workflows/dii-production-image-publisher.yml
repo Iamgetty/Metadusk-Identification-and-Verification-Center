@@ -343,12 +343,34 @@ jobs:
           }
           [[ "$EVIDENCE_SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ ]] || { echo "evidence_source_commit must be a full commit SHA." >&2; exit 1; }
 
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       - name: Configure AWS credentials using dedicated DII publisher role
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
         with:
           role-to-assume: arn:aws:iam::661406600284:role/MetaduskDIIProductionArtifactPublisher
           aws-region: ${{ env.AWS_REGION }}
           role-session-name: dii-evidence-export-${{ github.run_id }}
+
+      - name: Publish the exact merged deployment helper for offline host installation
+        shell: bash
+        run: |
+          set -euo pipefail
+          helper="apps/identity-core/deploy/scripts/deploy-dii-production.sh"
+          test -s "$helper"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          bash -n "$helper"
+          helper_sha256="$(sha256sum "$helper" | awk '{print $1}')"
+          helper_key="releases/helpers/$GITHUB_SHA"
+          printf '%s  deploy-dii-production.sh\n' "$helper_sha256" > "$RUNNER_TEMP/deploy-dii-production.sh.sha256"
+          bucket="metadusk-dii-release-evidence-661406600284-eu-north-1"
+          aws s3 cp "$helper" "s3://$bucket/$helper_key/deploy-dii-production.sh" --only-show-errors
+          aws s3 cp "$RUNNER_TEMP/deploy-dii-production.sh.sha256" "s3://$bucket/$helper_key/deploy-dii-production.sh.sha256" --only-show-errors
+          {
+            echo "Deployment helper commit: $GITHUB_SHA"
+            echo "Deployment helper SHA-256: $helper_sha256"
+            echo "Deployment helper: s3://$bucket/$helper_key/"
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Login to dedicated DII ECR repository for attestation retrieval
         shell: bash
